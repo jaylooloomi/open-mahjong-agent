@@ -6436,6 +6436,7 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
 /**
  * @typedef {Object} HandScript
  * @property {string} id
+ * @property {string} [room]          頂列「場次」後面顯示的編號（沒有就顯示 id）
  * @property {number} dealer
  * @property {number} [roundWind]
  * @property {number} [roundHand]     這一圈的第幾局（0 東局、1 南局…；影片第二局是東風南局）
@@ -6688,6 +6689,8 @@ Object.defineProperties(exports, {
 /** @type {import('../script.js').HandScript & Record<string, any>} */
 const VIDEO_HAND1 = Object.freeze({
   id: 'video-hand1',
+  /** 頂列「場次」後面的編號：本沙盒自編的 14 字編號，跟影片那一行一樣寬（約 270 px） */
+  room: 'tHxNEvobLS2581',
   title: '影片第一局：碰白板後自摸 4 條',
   source: { start: 15.5, end: 112.0 },
   /** 影片的格率（每格 1/59.711 秒）：時間軸的秒數對齊到最近的一格開始，重播第 k 格的狀態就是影片第 k 格 */
@@ -6915,6 +6918,8 @@ Object.defineProperties(exports, {
 /** @type {import('../script.js').HandScript & Record<string, any>} */
 const VIDEO_HAND2 = Object.freeze({
   id: 'video-hand2',
+  /** 頂列「場次」後面的編號：本沙盒自編的 14 字編號，跟影片那一行一樣寬（約 270 px） */
+  room: 'tHxNEvobLS2617',
   title: '影片第二局：對家聽牌後胡上家的五條',
   /** 第 11807 格（197.736）起是一將結束的畫面（底下一排按鈕、最終贏家面板、Loading、大廳），不屬於這一局，重播停在前一格 */
   source: { start: 112.0, end: 197.72 },
@@ -9237,7 +9242,7 @@ class ReplayModel {
       winSequence: null,
       readyStyle: 'ready',
       replay: {
-        id: this.script.id, players: this.script.players, seatDraw: this.script.seatDraw ?? null, reward: Number(this.script.reward ?? 0),
+        id: this.script.id, room: this.script.room ?? null, players: this.script.players, seatDraw: this.script.seatDraw ?? null, reward: Number(this.script.reward ?? 0),
         // 開場的畫面時間（劇本 intro 覆寫 view 的預設）、換局前狀態列的讀數
         intro: this.script.intro ?? null, previous: this.script.previous ?? null, dice: this.script.dice ?? null,
       },
@@ -10742,6 +10747,12 @@ function paintItem(ctx, item, tiles, ps = 1) {
     ctx.scale(1, item.squashY.k);
     ctx.translate(0, -item.squashY.cy);
   }
+  // 以 (cx, cy) 為中心旋轉（先轉再壓扁：莊家方塊頂面上斜放的「莊」字）
+  if (item.rotate) {
+    ctx.translate(item.rotate.cx, item.rotate.cy);
+    ctx.rotate(item.rotate.angle);
+    ctx.translate(-item.rotate.cx, -item.rotate.cy);
+  }
   switch (item.type) {
     case 'background':
       paintBackground(ctx);
@@ -10805,6 +10816,9 @@ function paintItem(ctx, item, tiles, ps = 1) {
       break;
     case 'icon':
       paintIcon(ctx, item);
+      break;
+    case 'chatButton':
+      paintChatButton(ctx, item);
       break;
     case 'triangle':
       paintTriangle(ctx, item);
@@ -11021,21 +11035,7 @@ function paintTable(ctx) {
   shade.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = shade;
   ctx.fillRect(0, top, WIDTH, 30);
-  // 桌心淡金色紋章
-  ctx.translate(575, 340);
-  ctx.strokeStyle = F.line;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -64);
-  ctx.lineTo(96, 0);
-  ctx.lineTo(0, 64);
-  ctx.lineTo(-96, 0);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 58, 38, 0, 0, Math.PI * 2);
-  ctx.stroke();
+  // 參考畫面的桌心沒有任何花紋（倒數的鬧鐘就放在那裡）
   ctx.restore();
   // 內緣金線
   feltPath(ctx);
@@ -11199,6 +11199,124 @@ function paintText(ctx, item, ps = 1) {
 }
 
 /**
+ * 左上的聊天鈕（參考影片同一個按鈕在亮、暗兩個畫面解出來的半透明圖，半徑 42 時的座標相對圓心）：
+ * 綠色圓盤 rgba(65,165,5,0.42)；裡面挖空成兩個對話框（前面大的、右下後面小的，中間留一道 1.6 px 的縫），
+ * 對話框是 rgba(232,226,243,0.43)；前面那個框再挖三個點，點是 rgba(55,56,48,0.41)。
+ * 挖空用 evenodd 剪裁（外框矩形＋形狀＝形狀以外），所以每一層都直接疊在底下的畫面上，不會兩層相加。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {SceneItem} item
+ */
+function paintChatButton(ctx, item) {
+  const { cx, cy } = item;
+  const k = item.r / 42;
+  const P = (/** @type {number} */ x, /** @type {number} */ y) => /** @type {[number, number]} */ ([cx + x * k, cy + y * k]);
+  /** 前面的大框：圓角 13.5 的方框（−22.5..19.5 × −22.5..8.5），左下角拉出往左下彎的尾巴 */
+  const front = () => {
+    const [x0, y0, x1, y1, r] = [-22.5, -22.5, 19.5, 8.5, 13.5];
+    ctx.moveTo(...P(x0 + r, y0));
+    ctx.lineTo(...P(x1 - r, y0));
+    ctx.arc(...P(x1 - r, y0 + r), r * k, -Math.PI / 2, 0);
+    ctx.lineTo(...P(x1, y1 - r));
+    ctx.arc(...P(x1 - r, y1 - r), r * k, 0, Math.PI / 2);
+    ctx.lineTo(...P(-2, y1));
+    ctx.lineTo(...P(-4.5, 12));
+    ctx.quadraticCurveTo(...P(-8, 14.5), ...P(-15, 15));
+    ctx.lineTo(...P(-12.3, 8.1));
+    ctx.arc(...P(x0 + r, y1 - r), r * k, (104 * Math.PI) / 180, Math.PI);
+    ctx.lineTo(...P(x0, y0 + r));
+    ctx.arc(...P(x0 + r, y0 + r), r * k, Math.PI, Math.PI * 1.5);
+    ctx.closePath();
+  };
+  /** 前面那個框往外擴 1.6（後面的框在這裡留縫） */
+  const frontGrown = () => {
+    const g = 1.6;
+    const [x0, y0] = P(-22.5 - g, -22.5 - g);
+    const [x1, y1] = P(19.5 + g, 8.5 + g);
+    const r = (13.5 + g) * k;
+    ctx.moveTo(x0 + r, y0);
+    ctx.arcTo(x1, y0, x1, y1, r);
+    ctx.arcTo(x1, y1, x0, y1, r);
+    ctx.arcTo(x0, y1, x0, y0, r);
+    ctx.arcTo(x0, y0, x1, y0, r);
+    ctx.closePath();
+  };
+  /** 後面的小框：圓角 10 的方框（−4.5..27.5 × −3..17.5），右下角一個小尾巴 */
+  const back = () => {
+    const [x0, y0, x1, y1, r] = [-4.5, -3, 27.5, 17.5, 10];
+    ctx.moveTo(...P(x0 + r, y0));
+    ctx.lineTo(...P(x1 - r, y0));
+    ctx.arc(...P(x1 - r, y0 + r), r * k, -Math.PI / 2, 0);
+    ctx.lineTo(...P(x1, y1 - r));
+    ctx.arc(...P(x1 - r, y1 - r), r * k, 0, Math.PI * 0.35);
+    ctx.lineTo(...P(21.5, 20.8));
+    ctx.lineTo(...P(13, y1));
+    ctx.lineTo(...P(x0 + r, y1));
+    ctx.arc(...P(x0 + r, y1 - r), r * k, Math.PI / 2, Math.PI);
+    ctx.lineTo(...P(x0, y0 + r));
+    ctx.arc(...P(x0 + r, y0 + r), r * k, Math.PI, Math.PI * 1.5);
+    ctx.closePath();
+  };
+  const dots = () => {
+    for (const x of [-12, -1.25, 9.5]) {
+      const [dx, dy] = P(x, -5.75);
+      ctx.moveTo(dx + 2.8 * k, dy);
+      ctx.arc(dx, dy, 2.8 * k, 0, Math.PI * 2);
+    }
+  };
+  /** 剪裁成「這個形狀以外」 @param {() => void} shape */
+  const outside = (shape) => {
+    ctx.beginPath();
+    ctx.rect(cx - item.r - 4, cy - item.r - 4, item.r * 2 + 8, item.r * 2 + 8);
+    shape();
+    ctx.clip('evenodd');
+  };
+  // 圓盤（兩個框的地方挖空）
+  ctx.save();
+  outside(front);
+  outside(back);
+  ctx.beginPath();
+  ctx.arc(cx, cy, item.r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(65,165,5,0.42)';
+  ctx.fill();
+  // 外緣一圈淡淡的亮邊
+  ctx.beginPath();
+  ctx.arc(cx, cy, item.r - 0.8, 0, Math.PI * 2);
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(205,255,170,0.22)';
+  ctx.stroke();
+  ctx.restore();
+  const bubble = 'rgba(232,226,243,0.43)';
+  // 後面的小框（前面的框與它外擴的一圈都挖掉）
+  ctx.save();
+  outside(front);
+  outside(frontGrown);
+  ctx.beginPath();
+  back();
+  ctx.fillStyle = bubble;
+  ctx.fill();
+  ctx.restore();
+  // 前面的大框（三個點挖掉）
+  ctx.save();
+  outside(dots);
+  ctx.beginPath();
+  front();
+  ctx.fillStyle = bubble;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  dots();
+  ctx.fillStyle = 'rgba(55,56,48,0.41)';
+  ctx.fill();
+  if (item.open) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, item.r + 1, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = THEME.accent.mint;
+    ctx.stroke();
+  }
+}
+
+/**
  * 頂列的小圖示（自行繪製的幾何圖形）。
  * @param {CanvasRenderingContext2D} ctx
  * @param {SceneItem} item
@@ -11226,27 +11344,29 @@ function paintIcon(ctx, item) {
       ctx.fill();
       break;
     case 'gear': {
-      const outer = s / 2;
-      const inner = s * 0.36;
-      const teeth = 8;
-      const step = (Math.PI * 2) / teeth;
+      // 實心齒輪（量自參考畫面：齒尖半徑 22.75、齒根 15.25、中間圓孔 9.5；8 齒，齒寬齒根 8.6、齒尖 6.8）
+      const tip = s / 2;
+      const root = tip * 0.67;
+      const hole = tip * 0.42;
+      const atRoot = Math.asin((tip * 0.19) / root);
+      const atTip = Math.asin((tip * 0.15) / tip);
+      const step = Math.PI / 4;
+      const at = (/** @type {number} */ r, /** @type {number} */ a) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
       ctx.beginPath();
-      for (let i = 0; i < teeth; i++) {
+      for (let i = 0; i < 8; i++) {
         const a = i * step;
-        const pts = [[inner, a - step * 0.5], [outer, a - step * 0.22], [outer, a + step * 0.22], [inner, a + step * 0.5]];
-        pts.forEach(([r, ang], j) => {
-          const x = cx + Math.cos(ang) * r;
-          const y = cy + Math.sin(ang) * r;
-          if (i === 0 && j === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
+        const [x0, y0] = at(root, a - atRoot);
+        if (i === 0) ctx.moveTo(x0, y0);
+        else ctx.lineTo(x0, y0);
+        ctx.lineTo(...at(tip, a - atTip));
+        ctx.lineTo(...at(tip, a + atTip));
+        ctx.lineTo(...at(root, a + atRoot));
+        ctx.arc(cx, cy, root, a + atRoot, a + step - atRoot);
       }
       ctx.closePath();
-      ctx.lineWidth = Math.max(1.5, s * 0.09);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(cx, cy, s * 0.15, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.moveTo(cx + hole, cy);
+      ctx.arc(cx, cy, hole, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
       break;
     }
     case 'pin':
@@ -11261,20 +11381,6 @@ function paintIcon(ctx, item) {
       ctx.arc(cx, cy - s * 0.14, s * 0.12, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
-      break;
-    case 'chat':
-      // 對話框外框＋三個點
-      ctx.lineWidth = Math.max(1.5, s * 0.07);
-      roundRectPath(ctx, cx - s * 0.42, cy - s * 0.32, s * 0.84, s * 0.56, s * 0.2);
-      ctx.moveTo(cx - s * 0.2, cy + s * 0.24);
-      ctx.lineTo(cx - s * 0.3, cy + s * 0.42);
-      ctx.lineTo(cx - s * 0.02, cy + s * 0.24);
-      ctx.stroke();
-      for (const dx of [-0.2, 0, 0.2]) {
-        ctx.beginPath();
-        ctx.arc(cx + dx * s, cy - s * 0.04, s * 0.055, 0, Math.PI * 2);
-        ctx.fill();
-      }
       break;
     case 'eye':
     case 'eyeOff':
@@ -12339,6 +12445,7 @@ Object.defineProperties(exports, {
   "ACTION_BAR": { enumerable: true, get: () => ACTION_BAR },
   "TIMER": { enumerable: true, get: () => TIMER },
   "TURN_TIMER": { enumerable: true, get: () => TURN_TIMER },
+  "ALARM_CLOCK": { enumerable: true, get: () => ALARM_CLOCK },
   "TOP_BAR": { enumerable: true, get: () => TOP_BAR },
   "STATUS_BAR": { enumerable: true, get: () => STATUS_BAR },
   "SEAT_SPOTS": { enumerable: true, get: () => SEAT_SPOTS },
@@ -12860,7 +12967,7 @@ const TIMER = Object.freeze({
 /**
  * 出牌倒數（參考影片）：四家都有，從 5 數到 0 就消失。
  * 別家：紅底金框圓盤，在各家牌河前；你：鬧鐘，在手牌上方，有提示列時移到桌面正中（raised）。
- * 量到的中心：下 (576,472)、右 (859,325)、上 (576,259)、左 (300,329)、正中 (575,378)；金框外徑約 37。
+ * 量到的中心：下 (576,472)、右 (859,325)、上 (576,259)、左 (300,329)、正中 (575,377)；金框外徑約 37。
  */
 const TURN_TIMER = Object.freeze({
   r: 37,
@@ -12870,7 +12977,26 @@ const TURN_TIMER = Object.freeze({
     Object.freeze({ cx: 576, cy: 259 }),
     Object.freeze({ cx: 300, cy: 329 }),
   ]),
-  raised: Object.freeze({ cx: 575, cy: 378 }),
+  raised: Object.freeze({ cx: 575, cy: 377 }),
+});
+
+/**
+ * 你的鬧鐘（量自參考影片第二局 120.01 秒，桌面正中那個；座標相對鐘面中心）：
+ * 平塗金框外徑 37.6、紅面半徑 30.5，整個輪廓外圍一圈約 2.3 px 的深色描邊；
+ * 兩個鈴是比半圓飽滿的圓頂（超橢圓 n 2.8、中心 (±32, −31)、半徑 10，跟影片的鈴逐點比只差 6 px），
+ * 朝鐘心那側被斜邊切掉（左鈴 x + y ≤ −59、右鈴 −x + y ≤ −59，斜邊離金框約 4.1，中間是深色描邊）；
+ * 頂上 T 形鈕（橫桿 14×6.5、直桿寬 4，下端藏在金框的描邊下）；兩隻短腳不接金框（圓頭粗線寬 6.3）；
+ * 右上一道黃閃電；白色粗體數字 20×28（Arial 粗體 39，字框中心比鐘面低 0.5，middle 基線要再往下 4）。
+ */
+const ALARM_CLOCK = Object.freeze({
+  ring: 37.6,
+  face: 30.5,
+  outline: 2.3,
+  bell: Object.freeze({ dx: 32, dy: -31, a: 10, n: 2.8, cut: -59 }),
+  knob: Object.freeze({ x: -7, y: -51, w: 14, h: 6.5, stemW: 4, stemBottom: -36 }),
+  legs: Object.freeze({ from: Object.freeze([29.25, 33.5]), to: Object.freeze([32.25, 39.5]), width: 6.3 }),
+  bolt: Object.freeze([[24, -75], [24.5, -62], [35.5, -61.5], [21.5, -45], [23, -57.5], [13.5, -57.5]].map((p) => Object.freeze(p))),
+  digit: Object.freeze({ size: 39, dy: 4.5 }),
 });
 
 // ── 頂列 ────────────────────────────────────────────────────────────
@@ -12880,8 +13006,9 @@ const TOP_BAR = Object.freeze({
   autoPlay: Object.freeze({ x: 62, y: 12, w: 88, h: 40 }),
   scoreboard: Object.freeze({ x: 160, y: 12, w: 88, h: 40 }),
   counter: Object.freeze({ x: 757, y: 10, w: 85, h: 40 }),
-  settings: Object.freeze({ cx: 1055, cy: 33, r: 21 }),
-  mode: Object.freeze({ cx: 1115, cy: 33, r: 21 }),
+  // 白色實心齒輪（齒尖半徑 22.75）與笑臉（半徑 21.75），量自參考畫面
+  settings: Object.freeze({ cx: 1056, cy: 33, r: 23 }),
+  mode: Object.freeze({ cx: 1116, cy: 33.5, r: 21.75 }),
   titleY: 14,
 });
 
@@ -12923,31 +13050,38 @@ const SEAT_SPOTS = Object.freeze([
 
 // ── 桌上的莊家標記 ──────────────────────────────────────────────────
 /**
- * 依莊家的畫面位置：對家坐莊時量自參考畫面（766..805 × 262..296，指向莊家的 ▲ 在 y ≈ 252）。
- * 其他三家放在各自左手邊、桌面上不與牌河牌牆重疊的位置；自己坐莊時狀態列另有「莊」。
+ * 莊家標記是斜放的桃紅色小方塊（參考畫面對家坐莊時：頂面菱形中心 (786,274)、左右頂點 765..807、
+ * 上下頂點 260..288，側面厚 10.5，最下尖端 y ≈ 298.5）；指向莊家的白色 ▲ 底邊離方塊 4 px、高 9.5、半寬 7.75。
+ * spots 是頂面中心。其他三家放在各自左手邊、桌面上不與牌河牌牆重疊的位置；自己坐莊時狀態列另有「莊」。
  * @type {ReadonlyArray<{cx:number, cy:number, arrow:'up'|'down'|'left'|'right'|null}>}
  */
 const DEALER_SPOTS = [
-  { cx: 360, cy: 423, arrow: null },
-  { cx: 872, cy: 405, arrow: 'right' },
-  { cx: 785.5, cy: 279, arrow: 'up' },
-  { cx: 360, cy: 285, arrow: 'left' },
+  { cx: 360, cy: 418, arrow: null },
+  { cx: 872, cy: 400, arrow: 'right' },
+  { cx: 786, cy: 274, arrow: 'up' },
+  { cx: 360, cy: 280, arrow: 'left' },
 ];
-const DEALER_MARKER = Object.freeze({ w: 38, h: 29, depth: 5, spots: Object.freeze(DEALER_SPOTS.map((s) => Object.freeze(s))) });
+const DEALER_MARKER = Object.freeze({
+  w: 42,
+  h: 28,
+  depth: 10.5,
+  arrow: Object.freeze({ gap: 4, length: 9.5, half: 7.75 }),
+  spots: Object.freeze(DEALER_SPOTS.map((s) => Object.freeze(s))),
+});
 
 // ── 快速聊天 ────────────────────────────────────────────────────────
 /**
- * 聊天鈕：參考畫面左上（中心約 (42, 156)、半徑約 38，半透明，疊在左邊人物旁）。點開後在右側列出短句，
+ * 聊天鈕：參考畫面左上（中心 (42.5, 158)、半徑 42，半透明，疊在左邊人物上面）。點開後在右側列出短句，
  * 選一句就在說話那家旁邊冒出對話框。對話框位置是本沙盒設計：三家在頭像旁、不蓋到牌；
  * 觀看者自己說的話在聊天鈕正上方（頂列與聊天鈕之間的空位）。
  */
 const CHAT = Object.freeze({
-  button: Object.freeze({ cx: 42, cy: 156, r: 34 }),
-  menu: Object.freeze({ x: 84, y: 100, w: 168, rowH: 34, pad: 8 }),
+  button: Object.freeze({ cx: 42.5, cy: 158, r: 42 }),
+  menu: Object.freeze({ x: 92, y: 100, w: 168, rowH: 34, pad: 8 }),
   bubbleH: 34,
   /** 對話框尾巴尖端（依畫面位置）與框身在尖端的哪一側 */
   bubbles: Object.freeze([
-    Object.freeze({ x: 42, y: 118, side: 'above' }),
+    Object.freeze({ x: 42, y: 112, side: 'above' }),
     Object.freeze({ x: 1002, y: 150, side: 'left' }),
     Object.freeze({ x: 527, y: 70, side: 'left' }),
     Object.freeze({ x: 160, y: 176, side: 'right' }),
@@ -13380,6 +13514,7 @@ Object.defineProperties(exports, {
   "buildScene": { enumerable: true, get: () => buildScene },
   "roundLabel": { enumerable: true, get: () => roundLabel },
   "groundTruth": { enumerable: true, get: () => groundTruth },
+  "bellOutline": { enumerable: true, get: () => bellOutline },
   "boundsOf": { enumerable: true, get: () => boundsOf },
   "settlementSummary": { enumerable: true, get: () => settlementSummary },
 });
@@ -13455,6 +13590,39 @@ function groundTruth(scene) {
     out.push({ ...item.gt, bounds: boundsOf(item).map((v) => Math.round(v * 100) / 100) });
   }
   return out;
+}
+
+/**
+ * 鬧鐘的鈴：圓角方塊（超橢圓）沿朝鐘心的斜邊切掉一角（影片的鈴比半圓飽滿，上緣與外緣幾乎是直的）。
+ * @param {number} cx @param {number} cy 鐘面中心
+ * @param {number} side −1 左鈴、1 右鈴
+ * @param {{dx:number, dy:number, a:number, n:number, cut:number}} B
+ * @returns {number[][]}
+ */
+function bellOutline(cx, cy, side, B) {
+  const ox = cx + side * B.dx;
+  const oy = cy + B.dy;
+  const shape = Array.from({ length: 64 }, (_, i) => {
+    const th = (i / 64) * Math.PI * 2;
+    const c = Math.cos(th);
+    const s = Math.sin(th);
+    return [ox + B.a * Math.sign(c) * Math.abs(c) ** (2 / B.n), oy + B.a * Math.sign(s) * Math.abs(s) ** (2 / B.n)];
+  });
+  // 只留斜邊外側：-side·(x - cx) + (y - cy) <= cut
+  const f = (/** @type {number[]} */ [x, y]) => -side * (x - cx) + (y - cy) - B.cut;
+  /** @type {number[][]} */
+  const out = [];
+  shape.forEach((p, i) => {
+    const q = shape[(i + 1) % shape.length];
+    const fp = f(p);
+    const fq = f(q);
+    if (fp <= 0) out.push(p);
+    if ((fp <= 0) !== (fq <= 0)) {
+      const t = fp / (fp - fq);
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  });
+  return out.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
 }
 
 /** @param {SceneItem} item */
@@ -13554,8 +13722,9 @@ class SceneBuilder {
     this.flowers({ mine: true });
     this.racks();
     this.activeLine();
-    this.timer();
     this.actionBar();
+    // 倒數畫在提示列後面：影片裡桌面正中的鬧鐘疊在提示列上緣那片漸暗的上面，沒有被壓暗
+    this.timer();
     this.callout();
     this.variants();
     if (winRowActive(this.ui)) {
@@ -13682,7 +13851,7 @@ class SceneBuilder {
    * @param {number} x
    * @param {number} y
    * @param {string} text
-   * @param {{size?:number, color?:string, align?:CanvasTextAlign, baseline?:CanvasTextBaseline, weight?:string|number, family?:'ui'|'tile', stroke?:string, strokeWidth?:number, maxWidth?:number, alpha?:number}} [o]
+   * @param {{size?:number, color?:string, align?:CanvasTextAlign, baseline?:CanvasTextBaseline, weight?:string|number, family?:'ui'|'tile'|'num', stroke?:string, strokeWidth?:number, maxWidth?:number, alpha?:number}} [o]
    */
   text(x, y, text, o = {}) {
     return this.push({
@@ -13753,9 +13922,11 @@ class SceneBuilder {
       this.text(s.x + s.w / 2, s.y + s.h / 2 + 1, '戰況', { size: 24, weight: 900, align: 'center', color: this.ui.showScoreboard ? '#3a1d00' : '#ffffff' });
     }
     // 場次
-    const id = replay ? String(/** @type {{id:string}} */ (this.ui.replay).id) : String(this.obs.match.seed ?? '');
+    // 重播顯示劇本的場次編號（14 字，與影片那一行一樣寬），沒有就用劇本 id；字級 26（影片「場」字 23 px 高）
+    const info = /** @type {{id:string, room?:string|null}} */ (this.ui.replay ?? { id: '' });
+    const id = replay ? String(info.room ?? info.id) : String(this.obs.match.seed ?? '');
     this.text(L.WIDTH / 2, T.titleY, `場次 ${id.length > 20 ? `${id.slice(0, 20)}…` : id}`, {
-      size: 24, align: 'center', color: '#ffffff', stroke: 'rgba(40,30,60,0.75)', strokeWidth: 4,
+      size: 26, align: 'center', color: '#ffffff', stroke: 'rgba(40,30,60,0.75)', strokeWidth: 4,
     });
     // 剩餘牌數（開場滑下來之前、空桌時沒有）
     if ((intro && intro.counter == null) || (this.ui.clear ?? 0) >= 1) return;
@@ -13774,13 +13945,14 @@ class SceneBuilder {
     // 設定（白色齒輪）；右上：重播是笑臉，一般牌局是有畫面／無畫面切換
     const g = T.settings;
     this.push({ type: 'circle', cx: g.cx, cy: g.cy, r: g.r, fill: 'rgba(0,0,0,0)', gt: { type: 'button', label: '設定', area: 'topBar', seat: null, index: 3, enabled: true } });
-    this.push({ type: 'icon', name: 'gear', cx: g.cx, cy: g.cy, size: 34, color: '#ffffff' });
+    this.push({ type: 'icon', name: 'gear', cx: g.cx, cy: g.cy, size: 45.5, color: '#ffffff' });
     const m = T.mode;
     if (replay) {
-      this.push({ type: 'circle', cx: m.cx, cy: m.cy, r: 17, fill: '#ffffff' });
-      this.push({ type: 'circle', cx: m.cx - 6, cy: m.cy - 4, r: 2.6, fill: '#2a2a2a' });
-      this.push({ type: 'circle', cx: m.cx + 6, cy: m.cy - 4, r: 2.6, fill: '#2a2a2a' });
-      this.push({ type: 'arc', cx: m.cx, cy: m.cy + 1, r: 9, start: Math.PI * 0.15, end: Math.PI * 0.85, stroke: '#2a2a2a', lineWidth: 2.6 });
+      // 笑臉（量自參考畫面）：眼睛在 (±8.8, −5)、半徑 3；嘴是圓心 (0, −4.5)、半徑 15 的弧，37° 到 143°
+      this.push({ type: 'circle', cx: m.cx, cy: m.cy, r: m.r, fill: '#ffffff' });
+      this.push({ type: 'circle', cx: m.cx - 8.8, cy: m.cy - 5, r: 3, fill: '#1e1e1e' });
+      this.push({ type: 'circle', cx: m.cx + 8.8, cy: m.cy - 5, r: 3, fill: '#1e1e1e' });
+      this.push({ type: 'arc', cx: m.cx, cy: m.cy - 4.5, r: 15, start: Math.PI * 0.205, end: Math.PI * 0.795, stroke: '#1e1e1e', lineWidth: 3 });
       return;
     }
     const rendered = this.ui.mode !== 'headless';
@@ -13873,7 +14045,8 @@ class SceneBuilder {
       const mood = result?.type === 'win' && (this.ui.clear ?? 0) < 1 ? (result.winner === seat.seat ? 'happy' : result.loser === seat.seat ? 'sad' : 'normal') : 'normal';
       this.push({
         type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: a.cx, cy: a.cy, r: a.r, mood,
-        active: this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
+        // 輪到誰的光暈：一般牌局只有你的倒數，別家靠這個看；重播照影片，輪到誰看牌河前的倒數圓盤，頭像不發光
+        active: !this.ui.replay && this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
         x: a.cx - a.r, y: a.cy - a.r, w: a.r * 2, h: a.r * 2,
         gt: { type: 'avatar', label: look.avatar, area: 'avatar', seat: seat.seat, index: position },
       });
@@ -13971,28 +14144,54 @@ class SceneBuilder {
     }
   }
 
-  /** 桌上的莊家標記（對家坐莊時與參考畫面同位置），旁邊的三角形指向莊家。 */
+  /**
+   * 桌上的莊家標記（量自參考畫面對家坐莊時）：斜放的桃紅色小方塊，頂面是菱形，左右兩個側面，
+   * 頂面四邊一道淺粉紅的亮線；「莊」字黃色、逆時針轉 45°（字頭朝左上）再壓成 0.75 高
+   * （各種轉法、字級逐一畫出來跟影片的黃字比，這樣重疊最多）；旁邊白色的 ▲ 指向莊家。
+   */
   dealerMarker() {
     if (introOf(this.ui)?.dealt === 0) return;
     const dealer = this.obs.seats.find((s) => s.isDealer);
     if (!dealer) return;
     const position = this.positionOf(dealer.seat);
     const spot = L.DEALER_MARKER.spots[position];
-    const { w, h, depth } = L.DEALER_MARKER;
-    const x = spot.cx - w / 2;
-    const y = spot.cy - (h + depth) / 2;
-    this.push({ type: 'roundRect', x, y: y + depth, w, h, r: 7, fill: '#5a0f1c', shadow: { color: 'rgba(0,0,0,0.45)', blur: 6, x: 0, y: 3 } });
+    const { w, h, depth, arrow } = L.DEALER_MARKER;
+    const { cx, cy } = spot;
+    const top = [cx, cy - h / 2];
+    const right = [cx + w / 2, cy];
+    const bottom = [cx, cy + h / 2];
+    const left = [cx - w / 2, cy];
+    const down = (/** @type {number[]} */ [x, y]) => [x, y + depth];
+    // 外圍一圈深色的邊（整個方塊的輪廓）
+    this.push({ type: 'polygon', points: [top, right, down(right), down(bottom), down(left), left], fill: '#3a0b1d', stroke: 'rgba(30,8,16,0.75)', lineWidth: 2.2 });
+    this.push({ type: 'polygon', points: [left, bottom, down(bottom), down(left)], fill: '#d2034f' });
+    this.push({ type: 'polygon', points: [bottom, right, down(right), down(bottom)], fill: '#bd0249' });
+    this.push({ type: 'polygon', points: [top, right, bottom, left], fill: '#e10352', stroke: '#ee4f8c', lineWidth: 1.3 });
     this.push({
-      type: 'roundRect', x, y, w, h, r: 7,
-      fill: { kind: 'linear', x0: 0, y0: y, x1: 0, y1: y + h, stops: [[0, '#e0475a'], [1, '#a3192e']] },
-      stroke: '#ffd98a', lineWidth: 1.5,
+      type: 'rect', x: cx - w / 2, y: cy - h / 2, w, h: h + depth, fill: 'rgba(0,0,0,0)',
       gt: { type: 'dealer', label: '莊', area: 'table', seat: dealer.seat, index: position },
     });
-    this.text(spot.cx, y + h / 2 + 1, '莊', { size: 19, weight: 'bold', align: 'center', family: 'tile', color: '#ffe7a8', stroke: 'rgba(80,0,10,0.6)', strokeWidth: 2 });
+    this.push({
+      type: 'text', x: cx, y: cy + 1, text: '莊', size: 22, weight: 'bold', family: 'ui', align: 'center', baseline: 'middle',
+      color: '#faff53', stroke: 'rgba(150,20,40,0.55)', strokeWidth: 1.5,
+      rotate: { cx, cy: cy + 1, angle: -Math.PI / 4 }, squashY: { cy: cy + 1, k: 0.75 },
+    });
     if (spot.arrow) {
       const [dx, dy] = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] }[spot.arrow];
-      const off = (dx !== 0 ? w : h + depth) / 2 + 9;
-      this.push({ type: 'triangle', cx: spot.cx + dx * off, cy: spot.cy + dy * off, size: 11, dir: spot.arrow, fill: '#fff6e0', stroke: 'rgba(60,20,20,0.5)' });
+      // 三角形的底邊離方塊的頂點 gap（往下的話從側面底下算）
+      const reach = dx !== 0 ? w / 2 : dy < 0 ? h / 2 : h / 2 + depth;
+      const base = reach + arrow.gap;
+      const tip = base + arrow.length;
+      const [px, py] = [-dy, dx];
+      this.push({
+        type: 'polygon',
+        points: [
+          [cx + dx * tip, cy + dy * tip],
+          [cx + dx * base + px * arrow.half, cy + dy * base + py * arrow.half],
+          [cx + dx * base - px * arrow.half, cy + dy * base - py * arrow.half],
+        ],
+        fill: '#fdfafe', shadow: { color: 'rgba(0,0,0,0.45)', blur: 2, x: 0, y: 1 },
+      });
     }
   }
 
@@ -14630,33 +14829,49 @@ class SceneBuilder {
     this.push({ type: 'triangle', cx: cx + dx * (R + 24), cy: cy + dy * (R + 24), size: 36, dir, fill: '#ffd23a', stroke: '#c98a00' });
   }
 
-  /** 鬧鐘：金框、兩個鈴、腳、右上一道小閃電 @param {{seat:number, seconds:number}} t @param {{cx:number, cy:number}} at */
+  /**
+   * 鬧鐘（量自參考影片，見 layout.js 的 ALARM_CLOCK）：先畫整個輪廓的深色描邊，再平塗金色的鈴、頂鈕、腳、
+   * 黃閃電與金框，最後是紅色鐘面與白色數字。
+   * @param {{seat:number, seconds:number}} t @param {{cx:number, cy:number}} at
+   */
   alarmClock(t, { cx, cy }) {
-    const R = L.TURN_TIMER.r;
-    const gold = { kind: 'linear', x0: 0, y0: cy - R - 14, x1: 0, y1: cy + R, stops: [[0, '#ffe27a'], [0.55, '#f5b829'], [1, '#c98612']] };
-    for (const side of [-1, 1]) {
-      // 鈴：斜放的半圓蓋
-      const bx = cx + side * 25;
-      const by = cy - R + 4;
-      this.push({ type: 'circle', cx: bx, cy: by, r: 13, fill: gold, stroke: '#9a6408', lineWidth: 1.2 });
-      // 腳
-      this.push({ type: 'line', x1: cx + side * 20, y1: cy + R - 6, x2: cx + side * 29, y2: cy + R + 7, stroke: '#d79a16', lineWidth: 6 });
-    }
-    this.push({ type: 'rect', x: cx - 3, y: cy - R - 9, w: 6, h: 9, fill: '#d79a16' });
-    // 右上的閃電（約 22×32）
-    const bx = cx + 30;
-    const by = cy - R - 26;
-    this.push({
-      type: 'polygon', points: [[bx + 2, by], [bx + 14, by], [bx + 9, by + 12], [bx + 17, by + 12], [bx + 2, by + 32], [bx + 6, by + 17], [bx - 2, by + 17]],
-      fill: '#ffe83a', stroke: '#d9a400', lineWidth: 1,
+    const C = L.ALARM_CLOCK;
+    const O = 'rgba(38,42,4,0.9)';
+    const edge = C.outline * 2;
+    const at = (/** @type {ReadonlyArray<number>} */ [x, y]) => [cx + x, cy + y];
+    const bells = [-1, 1].map((side) => bellOutline(cx, cy, side, C.bell));
+    const K = C.knob;
+    const bar = { x: cx + K.x, y: cy + K.y, w: K.w, h: K.h, r: 2.5 };
+    const stem = { x: cx - K.stemW / 2, y: cy + K.y + K.h - 0.5, w: K.stemW, h: K.stemBottom - (K.y + K.h - 0.5) };
+    const legs = [-1, 1].map((side) => {
+      const [x1, y1] = at([side * C.legs.from[0], C.legs.from[1]]);
+      const [x2, y2] = at([side * C.legs.to[0], C.legs.to[1]]);
+      return { x1, y1, x2, y2 };
     });
+    const bolt = C.bolt.map(at);
+    // 鈴、頂鈕、腳、閃電：先描深色邊（每塊往外 2.3）再平塗；金框連同它的描邊最後蓋上去（直桿下端與腳的上端藏在底下）
+    for (const points of bells) this.push({ type: 'polygon', points, stroke: O, lineWidth: edge });
+    this.push({ type: 'roundRect', ...bar, stroke: O, lineWidth: edge });
+    this.push({ type: 'rect', ...stem, stroke: O, lineWidth: edge });
+    for (const l of legs) this.push({ type: 'line', ...l, stroke: O, lineWidth: C.legs.width + edge, lineCap: 'round' });
+    this.push({ type: 'polygon', points: bolt, stroke: O, lineWidth: edge });
+    for (const points of bells) this.push({ type: 'polygon', points, fill: '#fac423' });
+    this.push({ type: 'roundRect', ...bar, fill: '#fec42d' });
+    this.push({ type: 'rect', ...stem, fill: '#fec42d' });
+    for (const l of legs) this.push({ type: 'line', ...l, stroke: '#ffbf27', lineWidth: C.legs.width, lineCap: 'round' });
+    this.push({ type: 'polygon', points: bolt, fill: '#fdfc3b', stroke: '#c4d939', lineWidth: 1 });
+    this.push({ type: 'circle', cx, cy, r: C.ring + C.outline, fill: O, shadow: { color: 'rgba(0,0,0,0.3)', blur: 3, x: 0, y: 0 } });
     this.push({
-      type: 'circle', cx, cy, r: R,
-      fill: gold,
-      shadow: { color: 'rgba(0,0,0,0.45)', blur: 8, x: 0, y: 3 },
+      type: 'circle', cx, cy, r: C.ring, fill: '#fac61b',
       gt: { type: 'timer', label: String(t.seconds), area: 'timer', seat: t.seat, index: 0 },
     });
-    this.redFace(cx, cy, R - 8, t.seconds);
+    // 紅色鐘面：中心 (229,0,3)，外緣 9 px 漸暗到 (160,0,2)（影片逐半徑量：21 px 223、24 px 210、26 px 198、28 px 184、29 px 170）
+    const f = C.face;
+    this.push({
+      type: 'circle', cx, cy, r: f,
+      fill: { kind: 'radial', x0: cx, y0: cy, r0: 0, x1: cx, y1: cy, r1: f, stops: [[0, '#e50003'], [0.69, '#df0002'], [0.79, '#d20002'], [0.85, '#c60002'], [0.92, '#b80002'], [0.95, '#aa0002'], [1, '#a00002']] },
+    });
+    this.text(cx, cy + C.digit.dy, String(t.seconds), { size: C.digit.size, weight: 'bold', family: 'num', align: 'center', color: '#ffffff', stroke: 'rgba(110,0,0,0.35)', strokeWidth: 1.5 });
   }
 
   /** 倒數的紅色圓面與白色數字 @param {number} cx @param {number} cy @param {number} r @param {number} seconds */
@@ -14989,13 +15204,9 @@ class SceneBuilder {
     const C = L.CHAT;
     const b = C.button;
     const open = Boolean(this.ui.chat?.open);
-    this.push({
-      type: 'circle', cx: b.cx, cy: b.cy, r: b.r,
-      fill: open ? 'rgba(22,52,58,0.9)' : 'rgba(14,28,36,0.5)',
-      stroke: open ? THEME.accent.mint : 'rgba(255,255,255,0.55)', lineWidth: open ? 2 : 1.2,
-      gt: { type: 'button', label: '聊天', area: 'chat', seat: null, index: 0, enabled: true },
-    });
-    this.push({ type: 'icon', name: 'chat', cx: b.cx, cy: b.cy + 1, size: 34, color: 'rgba(255,255,255,0.9)' });
+    // 參考影片：半透明綠色圓盤＋挖空的雙對話框，畫在最上層（暗幕、左邊人物都在它底下）
+    this.push({ type: 'circle', cx: b.cx, cy: b.cy, r: b.r, fill: 'rgba(0,0,0,0)', gt: { type: 'button', label: '聊天', area: 'chat', seat: null, index: 0, enabled: true } });
+    this.push({ type: 'chatButton', cx: b.cx, cy: b.cy, r: b.r, open });
     this.hit({ shape: 'circle', cx: b.cx, cy: b.cy, r: b.r }, { kind: 'chat' });
     if (!open) return;
     const M = C.menu;
@@ -15440,11 +15651,13 @@ Object.defineProperties(exports, {
 const FONTS = Object.freeze({
   ui: '"Microsoft JhengHei","PingFang TC","Noto Sans TC","Heiti TC",sans-serif',
   tile: '"DFKai-SB","BiauKai","KaiTi","STKaiti","Kaiti TC",serif',
+  /** 倒數數字：粗的無襯線阿拉伯數字（影片鬧鐘上的「4」筆畫約 6 px） */
+  num: 'Arial,"Helvetica Neue",Helvetica,sans-serif',
 });
 
 const THEME = Object.freeze({
   background: Object.freeze({ outer: '#071b22', inner: '#0f3b40' }),
-  felt: Object.freeze({ center: '#1f6b5f', mid: '#17534c', edge: '#0c3133', rim: '#0a2629', line: 'rgba(212,168,75,0.22)' }),
+  felt: Object.freeze({ center: '#1f6b5f', mid: '#17534c', edge: '#0c3133', rim: '#0a2629' }),
   /** 桌框：深胡桃木色，內緣一條金線 */
   rim: Object.freeze({ top: '#6e4a30', mid: '#4b3121', bottom: '#2a1b12', highlight: 'rgba(255,224,178,0.22)', inlay: 'rgba(212,168,75,0.62)' }),
   /** 牌牆：牌背藍、側邊牌面米色；留牌整墩變暗 */
@@ -15523,7 +15736,7 @@ const SEAT_LOOKS = Object.freeze([
 ]);
 
 /** 組 canvas font 字串。 */
-function font(/** @type {number} */ size, /** @type {'ui'|'tile'} */ family = 'ui', /** @type {string|number} */ weight = 'normal') {
+function font(/** @type {number} */ size, /** @type {'ui'|'tile'|'num'} */ family = 'ui', /** @type {string|number} */ weight = 'normal') {
   return `${weight} ${Math.round(size * 100) / 100}px ${FONTS[family]}`;
 }
 

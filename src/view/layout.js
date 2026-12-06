@@ -496,7 +496,7 @@ export const TIMER = Object.freeze({
 /**
  * 出牌倒數（參考影片）：四家都有，從 5 數到 0 就消失。
  * 別家：紅底金框圓盤，在各家牌河前；你：鬧鐘，在手牌上方，有提示列時移到桌面正中（raised）。
- * 量到的中心：下 (576,472)、右 (859,325)、上 (576,259)、左 (300,329)、正中 (575,378)；金框外徑約 37。
+ * 量到的中心：下 (576,472)、右 (859,325)、上 (576,259)、左 (300,329)、正中 (575,377)；金框外徑約 37。
  */
 export const TURN_TIMER = Object.freeze({
   r: 37,
@@ -506,7 +506,26 @@ export const TURN_TIMER = Object.freeze({
     Object.freeze({ cx: 576, cy: 259 }),
     Object.freeze({ cx: 300, cy: 329 }),
   ]),
-  raised: Object.freeze({ cx: 575, cy: 378 }),
+  raised: Object.freeze({ cx: 575, cy: 377 }),
+});
+
+/**
+ * 你的鬧鐘（量自參考影片第二局 120.01 秒，桌面正中那個；座標相對鐘面中心）：
+ * 平塗金框外徑 37.6、紅面半徑 30.5，整個輪廓外圍一圈約 2.3 px 的深色描邊；
+ * 兩個鈴是比半圓飽滿的圓頂（超橢圓 n 2.8、中心 (±32, −31)、半徑 10，跟影片的鈴逐點比只差 6 px），
+ * 朝鐘心那側被斜邊切掉（左鈴 x + y ≤ −59、右鈴 −x + y ≤ −59，斜邊離金框約 4.1，中間是深色描邊）；
+ * 頂上 T 形鈕（橫桿 14×6.5、直桿寬 4，下端藏在金框的描邊下）；兩隻短腳不接金框（圓頭粗線寬 6.3）；
+ * 右上一道黃閃電；白色粗體數字 20×28（Arial 粗體 39，字框中心比鐘面低 0.5，middle 基線要再往下 4）。
+ */
+export const ALARM_CLOCK = Object.freeze({
+  ring: 37.6,
+  face: 30.5,
+  outline: 2.3,
+  bell: Object.freeze({ dx: 32, dy: -31, a: 10, n: 2.8, cut: -59 }),
+  knob: Object.freeze({ x: -7, y: -51, w: 14, h: 6.5, stemW: 4, stemBottom: -36 }),
+  legs: Object.freeze({ from: Object.freeze([29.25, 33.5]), to: Object.freeze([32.25, 39.5]), width: 6.3 }),
+  bolt: Object.freeze([[24, -75], [24.5, -62], [35.5, -61.5], [21.5, -45], [23, -57.5], [13.5, -57.5]].map((p) => Object.freeze(p))),
+  digit: Object.freeze({ size: 39, dy: 4.5 }),
 });
 
 // ── 頂列 ────────────────────────────────────────────────────────────
@@ -516,8 +535,9 @@ export const TOP_BAR = Object.freeze({
   autoPlay: Object.freeze({ x: 62, y: 12, w: 88, h: 40 }),
   scoreboard: Object.freeze({ x: 160, y: 12, w: 88, h: 40 }),
   counter: Object.freeze({ x: 757, y: 10, w: 85, h: 40 }),
-  settings: Object.freeze({ cx: 1055, cy: 33, r: 21 }),
-  mode: Object.freeze({ cx: 1115, cy: 33, r: 21 }),
+  // 白色實心齒輪（齒尖半徑 22.75）與笑臉（半徑 21.75），量自參考畫面
+  settings: Object.freeze({ cx: 1056, cy: 33, r: 23 }),
+  mode: Object.freeze({ cx: 1116, cy: 33.5, r: 21.75 }),
   titleY: 14,
 });
 
@@ -559,31 +579,38 @@ export const SEAT_SPOTS = Object.freeze([
 
 // ── 桌上的莊家標記 ──────────────────────────────────────────────────
 /**
- * 依莊家的畫面位置：對家坐莊時量自參考畫面（766..805 × 262..296，指向莊家的 ▲ 在 y ≈ 252）。
- * 其他三家放在各自左手邊、桌面上不與牌河牌牆重疊的位置；自己坐莊時狀態列另有「莊」。
+ * 莊家標記是斜放的桃紅色小方塊（參考畫面對家坐莊時：頂面菱形中心 (786,274)、左右頂點 765..807、
+ * 上下頂點 260..288，側面厚 10.5，最下尖端 y ≈ 298.5）；指向莊家的白色 ▲ 底邊離方塊 4 px、高 9.5、半寬 7.75。
+ * spots 是頂面中心。其他三家放在各自左手邊、桌面上不與牌河牌牆重疊的位置；自己坐莊時狀態列另有「莊」。
  * @type {ReadonlyArray<{cx:number, cy:number, arrow:'up'|'down'|'left'|'right'|null}>}
  */
 const DEALER_SPOTS = [
-  { cx: 360, cy: 423, arrow: null },
-  { cx: 872, cy: 405, arrow: 'right' },
-  { cx: 785.5, cy: 279, arrow: 'up' },
-  { cx: 360, cy: 285, arrow: 'left' },
+  { cx: 360, cy: 418, arrow: null },
+  { cx: 872, cy: 400, arrow: 'right' },
+  { cx: 786, cy: 274, arrow: 'up' },
+  { cx: 360, cy: 280, arrow: 'left' },
 ];
-export const DEALER_MARKER = Object.freeze({ w: 38, h: 29, depth: 5, spots: Object.freeze(DEALER_SPOTS.map((s) => Object.freeze(s))) });
+export const DEALER_MARKER = Object.freeze({
+  w: 42,
+  h: 28,
+  depth: 10.5,
+  arrow: Object.freeze({ gap: 4, length: 9.5, half: 7.75 }),
+  spots: Object.freeze(DEALER_SPOTS.map((s) => Object.freeze(s))),
+});
 
 // ── 快速聊天 ────────────────────────────────────────────────────────
 /**
- * 聊天鈕：參考畫面左上（中心約 (42, 156)、半徑約 38，半透明，疊在左邊人物旁）。點開後在右側列出短句，
+ * 聊天鈕：參考畫面左上（中心 (42.5, 158)、半徑 42，半透明，疊在左邊人物上面）。點開後在右側列出短句，
  * 選一句就在說話那家旁邊冒出對話框。對話框位置是本沙盒設計：三家在頭像旁、不蓋到牌；
  * 觀看者自己說的話在聊天鈕正上方（頂列與聊天鈕之間的空位）。
  */
 export const CHAT = Object.freeze({
-  button: Object.freeze({ cx: 42, cy: 156, r: 34 }),
-  menu: Object.freeze({ x: 84, y: 100, w: 168, rowH: 34, pad: 8 }),
+  button: Object.freeze({ cx: 42.5, cy: 158, r: 42 }),
+  menu: Object.freeze({ x: 92, y: 100, w: 168, rowH: 34, pad: 8 }),
   bubbleH: 34,
   /** 對話框尾巴尖端（依畫面位置）與框身在尖端的哪一側 */
   bubbles: Object.freeze([
-    Object.freeze({ x: 42, y: 118, side: 'above' }),
+    Object.freeze({ x: 42, y: 112, side: 'above' }),
     Object.freeze({ x: 1002, y: 150, side: 'left' }),
     Object.freeze({ x: 527, y: 70, side: 'left' }),
     Object.freeze({ x: 160, y: 176, side: 'right' }),

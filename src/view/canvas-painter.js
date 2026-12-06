@@ -80,6 +80,12 @@ export function paintItem(ctx, item, tiles, ps = 1) {
     ctx.scale(1, item.squashY.k);
     ctx.translate(0, -item.squashY.cy);
   }
+  // 以 (cx, cy) 為中心旋轉（先轉再壓扁：莊家方塊頂面上斜放的「莊」字）
+  if (item.rotate) {
+    ctx.translate(item.rotate.cx, item.rotate.cy);
+    ctx.rotate(item.rotate.angle);
+    ctx.translate(-item.rotate.cx, -item.rotate.cy);
+  }
   switch (item.type) {
     case 'background':
       paintBackground(ctx);
@@ -143,6 +149,9 @@ export function paintItem(ctx, item, tiles, ps = 1) {
       break;
     case 'icon':
       paintIcon(ctx, item);
+      break;
+    case 'chatButton':
+      paintChatButton(ctx, item);
       break;
     case 'triangle':
       paintTriangle(ctx, item);
@@ -359,21 +368,7 @@ function paintTable(ctx) {
   shade.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = shade;
   ctx.fillRect(0, top, WIDTH, 30);
-  // 桌心淡金色紋章
-  ctx.translate(575, 340);
-  ctx.strokeStyle = F.line;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -64);
-  ctx.lineTo(96, 0);
-  ctx.lineTo(0, 64);
-  ctx.lineTo(-96, 0);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 58, 38, 0, 0, Math.PI * 2);
-  ctx.stroke();
+  // 參考畫面的桌心沒有任何花紋（倒數的鬧鐘就放在那裡）
   ctx.restore();
   // 內緣金線
   feltPath(ctx);
@@ -537,6 +532,124 @@ function paintText(ctx, item, ps = 1) {
 }
 
 /**
+ * 左上的聊天鈕（參考影片同一個按鈕在亮、暗兩個畫面解出來的半透明圖，半徑 42 時的座標相對圓心）：
+ * 綠色圓盤 rgba(65,165,5,0.42)；裡面挖空成兩個對話框（前面大的、右下後面小的，中間留一道 1.6 px 的縫），
+ * 對話框是 rgba(232,226,243,0.43)；前面那個框再挖三個點，點是 rgba(55,56,48,0.41)。
+ * 挖空用 evenodd 剪裁（外框矩形＋形狀＝形狀以外），所以每一層都直接疊在底下的畫面上，不會兩層相加。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {SceneItem} item
+ */
+function paintChatButton(ctx, item) {
+  const { cx, cy } = item;
+  const k = item.r / 42;
+  const P = (/** @type {number} */ x, /** @type {number} */ y) => /** @type {[number, number]} */ ([cx + x * k, cy + y * k]);
+  /** 前面的大框：圓角 13.5 的方框（−22.5..19.5 × −22.5..8.5），左下角拉出往左下彎的尾巴 */
+  const front = () => {
+    const [x0, y0, x1, y1, r] = [-22.5, -22.5, 19.5, 8.5, 13.5];
+    ctx.moveTo(...P(x0 + r, y0));
+    ctx.lineTo(...P(x1 - r, y0));
+    ctx.arc(...P(x1 - r, y0 + r), r * k, -Math.PI / 2, 0);
+    ctx.lineTo(...P(x1, y1 - r));
+    ctx.arc(...P(x1 - r, y1 - r), r * k, 0, Math.PI / 2);
+    ctx.lineTo(...P(-2, y1));
+    ctx.lineTo(...P(-4.5, 12));
+    ctx.quadraticCurveTo(...P(-8, 14.5), ...P(-15, 15));
+    ctx.lineTo(...P(-12.3, 8.1));
+    ctx.arc(...P(x0 + r, y1 - r), r * k, (104 * Math.PI) / 180, Math.PI);
+    ctx.lineTo(...P(x0, y0 + r));
+    ctx.arc(...P(x0 + r, y0 + r), r * k, Math.PI, Math.PI * 1.5);
+    ctx.closePath();
+  };
+  /** 前面那個框往外擴 1.6（後面的框在這裡留縫） */
+  const frontGrown = () => {
+    const g = 1.6;
+    const [x0, y0] = P(-22.5 - g, -22.5 - g);
+    const [x1, y1] = P(19.5 + g, 8.5 + g);
+    const r = (13.5 + g) * k;
+    ctx.moveTo(x0 + r, y0);
+    ctx.arcTo(x1, y0, x1, y1, r);
+    ctx.arcTo(x1, y1, x0, y1, r);
+    ctx.arcTo(x0, y1, x0, y0, r);
+    ctx.arcTo(x0, y0, x1, y0, r);
+    ctx.closePath();
+  };
+  /** 後面的小框：圓角 10 的方框（−4.5..27.5 × −3..17.5），右下角一個小尾巴 */
+  const back = () => {
+    const [x0, y0, x1, y1, r] = [-4.5, -3, 27.5, 17.5, 10];
+    ctx.moveTo(...P(x0 + r, y0));
+    ctx.lineTo(...P(x1 - r, y0));
+    ctx.arc(...P(x1 - r, y0 + r), r * k, -Math.PI / 2, 0);
+    ctx.lineTo(...P(x1, y1 - r));
+    ctx.arc(...P(x1 - r, y1 - r), r * k, 0, Math.PI * 0.35);
+    ctx.lineTo(...P(21.5, 20.8));
+    ctx.lineTo(...P(13, y1));
+    ctx.lineTo(...P(x0 + r, y1));
+    ctx.arc(...P(x0 + r, y1 - r), r * k, Math.PI / 2, Math.PI);
+    ctx.lineTo(...P(x0, y0 + r));
+    ctx.arc(...P(x0 + r, y0 + r), r * k, Math.PI, Math.PI * 1.5);
+    ctx.closePath();
+  };
+  const dots = () => {
+    for (const x of [-12, -1.25, 9.5]) {
+      const [dx, dy] = P(x, -5.75);
+      ctx.moveTo(dx + 2.8 * k, dy);
+      ctx.arc(dx, dy, 2.8 * k, 0, Math.PI * 2);
+    }
+  };
+  /** 剪裁成「這個形狀以外」 @param {() => void} shape */
+  const outside = (shape) => {
+    ctx.beginPath();
+    ctx.rect(cx - item.r - 4, cy - item.r - 4, item.r * 2 + 8, item.r * 2 + 8);
+    shape();
+    ctx.clip('evenodd');
+  };
+  // 圓盤（兩個框的地方挖空）
+  ctx.save();
+  outside(front);
+  outside(back);
+  ctx.beginPath();
+  ctx.arc(cx, cy, item.r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(65,165,5,0.42)';
+  ctx.fill();
+  // 外緣一圈淡淡的亮邊
+  ctx.beginPath();
+  ctx.arc(cx, cy, item.r - 0.8, 0, Math.PI * 2);
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(205,255,170,0.22)';
+  ctx.stroke();
+  ctx.restore();
+  const bubble = 'rgba(232,226,243,0.43)';
+  // 後面的小框（前面的框與它外擴的一圈都挖掉）
+  ctx.save();
+  outside(front);
+  outside(frontGrown);
+  ctx.beginPath();
+  back();
+  ctx.fillStyle = bubble;
+  ctx.fill();
+  ctx.restore();
+  // 前面的大框（三個點挖掉）
+  ctx.save();
+  outside(dots);
+  ctx.beginPath();
+  front();
+  ctx.fillStyle = bubble;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  dots();
+  ctx.fillStyle = 'rgba(55,56,48,0.41)';
+  ctx.fill();
+  if (item.open) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, item.r + 1, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = THEME.accent.mint;
+    ctx.stroke();
+  }
+}
+
+/**
  * 頂列的小圖示（自行繪製的幾何圖形）。
  * @param {CanvasRenderingContext2D} ctx
  * @param {SceneItem} item
@@ -564,27 +677,29 @@ function paintIcon(ctx, item) {
       ctx.fill();
       break;
     case 'gear': {
-      const outer = s / 2;
-      const inner = s * 0.36;
-      const teeth = 8;
-      const step = (Math.PI * 2) / teeth;
+      // 實心齒輪（量自參考畫面：齒尖半徑 22.75、齒根 15.25、中間圓孔 9.5；8 齒，齒寬齒根 8.6、齒尖 6.8）
+      const tip = s / 2;
+      const root = tip * 0.67;
+      const hole = tip * 0.42;
+      const atRoot = Math.asin((tip * 0.19) / root);
+      const atTip = Math.asin((tip * 0.15) / tip);
+      const step = Math.PI / 4;
+      const at = (/** @type {number} */ r, /** @type {number} */ a) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
       ctx.beginPath();
-      for (let i = 0; i < teeth; i++) {
+      for (let i = 0; i < 8; i++) {
         const a = i * step;
-        const pts = [[inner, a - step * 0.5], [outer, a - step * 0.22], [outer, a + step * 0.22], [inner, a + step * 0.5]];
-        pts.forEach(([r, ang], j) => {
-          const x = cx + Math.cos(ang) * r;
-          const y = cy + Math.sin(ang) * r;
-          if (i === 0 && j === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
+        const [x0, y0] = at(root, a - atRoot);
+        if (i === 0) ctx.moveTo(x0, y0);
+        else ctx.lineTo(x0, y0);
+        ctx.lineTo(...at(tip, a - atTip));
+        ctx.lineTo(...at(tip, a + atTip));
+        ctx.lineTo(...at(root, a + atRoot));
+        ctx.arc(cx, cy, root, a + atRoot, a + step - atRoot);
       }
       ctx.closePath();
-      ctx.lineWidth = Math.max(1.5, s * 0.09);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(cx, cy, s * 0.15, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.moveTo(cx + hole, cy);
+      ctx.arc(cx, cy, hole, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
       break;
     }
     case 'pin':
@@ -599,20 +714,6 @@ function paintIcon(ctx, item) {
       ctx.arc(cx, cy - s * 0.14, s * 0.12, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
-      break;
-    case 'chat':
-      // 對話框外框＋三個點
-      ctx.lineWidth = Math.max(1.5, s * 0.07);
-      roundRectPath(ctx, cx - s * 0.42, cy - s * 0.32, s * 0.84, s * 0.56, s * 0.2);
-      ctx.moveTo(cx - s * 0.2, cy + s * 0.24);
-      ctx.lineTo(cx - s * 0.3, cy + s * 0.42);
-      ctx.lineTo(cx - s * 0.02, cy + s * 0.24);
-      ctx.stroke();
-      for (const dx of [-0.2, 0, 0.2]) {
-        ctx.beginPath();
-        ctx.arc(cx + dx * s, cy - s * 0.04, s * 0.055, 0, Math.PI * 2);
-        ctx.fill();
-      }
       break;
     case 'eye':
     case 'eyeOff':

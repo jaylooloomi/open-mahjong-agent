@@ -15,6 +15,8 @@
 /** @type {import('../script.js').HandScript & Record<string, any>} */
 export const VIDEO_HAND2 = Object.freeze({
   id: 'video-hand2',
+  /** 頂列「場次」後面的編號：本沙盒自編的 14 字編號，跟影片那一行一樣寬（約 270 px） */
+  room: 'tHxNEvobLS2617',
   title: '影片第二局：對家聽牌後胡上家的五條',
   /** 第 11807 格（197.736）起是一將結束的畫面（底下一排按鈕、最終贏家面板、Loading、大廳），不屬於這一局，重播停在前一格 */
   source: { start: 112.0, end: 197.72 },

@@ -7,11 +7,13 @@
 export const FONTS = Object.freeze({
   ui: '"Microsoft JhengHei","PingFang TC","Noto Sans TC","Heiti TC",sans-serif',
   tile: '"DFKai-SB","BiauKai","KaiTi","STKaiti","Kaiti TC",serif',
+  /** 倒數數字：粗的無襯線阿拉伯數字（影片鬧鐘上的「4」筆畫約 6 px） */
+  num: 'Arial,"Helvetica Neue",Helvetica,sans-serif',
 });
 
 export const THEME = Object.freeze({
   background: Object.freeze({ outer: '#071b22', inner: '#0f3b40' }),
-  felt: Object.freeze({ center: '#1f6b5f', mid: '#17534c', edge: '#0c3133', rim: '#0a2629', line: 'rgba(212,168,75,0.22)' }),
+  felt: Object.freeze({ center: '#1f6b5f', mid: '#17534c', edge: '#0c3133', rim: '#0a2629' }),
   /** 桌框：深胡桃木色，內緣一條金線 */
   rim: Object.freeze({ top: '#6e4a30', mid: '#4b3121', bottom: '#2a1b12', highlight: 'rgba(255,224,178,0.22)', inlay: 'rgba(212,168,75,0.62)' }),
   /** 牌牆：牌背藍、側邊牌面米色；留牌整墩變暗 */
@@ -90,6 +92,6 @@ export const SEAT_LOOKS = Object.freeze([
 ]);
 
 /** 組 canvas font 字串。 */
-export function font(/** @type {number} */ size, /** @type {'ui'|'tile'} */ family = 'ui', /** @type {string|number} */ weight = 'normal') {
+export function font(/** @type {number} */ size, /** @type {'ui'|'tile'|'num'} */ family = 'ui', /** @type {string|number} */ weight = 'normal') {
   return `${weight} ${Math.round(size * 100) / 100}px ${FONTS[family]}`;
 }

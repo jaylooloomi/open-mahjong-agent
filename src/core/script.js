@@ -54,6 +54,7 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
 /**
  * @typedef {Object} HandScript
  * @property {string} id
+ * @property {string} [room]          頂列「場次」後面顯示的編號（沒有就顯示 id）
  * @property {number} dealer
  * @property {number} [roundWind]
  * @property {number} [roundHand]     這一圈的第幾局（0 東局、1 南局…；影片第二局是東風南局）
