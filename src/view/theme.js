@@ -78,12 +78,15 @@ export const THEME = Object.freeze({
 /**
  * 每個座位的原創頭像與所在地（純裝飾，跟著座位走；旁觀或換座時仍是同一個角色）。
  * 頭像是自行用幾何圖形畫的動物角色，與參考畫面的人物無關。
+ * gloom：輸了的時候卡片頭頂烏雲怎麼出來（照參考影片同一個座位的時間與位置，第一局逐格量）：
+ *   style flash = 出現那格最暗、退淡再慢慢加深（上家、對家），ramp = 0.27 秒內直接加深到底（下家）；
+ *   dy = 烏雲往下移幾 px（對家的比較低、下家的比較高），k = 深淺倍數，w = 寬度倍數（對家的比較窄）。
  */
 export const SEAT_LOOKS = Object.freeze([
-  Object.freeze({ avatar: 'cat', location: '台北市', outfit: '#3d7f9e' }),
-  Object.freeze({ avatar: 'tiger', location: '新北市', outfit: '#2f4f7f' }),
-  Object.freeze({ avatar: 'rabbit', location: '台中市', outfit: '#7b5cc0' }),
-  Object.freeze({ avatar: 'panda', location: '高雄市', outfit: '#2e8b6e' }),
+  Object.freeze({ avatar: 'cat', location: '台北市', outfit: '#3d7f9e', gloom: Object.freeze({ style: 'flash', dy: 0, k: 1, w: 1 }) }),
+  Object.freeze({ avatar: 'tiger', location: '新北市', outfit: '#2f4f7f', gloom: Object.freeze({ style: 'ramp', dy: -8, k: 0.7, w: 1 }) }),
+  Object.freeze({ avatar: 'rabbit', location: '台中市', outfit: '#7b5cc0', gloom: Object.freeze({ style: 'flash', dy: 12, k: 0.9, w: 0.85 }) }),
+  Object.freeze({ avatar: 'panda', location: '高雄市', outfit: '#2e8b6e', gloom: Object.freeze({ style: 'flash', dy: 0, k: 1, w: 1 }) }),
 ]);
 
 /** 組 canvas font 字串。 */

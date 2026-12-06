@@ -1,14 +1,16 @@
 // @ts-check
 /**
  * 胡牌之後的畫面。位置、大小、顏色與時間逐格量自參考影片第一局（97.7–110.8 秒）：
- *   winGrab    0–0.3 秒   按下自摸：提示列收起，畫面轉暗，一圈很粗的綠光從下方繞一圈；
- *                          0.25 秒綠光換成「自摸」印章，一隻手捏著發光的胡牌從桌面中間往下放
- *   winText    0.3–1.9 秒 綠色「自摸」大字（直排 → 橫排 →「自摸！」），牌放在你的手牌上、手張開往右下收；
- *                          0.6 秒起你的手牌換成整排（副露、手牌、隔開的胡牌），0.66 秒別家的手牌一起翻開
- *   winPush    1.9–2.5 秒 畫面更暗，雙手把整排牌推倒
- *   winCutIn   2.5–5.05 秒 綠色橫幅過場：名字緞帶、金色「自摸」、推倒的整排牌一高一低；白光一閃後贏家人物出現
- *   settlement 5.05–7.6 秒 紅底結算面板：戰力往上數、輸家的幣飛向贏家
- *   reveal     7.6 秒起    全開看牌
+ *   winGrab    0–0.28 秒   按下自摸：提示列收起，畫面轉暗，一圈很粗的綠光從下方繞一圈；
+ *                           0.25 秒綠光換成「自摸」印章，一隻手捏著發光的胡牌從桌面中間往下放
+ *   winText    0.28–1.78 秒 牌放到你的手牌上（一團煙往左右散開），綠色「自摸」大字逐字飛進來（直排 → 橫排 →「自摸！」），
+ *                           手張開移到牌的右邊；0.93 秒起你的手牌換成整排（副露、手牌、隔開的胡牌），0.94 秒別家的手牌一起翻開；
+ *                           最後 0.07 秒畫面亮回來、手與大字開始淡掉
+ *   winPush    1.78–2.45 秒 雙手把整排牌推倒，0.08 秒後畫面再暗下去；最後 0.1 秒下方的光亮起、贏家的整排浮起來
+ *   winCutIn   2.45–5.0 秒 綠色橫幅過場：名字緞帶、金色「自摸」、推倒的整排牌一高一低；白光一閃後贏家人物出現
+ *   settlement 5.0–7.54 秒 紅底結算面板：戰力往上數、輸家的幣飛向贏家
+ *   reveal     7.54 秒起    全開看牌
+ * （以上從按下自摸起算；別家胡的分段見 runtime/replay.js 的 WIN_STAGES。）
  * 時間由 ui.winSequence（{stage, stageAge}）帶進來；人物、元寶與手是本沙盒自己畫的，只對齊位置與大小。
  */
 import { kindOf } from '../core/tiles.js';
@@ -38,13 +40,16 @@ const clamp01 = (/** @type {number} */ v) => Math.max(0, Math.min(1, v));
 /** 各階段蓋在整個畫面上的黑色透明度（影片同一點的亮度只剩 0.29、0.09、0.21 倍） */
 export const WIN_DIM = Object.freeze({ winText: 0.71, winPush: 0.91, winCutIn: 0.91, settlement: 0.79, reveal: 0.79 });
 
-/** 「自摸」大字出現多久後，你的手牌換成整排（影片 98.6 秒） */
-const ROW_SWITCH = 0.6;
+/** 「自摸」大字那一段開始多久後，你的手牌換成整排（影片第 5891 格起是整排、前一格還是原本的手牌） */
+const ROW_SWITCH = 0.649;
 
 const WIN_WORDS = Object.freeze({ tsumo: '自摸', ron: '胡牌', robKong: '搶槓', eightFlowers: '八仙', robFlower: '搶花' });
 
 /** @param {HandResult|null|undefined} result */
 const winWord = (result) => WIN_WORDS[/** @type {keyof typeof WIN_WORDS} */ (result?.winType ?? 'ron')] ?? '胡牌';
+
+/** 印章與過場的金色大字：自摸是「自摸」，別家胡是一個「胡」字（影片第二局） @param {HandResult|null|undefined} result */
+const stampWord = (result) => (result?.winType === 'tsumo' ? '自摸' : '胡');
 
 /** 金色按鈕（結算、全開看牌左上角） @param {number} y0 @param {number} y1 */
 const goldButton = (y0, y1) => ({ kind: 'linear', x0: 0, y0, x1: 0, y1, stops: [[0, '#f6ef90'], [0.45, '#f8c42c'], [1, '#d97800']] });
@@ -110,11 +115,12 @@ function profileOf(b, seat) {
 export const WIN_ROW = Object.freeze({ x: 35, y: 583, w: 57, h: 82, edge: 14, pitch: 57, gap: 23, winGap: 30 });
 
 /**
- * 過場時推倒的整排（影片 100.8 秒：白 22、六萬 227、4 條 1065；每張 63 寬）。
+ * 過場時推倒的整排（影片 100.8 秒：白 22、六萬 227、4 條 1065；第二局 11226 格：三萬 22、五條 1065）。
+ * 整排撐滿 x 22–1127：組與組之間 gap、胡的那張前面 winGap，其餘平均分（第一局每張 63、第二局 64）。
  * 副露的頂緣 570；手牌依序往下錯開 drops（量自影片 101.5 秒），胡的那張往下 winDrop。
  */
 const CUT_IN_ROW = Object.freeze({
-  x: 22, y: 570, w: 62, h: 100, edge: 15, pitch: 63, gap: 16, winGap: 19,
+  x: 22, right: 1127, y: 570, w: 62, h: 100, edge: 15, gap: 16, winGap: 19,
   drops: Object.freeze([9, 0, 12, 6, 12, 6, 12, 6, 12, 9, 0, 12, 6]), winDrop: 12,
 });
 
@@ -154,12 +160,141 @@ function greenWord(b, x, y, text, size, gt) {
 }
 
 /**
- * 金色大字（過場的「自摸」）。
+ * 綠色「自摸」大字的動畫（影片第一局第 5857–5955 格逐格量每個字的外框，時間從 winText 開始算）：
+ * 每個字一串 [秒, 中心 x, 中心 y, 字級, 不透明]，中間線性內插（字級用字高換算：楷書字高約 0.85 字級）。
+ *   第一個字 0.1 秒起在左下淡入、往右上浮（0.27 秒到 (750,325)、字高 142），之後慢慢往下、稍微縮到 (758,382)；
+ *   第二個字 0.26 秒起在第一個字的右下淡入，0.31–0.41 秒滑到右邊 (910,354)，之後往下到 (899,411)（比第一個字低 29 px）；
+ *   （x 比量到的外框中心多 3、5 px：我們的楷書「自」比較窄、「摸」左邊比較長）
+ *   「！」0.46 秒出現在 (993,393)，往右一彈到 (1012,381)，之後往下到 (1013,420)、慢慢縮小；
+ *   1.43 秒起整組等速淡掉，1.625 秒（第 5949 格，推倒開始後 0.12 秒）沒了（扣掉同時變亮變暗的底，逐格算不透明：
+ *   第 5938 格 0.90、5941 格 0.65、5944 格 0.36、5947 格 0.13、5949 格 0.04）。
+ * 測試用的 index：0 = 兩個字還是直排、1 = 橫排、2 = 有「！」。
+ */
+export const WIN_WORD_MOTION = Object.freeze({
+  chars: Object.freeze([
+    Object.freeze([[0.097, 693, 420, 90, 0], [0.155, 703, 400, 130, 0.6], [0.189, 718, 376, 153, 1], [0.206, 728, 365, 155, 1], [0.239, 745, 339, 158, 1],
+      [0.273, 753, 325, 168, 1], [0.306, 755, 332, 165, 1], [0.373, 755, 344, 161, 1], [0.474, 757, 361, 158, 1], [0.608, 761, 383, 149, 1], [0.641, 761, 382, 151, 1]]),
+    Object.freeze([[0.256, 777, 455, 130, 0], [0.289, 790, 440, 140, 0.6], [0.306, 811, 426, 144, 1], [0.323, 821, 424, 150, 1], [0.34, 855, 393, 166, 1],
+      [0.356, 869, 386, 168, 1], [0.39, 905, 358, 172, 1], [0.407, 915, 354, 172, 1], [0.474, 912, 362, 172, 1], [0.641, 908, 386, 158, 1], [0.809, 904, 407, 151, 1], [0.892, 904, 411, 151, 1]]),
+    Object.freeze([[0.457, 985, 400, 156, 0], [0.474, 993, 393, 156, 1], [0.507, 1012, 381, 156, 1], [0.641, 1013, 393, 149, 1], [0.725, 1012, 401, 144, 1],
+      [0.809, 1012, 407, 135, 1], [0.976, 1013, 420, 132, 1]]),
+  ]),
+  /** 第二個字滑到右邊（橫排，第 5872 格起）、「！」出現（第 5880 格起）：放在前一格與這一格之間 */
+  rowAt: 0.331,
+  bangAt: 0.465,
+  fadeFrom: 1.43,
+  fadeTo: 1.625,
+});
+
+/**
+ * 一串關鍵格在 t 秒的值（t 在第一格之前回傳 null；最後一格之後停在最後一格）。
+ * @param {ReadonlyArray<ReadonlyArray<number>>} keys @param {number} t
+ */
+function keyframeAt(keys, t) {
+  if (t < keys[0][0]) return null;
+  for (let i = 1; i < keys.length; i++) {
+    const [t1] = keys[i];
+    if (t < t1) {
+      const a = keys[i - 1];
+      const k = (t - a[0]) / (t1 - a[0]);
+      return a.map((v, j) => v + (keys[i][j] - v) * k);
+    }
+  }
+  return [...keys[keys.length - 1]];
+}
+
+/**
+ * 你胡牌時的綠色大字（直排 → 橫排 → 加「！」→ 淡掉）。
+ * @param {Builder} b @param {string} word @param {number} t 從 winText 開始算的秒數 @param {number} winner
+ */
+function winWordMotion(b, word, t, winner) {
+  const M = WIN_WORD_MOTION;
+  const fade = 1 - clamp01((t - M.fadeFrom) / (M.fadeTo - M.fadeFrom));
+  if (fade <= 0) return;
+  const index = t < M.rowAt ? 0 : t < M.bangAt ? 1 : 2;
+  [...[...word].slice(0, 2), '!'].forEach((ch, i) => {
+    const k = keyframeAt(M.chars[i], t);
+    if (!k || !ch) return;
+    const [, x, y, size, alpha] = k;
+    const a = Math.round(alpha * fade * 1000) / 1000;
+    if (a <= 0) return;
+    const item = greenWord(b, Math.round(x * 10) / 10, Math.round(y * 10) / 10, ch, Math.round(size * 10) / 10, i === 0 ? { type: 'winText', label: word, area: 'win', seat: winner, index } : undefined);
+    if (a < 1) item.alpha = a;
+  });
+}
+
+/**
+ * 胡的那張牌放到桌上時的一團煙（影片第一局第 5862–5881 格，時間從 winText 開始算）：
+ * 一大團藍白的雲從牌的位置往左右散開，蓋住整排手牌和上方：0.21 秒時 x 320–919、0.31 秒時 x 159–1025、y 408–659，
+ * 比底下亮 +58 → +33（量法：跟 5884 格相比變亮 20 以上的藍白像素，0.31 秒時約 11 萬像素）；
+ * 0.32 秒起一塊一塊散掉，0.52 秒全部不見。手畫在煙上面。下面的數字是照逐格量的範圍、亮度擬合出來的。
+ */
+const PUFF = Object.freeze({
+  from: 0.155, peak: 0.2, grow: 0.16, sink: 0.32, cx: 582, w0: 70, w1: 430, h0: 60, h1: 88, r0: 87, r1: 104, cy0: 572, cy1: 541,
+  alpha: 0.2, strength: Object.freeze([[0.27, 0.7], [0.34, 0.6]]), fadeFrom: 0.32, fadeTo: 0.5, fadeFor: 0.02,
+});
+
+/** 煙的每一團：[左右（-1 左端、1 右端）, 上下（-1 上、1 下）, 大小, 濃淡, 第幾個散掉（0 最早、1 最晚）] */
+const PUFF_BLOBS = Object.freeze([
+  [0, 0, 1.15, 1, 0.1], [-0.3, 0.05, 1, 1, 0.5], [0.3, -0.05, 1, 1, 0.3],
+  [-0.85, -0.45, 0.8, 0.85, 0.7], [-0.55, -0.5, 0.9, 0.9, 0.2], [-0.25, -0.5, 0.9, 0.9, 0.9], [0.05, -0.55, 0.9, 0.9, 0.4],
+  [0.35, -0.5, 0.9, 0.9, 0.8], [0.65, -0.45, 0.85, 0.85, 0.15], [0.92, -0.4, 0.75, 0.8, 0.6],
+  [-0.95, 0.4, 0.75, 0.8, 0.35], [-0.68, 0.45, 0.85, 0.85, 0.85], [-0.4, 0.45, 0.9, 0.9, 0.05], [-0.1, 0.5, 0.9, 0.9, 0.65],
+  [0.2, 0.45, 0.9, 0.9, 0.25], [0.5, 0.45, 0.9, 0.9, 0.95], [0.78, 0.4, 0.85, 0.85, 0.45], [1, 0.35, 0.7, 0.75, 0.75],
+  [-0.62, -1.15, 0.62, 0.75, 0.55], [-0.15, -1.25, 0.7, 0.8, 0], [0.3, -1.2, 0.62, 0.75, 1], [0.75, -1.05, 0.55, 0.7, 0.3],
+].map((blob) => Object.freeze(blob)));
+
+/** 煙的整體濃度（0–1）：0.155 秒冒出、0.2 秒最濃，之後慢慢變淡。 @param {number} t */
+export function smokeStrength(t) {
+  const P = PUFF;
+  if (t < P.from) return 0;
+  if (t < P.peak) return (t - P.from) / (P.peak - P.from);
+  return polyline([[P.peak, 1], ...P.strength], t);
+}
+
+/**
+ * 這一刻還在的每一團煙（純資料，測試也用）：[x, y, 半徑, 不透明度]。
+ * @param {number} t 從 winText 開始算的秒數
+ * @returns {[number, number, number, number][]}
+ */
+export function smokeBlobs(t) {
+  const P = PUFF;
+  if (t < P.from || t >= P.fadeTo + P.fadeFor) return [];
+  const e = 1 - (1 - clamp01((t - P.from) / P.grow)) ** 2;
+  const W = P.w0 + (P.w1 - P.w0) * e;
+  const H = P.h0 + (P.h1 - P.h0) * e;
+  const R = P.r0 + (P.r1 - P.r0) * e;
+  const cy = P.cy0 + (P.cy1 - P.cy0) * clamp01((t - P.from) / P.sink);
+  const S = P.alpha * smokeStrength(t);
+  /** @type {[number, number, number, number][]} */
+  const out = [];
+  for (const [bx, by, size, k, order] of PUFF_BLOBS) {
+    const gone = P.fadeFrom + (P.fadeTo - P.fadeFrom) * order;
+    const life = t < gone ? 1 : clamp01(1 - (t - gone) / P.fadeFor);
+    const a = Math.round(S * k * life * 1000) / 1000;
+    if (a > 0) out.push([Math.round(P.cx + bx * W), Math.round(cy + by * H), Math.round(R * size), a]);
+  }
+  return out;
+}
+
+/** @param {Builder} b @param {number} t 從 winText 開始算的秒數 */
+function smokePuff(b, t) {
+  for (const [x, y, r, a] of smokeBlobs(t)) {
+    const c = (/** @type {number} */ v) => Math.round(a * v * 1000) / 1000;
+    b.push({
+      type: 'circle', cx: x, cy: y, r,
+      fill: { kind: 'radial', x0: x, y0: y, r0: 0, x1: x, y1: y, r1: r, stops: [[0, `rgba(232,240,255,${c(1)})`], [0.6, `rgba(215,228,248,${c(0.85)})`], [0.85, `rgba(185,202,232,${c(0.4)})`], [1, 'rgba(170,190,225,0)']] },
+    });
+  }
+}
+
+/**
+ * 金色大字（過場的「自摸」「胡」）：粗黑體（影片是方正的粗黑體，不是毛筆字；定位後「自」連外框寬 83、高 105），上白下金、深棕外框。
  * @param {Builder} b @param {number} x @param {number} y @param {string} text @param {number} size @param {number} [alpha]
  */
 function goldWord(b, x, y, text, size, alpha = 1) {
   const fill = { kind: 'linear', x0: 0, y0: y - size / 2, x1: 0, y1: y + size / 2, stops: [[0, '#fffbe6'], [0.45, '#ffe066'], [0.56, '#ffce05'], [1, '#e59a00']] };
-  return b.text(x, y, text, { size, weight: 900, align: 'center', family: 'tile', color: fill, stroke: '#5a2d00', strokeWidth: Math.max(4, Math.round(size * 0.08)), alpha });
+  return b.text(x, y, text, { size, weight: 900, align: 'center', family: 'ui', color: fill, stroke: '#5a2d00', strokeWidth: Math.max(4, Math.round(size * 0.08)), alpha });
 }
 
 /** 卡通手張開的手指（根部、指尖、粗細）：推牌、放下胡牌之後 */
@@ -240,19 +375,43 @@ function fist(b, P, scale) {
 
 /**
  * 自摸那隻手的路徑（量自影片 97.97–98.21 秒每格膚色的框）：按下自摸後第 15 格（0.251 秒）拳頭捏著發光的牌、
- * 指尖朝上出現在桌面中間，逐格往下滑到你的手牌；第 21 格（0.352 秒）牌已經放在桌上，手張開
- * 一邊往右下一邊歪向左上，0.606 秒收到右下角。
+ * 指尖朝上出現在桌面中間，逐格往下滑到你的手牌；第 21 格（0.352 秒）牌已經放在桌上，手張開、歪向左上，
+ * 一邊往右移，0.754 秒停在牌的右邊；推倒前（TSUMO_FADE）淡掉。
  * [按下後幾秒, 掌心 x, 掌心 y, 角度]（掌心 = 框的中間往右 14.5、指尖往下 195；發光的牌在掌心左 43、上 160）
  */
 const GRAB_PATH = Object.freeze(/** @type {Array<[number, number, number, number]>} */ ([
   [0.251, 621, 355, 0], [0.268, 621, 371, 0], [0.285, 622, 429, 0], [0.301, 622.5, 456, 0], [0.318, 623.5, 548, 0], [0.335, 623.5, 575, 0],
   [0.352, 639, 668, -0.05], [0.368, 641.5, 694, -0.08], [0.385, 657, 714, -0.12], [0.402, 660, 714, -0.15],
-  [0.419, 678.5, 749, -0.2], [0.452, 694.5, 747, -0.25], [0.606, 790, 705, -0.45],
+  // 放下牌後手張開、往右移（第 5860–5904 格每格膚色的框反推：0.452 秒 x 526–800、上緣 509，0.754 秒起停在 x 615–859、上緣 521–535）
+  [0.419, 668, 676, -0.6], [0.435, 669, 668, -0.65], [0.452, 672, 652, -0.75], [0.502, 683, 646, -0.75], [0.553, 703, 650, -0.7],
+  [0.603, 719, 656, -0.65], [0.653, 740, 666, -0.6], [0.703, 755, 670, -0.6], [0.754, 758, 674, -0.6], [0.854, 757, 676, -0.65],
+  [1.005, 760, 684, -0.65], [1.156, 761, 685, -0.65],
 ]));
 /** 手的大小與手腕長度（張開之後手腕伸出畫面） */
 const GRAB_HAND = Object.freeze({ scale: 1.4, wrist: 110 });
 /** 胡的那張放到桌上的時間（影片第 5855 格還捏在手上、第 5856 格已經在桌上） */
 const GRAB_PLACE = 0.345;
+
+/**
+ * 你自摸時畫面變暗的程度（時間從 winText 開始算，跨過推倒那一格；影片第一局逐格量桌面亮度：沒變暗 157.6）：
+ *   「自摸」大字時 0.71（亮度 48）；1.437 秒（第 5938 格）起畫面亮回來，1.529 秒（第 5943 格）只剩 0.31（亮度 108）；
+ *   推倒（第 5942 格）之後 1.588 秒（第 5947 格）起再暗下去，1.730 秒（第 5955 格）到 0.91（亮度 15）。
+ */
+const TSUMO_DIM = Object.freeze([[0, 0.71], [1.437, 0.71], [1.529, 0.31], [1.588, 0.31], [1.73, 0.91]]);
+/** 自摸那隻手淡掉（時間從 winText 開始算：第 5938 格起變淡，第 5947 格沒了） */
+const TSUMO_FADE = Object.freeze({ from: 1.437, to: 1.588 });
+
+/**
+ * 自摸那隻手（推倒前淡掉）。
+ * @param {Builder} b @param {number} age 按下自摸後幾秒 @param {number} textAge 從 winText 開始算的秒數
+ */
+function fadingGrabHand(b, age, textAge) {
+  const a = 1 - clamp01((textAge - TSUMO_FADE.from) / (TSUMO_FADE.to - TSUMO_FADE.from));
+  if (a <= 0) return;
+  const from = b.items.length;
+  grabHand(b, age);
+  if (a < 1) for (const it of b.items.slice(from)) it.alpha = Math.round(a * 1000) / 1000;
+}
 
 /**
  * 自摸那隻手：按下自摸後 age 秒的位置（還沒出現回 null）。
@@ -287,23 +446,32 @@ const WIN_SWIRL = Object.freeze({ cx: 575, cy: 510, rx: 85, ry: 80, ix: 592, iy:
 const WIN_STAMP = Object.freeze({ cx: 574, cy: 515, r: 87, from: 0.251, to: 0.888, words: /** @type {number[][]} */ ([[545, 471, 80], [607, 524, 78]]) });
 const WIN_GREEN = '#22d979';
 
+/**
+ * 綠光的弧：外緣、內緣兩個橢圓之間，從 from° 順時針畫到 to°（0° 朝右）。
+ * @param {Builder} b @param {{cx:number, cy:number, rx:number, ry:number, ix:number, iy:number, irx:number, iry:number}} S
+ * @param {number} from @param {number} to @param {any} gt
+ */
+function swirlArc(b, S, from, to, gt) {
+  /** @type {number[][]} */
+  const outer = [];
+  /** @type {number[][]} */
+  const inner = [];
+  for (let deg = from; ; deg = Math.min(to, deg + 6)) {
+    const a = (deg * Math.PI) / 180;
+    outer.push([S.cx + S.rx * Math.cos(a), S.cy + S.ry * Math.sin(a)]);
+    inner.push([S.ix + S.irx * Math.cos(a), S.iy + S.iry * Math.sin(a)]);
+    if (deg >= to) break;
+  }
+  return b.push({ type: 'polygon', points: [...outer, ...inner.reverse()], fill: WIN_GREEN, gt });
+}
+
 /** 綠光或印章（畫在變暗之前） @param {Builder} b @param {number} age 按下自摸後幾秒 @param {string} word */
 function winGlow(b, age, word) {
   if (age >= WIN_STAMP.to) return;
   if (age < WIN_STAMP.from) {
     const S = WIN_SWIRL;
     const to = S.to0 + (S.to - S.to0) * clamp01(age / S.grow);
-    /** @type {number[][]} */
-    const outer = [];
-    /** @type {number[][]} */
-    const inner = [];
-    for (let deg = S.from; ; deg = Math.min(to, deg + 6)) {
-      const a = (deg * Math.PI) / 180;
-      outer.push([S.cx + S.rx * Math.cos(a), S.cy + S.ry * Math.sin(a)]);
-      inner.push([S.ix + S.irx * Math.cos(a), S.iy + S.iry * Math.sin(a)]);
-      if (deg >= to) break;
-    }
-    b.push({ type: 'polygon', points: [...outer, ...inner.reverse()], fill: WIN_GREEN, gt: { type: 'winGlow', label: 'swirl', area: 'win', seat: null, index: 0 } });
+    swirlArc(b, S, S.from, to, { type: 'winGlow', label: 'swirl', area: 'win', seat: null, index: 0 });
     return;
   }
   const M = WIN_STAMP;
@@ -335,6 +503,181 @@ function ingot(b, cx, cy) {
   }
 }
 
+/**
+ * 別家胡：贏家位置的綠圈與「胡」字（影片第二局對家胡，第 11082–11133 格逐格量）。
+ * 綠圈跟自摸的綠光同一個形狀（右下留缺口）：0.084 秒出現，0.168 秒內尾端從 240° 長到 370°，之後不動；
+ * 0.301 秒起圈裡的「胡」字放大出現（0.134 秒到全尺寸，連外框約 110×117、中心 (577,228)），
+ * 0.938 秒（第 11134 格）跟綠圈一起消失。對家的位置量自影片；你與左右兩家還沒有影片可量，先放在各自的牌附近。
+ */
+export const RON_RING = Object.freeze({
+  from: 0.084, grow: 0.168, wordAt: 0.301, wordGrow: 0.134, to: 0.938,
+  spots: Object.freeze([
+    { cx: 575, cy: 510, rx: 85, ry: 80, ix: 592, iy: 513, irx: 50, iry: 43, wx: 578, wy: 502, size: 112 },
+    { cx: 905, cy: 330, rx: 86.5, ry: 76.5, ix: 922, iy: 343.5, irx: 60, iry: 46, wx: 908, wy: 322, size: 112 },
+    { cx: 574.5, cy: 236.5, rx: 86.5, ry: 76.5, ix: 591.5, iy: 250, irx: 60, iry: 46, wx: 577, wy: 228, size: 112 },
+    { cx: 245, cy: 330, rx: 86.5, ry: 76.5, ix: 262, iy: 343.5, irx: 60, iry: 46, wx: 248, wy: 322, size: 112 },
+  ]),
+});
+
+/**
+ * 別家胡時你的整排躺平之後（第 11128 格起）：畫面 0.021–0.219 秒轉暗到 0.08 倍（躺平的牌蓋在暗的上面、不變暗），
+ * 0.56 秒（第 11162 格）起放射光與贏家的整排從底下浮現、躺平的牌淡掉，0.67 秒進過場。
+ */
+const RON_PUSH = Object.freeze({ dimFrom: 0.021, dimTo: 0.219, dim: 0.92, riseFrom: 0.56, riseTo: 0.67 });
+
+/**
+ * 自摸推倒的最後（影片第一局第 5975–5981 格，時間從推倒開始算）：橫幅出來前 0.1 秒，下方中間的光先亮起、
+ * 贏家的整排浮起來，0.562–0.611 秒淡入到一半（整排牌面亮度 11 → 75，過場開始後才到 150；光是過場時的 0.4 倍），推倒的那排還在。
+ */
+export const TSUMO_RISE = Object.freeze({ from: 0.562, to: 0.611, row: 0.5, rays: 0.4 });
+
+/**
+ * 過場的時間（秒，從過場開始算）。兩局版面一樣，差在：
+ *   tsumo（第一局）：橫幅、上下灰線與名字緞帶 0.075–0.26 秒一起淡入（第 5986–5997 格；之前只看得到巨大的金字與底下的桌面）；
+ *     0.75–1.3 秒載入小圈，1.05 秒白光一閃之後贏家人物才出現，1.4 秒起粉紅光。
+ *   ron（第二局）：橫幅 0.13–0.28 秒從右邊滑進來；贏家人物與名字緞帶 0.1 秒起淡入（0.43 秒全出來）、
+ *     0.43–0.55 秒人物背後亮一下黃光、0.97 秒起一直有黃光；1.07、1.21 秒各白光一閃（0.1 秒、最亮 +0.36）；
+ *     藍色光圈 0.33 秒起。
+ *   金色大字的大小與殘影見 CUT_IN_WORD 與各局的 word。
+ */
+const CUT_IN = Object.freeze({
+  tsumo: Object.freeze({
+    bannerIn: null, bannerFade: [0.075, 0.26], avatarAt: 1.3, avatarFade: 0, ribbonFade: 0, spinner: [0.75, 1.3],
+    flashes: [[1.05, 1.15, 0.3, false]], rings: [[0.45, 0.85], [1.3, Infinity]],
+    glow: { color: '255,140,220', from: 1.4, burst: null },
+    word: Object.freeze({ size: 104, y: 415, s0: 900, t1: 0.31, s1: 390, end: 0.453, echo: [0.435, 0.27] }),
+  }),
+  ron: Object.freeze({
+    bannerIn: [0.13, 0.28], bannerFade: null, avatarAt: 0.1, avatarFade: 0.33, ribbonFade: 0.15, spinner: null,
+    flashes: [[1.072, 1.172, 0.36, true], [1.206, 1.306, 0.36, true]], rings: [[0.33, Infinity]],
+    glow: { color: '255,214,80', from: 0.97, burst: [0.43, 0.55] },
+    word: Object.freeze({ size: 127, y: 401, s0: 1670, t1: 0.27, s1: 695, end: 0.471, echo: [0.478, 0.33] }),
+  }),
+});
+
+/**
+ * 過場的金色大字（兩局逐格量，各局的 word）：字的中心一直在定位處（x 667，y 是 word.y），分兩段縮：
+ *   0–t1 秒從字級 s0 慢慢（等速）縮到 s1，t1–end 秒照平方曲線縮到定位字級 size；
+ *   第一局「自摸」（「自」連外框的高約 0.96 字級）：第 5983 格約 900、5994 格約 560、6000 格約 390、6002 格 275、6004 格 189、6006 格約 130，定位 104；
+ *   第二局「胡」（連外框的寬約 0.94 字級）：第 11185 格字框寬 533、11187 格 385、11189 格 272、11191 格 178、11193 格 140，定位 116×117、中心 (665,402)（字級 127）。
+ * 一開始只有 0.4 不透明（看得到底下的人物與牌，經過的牌被染黃），0.17–0.33 秒等速變成不透明。
+ * 兩個字的字距是字級的 pitch 倍：定位時 1.04，縮的時候拉開到約 1.3（第 6002 格兩字中心 500 與 847、6004 格 556 與 788），
+ *   巨大時約 1.15（第 5983 格「自」的右邊一豎在 430–540、「摸」的提手旁一豎在 940–1020）。
+ * 落定時（word.echo：開始、秒數）一個白色殘影從原大放大到兩倍、同時淡掉（第一局第 6008–6023 格、第二局第 11196–11215 格）。
+ */
+const CUT_IN_WORD = Object.freeze({ x: 667, alpha: 0.4, from: 0.17, to: 0.33, echoAlpha: 0.6, echoGrow: 1.05 });
+
+/** 兩個字的字距（字級的倍數）：定位 1.04、縮的時候 1.3、巨大時 1.15 @param {number} size @param {number} final */
+function wordPitch(size, final) {
+  return 1.04 + 0.26 * clamp01((size - final) / 75) - 0.15 * clamp01((size - 300) / 300);
+}
+
+/**
+ * 過場金色大字在 t 秒的字級。
+ * @param {{size:number, s0:number, t1:number, s1:number, end:number}} W @param {number} t
+ */
+export function cutInWordSize(W, t) {
+  if (t < W.t1) return W.s0 + (W.s1 - W.s0) * clamp01(t / W.t1);
+  const u = clamp01((W.end - t) / (W.end - W.t1));
+  return W.size + (W.s1 - W.size) * u * u;
+}
+
+/**
+ * 別家胡：贏家位置的綠圈與「胡」字（畫在變暗之前）。
+ * @param {Builder} b @param {number} age 胡牌後幾秒 @param {string} word @param {number} seat 贏家
+ */
+function ronRing(b, age, word, seat) {
+  const R = RON_RING;
+  if (age < R.from || age >= R.to) return;
+  const S = R.spots[b.positionOf(seat)] ?? R.spots[L.POSITION.TOP];
+  const to = 240 + 130 * clamp01((age - R.from) / R.grow);
+  swirlArc(b, S, 80, to, { type: 'winGlow', label: 'ring', area: 'win', seat, index: 0 });
+  if (age < R.wordAt) return;
+  const k = clamp01((age - R.wordAt) / R.wordGrow);
+  const size = Math.round(S.size * (0.55 + 0.45 * k) * 10) / 10;
+  const fill = { kind: 'linear', x0: 0, y0: S.wy - size / 2, x1: 0, y1: S.wy + size / 2, stops: [[0, '#f8ffe8'], [0.45, '#e2fa96'], [1, '#97de36']] };
+  const item = b.text(S.wx, S.wy, word, { size, weight: 900, align: 'center', family: 'tile', color: fill, stroke: '#0c3a10', strokeWidth: Math.round(size * 0.1), alpha: Math.min(1, 0.4 + k) });
+  item.gt = { type: 'winText', label: word, area: 'win', seat, index: 0 };
+}
+
+/**
+ * 推倒的整排：躺平的牌，上半是牌背、下半是牌面那一側（影片兩局都是 17 張、從 x 45 起）。
+ * @param {Builder} b @param {number} seat @param {number} [alpha]
+ */
+function pushBand(b, seat, alpha = 1) {
+  const n = 17;
+  const pitch = 1060 / n;
+  const T = THEME.tile;
+  for (let i = 0; i < n; i++) {
+    const item = b.push({
+      type: 'roundRect', x: 45 + i * pitch, y: 631, w: pitch - 1.5, h: 30, r: 4,
+      fill: { kind: 'linear', x0: 0, y0: 631, x1: 0, y1: 661, stops: [[0, T.backLight], [0.46, T.back], [0.5, T.face], [1, T.faceShade]] },
+      stroke: 'rgba(20,30,40,0.55)', lineWidth: 1,
+      ...(i === 0 ? { gt: { type: 'pushRow', label: String(n), area: 'win', seat, index: 0 } } : {}),
+    });
+    if (alpha < 1) item.alpha = Math.round(alpha * 1000) / 1000;
+  }
+}
+
+/** 從下方中間放射的光 @param {Builder} b @param {number} alpha */
+function cutInRays(b, alpha) {
+  const a = Math.round(alpha * 1000) / 1000;
+  for (let i = 0; a > 0 && i < 9; i++) {
+    const r = -Math.PI * (0.18 + 0.08 * i);
+    const a0 = r - 0.025;
+    const a1 = r + 0.025;
+    b.push({ type: 'polygon', points: [[575, 700], [575 + Math.cos(a0) * 260, 700 + Math.sin(a0) * 260], [575 + Math.cos(a1) * 260, 700 + Math.sin(a1) * 260]], fill: `rgba(255,255,255,${a})` });
+  }
+}
+
+/**
+ * 過場的金色大字（時間與大小見 CUT_IN_WORD）。
+ * @param {Builder} b @param {typeof CUT_IN.tsumo} C @param {string} big @param {number} t 過場開始後幾秒 @param {number} winner
+ */
+function cutInWord(b, C, big, t, winner) {
+  const W = CUT_IN_WORD;
+  const D = C.word;
+  const size = Math.round(cutInWordSize(D, t) * 10) / 10;
+  const u = clamp01((t - W.from) / (W.to - W.from));
+  const alpha = Math.round((W.alpha + (1 - W.alpha) * u) * 1000) / 1000;
+  const chars = [...big];
+  const place = (/** @type {number} */ i, /** @type {number} */ pitch) => [W.x + (i - (chars.length - 1) / 2) * pitch, D.y];
+  chars.forEach((ch, i) => {
+    const [x, y] = place(i, size * wordPitch(size, D.size));
+    const item = goldWord(b, x, y, ch, size, alpha);
+    if (i === 0) item.gt = { type: 'cutInText', label: big, area: 'win', seat: winner, index: 0 };
+  });
+  const [e0, e1] = D.echo;
+  if (t < e0 || t >= e0 + e1) return;
+  const e = (t - e0) / e1;
+  const grow = 1 + W.echoGrow * e;
+  const echoSize = Math.round(D.size * grow * 10) / 10;
+  chars.forEach((ch, i) => {
+    const [x, y] = place(i, D.size * 1.04 * grow);
+    b.text(x, y, ch, { size: echoSize, weight: 900, align: 'center', family: 'ui', color: '#ffffff', stroke: '#8a8a8a', strokeWidth: Math.max(4, Math.round(echoSize * 0.08)), alpha: Math.round(W.echoAlpha * (1 - e) * 1000) / 1000 });
+  });
+}
+
+/**
+ * 過場時贏家推倒的整排：副露排齊，手牌一張高一張低；整排撐滿 x 22–1127（兩局逐格量：第一局有一組副露，
+ * 每張間距 63；第二局沒有副露，每張間距 64），出現時往上移 3 px 定位。
+ * @param {Builder} b @param {HandResult} result @param {number} seat @param {number} settle @param {number} [alpha]
+ */
+function cutInRow(b, result, seat, settle, alpha = 1) {
+  const set = revealedSet(result, seat);
+  if (!set) return;
+  const G = CUT_IN_ROW;
+  const n = set.melds.length * 3 + set.concealed.length + (set.win != null ? 1 : 0);
+  const gaps = set.melds.length * G.gap + (set.win != null ? G.winGap : 0);
+  const pitch = (G.right - G.x - G.w - gaps) / Math.max(1, n - 1);
+  let k = 0;
+  rowSlots(set, { pitch, gap: G.gap, winGap: G.winGap }).forEach((s, i) => {
+    const drop = s.group === 'meld' ? 0 : s.group === 'win' ? G.winDrop : G.drops[k++ % G.drops.length];
+    const item = b.tile({ x: G.x + s.at, y: G.y + drop + settle - (s.raised ? 16 : 0), w: G.w, h: G.h }, s.id, 'flat', { edge: G.edge, area: 'cutInRow', seat, index: i });
+    if (alpha < 1) item.alpha = Math.round(alpha * 1000) / 1000;
+  });
+}
+
 /** @param {Builder} b */
 export function winOverlay(b) {
   const w = b.ui.winSequence;
@@ -342,9 +685,15 @@ export function winOverlay(b) {
   if (!w || !result || result.type !== 'win') return;
   const word = winWord(result);
   const t = w.stageAge ?? 0;
-  const winner = result.winner;
-  // 按下自摸後幾秒（winGrab 從 0 起算）
+  const winner = /** @type {number} */ (result.winner);
+  const ron = w.kind === 'ron';
+  // 胡牌後幾秒（winGrab 從 0 起算）
   const age = w.age ?? (w.stage === 'winGrab' ? t : t + 0.28);
+  if (w.stage === 'winShow') {
+    // 別家胡：四家攤牌，贏家位置繞一圈綠光、出「胡」字（畫面不變暗）
+    ronRing(b, age, stampWord(result), winner);
+    return;
+  }
   if (w.stage === 'winGrab') {
     winGlow(b, age, word);
     dim(b, WIN_DIM.winText * clamp01(t / 0.2));
@@ -353,119 +702,124 @@ export function winOverlay(b) {
   }
   if (w.stage === 'winText') {
     winGlow(b, age, word);
-    dim(b, WIN_DIM.winText);
+    dim(b, polyline(TSUMO_DIM, t));
+    smokePuff(b, t);
     // 胡的那張牌放到桌上（剛放下時發白光）
     if (result.tile != null && age >= GRAB_PLACE) {
       const glow = t < 0.45;
       b.tile({ x: 541, y: glow ? 535 : 541, w: 66, h: 93 }, result.tile, 'flat', { edge: 13, area: 'win', seat: winner, index: 0 });
       if (glow) b.push({ type: 'roundRect', x: 541, y: 535, w: 66, h: 93, r: 7, fill: 'rgba(255,255,255,0.7)', shadow: { color: 'rgba(210,240,255,0.95)', blur: 26, x: 0, y: 0 } });
     }
-    grabHand(b, age);
-    const gt = (/** @type {number} */ index) => ({ type: 'winText', label: word, area: 'win', seat: winner, index });
-    if (t < 0.4) {
-      greenWord(b, 753, 322, word[0], 140, gt(0));
-      greenWord(b, 808, 415, word[1] ?? '', 140);
-    } else if (t < 0.6) {
-      greenWord(b, 840, 361, word, 140, gt(1));
-    } else {
-      greenWord(b, 845, 383, word, 150, gt(2));
-      greenWord(b, 1006, 383, '!', 130);
+    fadingGrabHand(b, age, t);
+    winWordMotion(b, word, t, winner);
+    return;
+  }
+  const viewer = b.viewer < 0 ? 0 : b.viewer;
+  if (w.stage === 'winPush' && ron) {
+    // 別家胡：綠圈與「胡」字留到 0.938 秒（跟著變暗），你的整排躺平、蓋在暗的上面；最後贏家的整排浮現
+    ronRing(b, age, stampWord(result), winner);
+    const P = RON_PUSH;
+    dim(b, P.dim * clamp01((t - P.dimFrom) / (P.dimTo - P.dimFrom)));
+    const rise = clamp01((t - P.riseFrom) / (P.riseTo - P.riseFrom));
+    if (rise < 1) pushBand(b, viewer, 1 - rise);
+    if (rise > 0) {
+      cutInRays(b, 0.22 * rise);
+      cutInRow(b, result, winner, 3, rise);
     }
+    disclaimer(b);
     return;
   }
   if (w.stage === 'winPush') {
-    dim(b, WIN_DIM.winText + (WIN_DIM.winPush - WIN_DIM.winText) * clamp01(t / 0.15));
-    // 整排牌被推倒：躺平的牌，上半是牌背、下半是牌面那一側
-    const viewer = b.viewer < 0 ? 0 : b.viewer;
-    const set = revealedSet(result, viewer);
-    const n = set ? rowSlots(set, WIN_ROW).filter((s) => !s.raised).length : 17;
-    const pitch = Math.min(62.4, 1060 / Math.max(1, n));
-    const T = THEME.tile;
-    for (let i = 0; i < n; i++) {
-      b.push({
-        type: 'roundRect', x: 45 + i * pitch, y: 631, w: pitch - 1.5, h: 30, r: 4,
-        fill: { kind: 'linear', x0: 0, y0: 631, x1: 0, y1: 661, stops: [[0, T.backLight], [0.46, T.back], [0.5, T.face], [1, T.faceShade]] },
-        stroke: 'rgba(20,30,40,0.55)', lineWidth: 1,
-        ...(i === 0 ? { gt: { type: 'pushRow', label: String(n), area: 'win', seat: viewer, index: 0 } } : {}),
-      });
+    // 從 winText 開始算的秒數：變暗、綠色大字與手的淡出都跨過推倒那一格
+    const textAge = (w.age ?? 0) - (w.starts?.winText ?? 0.28);
+    dim(b, polyline(TSUMO_DIM, textAge));
+    winWordMotion(b, word, textAge, winner);
+    // 整排牌被推倒：躺平的牌，上半是牌背、下半是牌面那一側；左右兩隻手把牌推倒
+    pushBand(b, viewer);
+    // 橫幅出來前：光先亮起、贏家的整排浮起來淡入到一半
+    const R = TSUMO_RISE;
+    const rise = clamp01((t - R.from) / (R.to - R.from));
+    if (rise > 0) {
+      cutInRays(b, 0.22 * R.rays * rise);
+      cutInRow(b, result, winner, 3, R.row * rise);
     }
+    fadingGrabHand(b, age, textAge);
     cartoonHand(b, { x: -22, y: 668, angle: Math.PI / 2, scale: 0.85 });
     cartoonHand(b, { x: L.WIDTH + 22, y: 652, angle: -Math.PI / 2, scale: 0.85, flip: true });
     disclaimer(b);
     return;
   }
   if (w.stage === 'winCutIn') {
+    const C = ron ? CUT_IN.ron : CUT_IN.tsumo;
+    const big = stampWord(result);
     dim(b, WIN_DIM.winCutIn);
-    // 從下方中間放射的光（影片 100.2–101.0，之後淡掉）
-    const rays = Math.round(220 * (1 - clamp01((t - 0.6) / 0.2))) / 1000;
-    for (let i = 0; rays > 0 && i < 9; i++) {
-      const a = -Math.PI * (0.18 + 0.08 * i);
-      const a0 = a - 0.025;
-      const a1 = a + 0.025;
-      b.push({ type: 'polygon', points: [[575, 700], [575 + Math.cos(a0) * 260, 700 + Math.sin(a0) * 260], [575 + Math.cos(a1) * 260, 700 + Math.sin(a1) * 260]], fill: `rgba(255,255,255,${rays})` });
+    // 從下方中間放射的光（影片第一局 100.2–101.0、第二局從推牌最後就開始，0.6 秒起淡掉）
+    cutInRays(b, 0.22 * (1 - clamp01((t - 0.6) / 0.2)));
+    // 綠色橫幅與上下兩條灰線（別家胡時從右邊滑進來，自摸時淡入）
+    const slide = C.bannerIn ? Math.round(L.WIDTH * (1 - clamp01((t - C.bannerIn[0]) / (C.bannerIn[1] - C.bannerIn[0])))) : 0;
+    const shown = C.bannerFade ? clamp01((t - C.bannerFade[0]) / (C.bannerFade[1] - C.bannerFade[0])) : 1;
+    if (slide < L.WIDTH && shown > 0) {
+      const from = b.items.length;
+      b.push({ type: 'rect', x: slide, y: 286, w: L.WIDTH, h: 10, fill: 'rgba(140,140,140,0.8)' });
+      b.push({ type: 'rect', x: slide, y: 484, w: L.WIDTH, h: 9, fill: 'rgba(140,140,140,0.8)' });
+      b.push({
+        type: 'rect', x: slide, y: 308, w: L.WIDTH, h: 164,
+        fill: { kind: 'linear', x0: 0, y0: 308, x1: 0, y1: 472, stops: [[0, '#6f8a65'], [0.06, '#a4e17d'], [0.14, '#c8ebad'], [0.5, '#eef8e4'], [0.86, '#c8ebad'], [0.94, '#a4d585'], [1, '#676d5e']] },
+        gt: { type: 'banner', label: big, area: 'win', seat: winner, index: 0 },
+      });
+      if (shown < 1) for (const it of b.items.slice(from)) it.alpha = Math.round(shown * 1000) / 1000;
     }
-    // 綠色橫幅與上下兩條灰線
-    b.push({ type: 'rect', x: 0, y: 286, w: L.WIDTH, h: 10, fill: 'rgba(140,140,140,0.8)' });
-    b.push({ type: 'rect', x: 0, y: 484, w: L.WIDTH, h: 9, fill: 'rgba(140,140,140,0.8)' });
-    b.push({
-      type: 'rect', x: 0, y: 308, w: L.WIDTH, h: 164,
-      fill: { kind: 'linear', x0: 0, y0: 308, x1: 0, y1: 472, stops: [[0, '#6f8a65'], [0.06, '#a4e17d'], [0.14, '#c8ebad'], [0.5, '#eef8e4'], [0.86, '#c8ebad'], [0.94, '#a4d585'], [1, '#676d5e']] },
-      gt: { type: 'banner', label: word, area: 'win', seat: winner, index: 0 },
-    });
-    // 橫幅中間的藍色光圈（影片 100.65–101.05、101.5 起）
-    if ((t >= 0.45 && t < 0.85) || t >= 1.3) {
+    // 橫幅中間的藍色光圈
+    if (C.rings.some(([from, to]) => t >= from && t < to)) {
       b.push({ type: 'ellipse', cx: 690, cy: 412, rx: 305, ry: 54, fill: 'rgba(96,108,255,0.2)' });
       b.push({ type: 'ellipse', cx: 690, cy: 412, rx: 262, ry: 40, fill: 'rgba(130,145,255,0.22)', stroke: 'rgba(180,192,255,0.8)', lineWidth: 5 });
     }
     ingot(b, 672, 250);
-    // 白光一閃之後，贏家的人物出現在緞帶上方（影片 101.5 秒起，101.6 起周圍有粉紅光）
-    const p = profileOf(b, /** @type {number} */ (winner));
-    if (t >= 1.3) {
-      if (t >= 1.4) b.push({ type: 'circle', cx: 215, cy: 195, r: 155, fill: { kind: 'radial', x0: 215, y0: 195, r0: 20, x1: 215, y1: 195, r1: 155, stops: [[0, 'rgba(255,140,220,0.55)'], [1, 'rgba(255,140,220,0)']] } });
-      const look = SEAT_LOOKS[/** @type {number} */ (winner)] ?? SEAT_LOOKS[0];
-      b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: 215, cy: 205, r: 105, mood: 'happy', active: false, facing: 0, gt: { type: 'winnerArt', label: p.name, area: 'win', seat: winner, index: 0 } });
+    // 贏家的人物：自摸是白光一閃之後才出現，別家胡一開始就淡入；背後的光（第一局粉紅、第二局黃色）
+    const p = profileOf(b, winner);
+    if (t >= C.avatarAt) {
+      const G = C.glow;
+      const burst = G.burst && t >= G.burst[0] && t < G.burst[1] ? 1 - Math.abs((t - (G.burst[0] + G.burst[1]) / 2) / ((G.burst[1] - G.burst[0]) / 2)) : 0;
+      const glow = Math.max(t >= G.from ? 0.55 : 0, burst * 0.85);
+      if (glow > 0) b.push({ type: 'circle', cx: 215, cy: 195, r: 155, fill: { kind: 'radial', x0: 215, y0: 195, r0: 20, x1: 215, y1: 195, r1: 155, stops: [[0, `rgba(${G.color},${Math.round(glow * 100) / 100})`], [1, `rgba(${G.color},0)`]] } });
+      const look = SEAT_LOOKS[winner] ?? SEAT_LOOKS[0];
+      const art = b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: 215, cy: 205, r: 105, mood: 'happy', active: false, facing: 0, gt: { type: 'winnerArt', label: p.name, area: 'win', seat: winner, index: 0 } });
+      const fade = C.avatarFade > 0 ? clamp01((t - C.avatarAt) / C.avatarFade) : 1;
+      if (fade < 1) art.alpha = Math.round(fade * 1000) / 1000;
     }
-    // 名字緞帶
-    b.push({ type: 'polygon', points: [[8, 350], [66, 350], [66, 420], [8, 420], [28, 385]], fill: '#7a0006', stroke: '#e8b84a', lineWidth: 2 });
-    b.push({ type: 'polygon', points: [[397, 350], [339, 350], [339, 420], [397, 420], [377, 385]], fill: '#7a0006', stroke: '#e8b84a', lineWidth: 2 });
-    b.push({
-      type: 'roundRect', x: 38, y: 362, w: 325, h: 88, r: 8,
-      fill: { kind: 'linear', x0: 0, y0: 362, x1: 0, y1: 450, stops: [[0, '#d0161c'], [1, '#7e000a']] }, stroke: '#ffd86a', lineWidth: 3,
-      gt: { type: 'ribbon', label: p.name, area: 'win', seat: winner, index: 0 },
-    });
-    b.text(201, 397, p.name, { size: 22, weight: 'bold', align: 'center', color: '#ffffff' });
-    if (p.title) b.text(201, 431, p.title, { size: 19, weight: 'bold', align: 'center', color: '#ffd84a' });
-    // 金色「自摸」：一開始蓋滿畫面，0.5 秒內縮回橫幅中間（影片 100.7 秒：字級 104、兩字中心 613 與 721）
-    const k = clamp01(t / 0.5);
-    const size = 104 + 620 * Math.pow(1 - k, 1.2);
-    const chars = [...word];
-    chars.forEach((ch, i) => {
-      const x = 600 + 67 * k + (i - (chars.length - 1) / 2) * size * 1.04;
-      const item = goldWord(b, x, 383 + 32 * k, ch, size, 0.55 + 0.45 * k);
-      if (i === 0) item.gt = { type: 'cutInText', label: word, area: 'win', seat: winner, index: 0 };
-    });
-    // 推倒後的整排牌：副露排齊，手牌一張高一張低（影片 100.6–102.75 秒整排不動），出現時往上移 3 px 定位
-    const viewer = b.viewer < 0 ? 0 : b.viewer;
-    const set = revealedSet(result, viewer);
-    if (set) {
-      const G = CUT_IN_ROW;
-      const settle = 3 * (1 - clamp01(t / 0.4));
-      let k = 0;
-      rowSlots(set, G).forEach((s, i) => {
-        const drop = s.group === 'meld' ? 0 : s.group === 'win' ? G.winDrop : G.drops[k++ % G.drops.length];
-        b.tile({ x: G.x + s.at, y: G.y + drop + settle - (s.raised ? 16 : 0), w: G.w, h: G.h }, s.id, 'flat', { edge: G.edge, area: 'cutInRow', seat: viewer, index: i });
+    // 名字緞帶（別家胡時跟人物一起淡入，自摸時跟橫幅一起淡入）
+    const ribbon = C.bannerFade ? shown : C.ribbonFade > 0 ? clamp01((t - C.avatarAt + 0.02) / C.ribbonFade) : 1;
+    if (ribbon > 0) {
+      const from = b.items.length;
+      b.push({ type: 'polygon', points: [[8, 350], [66, 350], [66, 420], [8, 420], [28, 385]], fill: '#7a0006', stroke: '#e8b84a', lineWidth: 2 });
+      b.push({ type: 'polygon', points: [[397, 350], [339, 350], [339, 420], [397, 420], [377, 385]], fill: '#7a0006', stroke: '#e8b84a', lineWidth: 2 });
+      b.push({
+        type: 'roundRect', x: 38, y: 362, w: 325, h: 88, r: 8,
+        fill: { kind: 'linear', x0: 0, y0: 362, x1: 0, y1: 450, stops: [[0, '#d0161c'], [1, '#7e000a']] }, stroke: '#ffd86a', lineWidth: 3,
+        gt: { type: 'ribbon', label: p.name, area: 'win', seat: winner, index: 0 },
       });
+      b.text(201, 397, p.name, { size: 22, weight: 'bold', align: 'center', color: '#ffffff' });
+      if (p.title) b.text(201, 431, p.title, { size: 19, weight: 'bold', align: 'center', color: '#ffd84a' });
+      if (ribbon < 1) for (const it of b.items.slice(from)) it.alpha = Math.round(ribbon * 1000) / 1000;
     }
+    // 推倒後贏家的整排（影片第一局 100.6–102.75 秒整排不動），出現時往上移 3 px 定位
+    cutInRow(b, result, winner, ron ? 0 : 3 * (1 - clamp01(t / 0.4)));
     disclaimer(b);
-    // 載入中的小圈（影片 100.95–101.45）
-    if (t >= 0.75 && t < 1.3) {
+    // 金色大字疊在整排牌上面（影片巨大字經過的牌被染黃、筆畫壓過牌）
+    cutInWord(b, C, big, t, winner);
+    // 載入中的小圈（第一局 100.95–101.45）
+    if (C.spinner && t >= C.spinner[0] && t < C.spinner[1]) {
       for (let i = 0; i < 10; i++) {
         const a = Math.PI * 2 * (i / 12) + t * 6;
         b.push({ type: 'circle', cx: 204 + Math.cos(a) * 30, cy: 278 + Math.sin(a) * 30, r: 2.5 + i * 0.45, fill: '#ffffff' });
       }
     }
-    // 白光一閃（影片 101.25–101.35）
-    if (t >= 1.05 && t < 1.15) b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: 'rgba(255,255,255,0.3)', gt: { type: 'flash', label: '白光', area: 'win', seat: null, index: 0 } });
+    // 白光一閃（第一局 101.25–101.35 一次；第二局 1.07、1.21 秒兩次，亮起又暗下）
+    C.flashes.forEach(([from, to, peak, ramp], i) => {
+      if (t < from || t >= to) return;
+      const a = ramp ? peak * (1 - Math.abs((t - (from + to) / 2) / ((to - from) / 2))) : peak;
+      b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(255,255,255,${Math.round(a * 1000) / 1000})`, gt: { type: 'flash', label: '白光', area: 'win', seat: null, index: i } });
+    });
   }
 }
 
@@ -528,17 +882,149 @@ function coin(b, cx, cy, r, alpha, gt) {
   b.push({ type: 'circle', cx, cy, r: r * 0.63, alpha, fill: 'rgba(0,0,0,0)', stroke: 'rgba(120,70,0,0.7)', lineWidth: 1.5 });
 }
 
-/** 卡片左上的圓章（自摸、胡牌、放槍） @param {Builder} b @param {number} cx @param {number} cy @param {string} word @param {boolean} won */
-function cardBadge(b, cx, cy, word, won) {
+/**
+ * 「自摸／胡牌／放槍」圓章：細圓環（贏家金色、放槍綠色）裡兩個字，第一個字在左上、第二個字在右下，
+ * 字比圓環大、超出去（量自影片：第一局結算 (52.5,132.5)、第二局結算與全開看牌，半徑約 25）。
+ * @param {Builder} b @param {number} cx @param {number} cy @param {string} word @param {boolean} won @param {any} [gt]
+ */
+function ringBadge(b, cx, cy, word, won, gt) {
+  const ring = won ? '#f0b42a' : '#6fd04e';
   b.push({
-    type: 'circle', cx, cy, r: 27,
-    fill: { kind: 'radial', x0: cx - 6, y0: cy - 8, r0: 3, x1: cx, y1: cy, r1: 27, stops: won ? [[0, '#e8302a'], [1, '#8c0a08']] : [[0, '#6a6a7a'], [1, '#2c2c38']] },
-    stroke: won ? '#ffd24a' : '#d8d8e0', lineWidth: 3,
-    gt: { type: 'badge', label: word, area: 'settlement', seat: null, index: 0 },
+    type: 'circle', cx, cy, r: 25, fill: won ? 'rgba(90,50,0,0.25)' : 'rgba(10,60,20,0.25)', stroke: ring, lineWidth: 3,
+    gt: gt ?? { type: 'badge', label: word, area: 'settlement', seat: null, index: 0 },
   });
-  b.text(cx - 8, cy - 8, word[0], { size: 22, weight: 900, align: 'center', family: 'tile', color: '#ffffff', stroke: '#5a0000', strokeWidth: 3 });
-  b.text(cx + 8, cy + 11, word[1] ?? '', { size: 22, weight: 900, align: 'center', family: 'tile', color: '#ffffff', stroke: '#5a0000', strokeWidth: 3 });
+  b.push({ type: 'circle', cx, cy, r: 20, stroke: won ? 'rgba(255,214,110,0.55)' : 'rgba(170,240,140,0.55)', lineWidth: 1.5 });
+  const stops = won ? [[0, '#fff8d0'], [0.5, '#ffd84a'], [1, '#e48a00']] : [[0, '#f2ffd2'], [0.5, '#b8ef6c'], [1, '#4eae28']];
+  const glyph = (/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ ch) => b.text(x, y, ch, {
+    size: 27, weight: 900, align: 'center', family: 'tile',
+    color: { kind: 'linear', x0: 0, y0: y - 13, x1: 0, y1: y + 13, stops }, stroke: won ? '#4a2400' : '#123a0a', strokeWidth: 4,
+  });
+  glyph(cx - 15, cy - 8, word[0] ?? '');
+  glyph(cx + 14, cy + 11, word[1] ?? '');
 }
+
+/**
+ * 小卡片的底：白底，上緣一層淡灰往下變白，中下方一條淡灰的地平線（量自影片第二局第 11330 格的下家卡片，兩局一樣）。
+ * @param {{y:number,h:number}} r
+ */
+const cardFloor = (r) => ({
+  kind: 'linear', x0: 0, y0: r.y, x1: 0, y1: r.y + r.h,
+  stops: [[0, '#e6e6e6'], [0.06, '#ededed'], [0.11, '#f3f3f3'], [0.16, '#f8f8f8'], [0.21, '#fefefe'], [0.25, '#ffffff'], [0.54, '#fefefe'], [0.575, '#eeeeee'], [0.64, '#f0f0f0'], [0.69, '#f8f8f8'], [0.74, '#fefefe'], [0.98, '#fcfcfc'], [1, '#f8f8f8']],
+});
+
+/**
+ * 輸家（放槍，或被自摸的三家）卡片頭頂的烏雲：深紫色的柔和橢圓加六條直線，畫在人物後面。
+ * 兩局一樣（量自影片第 6150、11337 格起）：出現那一格最暗（八成），0.08 秒內退到兩成，再慢慢加深，1 秒後到底。
+ * 位置以 185×248 的小卡片量，其他大小的卡片照比例。
+ */
+export const GLOOM = Object.freeze({
+  /** 面板出現後幾秒冒出來（第一局面板第 6134 格、烏雲第 6150 格；第二局面板第 11323 格、烏雲第 11337 格） */
+  at: Object.freeze({ tsumo: 0.268, ron: 0.2345 }),
+  /** 出現後的深淺（0–1）：[秒, 深淺]。flash：上家（兩局一樣）、對家；ramp：下家（第一局第 6150–6166 格） */
+  styles: Object.freeze({
+    flash: Object.freeze([[0, 0.83], [0.084, 0.19], [0.27, 0.55], [1, 1]]),
+    ramp: Object.freeze([[0, 0.03], [0.268, 1]]),
+  }),
+  cx: 88, cy: 65, r: 97, squash: 0.7, alpha: 0.78, ink: 0.7,
+  /**
+   * 直線：[x, y0, y1]（相對卡片左上角）。影片的人物頭小，線在頭兩側（y 55–95）；
+   * 本沙盒的頭像頭大、會整個擋住，所以線往上移到頭頂上方，下端藏在頭後面
+   */
+  lines: Object.freeze([[44, 30, 64], [56, 22, 64], [68, 26, 64], [117, 24, 64], [129, 20, 64], [141, 30, 64]]),
+});
+
+/**
+ * @param {readonly (readonly number[])[]} keys @param {number} t
+ * @returns {number} 依 [t, 值] 折線插值；超過最後一點取最後的值
+ */
+function polyline(keys, t) {
+  for (let i = 1; i < keys.length; i++) {
+    if (t < keys[i][0]) {
+      const [t0, v0] = keys[i - 1];
+      const [t1, v1] = keys[i];
+      return v0 + (v1 - v0) * (t - t0) / (t1 - t0);
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+
+/**
+ * @param {Builder} b @param {{x:number,y:number,w:number,h:number}} r @param {number} t 烏雲出現後幾秒
+ * @param {{style:string, dy:number, k:number, w:number}} [look] 這個座位的烏雲（SEAT_LOOKS 的 gloom）
+ */
+function gloom(b, r, t, look = { style: 'flash', dy: 0, k: 1, w: 1 }) {
+  if (!(t >= 0)) return;
+  const G = GLOOM;
+  const s = polyline(G.styles[/** @type {'flash'|'ramp'} */ (look.style)] ?? G.styles.flash, t) * look.k;
+  const sx = r.w / 185;
+  const sy = r.h / 248;
+  const cx = r.x + G.cx * sx;
+  const cy = r.y + (G.cy + look.dy) * sy;
+  const R = G.r * sx * look.w;
+  const a = (/** @type {number} */ k) => `rgba(20,5,40,${Math.round(G.alpha * s * k * 1000) / 1000})`;
+  b.push({
+    type: 'circle', cx, cy, r: R, squashY: { cy, k: G.squash * sy / (sx * look.w) }, clip: { x: r.x, y: r.y, w: r.w, h: r.h },
+    fill: { kind: 'radial', x0: cx, y0: cy, r0: 0, x1: cx, y1: cy, r1: R, stops: [[0, a(1)], [0.5, a(0.92)], [0.64, a(0.62)], [0.79, a(0.33)], [0.91, a(0.1)], [1, a(0)]] },
+  });
+  const ink = `rgba(15,8,25,${Math.round(G.ink * s * 1000) / 1000})`;
+  for (const [x, y0, y1] of G.lines) b.push({ type: 'line', x1: r.x + x * sx, y1: r.y + y0 * sy, x2: r.x + x * sx, y2: r.y + y1 * sy, stroke: ink, lineWidth: 3, lineCap: 'round' });
+}
+
+/**
+ * 別家胡時贏家卡片的光（第二局逐格量）：
+ *   輸家烏雲冒出來那一格，整張卡片閃一下帶放射線的黃光，5 格（0.084 秒）內退掉；
+ *   幣快飛到時（0.687–0.904 秒）人物周圍亮起一圈淡黃光暈，之後一直亮著。
+ */
+export const WINNER_GLOW = Object.freeze({ flashAt: 0.2345, flashDur: 0.084, from: 0.687, to: 0.904, halo: 0.45, rays: 16 });
+
+/** @param {Builder} b @param {{x:number,y:number,w:number,h:number}} r @param {number} sa 結算面板出現後幾秒 */
+function winnerGlow(b, r, sa) {
+  const W = WINNER_GLOW;
+  const clip = { x: r.x, y: r.y, w: r.w, h: r.h };
+  const u = clamp01((sa - W.from) / (W.to - W.from));
+  const g = u * u * (3 - 2 * u);
+  if (g > 0) {
+    // 光暈中心在人物腰部，上緣角落只剩一點（影片卡片兩側藍色掉約 50、上角約 8）
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h * 0.56;
+    const R = r.w * 0.65;
+    const a = (/** @type {number} */ k) => `rgba(255,250,100,${Math.round(W.halo * g * k * 1000) / 1000})`;
+    b.push({
+      type: 'circle', cx, cy, r: R, squashY: { cy, k: (r.h * 0.56) / R }, clip,
+      fill: { kind: 'radial', x0: cx, y0: cy, r0: 0, x1: cx, y1: cy, r1: R, stops: [[0, a(1)], [0.55, a(0.93)], [0.8, a(0.45)], [1, a(0)]] },
+    });
+  }
+  const f = sa >= W.flashAt ? 1 - (sa - W.flashAt) / W.flashDur : 0;
+  if (f > 0) {
+    const cx = r.x + r.w * 0.45;
+    const cy = r.y + r.h * 0.5;
+    const R = 118;
+    const a = (/** @type {number} */ k) => `rgba(255,236,80,${Math.round(f * k * 1000) / 1000})`;
+    b.push({ type: 'circle', cx, cy, r: R, clip, fill: { kind: 'radial', x0: cx, y0: cy, r0: 0, x1: cx, y1: cy, r1: R, stops: [[0, a(0.95)], [0.6, a(0.85)], [0.8, a(0.6)], [0.9, a(0.3)], [1, a(0)]] } });
+    for (let i = 0; i < W.rays; i++) {
+      const th = (i / W.rays) * Math.PI * 2 + 0.1;
+      const p = (/** @type {number} */ d, /** @type {number} */ dt) => [cx + Math.cos(th + dt) * d, cy + Math.sin(th + dt) * d];
+      b.push({ type: 'polygon', points: [p(20, 0), p(R, -0.06), p(R, 0.06)], fill: `rgba(255,255,225,${Math.round(0.6 * f * 1000) / 1000})`, clip });
+    }
+  }
+}
+
+/**
+ * 輸家的幣（量自影片），每枚飛到贏家卡片中間就消失：
+ *   自摸（第一局第 6138–6207 格）：面板出現 0.067 秒後三家胸前各冒出一枚，0.58 秒起各排成六枚一串
+ *   加速飛向贏家（0.45 秒飛到，一枚晚 0.035 秒）；
+ *   別家胡（第二局第 11327–11394 格）：0.067 秒後放槍家左手邊冒出一枚、稍微往左下移，0.343 秒起六枚一串
+ *   加速飛向贏家卡片中間（0.704 秒飛到，一枚晚 0.03 秒）。
+ *   from → to：冒出來的位置移到起飛的位置（卡片寬、高的比例；小卡片 185×248 上量的）。
+ *   path：位置 = 起點 + (終點 − 起點) ×（linear·u + (1 − linear)·u²），u = 起飛後的時間 ÷ dur。
+ */
+export const COIN_FLY = Object.freeze({
+  tsumo: Object.freeze({ appear: 0.067, grow: 0.15, from: Object.freeze([0.5, 0.4879]), to: Object.freeze([0.5, 0.4879]), settle: 1, fly: 0.58, dur: 0.45, gap: 0.035, count: 6, rise: 28, linear: 0 }),
+  ron: Object.freeze({ appear: 0.067, grow: 0.075, from: Object.freeze([0.3027, 0.5363]), to: Object.freeze([0.227, 0.5645]), settle: 0.2, fly: 0.343, dur: 0.704, gap: 0.03, count: 6, rise: 12, linear: 0.4677 }),
+});
+
+/** 結算面板出現後幾秒，各家的輸贏數字開始淡入（第一局第 6150 格、第二局第 11338 格） */
+export const DELTA_AT = Object.freeze({ tsumo: 0.267, ron: 0.252 });
 
 /** 結算面板的位置（量自影片 103.5 秒） */
 export const SETTLEMENT_LAYOUT = Object.freeze({
@@ -552,16 +1038,19 @@ export const SETTLEMENT_LAYOUT = Object.freeze({
 /**
  * 紅底結算面板（胡牌時）。一般牌局（沒有 ui.replay）點面板任何地方都進下一局，右下角是「下一局」。
  * @param {Builder} b @param {HandResult} result @param {number|null} countdown
+ * @param {{dim?: boolean}} [options] dim：false = 不畫整片暗幕（重播淡進全開看牌時，暗幕全開看牌已經有了）
  */
-export function redSettlement(b, result, countdown) {
+export function redSettlement(b, result, countdown, options = {}) {
   const S = SETTLEMENT_LAYOUT;
   const viewer = b.viewer < 0 ? 0 : b.viewer;
   const net = result.netDeltas ?? result.deltas;
   const live = !b.ui.replay;
-  // 重播：面板出現後 0.25 秒畫面由更暗轉回、0.3 秒內輸贏淡入、0.58 秒內戰力數上去、0.05–1.1 秒輸家的幣飛向贏家
+  // 重播：面板出現後 0.25 秒畫面由更暗轉回、輸贏淡入、0.58 秒內戰力數上去、輸家頭頂出現烏雲、輸家的幣飛向贏家（COIN_FLY）
   const w = b.ui.winSequence;
   const sa = w && w.stage === 'settlement' ? w.stageAge ?? 0 : Infinity;
-  dim(b, WIN_DIM.settlement + (WIN_DIM.winCutIn - WIN_DIM.settlement) * (1 - clamp01(sa / 0.25)));
+  /** 自摸還是別家胡（重播帶進來的；一般牌局看結果） */
+  const kind = w?.kind ?? (result.winType === 'tsumo' ? 'tsumo' : 'ron');
+  if (options.dim !== false) dim(b, WIN_DIM.settlement + (WIN_DIM.winCutIn - WIN_DIM.settlement) * (1 - clamp01(sa / 0.25)));
   // 左上：清單看牌、牌桌看牌、全開看牌、相機
   ['清單看牌', '牌桌看牌', '全開看牌'].forEach((label, i) => {
     const x = 14 + i * 106;
@@ -592,29 +1081,26 @@ export function redSettlement(b, result, countdown) {
   const card = (seat, r, big) => {
     rects[seat] = r;
     const winner = result.winner === seat;
+    const lost = result.loser === seat || (result.winType === 'tsumo' && !winner);
     b.push({
       type: 'roundRect', ...r, r: 3,
       fill: big
         ? { kind: 'radial', x0: r.x + r.w / 2, y0: r.y + r.h * 0.45, r0: 10, x1: r.x + r.w / 2, y1: r.y + r.h * 0.45, r1: r.h * 0.75, stops: [[0, '#fffaf6'], [1, '#e8e1ec']] }
-        : { kind: 'radial', x0: r.x + r.w / 2, y0: r.y + r.h * 0.3, r0: 8, x1: r.x + r.w / 2, y1: r.y + r.h * 0.3, r1: r.h * 0.8, stops: [[0, 'rgba(120,100,150,0.95)'], [0.5, '#dcd6e2'], [1, '#f2f2f2']] },
+        : cardFloor(r),
       stroke: winner ? '#e0a020' : '#ffffff', lineWidth: winner ? 4 : 1.5,
       gt: { type: 'card', label: profileOf(b, seat).name, area: 'settlement', seat, index: big ? 0 : 1 },
     });
+    // 輸家頭頂的烏雲、別家胡時贏家的黃光（都畫在人物後面）
     const look = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
-    const lost = result.loser === seat || (result.winType === 'tsumo' && !winner);
+    if (lost) gloom(b, r, sa - GLOOM.at[kind], look.gloom);
+    if (winner && kind === 'ron') winnerGlow(b, r, sa);
     const mood = winner ? 'happy' : lost ? 'sad' : 'normal';
     b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: r.x + r.w / 2, cy: r.y + r.h * 0.46, r: big ? 70 : 56, mood, active: false, facing: 0 });
-    if (winner) cardBadge(b, big ? 57 : r.x - 25, big ? 135 : r.y + 22, winWord(result), true);
-    else if (result.loser === seat) cardBadge(b, big ? 57 : r.x - 25, big ? 135 : r.y + 22, '放槍', false);
-    if (!lost) return;
-    payers.push(seat);
-    // 輸家頭上的烏雲線（影片 103.0 秒起）
-    if (sa >= 0.25) {
-      for (let i = 0; i < 7; i++) {
-        const x = r.x + r.w / 2 - 45 + i * 15;
-        b.push({ type: 'line', x1: x, y1: r.y + 46 + (i % 2) * 4, x2: x, y2: r.y + 82, stroke: 'rgba(60,60,72,0.6)', lineWidth: 3 });
-      }
-    }
+    // 圓章：大卡在左上角，小卡在卡片左上角上方、跟「上家」那排字同高（第二局逐格量）
+    const at = big ? [52.5, 132.5] : [r.x - 4.5, r.y - 28.5];
+    if (winner) ringBadge(b, at[0], at[1], winWord(result), true);
+    else if (result.loser === seat) ringBadge(b, at[0], at[1], '放槍', false);
+    if (lost) payers.push(seat);
   };
   /** @param {number} seat @param {number} x 名字左緣 @param {number} shieldX @param {boolean} big */
   const info = (seat, x, shieldX, big) => {
@@ -626,15 +1112,20 @@ export function redSettlement(b, result, countdown) {
     const after = p.live ? p.coins : p.coins + d;
     const coins = b.text(x + 35, 455, fmt(after), { size: 25, weight: 'bold', color: '#ffffff' });
     coins.gt = { type: 'coins', label: fmt(after), area: 'settlement', seat, index: 0 };
-    if (d) {
-      const delta = b.text(x, 484, signed(d), { size: 24, weight: 'bold', color: '#ffb7c8', alpha: 0.35 + 0.65 * clamp01(sa / 0.3) });
+    // 輸贏：面板出現後跟烏雲差不多同時，0.22 秒內從 0 淡入（第一局第 6150–6163 格、第二局第 11338–11351 格）
+    const shown = clamp01((sa - DELTA_AT[kind]) / 0.22);
+    if (d && shown > 0) {
+      const delta = b.text(x, 484, signed(d), { size: 24, weight: 'bold', color: '#ffb7c8', alpha: Math.round(shown * 1000) / 1000 });
       delta.gt = { type: 'delta', label: signed(d), area: 'settlement', seat, index: 0 };
     }
     if (big) {
-      const gain = result.winner === seat && !p.live ? Math.round(30 * clamp01(sa / 0.58)) : 0;
+      // 你贏的時候戰力往上數：面板剛出現兩格寫「0」，之後「+0」起先慢後快數到 +30（第一局第 6134–6167 格，507 → 537）
+      const won = result.winner === seat && !p.live;
+      const k = (sa - 0.0414) * 59.711;
+      const gain = won ? Math.min(30, Math.max(0, Math.round(0.766 * k + 0.0065 * k * k))) : 0;
       ringIcon(b, x + 12, 513, '戰');
       b.text(x + 35, 513, fmt(p.rating + gain), { size: 25, weight: 'bold', color: '#ffffff' });
-      if (gain) b.text(x, 542, `+${gain}`, { size: 24, weight: 'bold', color: '#ffb7c8' });
+      if (won) b.text(x, 542, sa < 0.033 ? '0' : `+${gain}`, { size: 24, weight: 'bold', color: '#ffb7c8' });
     }
   };
   // 你自己（大卡）
@@ -652,19 +1143,26 @@ export function redSettlement(b, result, countdown) {
     card(seat, { x, y: S.other.y, w: S.other.w, h: S.other.h }, false);
     info(seat, x, x - 15, false);
   });
-  // 輸家的幣：先出現在胸前（影片 102.8 秒），103.35 秒起排成一串加速飛向贏家，103.9 秒前飛完
+  // 輸家的幣（COIN_FLY）：先冒出一枚，之後一串加速飛向贏家
   const goal = result.winner != null ? rects[result.winner] : undefined;
-  const fade = 1 - clamp01((sa - 0.95) / 0.15);
-  if (goal && sa >= 0.05 && fade > 0) {
+  const C = COIN_FLY[kind];
+  if (goal && sa >= C.appear && sa < C.fly + C.gap * (C.count - 1) + C.dur) {
     const gx = goal.x + goal.w / 2;
-    const radius = 10 + 8 * clamp01((sa - 0.05) / 0.15);
+    const radius = 10 + 8 * clamp01((sa - C.appear) / C.grow);
+    const settle = clamp01((sa - C.appear) / C.settle);
+    // 最前面那枚還在飛的幣（帶影像辨識標記）
+    let lead = 0;
+    while (lead < C.count - 1 && sa - C.fly - C.gap * lead >= C.dur) lead++;
     for (const seat of payers) {
       const r = rects[seat];
-      const cx0 = r.x + r.w / 2;
-      const cy0 = r.y + 121;
-      for (let j = sa < 0.6 ? 0 : 5; j >= 0; j--) {
-        const u = clamp01((sa - 0.6 - 0.035 * j) / 0.45);
-        coin(b, cx0 + (gx - cx0) * u * u, cy0 - 28 * u, radius, fade, j === 0 ? { type: 'coinFly', label: '幣', area: 'settlement', seat, index: 0 } : undefined);
+      const cx0 = r.x + r.w * (C.from[0] + (C.to[0] - C.from[0]) * settle);
+      const cy0 = r.y + r.h * (C.from[1] + (C.to[1] - C.from[1]) * settle);
+      for (let j = sa < C.fly ? 0 : C.count - 1; j >= 0; j--) {
+        const u = clamp01((sa - C.fly - C.gap * j) / C.dur);
+        // 飛到的幣就消失
+        if (u >= 1) continue;
+        const p = C.linear * u + (1 - C.linear) * u * u;
+        coin(b, cx0 + (gx - cx0) * p, cy0 - C.rise * u, radius, 1, j === lead ? { type: 'coinFly', label: '幣', area: 'settlement', seat, index: 0 } : undefined);
       }
     }
   }
@@ -747,11 +1245,11 @@ export const REVEAL_LAYOUT = Object.freeze({
     Object.freeze({ x: 795, y: 73, dx: 26.5, dy: 0, w: 26.5, h: 33 }),
     Object.freeze({ x: 80, y: 117, dx: 0, dy: 26.5, w: 34, h: 26.5 }),
   ]),
-  /** 莊家標記（下家坐莊時量自影片；其他位置依對稱） */
+  /** 莊家標記（下家坐莊量自第一局、對家坐莊量自第二局；其他位置依對稱） */
   dealer: Object.freeze([
     Object.freeze({ x: 150, y: 672 }),
     Object.freeze({ x: 998, y: 399 }),
-    Object.freeze({ x: 372, y: 25 }),
+    Object.freeze({ x: 349, y: 25 }),
     Object.freeze({ x: 122, y: 290 }),
   ]),
 });
@@ -849,20 +1347,15 @@ export function revealOverlay(b) {
     }
     const F = R.flowers[position];
     set.flowers.forEach((id, i) => b.tile({ x: F.x + F.dx * i, y: F.y + F.dy * i, w: F.w, h: F.h }, id, 'flat', { edge: 4, area: 'revealFlower', seat, index: i }));
-    // 贏家旁邊的「自摸／胡牌」金章（你贏時在整排右邊，量自影片）
-    if (result.winner === seat && end) {
+    // 贏家旁邊的「自摸／胡牌」圓章、放槍那家的「放槍」圓章（第一局你自摸在整排右邊；第二局對家胡在整排左邊、
+    // 上家放槍在牌河左邊 (120,360)；下家還沒有影片可量，照上家對稱）
+    const won = result.winner === seat;
+    if ((won || result.loser === seat) && end) {
       const at = position === L.POSITION.BOTTOM ? { cx: end.x + 59, cy: 686 }
-        : position === L.POSITION.TOP ? { cx: end.x + 40, cy: 40 }
-          : position === L.POSITION.LEFT ? { cx: 80, cy: Math.min(650, end.y + 40) } : { cx: 1070, cy: Math.max(80, end.y - 40) };
-      const word = winWord(result);
-      b.push({
-        type: 'circle', cx: at.cx, cy: at.cy, r: 29,
-        fill: { kind: 'radial', x0: at.cx - 6, y0: at.cy - 8, r0: 3, x1: at.cx, y1: at.cy, r1: 29, stops: [[0, '#6a5a2a'], [1, '#2a2008']] },
-        stroke: '#ffe27a', lineWidth: 4,
-        gt: { type: 'winBadge', label: word, area: 'reveal', seat, index: 0 },
-      });
-      b.text(at.cx - 8, at.cy - 8, word[0], { size: 24, weight: 900, align: 'center', family: 'tile', color: '#fff3a8', stroke: '#3a2200', strokeWidth: 3 });
-      b.text(at.cx + 9, at.cy + 11, word[1] ?? '', { size: 24, weight: 900, align: 'center', family: 'tile', color: '#ffe066', stroke: '#3a2200', strokeWidth: 3 });
+        : position === L.POSITION.TOP ? { cx: R.top.x - 108, cy: 30 }
+          : position === L.POSITION.LEFT ? { cx: 120, cy: 360 } : { cx: L.WIDTH - 120, cy: 360 };
+      const word = won ? winWord(result) : '放槍';
+      ringBadge(b, at.cx, at.cy, word, won, { type: won ? 'winBadge' : 'loseBadge', label: word, area: 'reveal', seat, index: 0 });
     }
   }
   // 莊家標記

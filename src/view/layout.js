@@ -792,6 +792,40 @@ export function sideRackPlan(position, meldCount, mainCount, hasExtra) {
 }
 
 /**
+ * 攤牌（牌局結束、看得到別家的牌）時別家平躺在桌上的牌，量自影片第二局第 11080 格：
+ *   對家：一排靠右對齊到 x 794，每張 22.44 寬、牌面 193–221（圖案倒過來朝向對家）、下緣 5 px 牌側；
+ *         胡的那張另放在左邊 x 391（一排 16 張時中間隔 20 px）。
+ *   左右兩家：連成一條斜帶（每張牌的圖案轉 90°、朝向桌心）；牌面外緣、內緣兩條直線 x = a + b (y − y0)，
+ *         接縫是水平線 y(u) = (p + q u)/(1 + c u)，u 的排法同牌架（sideRackPlan：遠端 0、每張佔 1）；
+ *         左家 16 張從 200 排到 428、右家 13 張暗手從 263 排到 437（副露接在近端）；內緣外側與最近那張下緣看得到 5 px 牌側。
+ */
+export const LAID = Object.freeze({
+  top: Object.freeze({ right: 794, dx: 22.44, y: 193, w: 22, h: 28, edge: 5, extraX: 391 }),
+  left: Object.freeze({ y0: 200, outer: Object.freeze([285.7, -0.695]), inner: Object.freeze([320, -0.661]), seam: Object.freeze([200, 7.414, -0.015972]), edge: 5 }),
+  right: Object.freeze({ y0: 263.3, outer: Object.freeze([888.3, 0.752]), inner: Object.freeze([856.7, 0.625]), seam: Object.freeze([263.3, 8.38, -0.011353]), edge: 5 }),
+});
+
+/**
+ * 左右兩家攤牌時佔 [u, u + 1] 那張平躺的牌：四個角（遠外、遠內、近外、近內）。
+ * @param {number} position 1 右、3 左
+ * @param {number} u 遠端為 0
+ * @returns {{farOuter:number[], farInner:number[], nearOuter:number[], nearInner:number[]}}
+ */
+export function laidQuad(position, u) {
+  const g = position === POSITION.LEFT ? LAID.left : LAID.right;
+  const [p, q, c] = g.seam;
+  const yAt = (/** @type {number} */ v) => (p + q * v) / (1 + c * v);
+  const x = (/** @type {readonly number[]} */ line, /** @type {number} */ y) => line[0] + line[1] * (y - g.y0);
+  const y0 = yAt(u);
+  // 接縫留 1 px 的縫
+  const y1 = yAt(u + 1) - 1;
+  return {
+    farOuter: [x(g.outer, y0), y0], farInner: [x(g.inner, y0), y0],
+    nearOuter: [x(g.outer, y1), y1], nearInner: [x(g.inner, y1), y1],
+  };
+}
+
+/**
  * 對手牌架槽位，依「該玩家自己的左→右」排列，t = 1..16 是沒有副露時的 16 張暗手、t = 17.6 是剛摸的那張。
  * 上方回傳牌背的框；左右回傳那個位置側躺時的框（中心就是那片牌的中心）。
  * @param {number} position 1 右、2 上、3 左

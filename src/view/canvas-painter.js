@@ -74,6 +74,12 @@ export function paintItem(ctx, item, tiles, ps = 1) {
     }
     ctx.clip();
   }
+  // 以 cy 為中心上下伸縮（圓形的放射漸層變成柔和的橢圓：結算卡片的烏雲、贏家的光暈）
+  if (item.squashY) {
+    ctx.translate(0, item.squashY.cy);
+    ctx.scale(1, item.squashY.k);
+    ctx.translate(0, -item.squashY.cy);
+  }
   switch (item.type) {
     case 'background':
       paintBackground(ctx);

@@ -512,6 +512,15 @@ export class TilePainter {
       this.drawSlat(ctx, /** @type {any} */ (item));
       return;
     }
+    // 平躺在斜帶上的牌：把直立的 lw × lh 那張牌用仿射轉換貼到畫面上的平行四邊形（左右兩家攤牌）
+    const m = /** @type {{matrix?: number[], lw?: number, lh?: number}} */ (item);
+    if (m.matrix && m.lw && m.lh) {
+      ctx.save();
+      ctx.transform(m.matrix[0], m.matrix[1], m.matrix[2], m.matrix[3], m.matrix[4], m.matrix[5]);
+      this.drawUpright(ctx, { ...item, x: 0, y: 0, w: m.lw, h: m.lh });
+      ctx.restore();
+      return;
+    }
     if (item.rotation) {
       ctx.save();
       ctx.translate(item.x + item.w / 2, item.y + item.h / 2);
