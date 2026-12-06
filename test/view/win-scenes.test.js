@@ -143,7 +143,7 @@ test('全開看牌：四家亮牌、花牌、剩下的牌牆、牌河移到桌�
   assert.deepEqual(flowers(0), [['f5', 203, 605], ['f7', 229.5, 605]]);
   assert.deepEqual(flowers(2), [['f1', 795, 73], ['f6', 821.5, 73]]);
   assert.deepEqual(flowers(3), [['f2', 80, 117], ['f3', 80, 143.5]]);
-  // 剩下的牌牆 50 張：下方的發在最左邊、上方上層 6 張下層 7 張
+  // 剩下的牌牆 50 張：下方的發（只剩下層）在外側那一列的最左邊；上方外側那一列（下層）6 張、靠桌心那一列（上層）7 張
   const wall = t.filter((g) => g.area === 'revealWall');
   assert.equal(wall.length, 50);
   const bottom = wall.filter((g) => g.seat === 0);

@@ -757,7 +757,9 @@ export const REVEAL_LAYOUT = Object.freeze({
 });
 
 /**
- * 全開看牌。b.ui.revealWall：依座位 0..3、每家 18 墩還在的牌 id（上層在前；只剩一張時當成下層畫）。
+ * 全開看牌。b.ui.revealWall：依座位 0..3、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）。
+ * 四塊面板都是上層畫在靠桌心那一側、下層在外側（影片第二局：牌頭那墩只剩下層，在左方面板外側一欄的最下面；
+ * 牌尾那墩只剩上層，在上方面板靠桌心那一列的最右邊；開門骰子 4、5、4 合計 13 也只跟這個排法對得上）。
  * @param {Builder} b
  */
 export function revealOverlay(b) {
@@ -774,27 +776,28 @@ export function revealOverlay(b) {
   b.push({ type: 'circle', cx: 84, cy: 32, r: 6, fill: '#f8c42c' });
 
   // 剩下的牌牆
-  const wall = /** @type {number[][][]|undefined} */ (b.ui.revealWall);
+  const wall = /** @type {Array<Array<[number|null, number|null]>>|undefined} */ (b.ui.revealWall);
   for (let position = 0; position < 4; position++) {
     const P = R.panels[position];
     b.push({ type: 'rect', ...P, fill: 'rgba(119,176,22,0.62)', stroke: 'rgba(160,200,80,0.7)', lineWidth: 1, gt: { type: 'wallPanel', label: String(position), area: 'reveal', seat: null, index: position } });
     const seat = L.seatAtPosition(position, b.viewer);
     const stacks = wall?.[seat] ?? [];
-    stacks.forEach((tiles, k) => {
-      tiles.forEach((id, layer) => {
-        const lower = tiles.length === 1 || layer === 1;
+    stacks.forEach((pair, k) => {
+      pair.forEach((id, layer) => {
+        if (id == null) return;
+        const upper = layer === 0;
         const o = { edge: 4, area: 'revealWall', seat, index: k * 2 + layer };
         if (position === L.POSITION.TOP) {
-          b.tile(lower ? { x: 302.5 + R.stackPitch * k, y: 138, w: 26, h: 34.5 } : { x: 307 + R.stackPitch * k, y: 107, w: 26, h: 34 }, id, 'flat', o);
+          b.tile(upper ? { x: 302.5 + R.stackPitch * k, y: 138, w: 26, h: 34.5 } : { x: 307 + R.stackPitch * k, y: 107, w: 26, h: 34 }, id, 'flat', o);
         } else if (position === L.POSITION.BOTTOM) {
           const j = 17 - k;
-          b.tile(lower ? { x: 363 + R.stackPitch * j, y: 527, w: 26.5, h: 34.5 } : { x: 367.5 + R.stackPitch * j, y: 496, w: 26, h: 34 }, id, 'flat', o);
+          b.tile(upper ? { x: 367.5 + R.stackPitch * j, y: 496, w: 26, h: 34 } : { x: 363 + R.stackPitch * j, y: 527, w: 26.5, h: 34.5 }, id, 'flat', o);
         } else if (position === L.POSITION.LEFT) {
           const y = 87.3 + R.sidePitch * (17 - k);
-          b.tile(lower ? { x: 221, y: y - 4, w: 34, h: 26 } : { x: 189, y, w: 32, h: 26 }, id, 'flat', { ...o, rotation: Math.PI / 2 });
+          b.tile(upper ? { x: 221, y: y - 4, w: 34, h: 26 } : { x: 189, y, w: 32, h: 26 }, id, 'flat', { ...o, rotation: Math.PI / 2 });
         } else {
           const y = 599.7 - R.sidePitch * (17 - k);
-          b.tile(lower ? { x: 895, y: y + 4, w: 34, h: 26 } : { x: 929, y, w: 32, h: 26 }, id, 'flat', { ...o, rotation: -Math.PI / 2 });
+          b.tile(upper ? { x: 895, y: y + 4, w: 34, h: 26 } : { x: 929, y, w: 32, h: 26 }, id, 'flat', { ...o, rotation: -Math.PI / 2 });
         }
       });
     });

@@ -167,16 +167,26 @@ test('你出牌的手牌動畫（量自影片）：拿起、手牌留空位兩�
   assert.equal(drawn.x, L.HAND.extraX, '另放的那張不動');
   const drag = scene.items.filter((it) => it.gt?.area === 'drag');
   assert.equal(drag.length, 1);
+  // 拖起時牌中心在原位正上方（這次沒寫 liftX）、y 468（劇本的 lift），往放開處 (901.5,395) 直線移；拖著的牌高 116
   const x0 = xs[r] + 32.5;
-  assert.ok(Math.abs(drag[0].x + 32.5 - (x0 + (899 - x0) * 0.6)) < 1e-6);
-  assert.ok(Math.abs(drag[0].y + 56.5 - (481 + (397 - 481) * 0.6)) < 1e-6);
-  // 放開後：0.034–0.117 秒合攏，摸到的那張 0.04–0.13 秒不畫
+  assert.ok(Math.abs(drag[0].x + 32.5 - (x0 + (901.5 - x0) * 0.6)) < 1e-6);
+  assert.ok(Math.abs(drag[0].y + L.HAND_DRAG.tileH / 2 - (468 + (395 - 468) * 0.6)) < 1e-6);
+  assert.equal(drag[0].h, L.HAND_DRAG.tileH);
+  // 放開後：打出後第 1 格起到第 7 格，手牌合攏、摸到的三筒在手牌底下往左滑到最左邊（等速）
   const D = fr(29.169);
   const closing = at(D + 0.08);
-  assert.ok(closing.ui.handMotion.closing > 0.5 && closing.ui.handMotion.closing < 0.6);
-  assert.equal(closing.ui.handMotion.drawnHidden, true);
-  assert.equal(buildScene(closing).items.filter((it) => it.gt?.area === 'hand').length, closing.observation.seats[0].hand.length - 1);
-  assert.equal(at(D + 0.14).ui.handMotion, undefined);
+  const q = (0.08 - 1 / 59.711) / (6 / 59.711);
+  assert.ok(Math.abs(closing.ui.handMotion.closing - q) < 1e-6);
+  assert.ok(Math.abs(closing.ui.handMotion.insert - q) < 1e-6);
+  const closingHand = closing.observation.seats[0].hand;
+  const items = buildScene(closing).items.filter((it) => it.gt?.area === 'hand');
+  assert.equal(items.length, closingHand.length, '整排都畫（滑進去的那張也畫）');
+  const sliding = items[0];
+  assert.equal(label(closingHand[sliding.gt.index]), '3p', '滑進去的三筒最先畫（在最底下）');
+  const xsClosing = L.bottomHandXs(0, closingHand.length);
+  assert.ok(Math.abs(sliding.x - (L.HAND.extraX + (xsClosing[sliding.gt.index] - L.HAND.extraX) * q)) < 1e-6);
+  assert.equal(at(D + 0.0).ui.handMotion.insert, 0, '打出那一格還在另放的位置');
+  assert.equal(at(D + 0.12).ui.handMotion, undefined);
   const after = buildScene(at(D + 0.14)).items.filter((it) => it.gt?.area === 'hand');
   const xsAfter = L.bottomHandXs(0, after.length);
   assert.ok(after.every((it) => it.x === xsAfter[it.gt.index]), '回到靠右對齊的位置');
@@ -260,10 +270,15 @@ test('自摸後別家的手牌先蓋著，按下後第 56 格（0.938 秒，影�
 
 test('全開看牌的牌牆：照影片逐張抄錄的剩餘 50 張（下方 1 張、左方 18 墩、上方 7 墩，右方摸完）', () => {
   const wall = at(108.5).ui.revealWall;
-  assert.deepEqual(wall.map((/** @type {number[][]} */ side) => side.reduce((n, st) => n + st.length, 0)), [1, 0, 13, 36]);
+  const count = (/** @type {Array<[number|null, number|null]>} */ side) => side.flat().filter((id) => id != null).length;
+  assert.deepEqual(wall.map(count), [1, 0, 13, 36]);
   // 牌頭順序：下方剩的那墩 → 左方由下往上 → 上方由左往右，每墩上層先
-  const seq = [0, 3, 2].flatMap((seat) => wall[seat].flat()).map(label);
+  const seq = [0, 3, 2].flatMap((seat) => wall[seat].flat().filter((/** @type {number|null} */ id) => id != null)).map(label);
   assert.deepEqual(seq, VIDEO_HAND1.draws.split(' ').slice(23));
+  // 只剩一張的兩墩：牌頭那墩（下方的發）只剩下層，牌尾那墩（上方最右邊）只剩上層
+  assert.deepEqual(wall[0].filter((/** @type {any[]} */ p) => p[0] != null || p[1] != null).map((/** @type {any[]} */ p) => p.map((id) => id != null)), [[false, true]]);
+  const topStacks = wall[2].filter((/** @type {any[]} */ p) => p[0] != null || p[1] != null);
+  assert.deepEqual(topStacks.at(-1).map((/** @type {number|null} */ id) => id != null), [true, false]);
   assert.equal(at(103.0).ui.revealWall, undefined, '結算時還沒有');
 });
 

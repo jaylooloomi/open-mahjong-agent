@@ -96,10 +96,10 @@ export function bottomFlowerRect(i, count = 1) {
 export const OPPONENT_FLOWER = Object.freeze({
   // 影片兩張緊靠著：牌面 723..762（每張 19.5）、217..245
   top: Object.freeze({ x: 742.5, dx: -19.5, y: 217, w: 19.5, h: 29 }),
-  // 左右兩家：平躺、一張疊一張，在牌牆盡頭旁（參考影片上家 307..335 × 247..269）。
-  // 下家影片沒出現過：右邊牌牆的上端比左邊高（到 y249），左右對稱會碰到，往桌心挪 22 px。
+  // 左右兩家：平躺、一張疊一張，在牌牆盡頭旁（參考影片上家 307..335 × 247..269，在左邊牌牆上端）。
+  // 下家在右邊牌牆的下端（第二局 117 秒一張：牌面 966..987 × 465..476、下緣到 479；141 秒疊第二張，往左上錯開）。
   left: Object.freeze({ x: 307, dx: 5, y: 251, dy: -4, w: 26, h: 19 }),
-  right: Object.freeze({ x: 795, dx: -5, y: 251, dy: -4, w: 26, h: 19 }),
+  right: Object.freeze({ x: 965.5, dx: -4, y: 464.5, dy: -6.5, w: 22, h: 15 }),
 });
 
 /** @returns {Rect} */
@@ -118,10 +118,13 @@ export function opponentFlowerRect(/** @type {number} */ position, /** @type {nu
 export const RIVER = Object.freeze({ tileW: 35, tileH: 51, edge: 8 });
 
 /**
- * 牌河最新那張上方的指標（量自參考影片）：尖端在牌上緣上方 1.5 px、中心比牌中心偏右 1 px；
- * 落進牌河後先停 0.2 秒，再 0.4 秒往下 14 px、0.4 秒回來，每 1 秒一次。
+ * 牌河最新那張上方的指標（量自參考影片）：上寬下尖，寬 24、高 24（第二局 127 秒逐列量橘紅本體，連邊上那條亮橘線：
+ * 上緣下 3 列寬 21、往下每列窄 1 px）；尖端在牌上緣上方 1.5 px、中心比牌中心偏右 1 px；
+ * 落進牌河後先停 0.2 秒，之後每 1.02 秒一輪：0.34 秒等速往下 15 px、在下面停 0.08 秒、0.32 秒等速回來、在上面停 0.28 秒
+ * （逐格追指標的紅色：第一局你打南第 3613 格落下、3625 起往下、3646–3650 在最下面、3671 回到上面；
+ * 第二局對家打四筒第 7556 格落下、7568 與 7629 兩次起往下，一輪 61 格）。
  */
-export const RIVER_POINTER = Object.freeze({ w: 21, h: 24, dx: 1, lift: 1.5, rest: 0.2, down: 0.4, up: 0.4, depth: 14 });
+export const RIVER_POINTER = Object.freeze({ w: 24, h: 24, dx: 1, lift: 1.5, rest: 0.2, down: 0.34, hold: 0.08, up: 0.32, idle: 0.28, depth: 15 });
 
 /**
  * 指標落下多少 px：age = 落進牌河後幾秒（不知道就停在最上面）。
@@ -129,32 +132,36 @@ export const RIVER_POINTER = Object.freeze({ w: 21, h: 24, dx: 1, lift: 1.5, res
  */
 export function pointerDrop(age) {
   const P = RIVER_POINTER;
-  if (age === undefined || !(age >= 0)) return 0;
-  const period = P.rest + P.down + P.up;
-  const phase = age % period;
-  if (phase < P.rest) return 0;
-  if (phase < P.rest + P.down) return (P.depth * (phase - P.rest)) / P.down;
-  return (P.depth * (period - phase)) / P.up;
+  if (age === undefined || !(age >= P.rest)) return 0;
+  const phase = (age - P.rest) % (P.down + P.hold + P.up + P.idle);
+  if (phase < P.down) return (P.depth * phase) / P.down;
+  if (phase < P.down + P.hold) return P.depth;
+  if (phase < P.down + P.hold + P.up) return P.depth * (1 - (phase - P.down - P.hold) / P.up);
+  return 0;
 }
 
 /**
- * 重播：你拖著要打的牌（量自參考影片六次出牌）。拿起時牌中心在原位上方 y 481（牌跟手牌一樣大），
+ * 重播：你拖著要打的牌（量自參考影片兩局共十二次出牌）。拿起的牌跟手牌一樣寬，但高 116（上緣牌背色 12 px、牌面 104；
+ * 手牌是 113、10 px），像是往後仰了一點；拿起時牌中心在原位上方，高度跟著手指每次不同
+ * （第一局 468–490.5、第二局 470–488，劇本每一步用 lift 寫，沒寫就用 liftY）；放開的地方 from 是牌的中心。
  * 手牌留下空位，左邊的牌往左讓 8 px、右邊的往右讓 9 px（另放的第 17 張不動）。
  */
-export const HAND_DRAG = Object.freeze({ liftY: 481, spreadLeft: 8, spreadRight: 9 });
+export const HAND_DRAG = Object.freeze({ liftY: 476, tileH: 116, edge: 12, spreadLeft: 8, spreadRight: 9 });
 
 /**
  * 依畫面位置排列：下、右、上、左。位置量自參考影片（每張 35×51、間距 36）：
  *   下 y440 從 x252 往右、右 y318 從 x805 往左、上 y237 從 x721 往左、左 y318 從 x313 往右。
- * 影片第一局最多到對家 7 張、左右 6 張，都還在同一排；換排後的位置是本沙盒的設計。
+ * 影片第一局最多到對家 7 張、左右 6 張，都還在同一排；第二局下家第 7 張（南）也還在同一排（x 589）。
+ * 左右兩家同一排 y318、相向排，第 8 張就會跟對面那家的第 7 張疊在一起，所以左右一排 7 張。
+ * 換排後的位置是本沙盒的設計。
  * 下方一排 8 張：第 9 張會碰到你出牌時的鬧鐘（576,472）。
  * w、h、edge：牌的大小與牌底厚度。
  */
 export const RIVER_GRIDS = Object.freeze([
   Object.freeze({ x: 252, y: 440, dx: 36, dy: 40, cols: 8, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
-  Object.freeze({ x: 805, y: 318, dx: -36, dy: 40, cols: 6, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
+  Object.freeze({ x: 805, y: 318, dx: -36, dy: 40, cols: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 721, y: 237, dx: -36, dy: 40, cols: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
-  Object.freeze({ x: 313, y: 318, dx: 36, dy: 40, cols: 6, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
+  Object.freeze({ x: 313, y: 318, dx: 36, dy: 40, cols: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
 ]);
 
 /**
@@ -292,13 +299,87 @@ export const CALLOUT = Object.freeze({
     Object.freeze({ cx: 574.5, cy: 223 }),
     Object.freeze({ cx: 306, cy: 336.5 }),
   ]),
-  readySpots: Object.freeze([
-    Object.freeze({ cx: 580, cy: 490 }),
-    Object.freeze({ cx: 936, cy: 308 }),
-    Object.freeze({ cx: 574, cy: 224 }),
-    Object.freeze({ cx: 214, cy: 308 }),
-  ]),
 });
+
+/**
+ * 聽的大字（影片逐格量：第二局對家 174.340 秒打出二萬聽牌、第一局下家 73.469 秒打出五筒）。
+ * 字是白到淺藍的漸層字身，外面一圈約 5 px 中藍（字裡的空隙也填成中藍）、再一圈約 5 px 深藍外框，含外框約 115×114；
+ * 背後一圈青綠色筆刷，從字的右邊（0°＝3 點鐘方向）順時針繞到左上（265°），右上缺一段。
+ * 時間是打出那一格起算的格數（60 fps；原動畫約每兩格一步）：
+ * - 第 4–9 格：筆刷從 0° 順時針刷到左下 130°；
+ * - 第 13–25 格：字從正上方順時針像時鐘指針掃過一圈露出來（打出的那張放大圈蓋在字上面；影片第 14 格只露出一條線，之後每兩格轉約 60°）；
+ * - 第 20–27 格：筆刷從左上 265° 逆時針刷下來，在 130° 跟前一段接上；
+ * - 第 55 格整個收起。第一局下家每一步都晚一格，取第二局的。
+ * 字的中心（含外框的框中心）：對家 (664.25,225.25)（框 606.5–722 × 166.5–284）、下家 (935,337.5)（框 878–992 × 280–395），
+ * 都在碰的大字往右約 90 的地方；你和上家還沒在影片看到，照同樣的相對位置推：你 (665,496)、上家 (396.5,338.5)。
+ * 影片的字比我們的字型粗：字身往外加粗 bold，中藍到字外 rim、深藍外框到字外 outline（px，從字型的筆畫邊算）。
+ * 筆刷圈的中心在字中心往左 7.5、往下 9；ring 是 0°、10°…270° 每個方向筆刷的 [內緣, 外緣] 半徑：
+ * 第一段量自第 10421 格對第 10412 格的差（筆刷蓋上去的不透明度），第二段的外緣量自第 10450 格字外面的部分；
+ * 字蓋住的內緣用字出現前的量法補。第一段開頭（0°–35°）是半透明的（約 0.8），看得到底下的牌。
+ */
+export const READY_CALLOUT = Object.freeze({
+  frame: 1 / 59.711,
+  size: 109,
+  scaleX: 1,
+  /** 字的框中心比 baseline middle 的錨點偏多少（這個字型的「聽」） */
+  dx: 0,
+  dy: 1,
+  bold: 2,
+  rim: 6.5,
+  outline: 11.5,
+  outlineColor: '#141c58',
+  rimColor: '#3a78d0',
+  fill: Object.freeze(/** @type {Array<[number, string]>} */ ([[0, '#f6fdff'], [0.55, '#e6fbff'], [1, '#9eeafd']])),
+  ringColor: '#23cbd5',
+  spots: Object.freeze([
+    Object.freeze({ cx: 665, cy: 496 }),
+    Object.freeze({ cx: 935, cy: 337.5 }),
+    Object.freeze({ cx: 664.25, cy: 225.25 }),
+    Object.freeze({ cx: 396.5, cy: 338.5 }),
+  ]),
+  ringOffset: Object.freeze(/** @type {[number, number]} */ ([-7.5, 9])),
+  ringStep: 10,
+  ring: Object.freeze(/** @type {Array<[number, number]>} */ ([
+    [91, 94], [84, 98], [84, 96], [81, 95], [74, 95], [67, 91], [60, 84], [53, 82], [48, 80], [46, 75],
+    [42, 74], [42, 73], [41, 73], [41, 74], [45, 76], [46, 80], [47, 85], [48, 81], [48, 79], [48, 80],
+    [48, 84], [47, 85], [47, 85], [49, 83], [48, 82], [49, 81], [55, 78], [66, 70],
+  ])),
+  /** 第一段刷到、第二段從哪裡開始（度） */
+  ringJoin: 130,
+  ringEnd: 265,
+  /** 第一段開頭半透明的那一截（度）與不透明度 */
+  ringTail: 35,
+  ringTailAlpha: 0.8,
+  frames: Object.freeze({
+    ringA: Object.freeze(/** @type {[number, number]} */ ([4, 9])),
+    glyph: Object.freeze(/** @type {[number, number]} */ ([13, 25])),
+    ringB: Object.freeze(/** @type {[number, number]} */ ([20, 27])),
+    end: 55,
+  }),
+});
+
+/**
+ * 筆刷圈從 a0° 到 a1°（0° 朝右、順時針）那一段的多邊形：外緣順著走、內緣倒回來。
+ * @param {number} cx @param {number} cy @param {number} a0 @param {number} a1
+ * @returns {Array<[number, number]>}
+ */
+export function readyRingBand(cx, cy, a0, a1) {
+  const R = READY_CALLOUT;
+  const radiiAt = (/** @type {number} */ a) => {
+    const u = Math.max(0, Math.min(R.ring.length - 1, a / R.ringStep));
+    const i = Math.min(R.ring.length - 2, Math.floor(u));
+    const k = u - i;
+    return [0, 1].map((j) => R.ring[i][j] + (R.ring[i + 1][j] - R.ring[i][j]) * k);
+  };
+  /** @type {number[]} */
+  const angles = [a0];
+  for (let a = Math.ceil(a0 / 5) * 5; a < a1; a += 5) if (a > a0) angles.push(a);
+  angles.push(a1);
+  const at = (/** @type {number} */ a, /** @type {number} */ r) => /** @type {[number, number]} */ ([cx + r * Math.cos((a * Math.PI) / 180), cy + r * Math.sin((a * Math.PI) / 180)]);
+  const outer = angles.map((a) => at(a, radiiAt(a)[1]));
+  const inner = angles.slice().reverse().map((a) => at(a, radiiAt(a)[0]));
+  return [...outer, ...inner];
+}
 
 /**
  * 喊聲大字出現後的大小（量自影片三次喊聲的字身面積）：從 0.3 倍放大，0.135 秒時衝到 1.17 倍，0.22 秒回到 1 倍。
@@ -313,7 +394,7 @@ export function calloutScale(age) {
 
 /**
  * 聽牌後人物旁的青綠色「聽」圓章。下家量自參考影片（74–97 秒）：圓心 (889,143.5)，
- * 白環外緣半徑 28、環寬約 3.5，字 28×28；上家左右對稱，對家放在頭像右上。
+ * 白環外緣半徑 28、環寬約 3.5，字 28×28；對家量自第二局（181.6 秒）：圓心 (673.5,103)，在人物肩膀右邊；上家跟下家左右對稱（還沒量到）。
  * 打出聽牌那張後第 3 格（0.05 秒）才出現，先彈出（0.27 秒內從 42% 放大到 112% 再回 100%，原動畫約每兩格一步），
  * 出現後 2.470 秒第一次連跳兩下（先高 9、再高 4），之後每 2.7807 秒一次
  * （影片逐格量：下家 73.469 打出、第 4390 格出現；八次跳在第 4538、4705、4871、5037、5202、5368、5535、5701 格看得到抬起，
@@ -326,7 +407,7 @@ export const READY_BADGE = Object.freeze({
   spots: Object.freeze([
     null,
     Object.freeze({ cx: 889, cy: 143.5 }),
-    Object.freeze({ cx: 636, cy: 52 }),
+    Object.freeze({ cx: 673.5, cy: 103 }),
     Object.freeze({ cx: 261, cy: 143.5 }),
   ]),
   /** 宣告聽牌後幾秒才出現 */

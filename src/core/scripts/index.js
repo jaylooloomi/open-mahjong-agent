@@ -3,11 +3,12 @@
  * 可以重播的劇本清單（依 id 查）。
  */
 import { VIDEO_HAND1 } from './video-hand1.js';
+import { VIDEO_HAND2 } from './video-hand2.js';
 
 /** @typedef {import('../script.js').HandScript & Record<string, any>} AnyScript */
 
 /** @type {Readonly<Record<string, AnyScript>>} */
-export const SCRIPTS = Object.freeze({ [VIDEO_HAND1.id]: VIDEO_HAND1 });
+export const SCRIPTS = Object.freeze({ [VIDEO_HAND1.id]: VIDEO_HAND1, [VIDEO_HAND2.id]: VIDEO_HAND2 });
 
 /** @param {string} id @returns {AnyScript} */
 export function scriptById(id) {

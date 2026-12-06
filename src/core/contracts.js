@@ -225,16 +225,17 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  *   剛打出的牌放大在出牌那家旁邊：from 出現的位置，flyIn 從那裡飛到放大圈位置的進度（0..1），
  *   flyOut 飛回牌河的進度（0..1；還沒開始飛是 null）
  * @property {number} [pointerAge]  最新那張捨牌落進牌河後過了幾秒（指標上下跳）
- * @property {{tile:number, move:number, to:[number, number]}|null} [drag]
- *   你正拖著要打的那張牌：先停在原位上方，move 是移到放開的地方 to（牌的中心）的進度（0..1）
- * @property {{lifted?:number, spread?:number, closing?:number, prevMain?:number[], prevExtra?:number|null, removed?:number, drawnHidden?:boolean}|null} [handMotion]
+ * @property {{tile:number, move:number, to:[number, number], lift?:number|null, liftX?:number|null}|null} [drag]
+ *   你正拖著要打的那張牌：先停在原位上方（牌中心 y = lift、x = liftX，沒有就用預設高度、原位中心），move 是移到放開的地方 to（牌的中心）的進度（0..1）
+ * @property {{lifted?:number, spread?:number, closing?:number, prevMain?:number[], prevExtra?:number|null, removed?:number, insert?:number}|null} [handMotion]
  *   手牌的動畫，兩種擇一：lifted = 拖起來那張留下空位、spread 兩邊讓開的進度；
- *   closing = 打出後合攏的進度（prevMain／prevExtra 是打出前的手牌，removed 打出的那張；drawnHidden：摸到的那張正要插進去，先不畫）
+ *   closing = 打出後合攏的進度（prevMain／prevExtra 是打出前的手牌，removed 打出的那張；insert：摸到的那張從另放的位置滑進手牌的進度，畫在手牌底下）
+ * @property {number|null} [sameKind]  你按住要打的牌（重播）是哪一種：牌河裡一樣的牌染成淺青色
  * @property {number} [promptOffset]  提示列往右移出的比例（0 = 在定位，1 = 整個在畫面右邊外面；滑進來、滑出去）
  * @property {string} [promptKind]  提示列滑出時，原本是哪一種請求的提示列（turn、claim……）
  * @property {{seat:number, kind:string, age:number}|null} [callout]  吃碰槓聽的喊聲大字
  * @property {{age:number, stage:string, stageAge:number}|null} [winSequence]  自摸／胡牌之後的動畫（age 從胡牌起算，stageAge 從這一段開始起算）
- * @property {number[][][]|null} [revealWall]  全開看牌時剩下的牌牆：依座位、每家 18 墩的牌 id（上層在前）
+ * @property {Array<Array<[number|null, number|null]>>|null} [revealWall]  全開看牌時剩下的牌牆：依座位、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）
  * @property {{stage:'seatDraw'|'info'|'deal', rel:number, dealt:number, counter:number|null}|null} [intro]  開場：抓位、玩家資訊、配牌（rel 從配牌完成起算，dealt = 配了幾輪，counter = 剩餘張數滑入進度）
  * @property {{seat:number, kinds:string[], age:number, left:number}|null} [stickers]  某家傳的貼圖（三張一組直排）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓

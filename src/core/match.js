@@ -18,12 +18,14 @@ export class Match {
    * @param {string|number} [options.seed]
    * @param {string[]} [options.names]
    * @param {number|null} [options.startingDealer]  省略時依種子抓位
-   * @param {number[][]} [options.wallOrders]  指定前幾局的牌牆順序（固定牌序重現局面用，見 wall.js）
-   * @param {number[][]} [options.diceOrders]  指定前幾局開門的骰子
+   * @param {number[][]} [options.wallOrders]  指定這個 Match 開的前幾局的牌牆順序（固定牌序重現局面用，見 wall.js；從中途開始時第 0 個就是接著打的那一局）
+   * @param {number[][]} [options.diceOrders]  指定這個 Match 開的前幾局開門的骰子
    * @param {number[]|null} [options.seatWinds]  固定門風（抓位決定，整將不變）；省略時莊家為東
    * @param {boolean} [options.drawStep]  打牌後先停在「等摸牌」，由執行環境決定何時摸
+   * @param {{roundWind?: number, roundHand?: number, dealerStreak?: number, handsPlayed?: number, scores?: number[], netScores?: number[]}} [options.resume]
+   *   從一將的中途開始（重播影片的第二局起）：圈風、局序、連莊數、已經打完幾局、到目前為止的輸贏；莊家用 startingDealer
    */
-  constructor({ rules = createRules(), seed = 'sandbox', names = [...DEFAULT_NAMES], startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false } = {}) {
+  constructor({ rules = createRules(), seed = 'sandbox', names = [...DEFAULT_NAMES], startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false, resume = undefined } = {}) {
     this.rules = rules;
     this.seed = String(seed);
     this.names = names.slice(0, 4);
@@ -36,13 +38,15 @@ export class Match {
     this.seatWinds = seatWinds ? seatWinds.slice() : null;
     this.drawStep = !!drawStep;
     this.dealer = this.initialDealer;
-    this.dealerStreak = 0;
-    this.roundWind = 0;
-    this.roundHand = 0;
-    this.handNumber = 0;
-    this.scores = [0, 0, 0, 0];
+    this.dealerStreak = resume?.dealerStreak ?? 0;
+    this.roundWind = resume?.roundWind ?? 0;
+    this.roundHand = resume?.roundHand ?? 0;
+    this.handNumber = resume?.handsPlayed ?? 0;
+    /** 這個 Match 自己開過幾局（指定的牌牆、骰子照這個取；從中途開始時跟 handNumber 不同） */
+    this.handsStarted = 0;
+    this.scores = resume?.scores ? resume.scores.slice(0, 4) : [0, 0, 0, 0];
     /** 扣掉抽成後的累計（畫面上的「幣」用這個） */
-    this.netScores = [0, 0, 0, 0];
+    this.netScores = resume?.netScores ? resume.netScores.slice(0, 4) : [0, 0, 0, 0];
     /** @type {import('./contracts.js').HistoryEntry[]} */
     this.history = [];
     this.over = false;
@@ -61,6 +65,7 @@ export class Match {
     if (this.over) throw new Error('這一將已經結束');
     if (this.hand && !this.handFinished) throw new Error('上一局還沒結算');
     this.handNumber++;
+    const scripted = this.handsStarted++;
     this.handFinished = false;
     this.current = { roundWind: this.roundWind, roundHand: this.roundHand, dealer: this.dealer, dealerStreak: this.dealerStreak };
     this.hand = new HandEngine({
@@ -69,8 +74,8 @@ export class Match {
       roundWind: this.roundWind,
       dealerStreak: this.dealerStreak,
       seed: `${this.seed}/hand-${this.handNumber}`,
-      wallOrder: options.wallOrder ?? this.wallOrders[this.handNumber - 1] ?? null,
-      dice: options.dice ?? this.diceOrders[this.handNumber - 1] ?? null,
+      wallOrder: options.wallOrder ?? this.wallOrders[scripted] ?? null,
+      dice: options.dice ?? this.diceOrders[scripted] ?? null,
       seatWinds: this.seatWinds,
       drawStep: this.drawStep,
     });

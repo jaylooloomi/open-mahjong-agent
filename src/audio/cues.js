@@ -265,8 +265,9 @@ export function replayCues(model) {
     prevUi = ui;
   });
 
-  // 貼圖
-  for (const [start, , seat] of /** @type {Array<[number, number, number]>} */ (script.stickers ?? [])) {
+  // 貼圖（quiet：同一組貼圖收起後又閃出來一下，不是新傳的，不出聲）
+  for (const [start, , seat, , options] of /** @type {Array<[number, number, number, string[], {quiet?: boolean}?]>} */ (script.stickers ?? [])) {
+    if (options?.quiet) continue;
     cues.push({ at: start, sound: 'sticker', seat, pan: panOf(seat, viewer) });
   }
 

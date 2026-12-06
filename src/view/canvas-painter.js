@@ -61,10 +61,17 @@ export function paintItem(ctx, item, tiles, ps = 1) {
   if (item.alpha != null) ctx.globalAlpha = item.alpha;
   // 整段一起左右滑動的東西（重播的提示列滑進滑出）
   if (item.shiftX) ctx.translate(item.shiftX, 0);
-  // 只畫在一個矩形裡（重播的「補花」字從中間往兩邊展開）
+  // 只畫在一塊範圍裡：矩形（重播的「補花」字從中間往兩邊展開）或多邊形（「聽」字像時鐘指針掃過露出來）
   if (item.clip) {
     ctx.beginPath();
-    ctx.rect(item.clip.x, item.clip.y, item.clip.w, item.clip.h);
+    const pts = /** @type {Array<[number, number]>|undefined} */ (item.clip.points);
+    if (pts) {
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (const [x, y] of pts.slice(1)) ctx.lineTo(x, y);
+      ctx.closePath();
+    } else {
+      ctx.rect(item.clip.x, item.clip.y, item.clip.w, item.clip.h);
+    }
     ctx.clip();
   }
   switch (item.type) {
@@ -135,7 +142,7 @@ export function paintItem(ctx, item, tiles, ps = 1) {
       paintTriangle(ctx, item);
       break;
     case 'pointer':
-      paintPointer(ctx, item, ps);
+      paintPointer(ctx, item);
       break;
     case 'polygon': {
       const pts = /** @type {Array<[number, number]>} */ (item.points ?? []);
@@ -493,6 +500,12 @@ function paintBand(ctx, item) {
  * @param {number} [ps]
  */
 function paintText(ctx, item, ps = 1) {
+  // 橫向放大（以字的錨點為中心；「聽」的大字比字型寬）
+  if (item.scaleX && item.scaleX !== 1) {
+    ctx.translate(item.x, item.y);
+    ctx.scale(item.scaleX, 1);
+    ctx.translate(-item.x, -item.y);
+  }
   ctx.font = font(item.size ?? 16, item.family ?? 'ui', item.weight ?? 'normal');
   ctx.textAlign = item.align ?? 'left';
   ctx.textBaseline = item.baseline ?? 'middle';
@@ -621,14 +634,16 @@ function paintIcon(ctx, item) {
 }
 
 /**
+ * 參考影片的牌河指標：上寬下尖的三角（寬 24、高 24，見 L.RIVER_POINTER），左半橘、右半深紅，尖端壓到牌的上緣，外面貼著一圈黃光。
+ * 黃光量自影片第二局 127.5 秒（指標左邊是綠桌布，一欄一欄算黃色蓋了幾成）：
+ * 邊上約九成五、往外 4 px 剩一半、8 px 淡到看不見，形狀跟著三角形走（不是一團圓光）。
+ * 用九層由寬到窄的描邊疊出來（第 k 層半寬 k + 0.5 px），每個環境畫出來都一樣。
  * @param {CanvasRenderingContext2D} ctx
  * @param {SceneItem} item
- * @param {number} ps 像素倍率（陰影要自己乘）
  */
-function paintPointer(ctx, item, ps) {
-  // 參考影片：上寬下尖的長三角（寬 21、高 24），左半橘、右半深紅，外圈淡黃光暈，尖端壓到牌的上緣
+function paintPointer(ctx, item) {
   const { cx, tipY } = item;
-  const w = item.w ?? 21;
+  const w = item.w ?? 24;
   const h = item.h ?? 24;
   const top = tipY - h;
   const path = () => {
@@ -643,28 +658,13 @@ function paintPointer(ctx, item, ps) {
   ctx.beginPath();
   ctx.ellipse(cx, tipY + 2, 3.5, 1.6, 0, 0, Math.PI * 2);
   ctx.fill();
-  // 光暈：三角上半部外面一圈黃，往外 6–8 px 才淡掉（影片 25.5 秒蓋在對家花牌上，牌面都染成黃色）
-  const gy = top + h * 0.35;
-  ctx.save();
-  ctx.translate(cx, gy);
-  ctx.scale(w / 2 + 8, h / 2 + 6);
-  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-  halo.addColorStop(0, 'rgba(255,238,140,0.95)');
-  halo.addColorStop(0.65, 'rgba(255,236,140,0.85)');
-  halo.addColorStop(1, 'rgba(255,240,170,0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(0, 0, 1, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  path();
   ctx.lineJoin = 'round';
-  ctx.shadowColor = 'rgba(255,236,120,0.9)';
-  ctx.shadowBlur = 4 * ps;
-  ctx.strokeStyle = 'rgba(255,226,120,0.95)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.shadowColor = 'transparent';
+  for (let k = POINTER_HALO.length - 1; k >= 0; k--) {
+    path();
+    ctx.strokeStyle = `rgba(255,236,130,${POINTER_HALO[k]})`;
+    ctx.lineWidth = 2 * k + 1;
+    ctx.stroke();
+  }
   path();
   ctx.clip();
   const left = ctx.createLinearGradient(cx - w / 2, 0, cx, 0);
@@ -680,6 +680,12 @@ function paintPointer(ctx, item, ps) {
   ctx.fillRect(cx, top, w / 2, h);
   ctx.restore();
 }
+
+/**
+ * 指標黃光每層描邊的透明度（第 k 層半寬 k + 0.5 px）。疊起來離邊 d px 的地方黃色蓋了
+ * 0.5·erfc((d − 4) / 3.2)：d = 0 約 0.96、2 約 0.81、4 是 0.5、6 約 0.19、8 約 0.04。
+ */
+const POINTER_HALO = Object.freeze([0.56, 0.53, 0.42, 0.34, 0.25, 0.17, 0.11, 0.05, 0.04]);
 
 /**
  * @param {CanvasRenderingContext2D} ctx

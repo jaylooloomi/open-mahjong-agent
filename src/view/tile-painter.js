@@ -273,11 +273,12 @@ function brush(c, text, cx, cy, bw, bh, color, weight, o = {}) {
 
 /**
  * 字牌的字框：[寬, 高, 描邊粗細, 中心 u, 中心 v]（寬高相對於圖案框）。
- * 北、南、中量自參考影片的手牌，西、發量自牌河（外框、墨量與重心都對過），東照字形比例推。
+ * 北、南、中量自參考影片的手牌，西、發量自牌河（外框、墨量與重心都對過），
+ * 東量自出牌放大圈（第二局 119.5 秒：字 55×60、比牌面中線偏右 3 px，影片的東上半部墨比較多，字框稍微往上提）。
  * @type {Readonly<Record<string, [number, number, number, number, number]>>}
  */
 const HONOR_BOX = Object.freeze({
-  東: [0.75, 0.66, 1.5, 0.5, 0.5], 南: [0.75, 0.66, 1, 0.5, 0.493], 西: [0.8, 0.53, 2, 0.5, 0.5], 北: [0.72, 0.61, 2.5, 0.516, 0.47],
+  東: [0.793, 0.619, 1.5, 0.536, 0.487], 南: [0.75, 0.66, 1, 0.5, 0.493], 西: [0.8, 0.53, 2, 0.5, 0.5], 北: [0.72, 0.61, 2.5, 0.516, 0.47],
   中: [0.78, 0.686, 3.5, 0.5, 0.5], 發: [0.86, 0.6, 1.5, 0.5, 0.5],
 });
 
@@ -578,6 +579,14 @@ export class TilePainter {
       ctx.save();
       roundRectPath(ctx, x, y, w, h, r);
       ctx.fillStyle = item.dim === 'idle' ? T.idle : T.dim;
+      ctx.fill();
+      ctx.restore();
+    }
+    // 整張牌蓋一層顏色（按住要打的牌時，牌河裡一樣的牌染成淺青色）
+    if (item.tint) {
+      ctx.save();
+      roundRectPath(ctx, x, y, w, h, r);
+      ctx.fillStyle = item.tint;
       ctx.fill();
       ctx.restore();
     }

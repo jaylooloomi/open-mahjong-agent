@@ -72,14 +72,14 @@ function meldElements() {
 
 /**
  * 四家牌河：每張 35×51（牌面上 43 px），間距 36，第二排往下 40。
- * 下 y440 從 x252 往右 8 張、右 y318 從 x805 往左 6 張、上 y237 從 x721 往左 7 張、左 y318 從 x313 往右 6 張。
+ * 下 y440 從 x252 往右 8 張、右 y318 從 x805 往左 7 張、上 y237 從 x721 往左 7 張、左 y318 從 x313 往右 7 張（第二局下家第 7 張還在同一排）。
  * 下方第二排跟花牌同一排，位置依花的張數而定，不列入（參考影片第一局沒有用到）。
  */
 export const RIVERS = Object.freeze([
   { seat: 'bottom', x: 252, y: 440, dx: 36, cols: 8, rows: 1 },
-  { seat: 'right', x: 805, y: 318, dx: -36, cols: 6, rows: 2 },
+  { seat: 'right', x: 805, y: 318, dx: -36, cols: 7, rows: 2 },
   { seat: 'top', x: 721, y: 237, dx: -36, cols: 7, rows: 2 },
-  { seat: 'left', x: 313, y: 318, dx: 36, cols: 6, rows: 2 },
+  { seat: 'left', x: 313, y: 318, dx: 36, cols: 7, rows: 2 },
 ]);
 
 function riverElements() {
@@ -133,7 +133,8 @@ function flowerElements() {
   }
   out.push(
     { id: 'flower.left', kind: 'flower', box: box(303, 240, 345, 272), present: [{ color: 'face', box: box(308, 246, 338, 268), min: 0.25 }], search, maxShift: TILE_SHIFT },
-    { id: 'flower.right', kind: 'flower', box: box(785, 240, 827, 272), present: [{ color: 'face', box: box(790, 246, 820, 268), min: 0.25 }], search, maxShift: TILE_SHIFT },
+    // 下家量自第二局（117、141 秒）：右邊牌牆下端旁
+    { id: 'flower.right', kind: 'flower', box: box(957, 452, 993, 482), present: [{ color: 'face', box: box(963, 461, 988, 477), min: 0.25 }], search, maxShift: TILE_SHIFT },
   );
   return out;
 }
@@ -270,7 +271,7 @@ function calloutElements() {
 function badgeElements() {
   const spots = [
     { seat: 'right', cx: 885, cy: 140 },
-    { seat: 'top', cx: 636, cy: 52 },
+    { seat: 'top', cx: 673.5, cy: 103 }, // 量自第二局 181.6 秒（對家聽牌）
     { seat: 'left', cx: 265, cy: 140 },
   ];
   return spots.map((s) => /** @type {ElementSpec} */ ({

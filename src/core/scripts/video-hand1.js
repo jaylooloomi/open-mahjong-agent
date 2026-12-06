@@ -53,13 +53,14 @@ export const VIDEO_HAND1 = Object.freeze({
   /**
    * 牌頭依序摸到的牌：莊家第 17 張起共 23 張（別家摸了就打，摸打），
    * 接著是牌局結束時還在牌牆上的 50 張（全開看牌畫面逐張抄錄）：
-   * 下方剩的發、左方 18 墩（由下往上，每墩上層、下層）、上方 7 墩（由左往右）。
+   * 下方剩的發、左方 18 墩（由下往上，每墩上層、下層）、上方 7 墩（由左往右，最後一墩只剩上層）。
+   * 全開畫面每塊面板的上層在靠桌心那一側（左方面板右欄、上方面板下面那一列），見 docs/video-hand1.md。
    */
   draws: [
     'F W W 3p 2m 2p 9p F P 5s 7s 7s S 3m 1m 2p W 2m 5s 5m 9p f2 4s',
     'F',
-    '8p 6p 1s 5p 4s 1m P 6s 1p 4m 1m 8s 2m S 7p 6s 5p F 9m E 2p 7s 2s 6p N 1m f8 3m 4m 4p 2m 2s 4p 7m 9p 9s',
-    '3m f4 7p 9m 3s 8p 5s E W 9s 9s 6p 4p',
+    '6p 8p 5p 1s 1m 4s 6s P 4m 1p 8s 1m S 2m 6s 7p F 5p E 9m 7s 2p 6p 2s 1m N 3m f8 4p 4m 2s 2m 7m 4p 9s 9p',
+    'f4 3m 9m 7p 8p 3s E 5s 9s W 6p 9s 4p',
   ].join(' '),
   /** 牌尾依序補到的牌：對家補春蘭、你補梅菊、對家槓中、上家補夏秋 */
   back: '2p 9s N C 1p f3 3p',
@@ -87,7 +88,7 @@ export const VIDEO_HAND1 = Object.freeze({
     [24.82, 3, 'draw', 'W'],
     [25.952, 3, 'discard', 'W', { from: [157, 429], out: 26.277 }],
     [26.5, 0, 'draw', '3p'],
-    [29.169, 0, 'discard', 'C', { pick: 28.89, from: [899, 397] }],
+    [29.169, 0, 'discard', 'C', { pick: 28.89, lift: 468, from: [901.5, 395] }],
     [30.668, 2, 'kong'],
     [32.602, 2, 'discard', '1p', { from: [408, 190] }],
     [33.0, 3, 'draw', '2m'],
@@ -95,7 +96,7 @@ export const VIDEO_HAND1 = Object.freeze({
     [34.619, 3, 'discard', '2m', { from: [156, 429], out: 34.9365 }],
     [35.17, 0, 'draw', '2p'],
     // 這次拖得快：第 2174 格拿起、停 2.3 格、2.7 格就拖到放開的位置（第 2179 格起停住）
-    [36.719, 0, 'discard', '1s', { pick: 36.409, hold: 0.0385, move: 0.045, from: [513, 418] }],
+    [36.719, 0, 'discard', '1s', { pick: 36.409, hold: 0.0385, lift: 475.5, liftX: 507.5, move: 0.045, from: [513, 414] }],
     [37.13, 1, 'draw', '9p'],
     [38.752, 1, 'discard', '9p', { from: [918, 322] }],
     [39.26, 2, 'draw', 'F'],
@@ -103,7 +104,7 @@ export const VIDEO_HAND1 = Object.freeze({
     [41.2, 3, 'draw', 'P'],
     [43.469, 3, 'discard', 'P', { from: [292, 231] }],
     [44.78, 0, 'pong'],
-    [45.851, 0, 'discard', '4s', { pick: 45.56, from: [773, 440] }],
+    [45.851, 0, 'discard', '4s', { pick: 45.56, lift: 468, liftX: 775, from: [773, 440] }],
     [46.21, 1, 'draw', '5s'],
     [52.152, 1, 'discard', '5s', { from: [900, 296], out: 52.469 }],
     [52.59, 2, 'draw', '7s'],
@@ -111,7 +112,7 @@ export const VIDEO_HAND1 = Object.freeze({
     [55.3, 3, 'draw', '7s'],
     [58.105, 3, 'discard', '7s', { from: [145, 446], out: 58.431 }],
     [58.62, 0, 'draw', 'S'],
-    [60.06, 0, 'discard', 'S', { pick: 59.65, from: [1095, 405] }],
+    [60.06, 0, 'discard', 'S', { pick: 59.65, lift: 490.5, liftX: 1114, from: [1095, 405] }],
     [61.69, 1, 'pong'],
     [62.813, 1, 'discard', '5s', { from: [842, 213] }],
     [63.33, 2, 'draw', '3m'],
@@ -119,7 +120,7 @@ export const VIDEO_HAND1 = Object.freeze({
     [65.79, 3, 'draw', '1m'],
     [67.619, 3, 'discard', '1m', { from: [217, 342] }],
     [68.27, 0, 'draw', '2p'],
-    [69.668, 0, 'discard', '2p', { pick: 69.23, from: [1100, 340] }],
+    [69.668, 0, 'discard', '2p', { pick: 69.23, lift: 466.5, liftX: 1100, from: [1100, 340] }],
     [71.33, 1, 'chow', '1p'],
     [73.469, 1, 'discardReady', '5p', { from: [874, 259] }],
     [73.89, 2, 'draw', 'W'],
@@ -128,7 +129,7 @@ export const VIDEO_HAND1 = Object.freeze({
     [78.285, 3, 'discard', '2m', { from: [154, 459] }],
     [78.8, 0, 'draw', '5s'],
     // 兩張六條拖的是右邊那張（x 832）：放開後左邊那張往右讓、摸到的五條插進八筒和六條之間
-    [81.402, 0, 'discard', '6s', { pick: 81.03, from: [832, 445], copy: 1 }],
+    [81.402, 0, 'discard', '6s', { pick: 81.03, lift: 478, liftX: 831.5, from: [832, 445], copy: 1 }],
     [81.87, 1, 'draw', '5m'],
     [84.985, 1, 'discard', '5m', { from: [842, 214] }],
     [86.99, 2, 'pass'],
@@ -146,10 +147,11 @@ export const VIDEO_HAND1 = Object.freeze({
   /**
    * 你的提示列在影片裡出現的時間與樣子：ready = 吃碰槓聽胡列（聽亮藍＋說明），lateReady = 補聽／補槓。
    * 時間比那一批事件晚就照寫（43.469 上家打牌，第 2598 格才變暗、出現鬧鐘與提示列）。
+   * alarm：正中的鬧鐘比提示列晚出現的時間（95.119 上家打三筒，提示列當格滑進來，鬧鐘第 5689 格才出現）。
    */
   prompts: [
     [43.509, 'claim', 'pong'], [44.78, 'turn', 'ready'], [58.62, 'turn', 'ready'],
-    [68.27, 'turn', 'lateReady'], [78.8, 'turn', 'lateReady'], [95.119, 'claim', 'chow'], [96.62, 'turn', 'tsumo'],
+    [68.27, 'turn', 'lateReady'], [78.8, 'turn', 'lateReady'], [95.119, 'claim', 'chow', { alarm: 95.276 }], [96.62, 'turn', 'tsumo'],
   ],
   /**
    * 倒數第一次從 5 變 4 的時間跟平常（出現後第 62 格）不一樣的回合：[回合開始, 第一次翻頁]（影片逐格量，

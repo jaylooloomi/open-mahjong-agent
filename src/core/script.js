@@ -34,6 +34,8 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {[number, number]} [from]  出牌放大圈出現的位置（別家：牌架上那張牌；你：拖著的牌放開的地方）
  * @property {number} [pick]            你把那張牌從手牌拖起來的時間（之後到打出前，手牌留一個空位）
  * @property {number} [hold]            拖起後停在原位上方的秒數（影片是真的用滑鼠拖，每次不太一樣；預設 0.05）
+ * @property {number} [lift]            拖起後停住時牌中心的 y（跟著手指，每次不太一樣；預設 HAND_DRAG.liftY）
+ * @property {number} [liftX]           拖起後停住時牌中心的 x（手指按在牌上哪裡就偏哪邊，常比原位偏右幾 px；預設原位中心）
  * @property {number} [move]            從原位上方移到放開位置的秒數（預設 0.1）
  * @property {number} [out]             放大圈開始飛回牌河的時間（影片少數幾次比平常早；可以寫到兩格之間）
  * @property {number} [copy]            手上同種牌有好幾張時打第幾張（由左數、從 0 起；預設摸到的那張，沒有就最左邊那張）
@@ -54,6 +56,9 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {string} id
  * @property {number} dealer
  * @property {number} [roundWind]
+ * @property {number} [roundHand]     這一圈的第幾局（0 東局、1 南局…；影片第二局是東風南局）
+ * @property {number} [dealerStreak]  連莊數
+ * @property {number} [handNumber]    這一將的第幾局（從 1 起；狀態列與戰況用）
  * @property {number[]} seatWinds
  * @property {number[]} dice
  * @property {string[]} hands
@@ -115,6 +120,8 @@ export function scriptMatchOptions(script) {
     seatWinds: script.seatWinds.slice(),
     drawStep: true,
     names: script.players.map((p) => p.name),
+    // 一將中途的局（影片第二局起）：局序、連莊照劇本；分數不帶進來（重播的幣、分照劇本的玩家資料）
+    resume: { roundWind: script.roundWind ?? 0, roundHand: script.roundHand ?? 0, dealerStreak: script.dealerStreak ?? 0, handsPlayed: (script.handNumber ?? 1) - 1 },
   };
 }
 

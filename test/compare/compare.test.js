@@ -108,7 +108,7 @@ test('參考影片的元素清單：編號不重複、框在 1150×720 內、顏
       assert.ok(inside(c.box), `${e.id} 條件的框`);
     }
   }
-  // 手牌 17 格、牌河下 8 + 右 12 + 上 14 + 左 12 格
+  // 手牌 17 格、牌河下 8 + 右 14 + 上 14 + 左 14 格（左右一排 7 張：第二局下家第 7 張還在同一排）
   assert.equal(ids.filter((id) => id.startsWith('hand.')).length, 17);
-  assert.equal(ids.filter((id) => id.startsWith('river.')).length, 46);
+  assert.equal(ids.filter((id) => id.startsWith('river.')).length, 50);
 });

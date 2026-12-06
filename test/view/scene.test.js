@@ -112,16 +112,18 @@ test('最新一張捨牌上方有長三角指標、尖端壓到牌的上緣（�
   assert.equal(marks.length, 1);
   const tile = scene.items.find((it) => it.type === 'tile' && it.tileId === last.tile);
   assert.ok(tile);
-  // 影片：寬 21、高 24，停在最上面時尖端在牌上緣上方 1.5 px、比牌中心偏右 1 px
+  // 影片：寬 24、高 24，停在最上面時尖端在牌上緣上方 1.5 px、比牌中心偏右 1 px
   assert.equal(marks[0].tipY, tile.y - 1.5);
   assert.equal(marks[0].cx, tile.x + tile.w / 2 + 1);
-  assert.deepEqual([marks[0].w, marks[0].h], [21, 24]);
-  // 落進牌河後一上一下地跳：先停 0.2 秒，0.6 秒時最低（往下 14 px），1 秒回到最上面
-  const bob = (/** @type {number} */ age) => buildScene({ ...frame, ui: { ...frame.ui, pointerAge: age } }).items.find((it) => it.type === 'pointer' && it.forTileId === last.tile)?.tipY;
+  assert.deepEqual([marks[0].w, marks[0].h], [24, 24]);
+  // 落進牌河後一上一下地跳：先停 0.2 秒，0.34 秒等速往下 15 px、停 0.08 秒、0.32 秒回來、在上面停 0.28 秒
+  const bob = (/** @type {number} */ age) => /** @type {number} */ (buildScene({ ...frame, ui: { ...frame.ui, pointerAge: age } }).items.find((it) => it.type === 'pointer' && it.forTileId === last.tile)?.tipY);
   assert.equal(bob(0.1), tile.y - 1.5);
-  assert.equal(bob(0.6), tile.y - 1.5 + 14);
-  assert.equal(bob(0.4), tile.y - 1.5 + 7);
+  assert.ok(Math.abs(bob(0.37) - (tile.y - 1.5 + 7.5)) < 1e-9, '往下到一半');
+  assert.equal(bob(0.6), tile.y - 1.5 + 15);
+  assert.ok(Math.abs(bob(0.78) - (tile.y - 1.5 + 7.5)) < 1e-9, '回來到一半');
   assert.equal(bob(1.0), tile.y - 1.5);
+  assert.ok(Math.abs(bob(1.39) - (tile.y - 1.5 + 7.5)) < 1e-9, '下一輪 1.02 秒後');
   const readyTile = frame.observation.seats[1].discards.find((d) => d.readyDeclared);
   assert.ok(readyTile);
   assert.ok(scene.items.some((it) => it.type === 'text' && it.text === '聽' && it.forTileId === readyTile.tile));
