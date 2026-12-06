@@ -15,6 +15,8 @@
 /** @type {import('../script.js').HandScript & Record<string, any>} */
 export const VIDEO_HAND1 = Object.freeze({
   id: 'video-hand1',
+  /** 頂列「場次」後面的編號：本沙盒自編的 14 字編號，跟影片那一行一樣寬（約 270 px） */
+  room: 'tHxNEvobLS2581',
   title: '影片第一局：碰白板後自摸 4 條',
   source: { start: 15.5, end: 112.0 },
   /** 影片的格率（每格 1/59.711 秒）：時間軸的秒數對齊到最近的一格開始，重播第 k 格的狀態就是影片第 k 格 */

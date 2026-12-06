@@ -756,7 +756,7 @@ export class ReplayModel {
       winSequence: null,
       readyStyle: 'ready',
       replay: {
-        id: this.script.id, players: this.script.players, seatDraw: this.script.seatDraw ?? null, reward: Number(this.script.reward ?? 0),
+        id: this.script.id, room: this.script.room ?? null, players: this.script.players, seatDraw: this.script.seatDraw ?? null, reward: Number(this.script.reward ?? 0),
         // 開場的畫面時間（劇本 intro 覆寫 view 的預設）、換局前狀態列的讀數
         intro: this.script.intro ?? null, previous: this.script.previous ?? null, dice: this.script.dice ?? null,
       },
