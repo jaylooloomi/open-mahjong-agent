@@ -209,7 +209,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {boolean} autoPlay           代打
  * @property {boolean} showScoreboard     戰況面板
  * @property {boolean} showSettings
- * @property {{result:HandResult, countdown:number|null}|null} settlement  局末結算面板
+ * @property {{result:HandResult, countdown:number|null, fade?:number}|null} settlement  局末結算面板（fade：重播全開看牌開頭淡掉時的透明度）
  * @property {string|null} toast          短暫提示文字
  * @property {boolean} paused
  * @property {string} speedLabel
@@ -219,7 +219,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  *
  * 以下只有劇本重播（runtime/replay.js）才有：
  * @property {number} [time]               影片秒數
- * @property {'intro'|'play'|'winGrab'|'winText'|'winCutIn'|'settlement'|'reveal'} [stage]  重播進行到哪一段
+ * @property {'intro'|'play'|'winGrab'|'winText'|'winShow'|'winPush'|'winCutIn'|'settlement'|'reveal'} [stage]  重播進行到哪一段
  * @property {{seat:number, seconds:number}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）
  * @property {{seat:number, tile:number, age:number, from?:[number, number]|null, flyIn?:number, flyOut?:number|null}|null} [discardPop]
  *   剛打出的牌放大在出牌那家旁邊：from 出現的位置，flyIn 從那裡飛到放大圈位置的進度（0..1），
@@ -234,14 +234,19 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {number} [promptOffset]  提示列往右移出的比例（0 = 在定位，1 = 整個在畫面右邊外面；滑進來、滑出去）
  * @property {string} [promptKind]  提示列滑出時，原本是哪一種請求的提示列（turn、claim……）
  * @property {{seat:number, kind:string, age:number}|null} [callout]  吃碰槓聽的喊聲大字
- * @property {{age:number, stage:string, stageAge:number}|null} [winSequence]  自摸／胡牌之後的動畫（age 從胡牌起算，stageAge 從這一段開始起算）
+ * @property {{kind?:'tsumo'|'ron', age:number, stage:string, stageAge:number, starts?:Record<string, number>}|null} [winSequence]  自摸／胡牌之後的動畫（kind：你自摸或別家胡；age 從胡牌起算，stageAge 從這一段開始起算；starts：每一段從胡牌起算的開始時間）
  * @property {Array<Array<[number|null, number|null]>>|null} [revealWall]  全開看牌時剩下的牌牆：依座位、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）
- * @property {{stage:'seatDraw'|'info'|'deal', rel:number, dealt:number, counter:number|null}|null} [intro]  開場：抓位、玩家資訊、配牌（rel 從配牌完成起算，dealt = 配了幾輪，counter = 剩餘張數滑入進度）
+ * @property {{kind?:'seatDraw'|'dice', stage:'seatDraw'|'info'|'deal'|'empty'|'dice', rel:number, dealt:number, counter:number|null, status?:'previous'|'current'}|null} [intro]
+ *   開場：第一局抓位、玩家資訊、配牌；第二局起空桌、玩家資訊、擲骰、配牌（kind = dice）。rel 從配牌完成起算，dealt = 配了幾輪，
+ *   counter = 剩餘張數滑入進度，status = 狀態列是上一局開局的讀數（previous）還是這一局
+ * @property {{k:number, from:Record<number, number>}|null} [sort]  補花理牌：你的牌從配牌的槽位（from，16 起是右邊另放的位置）滑到理好的位置的進度
+ * @property {number} [clear]  全開看牌之後淡成空桌的進度（0..1；1 = 只剩空桌）
  * @property {{seat:number, kinds:string[], age:number, left:number}|null} [stickers]  某家傳的貼圖（三張一組直排）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
- * @property {{id:string, players:Array<Record<string, unknown>>, seatDraw:Record<string, unknown>|null, reward?:number}} [replay]  劇本的玩家資料（reward：結算面板的牌局獎勵張數）
+ * @property {{id:string, players:Array<Record<string, unknown>>, seatDraw:Record<string, unknown>|null, reward?:number, intro?:Record<string, unknown>|null, previous?:Record<string, unknown>|null, dice?:number[]|null}} [replay]
+ *   劇本的玩家資料（reward：結算面板的牌局獎勵張數；intro：開場畫面時間的覆寫；previous：換局前狀態列的讀數；dice：開門骰子）
  */
 
 /**

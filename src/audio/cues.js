@@ -9,9 +9,10 @@
  * 報牌與喊聲用瀏覽器內建的語音合成念（audio/engine.js）。
  */
 import { kindOf, NAMES } from '../core/tiles.js';
-import { INTRO_TIMING, REPLAY_TIMING } from '../runtime/replay.js';
+import { REPLAY_TIMING, introTimingOf, winStageStart } from '../runtime/replay.js';
 import { fullSecondsOf } from './music.js';
 import { INTRO } from '../view/intro-scenes.js';
+import { RON_RING } from '../view/win-scenes.js';
 
 /** @typedef {import('../core/contracts.js').GameEvent} GameEvent */
 /** @typedef {import('../core/contracts.js').Frame} Frame */
@@ -51,10 +52,10 @@ export const AUDIO_TIMING = Object.freeze({
   liveLanding: 0.15,
   /** 自摸：大字出現後 0.05 秒喊「自摸」（語音合成再晚約 0.15 秒出聲，對上影片 98.2 秒開口） */
   winVoice: 0.05,
-  /** 過場橫幅出現後 0.25 秒放鞭炮與掌聲（影片 100.2 起橫幅，100.45 起一片連續的歡呼噪音到 104.6） */
-  fanfareLead: 0.25,
-  /** 結算面板出現後 0.3 秒輸家的幣飛向贏家（影片 103.0–103.5），錢幣聲壓在掌聲底下 */
-  coinsLead: 0.3,
+  /** 過場橫幅出現後 0.276 秒放鞭炮與掌聲（影片第 5982 格 100.17 起橫幅，100.45 起一片連續的歡呼噪音到 104.6） */
+  fanfareLead: 0.276,
+  /** 結算面板出現後 0.33 秒錢幣聲（影片第 6134 格 102.72 起面板，103.05 起輸家的幣），錢幣聲壓在掌聲底下 */
+  coinsLead: 0.33,
   /** 最後一輪配牌落下後 0.2 秒，配樂從頭以完整編制開始（影片 19.97 → 20.17、第二局 118.3） */
   musicAfterDeal: 0.2,
 });
@@ -228,8 +229,13 @@ export function replayCues(model) {
     for (const c of list) cues.push({ ...c, at: base + c.at });
   };
 
-  // 開場：抓位（骰子、擺風牌、風牌飛向各家、換座位、牌牆長出來）、四輪配牌、補花理牌
-  if (script.seatDraw) {
+  // 開場：抓位（骰子、擺風牌、風牌飛向各家、換座位、牌牆長出來）或擲骰（牌牆長出來、骰子落進骰盤）、四輪配牌、補花理牌
+  const opening = introTimingOf(script);
+  if (opening.kind === 'dice') {
+    const I = { ...INTRO, ...opening };
+    cues.push({ at: deal + I.wallAt, sound: 'wall' });
+    if (I.roll) cues.push({ at: deal + I.roll.at[0], sound: 'dice' });
+  } else if (script.seatDraw) {
     cues.push({ at: deal + INTRO.diceFall, sound: 'dice' });
     for (const w of INTRO.winds) {
       cues.push({ at: deal + w.at, sound: 'place', pan: POSITION_PAN[w.key] });
@@ -238,8 +244,8 @@ export function replayCues(model) {
     cues.push({ at: deal + INTRO.swapAt, sound: 'whoosh' });
     cues.push({ at: deal + INTRO.wallAt, sound: 'wall' });
   }
-  for (const at of INTRO_TIMING.dealRounds) cues.push({ at: deal + at, sound: 'deal' });
-  cues.push({ at: deal + INTRO_TIMING.sortAt, sound: 'sort' });
+  for (const at of opening.dealRounds) cues.push({ at: deal + at, sound: 'deal' });
+  cues.push({ at: deal + opening.sortAt, sound: 'sort' });
 
   // 牌局：每一批事件（第一批是配牌，開場已經處理）
   model.snapshots.forEach((snap, i) => {
@@ -274,15 +280,16 @@ export function replayCues(model) {
   // 胡牌之後：按下的瞬間、大字（刷聲＋定格重擊）與喊聲、過場鞭炮與掌聲、結算錢幣
   // （影片推倒整排 99.6、全開看牌 105.3 都沒有明顯的音效，這裡也不放）
   if (model.winAt != null) {
-    const T = REPLAY_TIMING;
     const w = model.winAt;
     const winEvent = model.snapshots.flatMap((s) => s.events).find((e) => e.type === 'win');
     const data = /** @type {Record<string, any>} */ (winEvent?.data ?? {});
     const seat = winEvent?.seat ?? viewer;
     const pan = panOf(seat, viewer);
-    const text = w + T.winGrab;
-    const cutIn = text + T.winText + T.winPush;
-    const settlement = cutIn + T.winCutIn;
+    // 各段的開始照這一局的分段（自摸、別家胡不一樣）；大字：自摸是「自摸」大字那段，別家胡是圓環裡的「胡」字冒出來
+    const start = (/** @type {string} */ stage) => w + (winStageStart(model.winStages, stage) ?? 0);
+    const text = model.winKind === 'tsumo' ? start('winText') : w + RON_RING.wordAt;
+    const cutIn = start('winCutIn');
+    const settlement = start('settlement');
     cues.push({ at: w, sound: 'tap', seat, pan });
     cues.push({ at: text, sound: 'tsumo', seat, pan });
     cues.push({ at: text + AUDIO_TIMING.winVoice, voice: data.winType === 'tsumo' ? CALL_WORDS.tsumo : CALL_WORDS.ron, seat, pan });
@@ -301,7 +308,7 @@ export function replayCues(model) {
  */
 export function replayMusic(model) {
   const script = /** @type {Record<string, any>} */ (model.script);
-  const lastDeal = Math.max(...INTRO_TIMING.dealRounds);
+  const lastDeal = Math.max(...introTimingOf(script).dealRounds);
   return { start: script.dealAt + lastDeal + AUDIO_TIMING.musicAfterDeal, ...handMusicForm() };
 }
 

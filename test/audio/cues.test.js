@@ -50,7 +50,8 @@ test('開場：骰子落盤、四張風牌擺上再飛走、牌牆長出、四�
   assert.deepEqual(timesOf('swish'), [17.45, 17.65, 17.85, 18.05]);
   assert.deepEqual(timesOf('wall'), [18.08]);
   assert.deepEqual(timesOf('deal'), [19.05, 19.4, 19.7, 19.97]);
-  assert.deepEqual(timesOf('sort'), [20.3]);
+  // 補花理牌：花牌消失那一格（第 1210 格）
+  assert.deepEqual(timesOf('sort'), [20.264]);
 });
 
 test('每張捨牌：放大圈飛回牌河落下時喀一聲（倒數消失後 0.435 秒，劇本寫了 out 的是 out 後 0.1 秒），再 0.1 秒報牌（語音合成再晚約 0.15 秒出聲，對上影片的 0.68 秒）', () => {
@@ -109,9 +110,11 @@ test('自摸之後：按下、大字刷聲與定格重擊＋喊「自摸」、�
   assert.deepEqual(timesOf('tsumo'), [r3(win + 0.28)]);
   assert.ok(Math.abs(timesOf('tsumo')[0] + TSUMO_HIT - 98.48) <= 0.05, '影片 98.48 秒重擊');
   assert.ok(Math.abs(voiceTimes('自摸')[0] + 0.15 - 98.2) <= 0.05, '影片 98.2 秒開口');
-  assert.deepEqual(timesOf('fanfare'), [r3(win + 2.73)]);
+  // 橫幅第 5982 格（0.28 + 1.587 + 0.586 秒）後 0.276 秒歡呼；結算面板第 6134 格（再 2.546 秒）後 0.33 秒錢幣聲
+  assert.deepEqual(timesOf('fanfare'), [r3(win + 2.729)]);
+  assert.ok(Math.abs(timesOf('fanfare')[0] - 100.45) <= 0.01, '影片 100.45 起歡呼');
   assert.ok(Math.abs(timesOf('fanfare')[0] + renderSound('fanfare').length / SAMPLE_RATE - 104.6) <= 0.15, '影片的歡呼到 104.6 秒');
-  assert.deepEqual(timesOf('coins'), [r3(win + 5.33)]);
+  assert.deepEqual(timesOf('coins'), [r3(win + 5.329)]);
   assert.deepEqual(cues.filter((c) => c.at > 99 && c.at < 100.4), [], '推倒整排（99.6）沒有音效');
   assert.deepEqual(cues.filter((c) => c.at > 104), [], '全開看牌（105.3）沒有音效');
 });

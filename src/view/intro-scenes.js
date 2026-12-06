@@ -6,6 +6,8 @@
  *             −3.45 東、−3.35 南、−3.05 西、−2.85 北依序擺在骰盤四周，−2.55 起依序飛向各家
  *             −1.933 骰子落進骰盤、人物換到牌局的座位；−1.917 起四邊牌牆從骰盤旁長出來
  *   玩家資訊  −1.9〜−1.7 淡入，−0.95 出現門風標籤，−0.45〜−0.25 淡出；面板後面四輪配牌（牌局資料由 runtime 給）
+ * 第二局起是擲骰開場（劇本 intro 寫 kind: 'dice' 與自己的時間，覆寫這裡的預設，見 video-hand2.js）：
+ *   空桌 → 玩家資訊（沒有門風標籤）→ 面板後面擺好骰盤、牌牆長出來 → 骰子落下彈跳停住 → 配牌時骰盤淡掉。
  * 骰盤、骰子、人物是本沙盒自己畫的，只對齊位置、大小與時間。
  */
 import { WIND_NAMES } from '../core/tiles.js';
@@ -62,15 +64,34 @@ export const INTRO = Object.freeze({
   info: Object.freeze({ x: 99, w: 952, rows: Object.freeze([38, 189, 340, 490]), h: 143, dim: 0.675 }),
 });
 
-/** 這一刻在開場的哪一段 @param {Record<string, any>} ui */
+/**
+ * 這一刻在開場的哪一段（runtime 給的 ui.intro）。kind：seatDraw 是第一局的抓位開場，dice 是第二局起的擲骰開場；
+ * status：狀態列是上一局的讀數還是這一局。
+ * @param {Record<string, any>} ui
+ */
 export function introOf(ui) {
-  return /** @type {{stage:'seatDraw'|'info'|'deal', rel:number, dealt:number, counter:number|null}|null} */ (ui.intro ?? null);
+  return /** @type {{kind?:'seatDraw'|'dice', stage:'seatDraw'|'info'|'deal'|'empty'|'dice', rel:number, dealt:number, counter:number|null, status?:'previous'|'current'}|null} */ (ui.intro ?? null);
+}
+
+/**
+ * 這個劇本開場的畫面時間與位置：預設是第一局量的 INTRO，劇本 intro 有寫的覆寫（第二局起的擲骰開場）。
+ * @param {Record<string, any>} ui
+ * @returns {typeof INTRO & Record<string, any>}
+ */
+export function introSpec(ui) {
+  const own = /** @type {Record<string, any>|null|undefined} */ (ui.replay?.intro);
+  return own ? { ...INTRO, ...own } : INTRO;
+}
+
+/** 擲骰開場（第二局起）：沒有抓位，人物一直坐在牌局的座位 @param {Record<string, any>} ui */
+function diceIntro(ui) {
+  return introOf(ui)?.kind === 'dice';
 }
 
 /** 抓位時誰坐在哪個位置（之後換到牌局的座位）；不是抓位就回傳 null @param {Record<string, any>} ui */
 export function seatDrawSeats(ui) {
   const intro = introOf(ui);
-  if (!intro || intro.rel >= INTRO.swapAt) return null;
+  if (!intro || diceIntro(ui) || intro.rel >= INTRO.swapAt) return null;
   const seats = /** @type {Record<string, number>|undefined} */ (ui.replay?.seatDraw?.seats);
   if (!seats) return null;
   return { [L.POSITION.TOP]: seats.top, [L.POSITION.LEFT]: seats.left, [L.POSITION.RIGHT]: seats.right };
@@ -79,7 +100,7 @@ export function seatDrawSeats(ui) {
 /** 三家人物出來了沒（抓位一開始桌邊沒人） @param {Record<string, any>} ui */
 export function playersVisible(ui) {
   const intro = introOf(ui);
-  return !intro || intro.rel >= INTRO.playersAt;
+  return !intro || diceIntro(ui) || intro.rel >= INTRO.playersAt;
 }
 
 /**
@@ -89,7 +110,7 @@ export function playersVisible(ui) {
  */
 export function seatDrawPins(ui) {
   const intro = introOf(ui);
-  if (!intro || intro.rel >= INTRO.swapAt) return null;
+  if (!intro || diceIntro(ui) || intro.rel >= INTRO.swapAt) return null;
   if (intro.rel < INTRO.trayAt) return [];
   const pins = /** @type {Record<string, {text:string, icon:boolean}>|undefined} */ (ui.replay?.seatDraw?.pins) ?? {};
   return Object.entries(pins).flatMap(([key, p]) => {
@@ -105,8 +126,9 @@ export function seatDrawPins(ui) {
 export function wallStacksShown(ui) {
   const intro = introOf(ui);
   if (!intro || intro.dealt > 0) return 18;
-  if (intro.rel < INTRO.wallAt) return 0;
-  return Math.min(18, 2 + 2 * Math.floor((intro.rel - INTRO.wallAt) / INTRO.wallStep + 1e-9));
+  const I = introSpec(ui);
+  if (intro.rel < I.wallAt) return 0;
+  return Math.min(18, 2 + 2 * Math.floor((intro.rel - I.wallAt) / I.wallStep + 1e-9));
 }
 
 /** 骰子一面（白底、黑點；一點與四點是紅點） @param {Builder} b @param {number} cx @param {number} cy @param {number} value @param {number} index */
@@ -229,30 +251,57 @@ function windTag(b, x, y, label, seat) {
   b.text(x + 41.5, y + 15, label, { size: 21, weight: 'bold', align: 'center', color: '#ffffff', stroke: 'rgba(20,70,10,0.6)', strokeWidth: 2 });
 }
 
+/** 紅色「莊」標籤（玩家資訊面板那一列的右上） @param {Builder} b @param {number} y @param {number} seat */
+function dealerTag(b, y, seat) {
+  b.push({ type: 'roundRect', x: 965, y: y + 9, w: 28, h: 28, r: 3, fill: '#e01050', gt: { type: 'dealerTag', label: '莊', area: 'info', seat, index: 0 } });
+  b.text(979, y + 24, '莊', { size: 20, weight: 'bold', align: 'center', family: 'tile', color: '#ffe14a' });
+}
+
 /**
- * 玩家資訊面板（對家、上家、下家、自己）。
- * @param {Builder} b @param {number} rel
+ * 玩家資訊面板的透明度：第一局淡入淡出是等速；劇本 infoEase（第二局）淡入先快後慢、淡出先慢後快（逐格量面板亮度）。
+ * @param {number} rel @param {Record<string, any>} I
  */
-function infoPanel(b, rel) {
-  if (rel < INTRO.infoIn || rel >= INTRO.infoGone) return;
-  const alpha = rel < INTRO.infoFull ? clamp01((rel - INTRO.infoIn) / (INTRO.infoFull - INTRO.infoIn)) : rel >= INTRO.infoOut ? 1 - clamp01((rel - INTRO.infoOut) / (INTRO.infoGone - INTRO.infoOut)) : 1;
-  const I = INTRO.info;
+function infoAlpha(rel, I) {
+  if (rel < I.infoFull) {
+    const u = clamp01((rel - I.infoIn) / (I.infoFull - I.infoIn));
+    return I.infoEase ? 1 - (1 - u) * (1 - u) : u;
+  }
+  if (rel >= I.infoOut) {
+    const u = clamp01((rel - I.infoOut) / (I.infoGone - I.infoOut));
+    return I.infoEase ? 1 - u * u : 1 - u;
+  }
+  return 1;
+}
+
+/**
+ * 玩家資訊面板（對家、上家、下家、自己）。I 是這個劇本的開場時間（introSpec）：
+ * 第一局 tagsAt 起出現門風標籤與莊；第二局沒有門風標籤，「莊」標在 panelDealer（還是上一局的莊家）。
+ * @param {Builder} b @param {number} rel @param {Record<string, any>} [I]
+ */
+function infoPanel(b, rel, I = INTRO) {
+  if (rel < I.infoIn || rel >= I.infoGone) return;
+  const alpha = infoAlpha(rel, I);
+  const P = INTRO.info;
   const a = (/** @type {number} */ v) => Math.round(v * alpha * 1000) / 1000;
-  b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(0,0,0,${a(I.dim)})`, gt: { type: 'infoPanel', label: '玩家資訊', area: 'info', seat: null, index: 0 } });
-  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? []);
+  b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(0,0,0,${a(P.dim)})`, gt: { type: 'infoPanel', label: '玩家資訊', area: 'info', seat: null, index: 0 } });
+  // 第二局：面板淡入時還是上一局開局的幣、分、戰，infoSwitch 那一格才換成這一局的
+  const before = I.infoSwitch != null && rel < I.infoSwitch ? /** @type {Array<Record<string, any>>|undefined} */ (b.ui.replay?.previous?.players) : undefined;
+  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? []).map((p, seat) => (before?.[seat] ? { ...p, ...before[seat] } : p));
   const viewer = b.viewer < 0 ? 0 : b.viewer;
   const start = b.items.length;
+  // 底下牌局設定那一條是黑底（影片兩局面板後面的狀態列位置都是全黑）
+  b.push({ type: 'rect', x: 0, y: L.STATUS_BAR.y, w: L.WIDTH, h: L.HEIGHT - L.STATUS_BAR.y, fill: '#000000' });
   [2, 3, 1, 0].forEach((rel4, row) => {
     const seat = (viewer + rel4) % 4;
     const p = players[seat] ?? {};
     const sv = b.obs.seats[seat];
-    const y = I.rows[row];
+    const y = P.rows[row];
     const self = rel4 === 0;
     b.push({
-      type: 'rect', x: I.x, y, w: I.w, h: I.h,
+      type: 'rect', x: P.x, y, w: P.w, h: P.h,
       fill: self
-        ? { kind: 'linear', x0: 0, y0: y, x1: 0, y1: y + I.h, stops: [[0, '#b40004'], [0.2, '#5c0507'], [0.5, '#620102'], [0.78, '#780208'], [1, '#8c0003']] }
-        : { kind: 'linear', x0: 0, y0: y, x1: 0, y1: y + I.h, stops: [[0, '#050505'], [0.75, '#121212'], [1, '#262626']] },
+        ? { kind: 'linear', x0: 0, y0: y, x1: 0, y1: y + P.h, stops: [[0, '#b40004'], [0.2, '#5c0507'], [0.5, '#620102'], [0.78, '#780208'], [1, '#8c0003']] }
+        : { kind: 'linear', x0: 0, y0: y, x1: 0, y1: y + P.h, stops: [[0, '#050505'], [0.75, '#121212'], [1, '#262626']] },
       stroke: '#f4f4f4', lineWidth: 2.5,
       gt: { type: 'infoRow', label: String(p.name ?? ''), area: 'info', seat, index: row },
     });
@@ -283,12 +332,11 @@ function infoPanel(b, rel) {
       ringIcon(b, 642, y + 57 + 34 * k, ch);
       b.text(669, y + 57 + 34 * k, value, { size: 24, color: '#ffffff' });
     });
-    if (rel >= INTRO.tagsAt && sv) {
+    if (I.tagsAt != null && rel >= I.tagsAt && sv) {
       windTag(b, 870, y + 9, `門風${WIND_NAMES[sv.wind]}`, seat);
-      if (sv.isDealer) {
-        b.push({ type: 'roundRect', x: 965, y: y + 9, w: 28, h: 28, r: 3, fill: '#e01050', gt: { type: 'dealerTag', label: '莊', area: 'info', seat, index: 0 } });
-        b.text(979, y + 24, '莊', { size: 20, weight: 'bold', align: 'center', family: 'tile', color: '#ffe14a' });
-      }
+      if (sv.isDealer) dealerTag(b, y, seat);
+    } else if (I.panelDealer === seat) {
+      dealerTag(b, y, seat);
     }
   });
   // 左右箭頭、底下的牌局設定
@@ -305,10 +353,48 @@ function infoPanel(b, rel) {
   }
 }
 
-/** 開場蓋在牌桌上的東西（抓位、玩家資訊） @param {Builder} b */
+/**
+ * 第二局起的擲骰：骰盤（面板後面就擺好）、三顆骰子照劇本 roll 逐格追到的中心落下、彈兩下停住，
+ * 配牌時連骰盤一起淡掉（先慢後快，透明度 1 − u^1.5，量自骰盤區的顏色）。滾動中點數一直換，停住後是劇本的開門骰子。
+ * @param {Builder} b @param {number} rel @param {Record<string, any>} I
+ */
+function diceRoll(b, rel, I) {
+  if (rel < I.trayAt || rel >= I.trayGone) return;
+  const fade = rel >= I.trayOut ? 1 - Math.pow(clamp01((rel - I.trayOut) / (I.trayGone - I.trayOut)), 1.5) : 1;
+  const start = b.items.length;
+  tray(b);
+  const roll = /** @type {{at:number[], dice:Array<Array<[number, number]>>}|undefined} */ (I.roll);
+  if (roll && rel >= roll.at[0]) {
+    const values = /** @type {number[]} */ (b.ui.replay?.dice ?? [1, 2, 3]);
+    const last = roll.at.length - 1;
+    const settled = rel >= roll.at[last];
+    let j = 0;
+    while (j < last - 1 && rel >= roll.at[j + 1]) j++;
+    const u = settled ? 1 : clamp01((rel - roll.at[j]) / (roll.at[j + 1] - roll.at[j]));
+    roll.dice.forEach((path, i) => {
+      const [x0, y0] = settled ? path[last] : path[j];
+      const [x1, y1] = settled ? path[last] : path[j + 1];
+      const value = settled ? values[i] ?? 1 : 1 + Math.floor((rel * 18 + i * 2 + 60) % 6);
+      die(b, Math.round((x0 + (x1 - x0) * u) * 10) / 10, Math.round((y0 + (y1 - y0) * u) * 10) / 10, value, i);
+    });
+  }
+  if (fade < 1) {
+    for (let i = start; i < b.items.length; i++) {
+      const it = b.items[i];
+      it.alpha = Math.round((it.alpha ?? 1) * fade * 1000) / 1000;
+    }
+  }
+}
+
+/** 開場蓋在牌桌上的東西（第一局：抓位、玩家資訊；第二局起：骰盤與骰子、玩家資訊） @param {Builder} b */
 export function introOverlay(b) {
   const intro = introOf(b.ui);
   if (!intro) return;
-  seatDraw(b, intro.rel);
-  infoPanel(b, intro.rel);
+  const I = introSpec(b.ui);
+  if (intro.kind === 'dice') {
+    diceRoll(b, intro.rel, I);
+  } else {
+    seatDraw(b, intro.rel);
+  }
+  infoPanel(b, intro.rel, I);
 }

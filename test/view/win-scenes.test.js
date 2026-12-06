@@ -26,11 +26,14 @@ test('結算台數照影片：白板、自摸、花牌、莊家各 1 台，總�
   assert.equal(total, VIDEO_HAND1.expect.totalTai);
 });
 
-test('自摸大字：直排 → 橫排 → 「自摸！」；98.6 秒起你的手牌換成整排（白 35、六萬 229、胡的 4 條 1000）', () => {
-  assert.equal(truthAt(98.2).find((g) => g.type === 'winText')?.index, 0);
-  assert.equal(truthAt(98.5).find((g) => g.type === 'winText')?.index, 1);
-  assert.equal(truthAt(98.8).find((g) => g.type === 'winText')?.index, 2);
-  assert.equal(tilesIn(98.3, 'winRow').length, 0, '還是原本的手牌');
+test('自摸大字（影片逐格）：直排 → 第 5872 格起橫排 → 第 5880 格起「自摸！」；第 5891 格起你的手牌換成整排（白 35、六萬 229、胡的 4 條 1000）', () => {
+  const at = (/** @type {number} */ k) => truthAt(k / 59.711);
+  assert.equal(at(5871).find((g) => g.type === 'winText')?.index, 0);
+  assert.equal(at(5872).find((g) => g.type === 'winText')?.index, 1);
+  assert.equal(at(5879).find((g) => g.type === 'winText')?.index, 1);
+  assert.equal(at(5880).find((g) => g.type === 'winText')?.index, 2);
+  assert.equal(tilesIn(5890 / 59.711, 'winRow').length, 0, '還是原本的手牌');
+  assert.equal(tilesIn(5891 / 59.711, 'winRow').length, 17, '換成整排');
   const row = tilesIn(98.8, 'winRow');
   assert.equal(row.length, 17);
   assert.deepEqual(row.map((g) => g.bounds[0]), [35, 92, 149, ...Array.from({ length: 13 }, (_, i) => 229 + 57 * i), 1000]);
@@ -90,9 +93,14 @@ test('過場 101.25–101.35 白光一閃，101.5 秒起贏家人物出現在緞
   assert.ok(!truthAt(102.8).some((g) => g.type === 'banner'));
 });
 
-test('結算動畫：戰力 507 往上數（103.0 秒 520、+13）；輸家的幣先在胸前，103.5 秒已往左飛向你', () => {
+test('結算動畫：戰力 507 往上數（影片逐格讀：第 6134 格「0」、6136「+0」、6150「519、+12」、6167 起「537、+30」）；輸家的幣先在胸前，103.5 秒已往左飛向你', () => {
   const texts = (/** @type {number} */ t) => buildScene(model.frameAt(t)).items.filter((i) => i.type === 'text').map((i) => i.text);
-  assert.ok(texts(103.0).includes('520') && texts(103.0).includes('+13'));
+  const at = (/** @type {number} */ k) => texts(k / 59.711);
+  assert.ok(at(6134).includes('507') && at(6134).includes('0'));
+  assert.ok(at(6136).includes('+0'));
+  assert.ok(at(6150).includes('519') && at(6150).includes('+12'));
+  assert.ok(at(6167).includes('537') && at(6167).includes('+30'));
+  assert.ok(at(6200).includes('537') && at(6200).includes('+30'));
   /** @param {number} t */
   const offsets = (t) => {
     const truth = truthAt(t);

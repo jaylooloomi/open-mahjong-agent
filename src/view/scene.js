@@ -145,6 +145,9 @@ class SceneBuilder {
   /** @returns {Scene} */
   build() {
     const headless = this.ui.mode === 'headless';
+    // 全開看牌淡完之後只剩空桌（重播第一局 111.0–112.0 秒）
+    const clear = /** @type {number|null|undefined} */ (this.ui.clear) ?? null;
+    if (clear != null && clear >= 1 && !headless) return this.emptyTable();
     this.push({ type: 'background' });
     if (!headless) this.avatars(); // 三家人物坐在桌子後面，桌框蓋住下半身
     this.push({ type: 'table' });
@@ -189,16 +192,54 @@ class SceneBuilder {
     this.pauseIndicator();
     this.panels();
     this.topBarHits();
+    // 交叉淡成空桌：整張空桌（不透明）以 clear 的透明度蓋上去
+    if (clear != null && clear > 0) {
+      const empty = new SceneBuilder({ observation: this.obs, ui: { ...this.ui, clear: 1 } }).emptyTable();
+      for (const it of empty.items) {
+        const { gt: _gt, ...rest } = it;
+        this.push({ ...rest, alpha: Math.round((it.alpha ?? 1) * clear * 1000) / 1000 });
+      }
+    }
+    return { width: L.WIDTH, height: L.HEIGHT, items: this.items, hits: this.hits };
+  }
+
+  /**
+   * 空桌：背景、三家人物、桌子、頂列（訊號、場次）、所在地標籤、聊天鈕與狀態列（開局的讀數、沒有門風鈕）。
+   * 量自參考影片第一局全開看牌之後（第 6628–6720 格）。
+   * @returns {Scene}
+   */
+  emptyTable() {
+    this.push({ type: 'background' });
+    this.avatars();
+    this.push({ type: 'table' });
+    this.topBar();
+    this.statusBar();
+    this.plates();
+    this.chat();
+    this.topBarHits();
     return { width: L.WIDTH, height: L.HEIGHT, items: this.items, hits: this.hits };
   }
 
   panels() {
-    if (this.ui.winSequence?.stage === 'reveal') revealOverlay(this);
+    // 重播全開看牌開頭的 0.23 秒是結算畫面跟全開看牌交叉淡換（兩邊的暗幕一樣深）：
+    // 暗幕只畫一層，全開看牌的東西照 1 − fade 淡進來、結算面板照 fade 淡掉
+    const fade = this.ui.settlement?.fade;
+    const crossfade = this.ui.winSequence?.stage === 'reveal' && fade != null && fade < 1;
+    const scale = (/** @type {number} */ from, /** @type {number} */ k) => {
+      for (const it of this.items.slice(from)) it.alpha = Math.round((it.alpha ?? 1) * k * 1000) / 1000;
+    };
+    if (this.ui.winSequence?.stage === 'reveal') {
+      const from = this.items.length;
+      revealOverlay(this);
+      if (crossfade) scale(from + 1, 1 - (fade ?? 1));
+    }
     if (this.ui.settlement) {
       const { result, countdown } = this.ui.settlement;
+      const from = this.items.length;
       // 胡牌：紅底結算面板（參考影片）；流局維持原本的面板
-      if (result.type === 'win') redSettlement(this, result, countdown);
+      if (result.type === 'win') redSettlement(this, result, countdown, { dim: !crossfade });
       else this.settlementPanel(result, countdown);
+      if (fade != null && fade < 1) scale(from, fade);
     }
     if (this.ui.showScoreboard) this.scoreboardPanel();
     if (this.ui.showSettings) this.settingsPanel();
@@ -331,8 +372,8 @@ class SceneBuilder {
     this.text(L.WIDTH / 2, T.titleY, `場次 ${id.length > 20 ? `${id.slice(0, 20)}…` : id}`, {
       size: 24, align: 'center', color: '#ffffff', stroke: 'rgba(40,30,60,0.75)', strokeWidth: 4,
     });
-    // 剩餘牌數
-    if (intro && intro.counter == null) return;
+    // 剩餘牌數（開場滑下來之前、空桌時沒有）
+    if ((intro && intro.counter == null) || (this.ui.clear ?? 0) >= 1) return;
     const c = intro && intro.counter != null && intro.counter < 1 ? { ...T.counter, y: T.counter.y - (1 - intro.counter) * (T.counter.y + T.counter.h + 4) } : T.counter;
     this.push({ type: 'roundRect', x: c.x, y: c.y, w: c.w, h: c.h, r: 8, fill: 'rgba(10,16,22,0.88)', stroke: 'rgba(255,255,255,0.25)', lineWidth: 1 });
     this.push({
@@ -380,29 +421,36 @@ class SceneBuilder {
    * 重播時數字取劇本的玩家資料（幣 = 開局的幣 + 這將實得），一般牌局：幣 = 籌碼、分 = 本將輸贏、戰 = 0。
    */
   statusBar() {
-    // 開場：配牌之前沒有狀態列
-    if (introOf(this.ui)?.dealt === 0) return;
+    const intro = introOf(this.ui);
+    // 第一局開場：配牌之前沒有狀態列（第二局起的擲骰開場一直都在）
+    if (intro?.dealt === 0 && intro.kind !== 'dice') return;
     const S = L.STATUS_BAR;
     const match = this.obs.match;
     const me = this.seatAt(0);
+    // 換局前（第二局開場到 statusAt）還是上一局開局的讀數；全開看牌淡成空桌後回到這一局開局的讀數。兩種都沒有門風鈕
+    const previousRound = intro?.status === 'previous'
+      ? /** @type {{roundWind:number, roundHand:number, players?:Array<{coins:number, score:number, rating:number}>}|null} */ (this.ui.replay?.previous ?? null)
+      : null;
+    const stale = previousRound != null || (this.ui.clear ?? 0) >= 1;
     this.push({ type: 'rect', x: 0, y: S.y, w: L.WIDTH, h: S.h, fill: '#050505' });
     const cy = S.cy;
     // 字是一般粗細、略灰的白（影片的字比粗體細）
-    this.text(24, cy, `${roundLabel(match)}${fmt(match.base)}底${fmt(match.perTai)}台`, { size: 24.5, color: '#ececec' });
+    this.text(24, cy, `${roundLabel(previousRound ?? match)}${fmt(match.base)}底${fmt(match.perTai)}台`, { size: 24.5, color: '#ececec' });
     const seat = me?.seat ?? 0;
+    const previous = previousRound?.players?.[seat] ?? null;
     const profile = /** @type {{coins?:number, score?:number, rating?:number}|undefined} */ (this.ui.replay?.players?.[seat]);
-    const net = match.netScores?.[seat] ?? 0;
-    const score = match.scores[seat] ?? 0;
-    const coins = profile ? (profile.coins ?? 0) + net : match.startingChips + score;
-    const points = profile ? profile.score ?? 0 : score;
-    const rating = profile ? profile.rating ?? 0 : 0;
+    const net = stale ? 0 : match.netScores?.[seat] ?? 0;
+    const score = stale ? 0 : match.scores[seat] ?? 0;
+    const coins = previous ? previous.coins : profile ? (profile.coins ?? 0) + net : match.startingChips + score;
+    const points = previous ? previous.score : profile ? profile.score ?? 0 : score;
+    const rating = previous ? previous.rating : profile ? profile.rating ?? 0 : 0;
     for (const [x, icon, value] of /** @type {Array<[number, string, number]>} */ ([[359, '幣', coins], [555, '分', points], [750, '戰', rating]])) {
       this.push({ type: 'circle', cx: x, cy, r: 13, fill: '#050505', stroke: '#ffffff', lineWidth: 2 });
       this.text(x, cy + 1, icon, { size: 15, weight: 'bold', align: 'center', color: '#ffffff' });
       const item = this.text(x + 28, cy + 1, fmt(value), { size: 25, color: '#f2f2f2' });
       item.gt = { type: 'status', label: `${icon} ${fmt(value)}`, area: 'statusBar', seat, index: 0 };
     }
-    if (me) {
+    if (me && !stale) {
       let x = 1052;
       if (me.ready?.declared) {
         x -= 34;
@@ -437,7 +485,7 @@ class SceneBuilder {
       const look = SEAT_LOOKS[seat.seat] ?? SEAT_LOOKS[0];
       const a = spot.avatar;
       const result = this.obs.result;
-      const mood = result?.type === 'win' ? (result.winner === seat.seat ? 'happy' : result.loser === seat.seat ? 'sad' : 'normal') : 'normal';
+      const mood = result?.type === 'win' && (this.ui.clear ?? 0) < 1 ? (result.winner === seat.seat ? 'happy' : result.loser === seat.seat ? 'sad' : 'normal') : 'normal';
       this.push({
         type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: a.cx, cy: a.cy, r: a.r, mood,
         active: this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
@@ -674,6 +722,11 @@ class SceneBuilder {
    * @param {SeatView} seat
    */
   rack(position, seat) {
+    // 牌局結束、看得到這家的牌：攤開平躺在桌上（影片：胡牌那一刻四家一起攤牌）
+    if (this.obs.result && Array.isArray(seat.hand)) {
+      this.laidRack(position, seat);
+      return;
+    }
     if (position !== L.POSITION.TOP) {
       this.sideRack(position, seat);
       return;
@@ -688,6 +741,82 @@ class SceneBuilder {
     if (hasExtra) specs.push(this.topRackSpec(17, extra, main.length));
     seat.melds.forEach((meld, k) => specs.push(...this.topMeldSpecs(k, meld)));
     for (const s of specs) this.tile(s.rect, s.id, s.style, { edge: 5, area: s.area, seat: seat.seat, index: s.index, faceDown: s.faceDown });
+  }
+
+  /**
+   * 攤牌：別家的牌平躺在桌上（量自影片第二局第 11080 格，L.LAID）。對家一排、圖案倒過來；左右兩家連成一條斜帶。
+   * 贏家胡的那張另放（對家在左邊、左右兩家放在剛摸的牌的位置）。
+   * @param {number} position
+   * @param {SeatView} seat
+   */
+  laidRack(position, seat) {
+    const result = this.obs.result;
+    const main = /** @type {number[]} */ (seat.hand).slice().sort((a, b) => kindOf(a) - kindOf(b) || a - b);
+    /** @type {number|null} */
+    let extra = seat.drawn ?? null;
+    // 放槍胡：胡的是別家打的那張，不在手牌裡，另外擺出來
+    if (extra == null && result?.winner === seat.seat && result.tile != null) extra = result.tile;
+    if (extra != null && main.length > 16 - 3 * seat.melds.length) {
+      const i = main.lastIndexOf(extra);
+      if (i >= 0) main.splice(i, 1);
+    }
+    const o = (/** @type {number} */ index) => ({ edge: 0, area: 'rack', seat: seat.seat, index });
+    if (position === L.POSITION.TOP) {
+      const G = L.LAID.top;
+      const rect = (/** @type {number} */ x) => ({ x, y: G.y, w: G.w, h: G.h + G.edge });
+      main.forEach((id, j) => this.tile(rect(G.right - G.dx * (j + 1)), id, 'flat', { ...o(j), edge: G.edge, faceTurn: true }));
+      if (extra != null) this.tile(rect(G.extraX), extra, 'flat', { ...o(main.length), edge: G.edge, faceTurn: true });
+      seat.melds.forEach((meld, k) => {
+        for (const s of this.topMeldSpecs(k, meld)) this.tile(s.rect, s.id, s.style, { edge: 5, area: s.area, seat: seat.seat, index: s.index, faceDown: s.faceDown });
+      });
+      return;
+    }
+    const left = position === L.POSITION.LEFT;
+    const plan = L.sideRackPlan(position, seat.melds.length, main.length, extra != null);
+    /** @type {Array<{u:number, id:number|null, index:number, area:string, faceDown?:boolean}>} */
+    const tiles = main.map((id, j) => ({ u: plan.main[j], id, index: j, area: 'rack' }));
+    if (extra != null && plan.extra != null) tiles.push({ u: plan.extra, id: extra, index: main.length, area: 'rack' });
+    seat.melds.forEach((meld, k) => {
+      const faceDown = meld.type === 'kong' && meld.kong === 'concealed';
+      for (let j = 0; j < Math.min(3, meld.tiles.length); j++) {
+        // 該家自己的左→右：左家是遠→近、右家是近→遠
+        tiles.push({ u: left ? plan.melds[k] + j : plan.melds[k] + 2 - j, id: meld.tiles[j] ?? null, index: k * 4 + j, area: 'meld', faceDown });
+      }
+    });
+    tiles.sort((a, b) => a.u - b.u);
+    const nearest = tiles.length ? tiles[tiles.length - 1].u : 0;
+    const e = (left ? L.LAID.left : L.LAID.right).edge;
+    const side = THEME.tile.back;
+    for (const t of tiles) {
+      const q = L.laidQuad(position, t.u);
+      // 牌側：內緣（朝桌心那一邊）外面一條，最靠近畫面那張的下緣也看得到
+      const dx = left ? e : -e;
+      this.push({ type: 'polygon', points: [q.farInner, q.nearInner, [q.nearInner[0] + dx, q.nearInner[1]], [q.farInner[0] + dx, q.farInner[1]]], fill: side });
+      if (t.u === nearest) this.push({ type: 'polygon', points: [q.nearOuter, q.nearInner, [q.nearInner[0] + dx, q.nearInner[1]], [q.nearInner[0] + dx, q.nearInner[1] + e], [q.nearOuter[0], q.nearOuter[1] + e]], fill: side });
+      this.laidTile(q, left, t.id, { edge: 0, area: t.area, seat: seat.seat, index: t.index, faceDown: t.faceDown });
+    }
+  }
+
+  /**
+   * 一張平躺在斜帶上的牌：直立的牌（lw × lh，圖案朝上）用仿射轉換貼到四邊形上，圖案的上方朝桌心。
+   * @param {{farOuter:number[], farInner:number[], nearOuter:number[], nearInner:number[]}} q
+   * @param {boolean} left
+   * @param {number|null} id
+   * @param {{edge?:number, area:string, seat?:number|null, index?:number, faceDown?:boolean}} o
+   */
+  laidTile(q, left, id, o) {
+    const lw = 24;
+    const lh = 32;
+    // 左家：牌的左上角在遠內、牌的橫向往近端、直向往外緣；右家：左上角在近內、橫向往遠端、直向往外緣
+    const [P0, PX, PY] = left ? [q.farInner, q.nearInner, q.farOuter] : [q.nearInner, q.farInner, q.nearOuter];
+    const matrix = [(PX[0] - P0[0]) / lw, (PX[1] - P0[1]) / lw, (PY[0] - P0[0]) / lh, (PY[1] - P0[1]) / lh, P0[0], P0[1]].map((v) => Math.round(v * 10000) / 10000);
+    const xs = [q.farOuter[0], q.farInner[0], q.nearOuter[0], q.nearInner[0]];
+    const ys = [q.farOuter[1], q.farInner[1], q.nearOuter[1], q.nearInner[1]];
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    const item = this.tile({ x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, id, 'flat', o);
+    Object.assign(item, { matrix, lw, lh });
+    return item;
   }
 
   /**
@@ -834,8 +963,20 @@ class SceneBuilder {
     const capacity = L.bottomHandCapacity(seat.melds.length);
     const { main, hasExtra, extra } = this.splitConcealed(seat, capacity);
     // 參考影片：配牌時一墩一墩從最左邊的槽位排起，配完才是靠右對齊的手牌
-    const dealing = Boolean(introOf(this.ui)) && seat.melds.length === 0;
-    const xs = dealing ? main.map((_, j) => L.handSlotX(Math.min(15, j))) : L.bottomHandXs(seat.melds.length, main.length);
+    const intro = introOf(this.ui);
+    const dealing = Boolean(intro) && seat.melds.length === 0;
+    let xs = dealing ? main.map((_, j) => L.handSlotX(Math.min(15, j))) : L.bottomHandXs(seat.melds.length, main.length);
+    // 補花理牌：每張從配牌時的槽位滑到理好的位置（補到的牌從右邊另放的位置；影片第一局第 1210–1217 格、第二局第 6921–6929 格）
+    const sort = /** @type {{k:number, from:Record<number, number>}|null|undefined} */ (this.ui.sort);
+    if (sort && seat.melds.length === 0 && !hasExtra) {
+      const { k, from } = sort;
+      xs = main.map((id, j) => {
+        const slot = id == null ? undefined : from[id];
+        if (slot === undefined) return xs[j];
+        const x0 = slot < 16 ? L.handSlotX(slot) : L.HAND.extraX + (slot - 16) * 16;
+        return Math.round((x0 + (xs[j] - x0) * k) * 10) / 10;
+      });
+    }
     const idle = this.handIdle();
     /** @type {Array<{x:number, y:number, cand:{tile:number, waits:Array<{kind:number, remaining:number}>}}>} */
     const badges = [];

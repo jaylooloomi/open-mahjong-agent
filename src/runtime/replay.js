@@ -82,38 +82,98 @@ export const REPLAY_TIMING = Object.freeze({
   readyCalloutSeconds: 54.5 / 59.711,
   /** 補花的粉紅大字（打牌中摸到花）：摸牌那一格起算，第 56 格（0.938 秒）消失（影片上家 91.39 → 92.33） */
   flowerCalloutSeconds: 0.93,
+  // 自摸的各段（第一局逐格量：推倒第 5942 格、橫幅第 5982 格、結算面板第 6134 格、全開看牌第 6286 格，
+  // 各段的界線放在切換那一格的前半格）
   winGrab: 0.28,         // 自摸：按下（倒數消失 97.72）後的綠光，到 98.0 大字出現
-  winText: 1.6,          // 自摸：「自摸」大字與拿牌（98.0–99.6）
-  winPush: 0.6,          // 自摸：推倒整排牌（99.6–100.2）
-  winCutIn: 2.55,        // 自摸：橫幅過場（100.2–102.75，101.3 白光一閃後贏家人物出現）
-  settlementSeconds: 2.55,// 結算面板（102.75–105.3，之後全開看牌）
+  winText: 1.504,        // 自摸：「自摸」大字與拿牌（98.0–99.50）
+  winPush: 0.669,        // 自摸：推倒整排牌（99.50–100.17，40 格；第 5947 格起畫面才再暗下去）
+  winCutIn: 2.546,       // 自摸：橫幅過場（100.17–102.72，152 格；第 6045 格白光一閃後贏家人物出現）
+  settlementSeconds: 2.546,// 結算面板（102.72–105.27，152 格，之後全開看牌）
   /** 別家的手牌在自摸後還蓋著，按下後第 56 格（0.938 秒，影片 98.66）三家一起翻開 */
   winRevealHands: 0.938,
+  /** 全開看牌一開始，結算面板 0.23 秒內淡掉（兩局一樣：第 6286–6300 格、第 11496–11509 格） */
+  settlementFade: 0.23,
 });
 
 /**
  * 開場的牌局資料（時間從配牌完成 dealAt 起算，量自參考影片第一局 15.5–20.6 秒）。
  * 骰盤、風牌、玩家資訊面板由 view/intro-scenes.js 依同一個相對時間畫；這裡決定的是牌局：
  *   infoAt 之前是抓位（桌上還沒有牌牆），之後是玩家資訊面板，面板後面四輪配牌（每輪每家 4 張，128 → 64），
- *   counterAt 起剩餘張數從上方滑入，sortAt 補花理牌（64 → 60），劇本的 playAt 莊家摸第 17 張、頂列按鈕出現。
+ *   counterAt 起剩餘張數從上方滑入，sortAt 補花理牌（64 → 60）：花牌那一格消失、補到的牌出現在手牌右邊另放的位置，
+ *   sortSeconds 內每張牌從配牌的位置滑到理好的位置（影片第 1210–1217 格），劇本的 playAt 莊家摸第 17 張、頂列按鈕出現。
+ *
+ * 第二局起的開場不一樣（劇本 intro 寫 kind: 'dice' 與自己的時間，覆寫這裡的預設）：
+ *   空桌（狀態列還是上一局開局的讀數、沒有門風鈕）→ 玩家資訊面板（沒有門風標籤）→ 面板淡出時骰子落進骰盤，
+ *   面板後面牌牆從靠骰盤那一端長出來 → statusAt 狀態列換成這一局 → 四輪配牌、骰盤連骰子淡掉 → 補花理牌。
  */
 export const INTRO_TIMING = Object.freeze({
+  kind: 'seatDraw',
   infoAt: -1.9,
   infoEnd: -0.25,
   dealRounds: Object.freeze([-0.95, -0.6, -0.3, -0.03]),
   counterAt: -0.15,
   counterSeconds: 0.12,
-  sortAt: 0.3,
+  sortAt: 0.264,
+  sortSeconds: 0.117,
+  /** 花牌消失那一格之後，下一格牌才開始滑（影片兩局都是；之後大致等速） */
+  sortDelay: 1 / 59.711,
+  /** 狀態列換成這一局的讀數（null：配牌前沒有狀態列，第一輪配牌才出現） */
+  statusAt: /** @type {number|null} */ (null),
 });
 
 /**
- * 自摸後的分段：第 age 秒在哪一段、進入這一段多久。
- * @param {number} age 從胡牌那一刻起算的秒數
- * @returns {{stage: 'winGrab'|'winText'|'winPush'|'winCutIn'|'settlement'|'reveal', stageAge: number}}
+ * 這個劇本的開場時間：劇本 intro 有寫的覆寫預設（INTRO_TIMING）。
+ * @param {Record<string, any>} script
+ * @returns {typeof INTRO_TIMING & Record<string, any>}
  */
-export function winPhase(age) {
-  const T = REPLAY_TIMING;
-  const stages = /** @type {const} */ ([['winGrab', T.winGrab], ['winText', T.winText], ['winPush', T.winPush], ['winCutIn', T.winCutIn], ['settlement', T.settlementSeconds]]);
+export function introTimingOf(script) {
+  return { ...INTRO_TIMING, ...(script.intro ?? {}) };
+}
+
+/**
+ * @typedef {'winGrab'|'winText'|'winShow'|'winPush'|'winCutIn'|'settlement'|'reveal'} WinStage
+ * @typedef {ReadonlyArray<readonly [WinStage, number]>} WinStages
+ */
+
+/**
+ * 胡牌之後的分段（每段的秒數，最後一段之後是全開看牌）：
+ *   tsumo：你自摸（影片第一局 97.72 起）→ 綠光、拿牌、「自摸」大字、推倒、過場、結算。
+ *   ron：別家胡（影片第二局對家胡上家打的五條，185.527 起，逐格量）：
+ *     winShow   四家當格一起攤牌（畫面不變暗），贏家位置繞一圈綠光（0.084 秒起），0.301 秒起圈裡出「胡」字，到 0.938 秒；
+ *     winPush   你的整排躺平（第 11128 格），0.021–0.219 秒畫面轉暗到 0.08 倍，躺平的牌蓋在暗的上面；
+ *               最後 0.11 秒（第 11162 格起）贏家的整排與放射光從底下浮現；
+ *     winCutIn  過場（第 11168 格）：版面同第一局，但贏家人物一開始就淡入、沒有載入小圈；
+ *     settlement 結算面板（第 11323 格）；第 11496 格起全開看牌。
+ *   每段的邊界都放在兩格之間（影片換段那一格的前半格）。
+ */
+export const WIN_STAGES = Object.freeze({
+  tsumo: /** @type {WinStages} */ (Object.freeze([
+    ['winGrab', REPLAY_TIMING.winGrab], ['winText', REPLAY_TIMING.winText], ['winPush', REPLAY_TIMING.winPush],
+    ['winCutIn', REPLAY_TIMING.winCutIn], ['settlement', REPLAY_TIMING.settlementSeconds],
+  ])),
+  ron: /** @type {WinStages} */ (Object.freeze([['winShow', 0.828], ['winPush', 0.67], ['winCutIn', 2.596], ['settlement', 2.897]])),
+});
+
+/**
+ * 這一段從胡牌那一刻起算的開始時間（沒有這一段回傳 null）。
+ * @param {WinStages} stages @param {WinStage} stage
+ */
+export function winStageStart(stages, stage) {
+  let start = 0;
+  for (const [name, length] of stages) {
+    if (name === stage) return start;
+    start += length;
+  }
+  return stage === 'reveal' ? start : null;
+}
+
+/**
+ * 胡牌後的分段：第 age 秒在哪一段、進入這一段多久。
+ * @param {number} age 從胡牌那一刻起算的秒數
+ * @param {WinStages} [stages] 預設是你自摸的分段
+ * @returns {{stage: WinStage, stageAge: number}}
+ */
+export function winPhase(age, stages = WIN_STAGES.tsumo) {
   let start = 0;
   for (const [stage, length] of stages) {
     if (age < start + length) return { stage, stageAge: age - start };
@@ -241,6 +301,13 @@ export class ReplayModel {
     this.snapshots.push({ at: script.playAt ?? script.dealAt, obs: match.observe(this.viewer), events: opening });
     this.dealOrder = dealOrderOf(script, this.viewer, opening);
     this.sorted = beforeDealerDraw(this.snapshots[0].obs, script.dealer);
+    /** @type {Record<number, number>} 理牌前你每張牌在哪個槽位：配牌的順序，補花補到的牌是 16、17…（手牌右邊另放的位置） */
+    this.sortFrom = {};
+    let replaced = 0;
+    for (const id of this.sorted.seats[this.viewer]?.hand ?? []) {
+      const at = this.dealOrder.indexOf(id);
+      this.sortFrom[id] = at >= 0 ? at : 16 + replaced++;
+    }
     for (let guard = 0; hand.phase !== 'end'; guard++) {
       if (guard > 1000) throw new Error('劇本跑不完');
       const resolved = cursor.resolve(hand.pending(), (seat) => hand.players[seat].drawn);
@@ -252,6 +319,16 @@ export class ReplayModel {
       this.snapshots.push({ at, obs: match.observe(this.viewer), events, steps });
     }
     this.match = match;
+    // 胡牌之後的分段：自摸一套、別家胡一套（劇本 win.stages 可以覆寫）；別家的手牌何時翻開
+    const result = this.snapshots[this.snapshots.length - 1].obs.result;
+    /** @type {'tsumo'|'ron'} */
+    this.winKind = result?.winType === 'tsumo' ? 'tsumo' : 'ron';
+    const win = /** @type {{stages?: WinStages, revealHands?: number}|undefined} */ (script.win);
+    /** @type {WinStages} */
+    this.winStages = win?.stages ?? WIN_STAGES[this.winKind];
+    /** @type {Record<string, number>} 每一段從胡牌起算的開始時間（畫面跨段的動畫用，例如綠字淡出跨過推倒那一格） */
+    this.winStarts = Object.freeze(Object.fromEntries([...this.winStages.map(([stage]) => stage), 'reveal'].map((stage) => [stage, /** @type {number} */ (winStageStart(this.winStages, /** @type {WinStage} */ (stage)))])));
+    this.revealHandsAt = win?.revealHands ?? (this.winKind === 'tsumo' ? REPLAY_TIMING.winRevealHands : 0);
     /** @type {Map<number, PopLife>} 每張捨牌（事件序號）的放大圈 */
     this.pops = this.popLives();
     /** @type {Map<number, number>} 每家宣告聽牌的時間（聽牌圓章的彈出與跳動從這裡算） */
@@ -296,9 +373,10 @@ export class ReplayModel {
     const T = REPLAY_TIMING;
     const snap = this.snapshots[i];
     const obs = snap.obs;
-    const phase = this.winAt !== null && t >= this.winAt ? winPhase(t - this.winAt) : null;
+    const phase = this.winAt !== null && t >= this.winAt ? winPhase(t - this.winAt, this.winStages) : null;
     const ui = this.baseUi(t, { stage: phase ? phase.stage : 'play' });
     const playing = ui.stage === 'play';
+    if (i === 0) this.sortMotion(ui, t);
 
     // 回合起點：這一批動作讓某家進入出牌回合
     const turnStart = this.turnStartOf(i);
@@ -386,12 +464,18 @@ export class ReplayModel {
 
     // 自摸之後
     if (phase && obs.result) {
-      ui.winSequence = { age: t - /** @type {number} */ (this.winAt), stage: phase.stage, stageAge: phase.stageAge };
+      ui.winSequence = { kind: this.winKind, age: t - /** @type {number} */ (this.winAt), stage: phase.stage, stageAge: phase.stageAge, starts: this.winStarts };
       if (phase.stage === 'settlement') ui.settlement = { result: obs.result, countdown: null };
-      if (phase.stage === 'reveal') ui.revealWall = this.revealWall;
+      if (phase.stage === 'reveal') {
+        ui.revealWall = this.revealWall;
+        if (phase.stageAge < T.settlementFade) ui.settlement = { result: obs.result, countdown: null, fade: 1 - phase.stageAge / T.settlementFade };
+      }
     }
-    // 別家的手牌到翻開那一刻之前維持背面
-    const covered = phase && obs.result && t - /** @type {number} */ (this.winAt) < T.winRevealHands;
+    // 全開看牌之後整桌淡成空桌（劇本 outro：clearAt 起 clearSeconds 秒交叉淡化，之後只剩桌子、人物與狀態列）
+    const outro = /** @type {{clearAt:number, clearSeconds:number}|undefined} */ (this.script.outro);
+    if (outro && t >= outro.clearAt) ui.clear = clamp01((t - outro.clearAt) / outro.clearSeconds);
+    // 別家的手牌到翻開那一刻之前維持背面（別家胡是當格四家一起攤牌）
+    const covered = phase && obs.result && t - /** @type {number} */ (this.winAt) < this.revealHandsAt;
     const shown = asked && !human ? { ...obs, request: null } : obs;
     return { observation: covered ? coverOthers(shown, this.viewer) : shown, ui };
   }
@@ -500,15 +584,32 @@ export class ReplayModel {
    * @private @param {number} t @returns {Frame}
    */
   introFrame(t) {
-    const T = INTRO_TIMING;
+    const T = introTimingOf(this.script);
     const rel = t - this.script.dealAt;
     const dealt = T.dealRounds.filter((at) => rel >= at).length;
-    const stage = rel < T.infoAt ? 'seatDraw' : rel < T.infoEnd ? 'info' : 'deal';
+    const stage = T.kind === 'dice'
+      ? (rel < T.infoIn ? 'empty' : rel < T.infoGone ? 'info' : dealt === 0 ? 'dice' : 'deal')
+      : (rel < T.infoAt ? 'seatDraw' : rel < T.infoEnd ? 'info' : 'deal');
     const counter = rel >= T.counterAt ? Math.min(1, (rel - T.counterAt) / T.counterSeconds) : null;
     const ui = this.baseUi(t, { stage: 'intro' });
-    ui.intro = { stage, rel, dealt, counter };
-    const observation = rel >= T.sortAt && this.sorted ? this.sorted : this.dealtObservation(dealt);
+    const sorting = rel >= T.sortAt && this.sorted != null;
+    ui.intro = { kind: T.kind, stage, rel, dealt, counter, status: T.statusAt != null && rel < T.statusAt ? 'previous' : 'current' };
+    this.sortMotion(ui, t);
+    const observation = sorting ? /** @type {Observation} */ (this.sorted) : this.dealtObservation(dealt);
     return { observation, ui };
+  }
+
+  /**
+   * 補花理牌的動畫（ui.sort）：每張牌從配牌的位置（from：槽位序號，16 起是手牌右邊另放的位置）滑到理好的位置。
+   * 花牌消失後下一格才開始滑、之後等速（影片第二局第 6922–6929 格逐張追牌的左緣）。第二局理牌還沒完莊家就開始第一手
+   * （第 6924 格），所以打牌段的前幾格也要接著畫。
+   * @private @param {UiState & Record<string, any>} ui @param {number} t
+   */
+  sortMotion(ui, t) {
+    const T = introTimingOf(this.script);
+    const rel = t - this.script.dealAt;
+    if (this.sorted == null || rel < T.sortAt || rel >= T.sortAt + T.sortSeconds) return;
+    ui.sort = { k: clamp01((rel - T.sortAt - T.sortDelay) / (T.sortSeconds - T.sortDelay)), from: this.sortFrom };
   }
 
   /**
@@ -654,7 +755,11 @@ export class ReplayModel {
       callout: null,
       winSequence: null,
       readyStyle: 'ready',
-      replay: { id: this.script.id, players: this.script.players, seatDraw: this.script.seatDraw ?? null, reward: Number(this.script.reward ?? 0) },
+      replay: {
+        id: this.script.id, players: this.script.players, seatDraw: this.script.seatDraw ?? null, reward: Number(this.script.reward ?? 0),
+        // 開場的畫面時間（劇本 intro 覆寫 view 的預設）、換局前狀態列的讀數
+        intro: this.script.intro ?? null, previous: this.script.previous ?? null, dice: this.script.dice ?? null,
+      },
       ...extra,
     };
   }
