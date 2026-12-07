@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../../src/view/layout.js';
+import { INTRO } from '../../src/view/intro-scenes.js';
 
 test('手牌槽位與參考畫面一致：x = round(7 + 65.625 × i)，第 17 張在 1076', () => {
   assert.equal(L.WIDTH, 1150);
@@ -258,5 +259,23 @@ test('聽牌圓章（影片下家 73.469 宣告）：第 3 格才出現、彈出
     const lifted = [k - 1, k, k + 1].some((j) => L.readyBadgeMotion(age(j)).lift > 0);
     assert.ok(lifted, `第 ${k} 格附近在跳`);
     assert.equal(L.readyBadgeMotion(age(k - 3)).lift, 0, `第 ${k - 3} 格還沒跳`);
+  }
+});
+
+test('上方那家的所在地標籤在右上剩餘張數正下方（量自影片第三到六局，外框 745..840 × 56..81）；名牌不壓到所在地與頂列', () => {
+  const top = /** @type {NonNullable<typeof L.SEAT_SPOTS[number]>} */ (L.SEAT_SPOTS[L.POSITION.TOP]);
+  assert.deepEqual({ ...top.location }, { x: 745, y: 56, w: 95, h: 25 });
+  assert.deepEqual({ ...INTRO.pinSpots.top }, { ...top.location }, '開場抓位與牌局中是同一個標籤、同一個位置');
+  const counter = L.TOP_BAR.counter;
+  assert.ok(top.location.y >= counter.y + counter.h, '在剩餘張數下面');
+  assert.ok(Math.abs(top.location.x + top.location.w / 2 - (counter.x + counter.w / 2)) <= 8, '跟剩餘張數左右大致對齊');
+  /** @param {{x:number,y:number,w:number,h:number}} a @param {{x:number,y:number,w:number,h:number}} b */
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const spots = L.SEAT_SPOTS.filter((s) => s !== null);
+  assert.equal(spots.length, 3);
+  for (const spot of spots) {
+    for (const other of spots) assert.ok(!overlap(spot.plate, other.location), '名牌不壓到任何一家的所在地');
+    assert.ok(!overlap(spot.location, counter) && !overlap(spot.plate, counter), '不壓到剩餘張數');
+    assert.ok(spot.plate.y >= L.TOP_BAR.height || spot.plate.x + spot.plate.w <= counter.x, '名牌不進頂列');
   }
 });

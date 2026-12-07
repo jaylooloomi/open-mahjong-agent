@@ -831,8 +831,9 @@ export const STATUS_BAR = Object.freeze({
  * 依畫面位置（1 右、2 上、3 左）。
  *   - avatar：頭像頭部的圓心與半徑，對齊參考畫面三個人物的頭部（左 60..160 × 130..260、
  *     上 515..640 × 10..130、右 990..1120 × 110..250），身體往下延伸、被桌框蓋住。
- *   - location：所在地標籤，右邊那家量自參考畫面（978..1073 × 330..355），左邊左右對稱，上方放在名牌下。
- *   - plate：名牌（風位、名字、分數），本沙盒設計。
+ *   - location：所在地標籤。右邊那家量自參考畫面（978..1073 × 330..355），左邊左右對稱；
+ *     上方那家量自影片第三到六局（例如第 33438 格，外框 745..840 × 56..81）：在右上剩餘張數的正下方，不在頭像旁。
+ *   - plate：名牌（風位、名字、分數），本沙盒設計；上方那家的名牌放在所在地標籤的左下，不跟它疊在一起。
  */
 export const SEAT_SPOTS = Object.freeze([
   null,
@@ -843,8 +844,8 @@ export const SEAT_SPOTS = Object.freeze([
   }),
   Object.freeze({
     avatar: Object.freeze({ cx: 575, cy: 84, r: 46 }),
-    location: Object.freeze({ x: 640, y: 118, w: 95, h: 25 }),
-    plate: Object.freeze({ x: 640, y: 62, w: 150, h: 52 }),
+    location: Object.freeze({ x: 745, y: 56, w: 95, h: 25 }),
+    plate: Object.freeze({ x: 640, y: 88, w: 150, h: 52 }),
   }),
   Object.freeze({
     avatar: Object.freeze({ cx: 106, cy: 198, r: 52 }),

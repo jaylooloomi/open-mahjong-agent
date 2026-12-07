@@ -55,7 +55,8 @@ export const INTRO = Object.freeze({
   tray: Object.freeze({ cx: 575.5, cy: 366, rx: 152.5, ry: 79, innerCy: 357, innerRx: 141, innerRy: 61 }),
   /** 抓位時的所在地標籤 */
   pinSpots: Object.freeze({
-    top: Object.freeze({ x: 748, y: 57, w: 93, h: 26 }),
+    /** 跟牌局中上方那家的所在地同一個位置（影片外框 745..840 × 56..81，抓位與打牌時都一樣） */
+    top: Object.freeze({ x: 745, y: 56, w: 95, h: 25 }),
     right: Object.freeze({ x: 978, y: 330, w: 95, h: 25 }),
     /** 第三局抓位時左邊那家旁邊（影片 95..190 × 329..355） */
     left: Object.freeze({ x: 95, y: 330, w: 95, h: 25 }),
