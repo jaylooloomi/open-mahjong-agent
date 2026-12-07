@@ -27,7 +27,7 @@ npm test
 npm run sim -- --matches 20 --rounds 1 --audit
 ```
 
-`npm start -- --port 9000` 可以換埠號；`npm start -- --overlay D:/截圖/參考畫面.png` 會把本機的參考截圖放在 `/__overlay.png`，畫面預覽頁（<http://127.0.0.1:8790/preview.html>）可以半透明疊上比對。
+`npm start -- --port 9000` 可以換埠號；`npm start -- --overlay D:/截圖/參考畫面.png` 會把本機的參考截圖放在 `/__overlay.png`（`--overlay`、`--video` 也可以給資料夾，取裡面第一個相符的檔案），畫面預覽頁（<http://127.0.0.1:8790/preview.html>）可以半透明疊上比對。
 
 `npm run sim` 的選項：
 

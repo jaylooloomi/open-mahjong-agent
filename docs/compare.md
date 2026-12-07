@@ -13,6 +13,10 @@
    npm start -- --video "D:\路徑\參考影片.mp4"
    ```
 
+   也可以給資料夾，取裡面檔名排序第一支 .mp4／.webm（`--overlay` 同理，取第一張 .png／.jpg／.jpeg／.webp）。
+   影片與參考圖放在專案的 `doc/`（不進版本庫）時：`npm start -- --video doc --overlay doc`，不必寫出檔名；
+   `.claude/launch.json` 的 `sandbox-video` 就是這樣啟動。
+
 2. 開 <http://127.0.0.1:8790/>，在瀏覽器主控台：
 
    ```js

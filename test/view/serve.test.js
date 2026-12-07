@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createStaticServer, parseArgs, ROOT } from '../../scripts/serve.js';
+import { createStaticServer, parseArgs, resolveMedia, ROOT, VIDEO_EXTS, IMAGE_EXTS } from '../../scripts/serve.js';
 
 /** @param {import('node:http').Server} server */
 async function listen(server) {
@@ -132,4 +132,23 @@ test('命令列參數', () => {
   assert.throws(() => parseArgs(['--port']), /缺少值/);
   assert.throws(() => parseArgs(['--port', 'abc']), /--port/);
   assert.throws(() => parseArgs(['--what']), /不認得/);
+});
+
+test('--video／--overlay 給資料夾：取檔名排序第一個副檔名相符的檔案；給檔案照用；找不到就啟動時報錯', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mahjong-media-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(path.join(dir, 'notes.pdf'), 'x');
+  await writeFile(path.join(dir, 'b.mp4'), 'x');
+  await writeFile(path.join(dir, 'a.MP4'), 'x');
+  await writeFile(path.join(dir, 'shot.png'), 'x');
+  await mkdir(path.join(dir, 'clip.mp4'));
+  const empty = path.join(dir, 'empty');
+  await mkdir(empty);
+
+  assert.equal(await resolveMedia(null, VIDEO_EXTS), null);
+  assert.equal(await resolveMedia(dir, VIDEO_EXTS), path.join(dir, 'a.MP4'), '大寫副檔名也算；資料夾 clip.mp4 不算');
+  assert.equal(await resolveMedia(dir, IMAGE_EXTS), path.join(dir, 'shot.png'));
+  assert.equal(await resolveMedia(path.join(dir, 'b.mp4'), VIDEO_EXTS), path.join(dir, 'b.mp4'), '給檔案就照用');
+  await assert.rejects(resolveMedia(empty, VIDEO_EXTS), /沒有 \.mp4／\.webm 檔/);
+  await assert.rejects(resolveMedia(path.join(dir, 'missing'), IMAGE_EXTS), /找不到/);
 });
