@@ -68,9 +68,12 @@ function sticker(b, cx, cy, kind, alpha, seat, index) {
 
 /** 畫面上的貼圖（ui.stickers） @param {Builder} b */
 export function stickerColumn(b) {
-  const st = /** @type {{seat:number, kinds:string[], age:number, left:number}|null|undefined} */ (b.ui.stickers);
+  const st = /** @type {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number}|null|undefined} */ (b.ui.stickers);
   if (!st || !st.kinds.length) return;
-  const alpha = Math.min(clamp01(st.age / 0.1), clamp01(st.left / 0.1));
+  // 淡入、淡出各 0.1 秒；劇本可以照影片那一次寫別的秒數（0 = 當格出現或收起）
+  const fadeIn = st.fadeIn ?? 0.1;
+  const fadeOut = st.fadeOut ?? 0.1;
+  const alpha = Math.min(fadeIn > 0 ? clamp01(st.age / fadeIn) : 1, fadeOut > 0 ? clamp01(st.left / fadeOut) : 1);
   if (alpha <= 0) return;
   const position = b.positionOf(st.seat);
   const x = position === L.POSITION.RIGHT ? L.WIDTH - COLUMN.x : COLUMN.x;

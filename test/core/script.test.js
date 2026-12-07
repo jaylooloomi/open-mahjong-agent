@@ -178,3 +178,10 @@ test('固定門風、指定骰子、打牌後先等摸牌', () => {
   assert.throws(() => new HandEngine({ rules, seatWinds: [0, 0, 1, 2] }), /seatWinds/);
   assert.throws(() => new HandEngine({ rules, dice: [0, 1, 2] }), /dice/);
 });
+
+test('劇本：discardReady 的 press（按下聽的時間）對齊到格子、要在打出之前', () => {
+  const base = { fps: 59.711, steps: [[10, 0, 'discardReady', '1m', { press: 9.5001 }]] };
+  const [step] = scriptSteps(/** @type {any} */ (base));
+  assert.equal(step.motion?.press, Math.round(9.5001 * 59.711) / 59.711);
+  assert.throws(() => scriptSteps(/** @type {any} */ ({ steps: [[10, 0, 'discardReady', '1m', { press: 10.2 }]] })), /按聽的時間/);
+});

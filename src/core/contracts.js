@@ -230,9 +230,15 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {{lifted?:number, spread?:number, closing?:number, prevMain?:number[], prevExtra?:number|null, removed?:number, insert?:number}|null} [handMotion]
  *   手牌的動畫，兩種擇一：lifted = 拖起來那張留下空位、spread 兩邊讓開的進度；
  *   closing = 打出後合攏的進度（prevMain／prevExtra 是打出前的手牌，removed 打出的那張；insert：摸到的那張從另放的位置滑進手牌的進度，畫在手牌底下）
+ * @property {{prevMain:number[], prevExtra:number|null, prevMelds:number, slide:number}|null} [meldIn]
+ *   重播：你吃碰（明槓）之後手牌滑到新的位置：prevMain／prevExtra 是喊之前的手牌、prevMelds 那時的副露數，slide 滑動的進度（0..1）；
+ *   新的那組副露一開始就在最後的位置，喊之前在它左緣以左的牌壓在它底下、其他的蓋在它上面
  * @property {number|null} [sameKind]  你按住要打的牌（重播）是哪一種：牌河裡一樣的牌染成淺青色
  * @property {number} [promptOffset]  提示列往右移出的比例（0 = 在定位，1 = 整個在畫面右邊外面；滑進來、滑出去）
  * @property {string} [promptKind]  提示列滑出時，原本是哪一種請求的提示列（turn、claim……）
+ * @property {boolean} [promptLeaving]  提示列是打出牌之後滑出的（說明收掉、五顆鈕平均排開）
+ * @property {'cancel'|'ready'|null} [pressed]  重播：被按下的那顆鈕（放棄吃碰前「取消」暗下來的那幾格；按下聽／補聽之後到提示列滑出）
+ * @property {{tile:number, age:number, win?:boolean}|null} [autoDraw]  重播：聽牌之後你摸到的那張由一隻手拿著（age：摸牌後幾秒；win：摸到的是胡牌，帶金光與粉紅爆光）
  * @property {{seat:number, kind:string, age:number}|null} [callout]  吃碰槓聽的喊聲大字
  * @property {{kind?:'tsumo'|'ron', age:number, stage:string, stageAge:number, starts?:Record<string, number>}|null} [winSequence]  自摸／胡牌之後的動畫（kind：你自摸或別家胡；age 從胡牌起算，stageAge 從這一段開始起算；starts：每一段從胡牌起算的開始時間）
  * @property {Array<Array<[number|null, number|null]>>|null} [revealWall]  全開看牌時剩下的牌牆：依座位、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）
@@ -241,7 +247,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  *   counter = 剩餘張數滑入進度，status = 狀態列是上一局開局的讀數（previous）還是這一局
  * @property {{k:number, from:Record<number, number>}|null} [sort]  補花理牌：你的牌從配牌的槽位（from，16 起是右邊另放的位置）滑到理好的位置的進度
  * @property {number} [clear]  全開看牌之後淡成空桌的進度（0..1；1 = 只剩空桌）
- * @property {{seat:number, kinds:string[], age:number, left:number}|null} [stickers]  某家傳的貼圖（三張一組直排）
+ * @property {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number}|null} [stickers]  某家傳的貼圖（三張一組直排；淡入、淡出的秒數）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）

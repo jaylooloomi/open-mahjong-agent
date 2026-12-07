@@ -64,11 +64,14 @@ test('等比縮放置中，fixedScale = 1 為原尺寸', () => {
 });
 
 test('牌河：位置照參考影片（每張 35×51、間距 36），下方第二排從花牌後開始', () => {
-  const bottom = L.riverPositions(L.POSITION.BOTTOM, 12);
+  // 影片第三局：你打到第 10 張還在同一排；第一排 12 張、第二排從花牌後開始到 8 張寬
+  const bottom = L.riverPositions(L.POSITION.BOTTOM, 14);
   assert.deepEqual(bottom[0], { x: 252, y: 440, row: 0 });
-  assert.equal(bottom[7].x, 252 + 7 * 36);
-  assert.deepEqual(bottom[8], { x: 252, y: 480, row: 1 });
-  assert.equal(L.riverPositions(L.POSITION.BOTTOM, 12, 3)[8].x, 252 + 3 * 36);
+  assert.deepEqual(bottom[9], { x: 252 + 9 * 36, y: 440, row: 0 });
+  assert.equal(bottom[11].x, 252 + 11 * 36);
+  assert.deepEqual(bottom[12], { x: 252, y: 480, row: 1 });
+  assert.equal(L.riverPositions(L.POSITION.BOTTOM, 14, 3)[12].x, 252 + 3 * 36);
+  assert.equal(L.riverPositions(L.POSITION.BOTTOM, 20).at(-1)?.x, 252 + 7 * 36, '第二排滿了是 8 張');
   // 影片第一局：對家 7 張、左右 6 張都還在同一排
   const top = L.riverPositions(L.POSITION.TOP, 7);
   assert.deepEqual(top.map((p) => p.x), [721, 685, 649, 613, 577, 541, 505]);
@@ -180,11 +183,13 @@ test('牌牆不碰到牌河（兩排滿）與四家的花', () => {
   const walls = [0, 1, 2, 3].flatMap((position) => fullWall(position).map((b) => ({ position, b })));
   for (let position = 0; position < 4; position++) {
     const g = L.RIVER_GRIDS[position];
-    const river = L.riverPositions(position, 2 * g.cols, 0).map((p) => ({ x: p.x, y: p.y, w: g.w, h: g.h }));
+    const river = L.riverPositions(position, g.cols + g.cols2, 0).map((p) => ({ x: p.x, y: p.y, w: g.w, h: g.h }));
     for (const r of river) {
       for (const w of walls) {
-        // 參考影片：對家牌河第一排在 y237，蓋在對家牌牆（中段牌墩下緣到 246）前面，最多 9 px（牌河在前、照樣看得到）
-        const graze = position === L.POSITION.TOP && w.position === L.POSITION.TOP && r.y === g.y && w.b.y + w.b.h - r.y <= 10;
+        // 參考影片：對家牌河第一排在 y237，蓋在對家牌牆（中段牌墩下緣到 246）前面，最多 9 px（牌河在前、照樣看得到）；
+        // 你的第一排第 10 張起下緣（牌底）蓋到下方牌牆左段牌墩的頂面 13 px（第三局你第 10 張還在同一排）
+        const graze = (position === L.POSITION.TOP && w.position === L.POSITION.TOP && r.y === g.y && w.b.y + w.b.h - r.y <= 10)
+          || (position === L.POSITION.BOTTOM && w.position === L.POSITION.BOTTOM && r.y === g.y && r.y + r.h - w.b.y <= 13);
         assert.ok(!overlap(r, w.b) || graze, `位置 ${position} 的牌河碰到位置 ${w.position} 的牌牆`);
       }
     }

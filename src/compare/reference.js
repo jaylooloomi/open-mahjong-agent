@@ -72,11 +72,11 @@ function meldElements() {
 
 /**
  * 四家牌河：每張 35×51（牌面上 43 px），間距 36，第二排往下 40。
- * 下 y440 從 x252 往右 8 張、右 y318 從 x805 往左 7 張、上 y237 從 x721 往左 7 張、左 y318 從 x313 往右 7 張（第二局下家第 7 張還在同一排）。
+ * 下 y440 從 x252 往右 12 張（第三局你第 10 張還在同一排）、右 y318 從 x805 往左 7 張、上 y237 從 x721 往左 7 張、左 y318 從 x313 往右 7 張（第二局下家第 7 張還在同一排）。
  * 下方第二排跟花牌同一排，位置依花的張數而定，不列入（參考影片第一局沒有用到）。
  */
 export const RIVERS = Object.freeze([
-  { seat: 'bottom', x: 252, y: 440, dx: 36, cols: 8, rows: 1 },
+  { seat: 'bottom', x: 252, y: 440, dx: 36, cols: 12, rows: 1 },
   { seat: 'right', x: 805, y: 318, dx: -36, cols: 7, rows: 2 },
   { seat: 'top', x: 721, y: 237, dx: -36, cols: 7, rows: 2 },
   { seat: 'left', x: 313, y: 318, dx: 36, cols: 7, rows: 2 },

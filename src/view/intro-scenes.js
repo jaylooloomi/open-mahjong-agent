@@ -54,7 +54,12 @@ export const INTRO = Object.freeze({
   /** 骰盤（外緣、盤底） */
   tray: Object.freeze({ cx: 575.5, cy: 366, rx: 152.5, ry: 79, innerCy: 357, innerRx: 141, innerRy: 61 }),
   /** 抓位時的所在地標籤 */
-  pinSpots: Object.freeze({ top: Object.freeze({ x: 748, y: 57, w: 93, h: 26 }), right: Object.freeze({ x: 978, y: 330, w: 95, h: 25 }) }),
+  pinSpots: Object.freeze({
+    top: Object.freeze({ x: 748, y: 57, w: 93, h: 26 }),
+    right: Object.freeze({ x: 978, y: 330, w: 95, h: 25 }),
+    /** 第三局抓位時左邊那家旁邊（影片 95..190 × 329..355） */
+    left: Object.freeze({ x: 95, y: 330, w: 95, h: 25 }),
+  }),
   infoIn: -1.9,
   infoFull: -1.7,
   tagsAt: -0.95,
@@ -114,7 +119,7 @@ export function seatDrawPins(ui) {
   if (intro.rel < INTRO.trayAt) return [];
   const pins = /** @type {Record<string, {text:string, icon:boolean}>|undefined} */ (ui.replay?.seatDraw?.pins) ?? {};
   return Object.entries(pins).flatMap(([key, p]) => {
-    const spot = INTRO.pinSpots[/** @type {'top'|'right'} */ (key)];
+    const spot = INTRO.pinSpots[/** @type {'top'|'right'|'left'} */ (key)];
     return spot && p?.text ? [{ ...spot, text: p.text, icon: p.icon !== false }] : [];
   });
 }
@@ -343,7 +348,8 @@ function infoPanel(b, rel, I = INTRO) {
   b.push({ type: 'polygon', points: [[46, 261], [84, 232], [84, 290]], fill: '#ffffff', stroke: '#202020', lineWidth: 2 });
   b.push({ type: 'polygon', points: [[1104, 411], [1066, 382], [1066, 440]], fill: '#ffffff', stroke: '#202020', lineWidth: 2 });
   const m = b.obs.match;
-  const turnSeconds = 5;
+  // 每手幾秒照劇本（第三局起 3 秒）；不是重播就是 5 秒
+  const turnSeconds = Number(b.ui.replay?.turnSeconds ?? 5);
   b.text(575, 689, `16張麻將/${m?.roundsTotal ?? 1}圈/${turnSeconds}秒/一般局`, { size: 21, align: 'center', color: '#ffffff' });
   if (alpha < 1) {
     for (let i = start; i < b.items.length; i++) {

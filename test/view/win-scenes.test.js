@@ -7,7 +7,9 @@ import { test } from 'node:test';
 import { ReplayModel } from '../../src/runtime/replay.js';
 import { VIDEO_HAND1 } from '../../src/core/scripts/video-hand1.js';
 import { buildScene, groundTruth } from '../../src/view/scene.js';
-import { REVEAL_LAYOUT, WIN_ROW, rowSlots, settlementRows } from '../../src/view/win-scenes.js';
+import { REVEAL_LAYOUT, WIN_ROW, revealGoldKinds, rowSlots, settlementRows } from '../../src/view/win-scenes.js';
+import { VIDEO_HAND2 } from '../../src/core/scripts/video-hand2.js';
+import { kindOf, labelOf } from '../../src/core/tiles.js';
 
 const model = new ReplayModel(VIDEO_HAND1);
 const truthAt = (/** @type {number} */ t) => groundTruth(buildScene(model.frameAt(t)));
@@ -148,9 +150,13 @@ test('全開看牌：四家亮牌、花牌、剩下的牌牆、牌河移到桌�
   assert.equal(hands[3][0].bounds[1], 99);
   // 花牌
   const flowers = (/** @type {number} */ seat) => t.filter((g) => g.area === 'revealFlower' && g.seat === seat).map((g) => [g.label, g.bounds[0], g.bounds[1]]);
-  assert.deepEqual(flowers(0), [['f5', 203, 605], ['f7', 229.5, 605]]);
-  assert.deepEqual(flowers(2), [['f1', 795, 73], ['f6', 821.5, 73]]);
-  assert.deepEqual(flowers(3), [['f2', 80, 117], ['f3', 80, 143.5]]);
+  // 花牌間距 27、沒有牌背色的厚邊；上家的花轉向他（字頭朝右）
+  assert.deepEqual(flowers(0), [['f5', 202, 606], ['f7', 229, 606]]);
+  assert.deepEqual(flowers(2), [['f1', 795.5, 72.5], ['f6', 822.5, 72.5]]);
+  assert.deepEqual(flowers(3), [['f2', 79, 117.5], ['f3', 79, 144.5]]);
+  const leftFlower = buildScene(model.frameAt(108.5)).items.find((it) => it.gt?.area === 'revealFlower' && it.gt?.seat === 3);
+  assert.equal(leftFlower.rotation, Math.PI / 2);
+  assert.equal(leftFlower.edge, 0);
   // 剩下的牌牆 50 張：下方的發（只剩下層）在外側那一列的最左邊；上方外側那一列（下層）6 張、靠桌心那一列（上層）7 張
   const wall = t.filter((g) => g.area === 'revealWall');
   assert.equal(wall.length, 50);
@@ -168,4 +174,18 @@ test('全開看牌：四家亮牌、花牌、剩下的牌牆、牌河移到桌�
   assert.deepEqual(t.find((g) => g.type === 'dealer' && g.area === 'reveal')?.bounds, [998, 399, 30, 31]);
   const badge = t.find((g) => g.type === 'winBadge');
   assert.ok(badge && Math.abs(badge.bounds[0] + badge.bounds[2] / 2 - 813) < 1.5);
+});
+
+test('全開看牌：你自摸四條，聽的四、七條在你手牌以外的 7 張都是金底（影片 105.5 秒起）；別家胡的局（第二局）沒有', () => {
+  const frame = model.frameAt(108.5);
+  assert.deepEqual([...revealGoldKinds(/** @type {any} */ (frame.observation.result), 0)].map(labelOf), ['4s', '7s']);
+  const gold = buildScene(frame).items.filter((it) => it.gold).map((it) => `${labelOf(kindOf(/** @type {number} */ (it.tileId)))} ${it.gt?.area} ${it.gt?.seat}`).sort();
+  assert.deepEqual(gold, [
+    '4s revealHand 3', '4s revealRiver 0', '4s revealWall 3',
+    '7s revealHand 2', '7s revealRiver 2', '7s revealRiver 3', '7s revealWall 3',
+  ]);
+  const second = new ReplayModel(VIDEO_HAND2);
+  const end = second.frameAt(196);
+  assert.ok(end.ui.revealWall, '第二局 196 秒在全開看牌');
+  assert.equal(buildScene(end).items.filter((it) => it.gold).length, 0);
 });

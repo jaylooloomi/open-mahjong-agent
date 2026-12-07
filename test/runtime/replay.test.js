@@ -209,14 +209,19 @@ test('提示列從右邊滑進來（0.117 秒），打牌後 0.03 秒起往右�
   assert.equal(at(44.8).ui.promptOffset, undefined);
 });
 
-test('放棄吃（影片 96.44）：提示列當格就往右滑，鬧鐘停在當時的秒數、0.012 秒後起 0.19 秒內淡掉、留在桌面正中', async () => {
+test('放棄吃（影片 96.44）：取消鈕先按下 7 格、放開後 0.6 格提示列就往右滑，鬧鐘停在當時的秒數、0.012 秒後起 0.19 秒內淡掉、留在桌面正中', async () => {
   const { buildScene } = await import('../../src/view/scene.js');
   const L = await import('../../src/view/layout.js');
   const pass = fr(96.44);
   const shown = at(pass - 0.01).ui;
   assert.equal(shown.promptMode, 'main');
+  assert.equal(shown.pressed, 'cancel', '放棄前取消鈕按下');
+  assert.equal(at(pass - 8 / 59.711).ui.pressed, undefined, '按下只有 7 格');
+  const items = buildScene(at(pass - 0.05)).items;
+  const cancel = /** @type {any} */ (items.find((it) => it.gt?.label === '取消'));
+  assert.ok(items.some((it) => it.type === 'roundRect' && it.fill === 'rgba(0,0,0,0.4)' && it.x === cancel.x && it.y === cancel.y), '整顆暗到 0.6');
   const a = at(pass + 0.05).ui;
-  assert.ok(Math.abs(/** @type {number} */ (a.promptOffset) - 0.05 / 0.12) < 1e-6, '沒有打牌後那 0.03 秒的等待');
+  assert.ok(Math.abs(/** @type {number} */ (a.promptOffset) - (0.05 - 0.6 / 59.711) / 0.12) < 1e-6, '沒有打牌後那 0.03 秒的等待，只晚 0.6 格');
   assert.ok(a.timer && Math.abs(/** @type {number} */ (a.timer.fade) - (0.05 - 0.012) / 0.19) < 1e-6);
   assert.equal(a.timer?.seconds, (shown.turnTimer ?? shown.timer)?.seconds, '停在當時的秒數');
   // 提示列滑完了（0.12 秒），鬧鐘還在桌面正中淡掉

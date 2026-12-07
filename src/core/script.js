@@ -39,6 +39,7 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {number} [move]            從原位上方移到放開位置的秒數（預設 0.1）
  * @property {number} [out]             放大圈開始飛回牌河的時間（影片少數幾次比平常早；可以寫到兩格之間）
  * @property {number} [copy]            手上同種牌有好幾張時打第幾張（由左數、從 0 起；預設摸到的那張，沒有就最左邊那張）
+ * @property {number} [press]           discardReady：你按下「聽」（補聽）的時間（之後到提示列滑出，那顆鈕暗著）
  */
 
 /**
@@ -102,8 +103,10 @@ export function scriptSteps(script) {
     const motion = rawMotion && {
       ...rawMotion,
       ...(rawMotion.pick !== undefined ? { pick: snap(rawMotion.pick) } : {}),
+      ...(rawMotion.press !== undefined ? { press: snap(rawMotion.press) } : {}),
     };
     if (motion && (motion.pick !== undefined && !(motion.pick < t))) throw new RangeError(`劇本第 ${index} 步拖牌時間要在打出之前`);
+    if (motion && (motion.press !== undefined && !(motion.press < t))) throw new RangeError(`劇本第 ${index} 步按聽的時間要在打出之前`);
     if (motion && (motion.out !== undefined && !(motion.out > t))) throw new RangeError(`劇本第 ${index} 步放大圈飛回的時間要在打出之後`);
     return motion ? { t, seat, verb, arg, index, motion } : { t, seat, verb, arg, index };
   });
@@ -254,4 +257,12 @@ export class ScriptCursor {
  */
 export function cancelTimes(script, seat) {
   return scriptSteps(script).filter((s) => s.verb === 'cancel' && s.seat === seat).map((s) => s.t);
+}
+
+/**
+ * 劇本裡這一家放棄吃碰的時間點（重播時「取消」鈕先按下、放開那一格收起提示列）。
+ * @param {HandScript} script @param {number} seat
+ */
+export function passTimes(script, seat) {
+  return scriptSteps(script).filter((s) => s.verb === 'pass' && s.seat === seat).map((s) => s.t);
 }

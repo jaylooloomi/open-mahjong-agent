@@ -321,10 +321,13 @@ export function paintFace(c, kind, w, h, layout = 'tile') {
   } else if (kind === 33) {
     whiteDragon(c, w, h);
   } else {
-    // 花牌：春夏秋冬是紅字配黑數字、梅蘭菊竹是黑字配紅數字；數字在左上
+    // 花牌：春夏秋冬是紅字配黑數字、梅蘭菊竹是黑字配紅數字。數字是又寬又粗的黑體，在左上；字在下半部、左右置中
+    // （量自影片第三局你的蘭：數字 13×10.6 px、字 18.8×19.4 px，牌面 35 寬；一比二三四窄，約 0.6 倍）
     const season = kind < 38;
-    brush(c, NAMES[kind], w * 0.57, h * 0.64, w * 0.66, h * 0.6, season ? INK.red : INK.black, 2.5);
-    brush(c, String(((kind - 34) % 4) + 1), w * 0.17, h * 0.16, w * 0.2, h * 0.3, season ? INK.black : INK.red, 6, { family: 'ui' });
+    const n = ((kind - 34) % 4) + 1;
+    brush(c, NAMES[kind], w * 0.51, h * 0.645, w * 0.66, h * 0.58, season ? INK.red : INK.black, 1.2);
+    const [nu, nw] = n === 1 ? [0.2, 0.24] : [0.19, 0.42];
+    brush(c, String(n), w * nu, h * 0.2, w * nw, h * 0.3, season ? INK.black : INK.red, 8, { family: 'ui' });
   }
   c.restore();
 }
@@ -504,8 +507,8 @@ export class TilePainter {
 
   /**
    * @param {CanvasRenderingContext2D} ctx
-   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, dim?:boolean|'idle', outline?:string, rotation?:number, faceTurn?:boolean}} item
-   *   faceTurn：平放牌的圖案倒過來（朝對面）
+   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, faceTop?:number, dim?:boolean|'idle'|'idleDim', outline?:string, rotation?:number, faceTurn?:boolean, gold?:boolean}} item
+   *   faceTurn：平放牌的圖案倒過來（朝對面）；gold：平放牌的牌面乘成金色（全開看牌時你聽的牌）
    */
   draw(ctx, item) {
     if (item.style === 'slat') {
@@ -534,7 +537,7 @@ export class TilePainter {
 
   /**
    * @param {CanvasRenderingContext2D} ctx
-   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, dim?:boolean|'idle', outline?:string}} item
+   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, dim?:boolean|'idle'|'idleDim', outline?:string}} item
    */
   drawUpright(ctx, item) {
     const { x, y, w, h } = item;
@@ -587,8 +590,13 @@ export class TilePainter {
     if (item.dim) {
       ctx.save();
       roundRectPath(ctx, x, y, w, h, r);
-      ctx.fillStyle = item.dim === 'idle' ? T.idle : T.dim;
+      // idleDim：聽牌後別家的回合，灰（idle）上面再蓋一層暗（影片第三局 207 × 0.59 = 122）
+      ctx.fillStyle = item.dim === 'idle' || item.dim === 'idleDim' ? T.idle : T.dim;
       ctx.fill();
+      if (item.dim === 'idleDim') {
+        ctx.fillStyle = T.dim;
+        ctx.fill();
+      }
       ctx.restore();
     }
     // 整張牌蓋一層顏色（按住要打的牌時，牌河裡一樣的牌染成淺青色）
@@ -650,6 +658,7 @@ export class TilePainter {
 
   /**
    * 平放的牌（副露、牌河、花牌）：上方白色牌面，下緣先是淺灰的前緣（front，預設牌高 14%），最下面是牌背色（edge）。
+   * faceTop：圖案框從牌面頂端往下讓出幾 px（全開看牌的花，圖案比桌上的花低）。
    */
   flatBody(/** @type {CanvasRenderingContext2D} */ ctx, /** @type {any} */ item, /** @type {number} */ edge) {
     const { x, y, w, h } = item;
@@ -683,16 +692,26 @@ export class TilePainter {
     ctx.fillRect(x, y + h - edge - 1, w, 1);
     this.sideShade(ctx, x, y, w, h - edge);
     // 影片的平放牌（牌河、副露）圖案幾乎用滿白色牌面：從牌面頂端開始，寬 86%、高 92%
+    const top = item.faceTop ?? 0;
+    const paint = () => this.face(ctx, item.kind, x + w * 0.07, y + top + (fh - top) * 0.01, w * 0.86, (fh - top) * 0.92, 'flat');
     if (item.faceTurn) {
       // 圖案朝向對面的人（例如對家的花）：只把牌面轉 180°，牌身的厚邊仍在靠你這一側
       ctx.save();
       ctx.translate(x + w / 2, y + fh / 2);
       ctx.rotate(Math.PI);
       ctx.translate(-(x + w / 2), -(y + fh / 2));
-      this.face(ctx, item.kind, x + w * 0.07, y + fh * 0.01, w * 0.86, fh * 0.92, 'flat');
+      paint();
       ctx.restore();
     } else {
-      this.face(ctx, item.kind, x + w * 0.07, y + fh * 0.01, w * 0.86, fh * 0.92, 'flat');
+      paint();
+    }
+    if (item.gold) {
+      // 白色牌面與前緣乘成金色，圖案的深色照舊（不是蓋一層半透明的顏色）；牌背色那一條不變
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = T.gold;
+      ctx.fillRect(x, y, w, h - edge - 1);
+      ctx.restore();
     }
   }
 
