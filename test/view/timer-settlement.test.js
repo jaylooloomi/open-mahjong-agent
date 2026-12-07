@@ -17,12 +17,12 @@ function circleHitsRect(cx, cy, r, x, y, w, h) {
   return (nx - cx) ** 2 + (ny - cy) ** 2 < r * r;
 }
 
-/** 倒數在畫面上的圓心（取金框的真值框中心） @param {ReturnType<typeof groundTruth>} truth */
+/** 倒數在畫面上的圓心（取金框的真值框中心，取到小數兩位） @param {ReturnType<typeof groundTruth>} truth */
 function timerCenter(truth) {
   const t = truth.find((g) => g.type === 'timer');
   if (!t) return null;
   const [x, y, w, h] = t.bounds;
-  return [x + w / 2, y + h / 2];
+  return [x + w / 2, y + h / 2].map((v) => Math.round(v * 100) / 100);
 }
 
 test('倒數照參考影片：別家是紅底金框圓盤在那家牌河前、有指向那家的箭頭；你是鬧鐘，有提示列時移到正中', () => {
@@ -33,7 +33,7 @@ test('倒數照參考影片：別家是紅底金框圓盤在那家牌河前、�
   for (const [seat, position, dir] of /** @type {const} */ ([[1, 1, 'right'], [2, 2, 'up'], [3, 3, 'left']])) {
     const scene = at(seat);
     assert.deepEqual(timerCenter(groundTruth(scene)), [spots[position].cx, spots[position].cy], `座位 ${seat}`);
-    assert.ok(scene.items.some((i) => i.type === 'triangle' && i.dir === dir), `座位 ${seat} 箭頭朝 ${dir}`);
+    assert.ok(scene.items.some((i) => i.type === 'polygon' && i.dir === dir && i.radius?.length === 3), `座位 ${seat} 圓角箭頭朝 ${dir}`);
     assert.ok(scene.items.some((i) => i.type === 'text' && i.text === '4' && i.color === '#ffffff'));
   }
   const mine = at(0);

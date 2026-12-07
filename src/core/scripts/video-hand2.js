@@ -20,6 +20,8 @@ export const VIDEO_HAND2 = Object.freeze({
   title: '影片第二局：對家聽牌後胡上家的五條',
   /** 第 11807 格（197.736）起是一將結束的畫面（底下一排按鈕、最終贏家面板、Loading、大廳），不屬於這一局，重播停在前一格 */
   source: { start: 112.0, end: 197.72 },
+  /** 別家圓盤的箭頭每秒擺一次，這個房間（第一、二局）在影片秒數小數 .181 前後開始往外推（見 REPLAY_TIMING.arrowBob） */
+  arrowBob: 0.181,
   /** 影片的格率（每格 1/59.711 秒）：時間軸的秒數對齊到最近的一格開始 */
   fps: 59.711,
   rules: { base: 500, perTai: 200, feePercent: 15, rounds: 1 },

@@ -19,6 +19,8 @@ export const VIDEO_HAND1 = Object.freeze({
   room: 'tHxNEvobLS2581',
   title: '影片第一局：碰白板後自摸 4 條',
   source: { start: 15.5, end: 112.0 },
+  /** 別家圓盤的箭頭每秒擺一次，這個房間（第一、二局）在影片秒數小數 .181 前後開始往外推（見 REPLAY_TIMING.arrowBob） */
+  arrowBob: 0.181,
   /** 影片的格率（每格 1/59.711 秒）：時間軸的秒數對齊到最近的一格開始，重播第 k 格的狀態就是影片第 k 格 */
   fps: 59.711,
   /** 玩家資訊面板底下寫「16張麻將/1圈/5秒/一般局」 */

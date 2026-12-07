@@ -222,6 +222,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {'intro'|'play'|'winGrab'|'winText'|'winShow'|'winPush'|'winCutIn'|'settlement'|'reveal'} [stage]  重播進行到哪一段
  * @property {{seat:number, seconds:number, shake?:number|null, appear?:number, fade?:number|null}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）；shake、appear 同 timer；
  *   別家倒數走完還沒出手時 seconds 是 0、fade 是淡掉的進度（0 → 1）
+ * @property {number} [arrowBob]  別家倒數圓盤的箭頭推出去多少（0 = 收到最內、1 = 推到最外；照影片時間每秒擺一次）
  * @property {{seat:number, tile:number, age:number, from?:[number, number]|null, flyIn?:number, flyOut?:number|null}|null} [discardPop]
  *   剛打出的牌放大在出牌那家旁邊：from 出現的位置，flyIn 從那裡飛到放大圈位置的進度（0..1），
  *   flyOut 飛回牌河的進度（0..1；還沒開始飛是 null）
