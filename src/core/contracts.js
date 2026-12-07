@@ -239,7 +239,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {boolean} [promptLeaving]  提示列是打出牌之後滑出的（說明收掉、五顆鈕平均排開）
  * @property {'cancel'|'ready'|null} [pressed]  重播：被按下的那顆鈕（放棄吃碰前「取消」暗下來的那幾格；按下聽／補聽之後到提示列滑出）
  * @property {{tile:number, age:number, win?:boolean}|null} [autoDraw]  重播：聽牌之後你摸到的那張由一隻手拿著（age：摸牌後幾秒；win：摸到的是胡牌，帶金光與粉紅爆光）
- * @property {{seat:number, kind:string, age:number}|null} [callout]  吃碰槓聽的喊聲大字
+ * @property {{seat:number, kind:string, age:number, from?:[number, number]}|null} [callout]  吃碰槓聽的喊聲大字（from：從這裡飛到定位）
  * @property {{kind?:'tsumo'|'ron', age:number, stage:string, stageAge:number, starts?:Record<string, number>}|null} [winSequence]  自摸／胡牌之後的動畫（kind：你自摸或別家胡；age 從胡牌起算，stageAge 從這一段開始起算；starts：每一段從胡牌起算的開始時間）
  * @property {Array<Array<[number|null, number|null]>>|null} [revealWall]  全開看牌時剩下的牌牆：依座位、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）
  * @property {{kind?:'seatDraw'|'dice', stage:'seatDraw'|'info'|'deal'|'empty'|'dice', rel:number, dealt:number, counter:number|null, status?:'previous'|'current'}|null} [intro]

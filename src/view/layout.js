@@ -152,38 +152,96 @@ export function pointerDrop(age) {
 export const HAND_DRAG = Object.freeze({ liftY: 476, tileH: 116, edge: 12, spreadLeft: 8, spreadRight: 9 });
 
 /**
- * 重播：聽牌之後你摸牌，一隻手捏著摸到的那張停在右下角（手是本沙盒自己畫的卡通手指）。牌的位置與角度逐格量自影片第三局
- * 摸七條 284.102、摸八筒 292.090 兩次（每 3 格量一次牌底那條邊的斜率、左端與下緣，量法先拿我們自己畫的牌校正過）：
- *   - 牌 54×76（牌底 9）一出現中心在 (1104,597)、直立；0 到 1.0 秒等速往右轉到 24.4°（0.425 弧度），之後不動。
- *   - 沒胡（摸七條）：中心等速移到 (1093.5,560)，牌邊轉邊往上抬 37 px。
- *   - 胡牌（摸八筒）：牌幾乎不抬，中心先慢後快（照進度平方）移到 (1095.5,585.5)。
- * 指尖一開始壓到牌面下緣上方 14 px，跟著牌轉、0.8 秒時退到牌中心上方 16 px，之後慢慢抬到牌的上緣（2.8 秒）。
+ * 重播：聽牌之後你摸牌，一隻手捏著摸到的那張停在右下角（手是本沙盒自己畫的卡通手指）。逐格量自影片第三局
+ * 摸七條 284.102、摸八筒 292.090 兩次：每 1–3 格量牌底那條邊的斜率與位置，再沿牌的中軸往上找手指從牌面下緣上方多高開始
+ * （量法先拿我們自己畫的牌與手指校正過）。
+ *   - 大小：牌面下緣往上 12–24 px 那幾條線上，牌兩側白色的最外緣量寬（我們 61.5 寬的牌量到 59）。沒胡那張從頭到尾
+ *     量到 50.5，也就是 0.862 倍（53×78.4、牌底 9.3）；胡牌那張一開始一樣 51，0.1 到 1.0 秒等速放大到 59–60（61.5×91、
+ *     牌底 10.8），之後不再變（手指抬開、整張露出來也一樣大）。縮放時牌面下緣的中點不動（位置量的就是這個點）。
+ *   - 一出現直立、中心 (1103.5,591)；0 到 1.0 秒等速往右轉到 24.05°（胡牌那次 24.2°）。影片量到 24.0°、23.65°；
+ *     同一套量法量我們的牌，小的那張少 0.05°、放大完的少 0.55°（牌角的圓弧），下面的角度都已補回。
+ *   - 沒胡（摸七條）：中心等速移到 (1093.3,553.5)；1.83–2.11 秒手指抬開、牌往右下掉 15 px 到 (1098.6,568.1)、轉回 21.8°（drop）。
+ *   - 胡牌（摸八筒）：中心先慢後快（照進度平方）移到 (1098.5,579)；1.3–2.5 秒慢慢往右下挪到 (1104,585)、少轉 1.2°（settle）；
+ *     2.588 秒起手指抬到牌的上緣、牌往下滑到 (1104,596)、轉回 20.9°，先快後慢（reveal）。
+ * 手指（tip、winTip）：指尖在牌面下緣上方幾 px，照時間內插。影片的指尖是圓的（左右 16 px 處比正中高約 8 px），
+ * 最低點在牌的中軸往右 4 px（fingerDx）；後面兩根彎起來的手指不比指尖低。
  * 倒數走完前一格放回右邊另放的位置。
  */
 export const AUTO_DRAW = Object.freeze({
-  tileW: 54,
-  tileH: 76,
-  edge: 9,
-  start: Object.freeze({ cx: 1104, cy: 597 }),
-  end: Object.freeze({ cx: 1093.5, cy: 560 }),
-  winEnd: Object.freeze({ cx: 1095.5, cy: 585.5 }),
-  angle: 0.425,
+  /** 胡牌那張放大完的大小；沒胡那張、胡牌一開始是 small 倍，胡牌在 grow 這段時間等速放大 */
+  tileW: 61.5,
+  tileH: 91,
+  edge: 10.8,
+  small: 0.862,
+  grow: Object.freeze({ from: 0.1, to: 1.0 }),
+  start: Object.freeze({ cx: 1103.5, cy: 591 }),
+  end: Object.freeze({ cx: 1093.3, cy: 553.5 }),
+  winEnd: Object.freeze({ cx: 1098.5, cy: 579 }),
+  angle: 0.4198,
+  winAngle: 0.423,
   tiltFrom: 0,
   tiltTo: 1,
-  /** [秒, 指尖在牌的座標系裡的 y（牌中心 0、往下為正）] */
-  tip: Object.freeze([[0, 24], [0.3, 22], [0.8, -16], [2.8, -36]]),
+  /** 沒胡：手指抬開、牌往右下掉（影片第 17073–17090 格，牌面下緣 584.7 → 600.1、24.0° → 21.7°，等速） */
+  drop: Object.freeze({ from: 1.83, to: 2.11, cx: 1098.6, cy: 568.1, angle: -0.0398 }),
+  /** 胡：牌慢慢往右下挪（影片 1.3–2.5 秒，牌面下緣 610.7 → 616.7，約等速；1.66–1.99 秒的金光蓋到牌底，那幾格量不準） */
+  settle: Object.freeze({ from: 1.3, to: 2.5, cx: 1104, cy: 585, angle: -0.021 }),
+  /**
+   * 胡：手指抬到牌的上緣、牌往下滑（影片第 17596–17612 格，牌面下緣 616.8 → 628.4）：先快後慢，
+   * 進度照 1 − e^(−t/0.06) 走、0.3 秒時補滿（影片 0.025 秒走了 37%、0.04 秒一半、0.14 秒 85%）
+   */
+  reveal: Object.freeze({ from: 2.588, seconds: 0.3, ease: 0.06, cx: 1104, cy: 596, angle: -0.038 }),
+  /**
+   * [秒, 指尖在牌面下緣上方幾 px]：沒胡（影片 1.86 秒前停在 32，0.25 秒內抬到 69）。數字是影片量到的減 2.5：
+   * 同一套量法量我們畫的手指會多 2.5 px（指尖外框那條線不算膚色）。
+   */
+  tip: Object.freeze([[0, 4.5], [0.1, 4.5], [0.5, 16.5], [1, 29.5], [1.86, 29.5], [2.04, 60.5], [2.11, 66.5]]),
+  /** 胡：影片 1.0 秒停在 36，1.3–2.5 秒慢慢抬到 54，2.6 秒起 0.23 秒內抬到牌的上緣（80）；一樣減 2.5 */
+  winTip: Object.freeze([[0, 4.5], [0.1, 5.5], [0.5, 17.5], [1, 33.5], [1.3, 33.5], [1.6, 37.5], [2.5, 51.5], [2.6, 53.5], [2.63, 65.5], [2.7, 72.5], [2.83, 77.5]]),
   fingerW: 60,
+  fingerDx: 4,
   /** 牌放回另放的位置：倒數走完前一格 */
   release: 1 / 59.711,
   /**
-   * 摸到的是胡牌（接著出自摸的提示）：1.66–1.99 秒牌的左下方一團金光（中心約 (1064,563)），
-   * 2.63 秒起一團粉紅爆光（中心約 (1104,591)，0.07 秒內放大到半徑 110）一直到放回去（影片第三局第 17540–17560、17598–17619 格）。
+   * 摸到的是胡牌（接著出自摸的提示）：1.66–1.99 秒牌的左下方一團金光（中心約 (1079,563)：影片金光左緣在第 15 張手牌上緣
+   * x≈1022，往右 30 px 內由淡變濃），2.63 秒起一團粉紅爆光（中心約 (1104,591)，0.07 秒內放大到半徑 110）一直到放回去（影片第三局第 17540–17560、17598–17619 格）。
    */
-  gold: Object.freeze({ from: 1.66, to: 1.99, fade: 0.08, cx: 1064, cy: 563, r: 62 }),
+  gold: Object.freeze({ from: 1.66, to: 1.99, fade: 0.08, cx: 1079, cy: 563, r: 62 }),
   burst: Object.freeze({ from: 2.63, grow: 0.07, cx: 1104, cy: 591, r: 110, rays: 14 }),
-  /** 爆光前後牌被亮出來：0.1 秒內放大到 1.2 倍、中心移到 (1106,599)，手指往右上讓開（影片 294.6–294.75） */
-  show: Object.freeze({ from: 2.58, seconds: 0.1, scale: 1.2, cx: 1106, cy: 599, fingerDx: 16, fingerDy: -26 }),
 });
+
+/**
+ * 聽牌後自動摸到的那張這一刻的中心、角度與大小（scale 倍的 tileW×tileH，見 AUTO_DRAW）。
+ * 下面的中心都是照放大完的牌寫的；縮小的牌照牌面下緣的中點不動換算。
+ * @param {number} age 摸牌後幾秒 @param {boolean} win 摸到的是胡牌
+ * @returns {{cx:number, cy:number, angle:number, scale:number}}
+ */
+export function autoDrawPose(age, win) {
+  const P = AUTO_DRAW;
+  const lin = (/** @type {number} */ v) => Math.max(0, Math.min(1, v));
+  const k = lin((age - P.tiltFrom) / (P.tiltTo - P.tiltFrom));
+  const end = win ? P.winEnd : P.end;
+  const m = win ? k * k : k;
+  let cx = P.start.cx + (end.cx - P.start.cx) * m;
+  let cy = P.start.cy + (end.cy - P.start.cy) * m;
+  let angle = (win ? P.winAngle : P.angle) * k;
+  /** @param {{cx:number, cy:number, angle:number}} to @param {number} p @param {{cx:number, cy:number}} from */
+  const move = (to, p, from) => {
+    cx += (to.cx - from.cx) * p;
+    cy += (to.cy - from.cy) * p;
+    angle += to.angle * p;
+  };
+  if (!win) {
+    move(P.drop, lin((age - P.drop.from) / (P.drop.to - P.drop.from)), P.end);
+  } else {
+    move(P.settle, lin((age - P.settle.from) / (P.settle.to - P.settle.from)), P.winEnd);
+    const R = P.reveal;
+    const u = Math.max(0, Math.min(R.seconds, age - R.from));
+    move(R, (1 - Math.exp(-u / R.ease)) / (1 - Math.exp(-R.seconds / R.ease)), P.settle);
+  }
+  const scale = win ? P.small + (1 - P.small) * lin((age - P.grow.from) / (P.grow.to - P.grow.from)) : P.small;
+  const shrink = (1 - scale) * (P.tileH / 2 - P.edge);
+  return { cx: cx - shrink * Math.sin(angle), cy: cy + shrink * Math.cos(angle), angle, scale };
+}
 
 /**
  * 依畫面位置排列：下、右、上、左。位置量自參考影片（每張 35×51、間距 36）：
@@ -326,6 +384,12 @@ export const CLAIM_SPOTLIGHT = Object.freeze({ cx: 574.5, cy: 206.5, r: 76, tile
  */
 export const CALLOUT = Object.freeze({
   size: 112,
+  /**
+   * 從別處飛進來的喊聲（劇本 calloutFrom；影片只有第三局碰西 226.993 這樣，其他五次都在定位放大）：喊之後第 1 格在 calloutFrom、
+   * 等速飛到第 7 格到定位，背後的筆刷跟著字走（第 13555–13561 格）。age 從喊之後 0.03 秒起算，所以是第 1、7 格減 0.03。
+   * 第 1 格的字很小（約 12 px），我們跟其他喊聲一樣第 2 格才出現。
+   */
+  fly: Object.freeze({ from: 1 / 59.711 - 0.03, to: 7 / 59.711 - 0.03 }),
   /** 橘邊、深褐外框、淡出的外緣：各往字外多少 px（字級 112 時） */
   rim: 3.5,
   outline: 10,

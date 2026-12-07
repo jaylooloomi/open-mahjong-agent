@@ -21,6 +21,24 @@ const fr = (/** @type {number} */ t) => snapToFrame(VIDEO_HAND3, t);
 const FRAME = 1 / 59.711;
 /** 你的手牌（不含另放的那張）在畫面上的牌 */
 const handItems = (/** @type {any} */ frame) => buildScene(frame).items.filter((it) => it.gt?.area === 'hand' && it.gt?.seat === 0);
+/**
+ * 聽牌後自動摸到的那張：牌面下緣在中軸上的那一點與角度（度）。影片是量牌底那條邊（上緣、斜率）與牌面最下面那條白，
+ * 同一套量法量我們自己畫的牌：小的那張 x 偏左 0.6–1 px、角度少 0.05°，放大完的偏左 1.5 px、少約 0.5°，下面的影片數字都已補回。
+ */
+const facePoint = (/** @type {any} */ frame) => {
+  const it = /** @type {any} */ (buildScene(frame).items.find((i) => i.gt?.area === 'autoDraw'));
+  const { cx, cy, angle } = it.rotate;
+  const d = it.h / 2 - it.edge;
+  return { x: cx - d * Math.sin(angle), y: cy + d * Math.cos(angle), angle: (angle * 180) / Math.PI };
+};
+/** 自動摸牌那張上的食指：指尖在牌面下緣上方幾 px（沿牌的中軸；同一套量法量我們畫的手指會多 2.5 px，下面的影片數字都已扣掉） */
+const fingerLift = (/** @type {any} */ frame) => {
+  const items = buildScene(frame).items;
+  const tile = /** @type {any} */ (items.find((i) => i.gt?.area === 'autoDraw'));
+  const index = /** @type {any} */ (items.find((i) => i.type === 'polygon' && i.rotate === tile.rotate && i.fill?.kind === 'linear'));
+  const tipY = Math.max(...index.points.map((/** @type {number[]} */ p) => p[1]));
+  return tile.rotate.cy + tile.h / 2 - tile.edge - tipY;
+};
 
 test('每手 3 秒：你出牌的回合從 3 倒數，別家的回合也是', () => {
   const draw = fr(268.845);
@@ -84,13 +102,23 @@ test('聽牌後摸七條：一隻手拿著摸到的那張，另放的位置空�
   assert.equal(items.filter((it) => it.gt?.area === 'drawn').length, 0, '另放的位置空著');
   const held = items.find((it) => it.gt?.area === 'autoDraw');
   assert.ok(held.rotate && held.rotate.angle > 0.2, '牌往右轉');
-  // 逐格量的位置：0.5 秒時轉到一半、中心 (1098.75,578.5)（影片 (1097.3–1097.7,577.4–579.1)）；1.2 秒時 24.4°、(1093.5,560)
-  const pose = (/** @type {number} */ age) => /** @type {any} */ (buildScene(at(draw + age)).items.find((it) => it.gt?.area === 'autoDraw')).rotate;
-  const half = pose(0.5);
-  assert.ok(Math.abs(half.angle - 0.2125) < 0.01 && Math.abs(half.cx - 1098.75) < 0.5 && Math.abs(half.cy - 578.5) < 0.5, JSON.stringify(half));
-  const still = pose(1.2);
-  assert.deepEqual([still.cx, still.cy, Math.round(still.angle * 1000)], [1093.5, 560, 425]);
+  // 逐格量的位置（牌面下緣在中軸上的那一點、角度；量法的偏差已補回）：
+  // 0.5 秒時轉到一半；1.0–1.83 秒停在 (1079.2,585.3)、24.05°；手指抬開時往右下掉，2.11 秒起 (1085.7,600.3)、21.8°
+  const half = facePoint(at(draw + 0.5));
+  assert.ok(Math.abs(half.angle - 12.1) < 0.4 && Math.abs(half.x - 1091.3) < 1 && Math.abs(half.y - 607) < 1.5, JSON.stringify(half));
+  for (const [age, x, y, deg] of [[1.2, 1079.2, 585.3, 24.05], [1.8, 1079.2, 585.3, 24.05], [2.5, 1085.7, 600.3, 21.8]]) {
+    const p = facePoint(at(draw + age));
+    assert.ok(Math.abs(p.x - x) < 1 && Math.abs(p.y - y) < 1 && Math.abs(p.angle - deg) < 0.5, `${age} 秒 ${JSON.stringify(p)}`);
+  }
+  // 指尖在牌面下緣上方：1.0–1.86 秒停在 32 px，0.25 秒內抬到 69 px（影片第 17024–17090 格）
+  assert.ok(Math.abs(fingerLift(at(draw + 1.5)) - (32 - 2.5)) < 0.5);
+  assert.ok(Math.abs(fingerLift(at(draw + 2.3)) - (69 - 2.5)) < 0.5);
   assert.ok(items.some((it) => it.type === 'polygon' && it.rotate === held.rotate), '手指跟著牌轉');
+  // 大小：影片量牌兩側白色最外緣從頭到尾 50.5（我們畫的牌量起來比寬度少 2.5），也就是 53 寬、0.862 倍
+  for (const age of [0.05, 1.5, 2.5]) {
+    const t = /** @type {any} */ (buildScene(at(draw + age)).items.find((i) => i.gt?.area === 'autoDraw'));
+    assert.ok(Math.abs(t.w - 53) < 0.1 && Math.abs(t.h - 78.4) < 0.1 && Math.abs(t.edge - 9.3) < 0.05, `${age} 秒 ${t.w}×${t.h}`);
+  }
   // 放回去：第 17142 格（倒數走完前一格）
   const back = at(fr(287.083) + 0.005);
   assert.equal(back.ui.autoDraw, undefined);
@@ -100,10 +128,17 @@ test('聽牌後摸七條：一隻手拿著摸到的那張，另放的位置空�
 
 test('聽牌後摸到八筒（胡牌）：拿著時先一團金光、最後粉紅爆光，放回去的下一格才出自摸的提示', () => {
   const draw = fr(292.09);
-  // 胡牌那張幾乎不抬：1.2 秒時中心 (1095.5,585.5)，比摸七條那次低 25.5 px；0.5 秒時才走了四分之一（影片 593.6）
-  const pose = (/** @type {number} */ age) => /** @type {any} */ (buildScene(at(draw + age)).items.find((it) => it.gt?.area === 'autoDraw')).rotate;
-  assert.deepEqual([pose(1.2).cx, pose(1.2).cy], [1095.5, 585.5]);
-  assert.ok(Math.abs(pose(0.5).cy - 594.125) < 0.5, String(pose(0.5).cy));
+  // 胡牌那張幾乎不抬（牌面下緣在中軸上的那一點）：1.2 秒 (1084.8,610.8)，比摸七條那次低 26 px；
+  // 1.3–2.5 秒慢慢往右下挪到 (1089.3,616)；2.588 秒起手指抬開、牌往下滑到 (1092.3,628.5)、20.95°
+  for (const [age, x, y, deg] of [[1.2, 1084.8, 610.8, 24.15], [2.4, 1089.3, 616, 23.15], [2.9, 1092.3, 628.5, 20.95]]) {
+    const p = facePoint(at(draw + age));
+    assert.ok(Math.abs(p.x - x) < 1.2 && Math.abs(p.y - y) < 1 && Math.abs(p.angle - deg) < 0.6, `${age} 秒 ${JSON.stringify(p)}`);
+  }
+  assert.ok(Math.abs(facePoint(at(draw + 0.5)).y - 621.1) < 1, '0.5 秒時才抬一點（影片 621.1）');
+  // 手指：1.0 秒在牌面下緣上方 36 px，2.41 秒（294.5）52 px，2.83 秒抬到牌的上緣
+  assert.ok(Math.abs(fingerLift(at(draw + 1.0)) - (36 - 2.5)) < 0.5);
+  assert.ok(Math.abs(fingerLift(at(draw + 2.41)) - (52 - 2.5)) < 1);
+  assert.ok(Math.abs(fingerLift(at(draw + 2.9)) - (80 - 2.5)) < 0.5, '手指抬到牌的上緣（牌面 80 長）');
   const gold = buildScene(at(draw + 1.8)).items;
   assert.equal(at(draw + 1.8).ui.autoDraw.win, true);
   const glow = (/** @type {any[]} */ items, /** @type {number} */ cx) => items.some((it) => it.type === 'circle' && it.cx === cx && it.fill?.kind === 'radial');
@@ -111,8 +146,13 @@ test('聽牌後摸到八筒（胡牌）：拿著時先一團金光、最後粉�
   assert.ok(!glow(gold, L.AUTO_DRAW.burst.cx), '還沒爆光');
   const burst = buildScene(at(draw + 2.8)).items;
   assert.ok(glow(burst, L.AUTO_DRAW.burst.cx), '粉紅爆光');
+  // 大小：影片量牌兩側白色最外緣，一開始跟摸七條那次一樣 51，0.1 到 1.0 秒等速放大到 59–60，之後不再變（含手指抬開之後）
+  const width = (/** @type {number} */ age) => /** @type {any} */ (buildScene(at(draw + age)).items.find((i) => i.gt?.area === 'autoDraw')).w;
+  assert.ok(Math.abs(width(0.05) - 53) < 0.1, '一開始 53 寬');
+  assert.ok(Math.abs(width(0.55) - (53 + 61.5) / 2) < 0.2, '0.55 秒放大一半');
   const shown = burst.find((it) => it.gt?.area === 'autoDraw');
-  assert.ok(shown.w > L.AUTO_DRAW.tileW * 1.15, '牌被亮出來放大');
+  assert.deepEqual([shown.w, shown.h, shown.edge], [L.AUTO_DRAW.tileW, L.AUTO_DRAW.tileH, L.AUTO_DRAW.edge], '1.0 秒起 61.5×91');
+  assert.equal(width(1.0), L.AUTO_DRAW.tileW);
   assert.equal(at(fr(295.088) + 0.005).ui.autoDraw, undefined);
   assert.equal(at(fr(295.105) + 0.005).ui.promptMode, 'main', '自摸的提示');
 });
@@ -212,12 +252,37 @@ test('碰西之後的鬧鐘與提示列：正中的 2 停住、0.03 秒後起 0.
   assert.ok(at(step + 3 * FRAME).ui.promptOffset * L.WIDTH > 165, '第 3 格「取消」鈕已出畫面');
 });
 
-test('碰西的金黃筆刷（大小固定、不跟字縮放）：第 5 格左下一團出現，第 12–19 格右側一條從下往上長出來，第 51 格收起', () => {
+test('碰西的大字從左上方飛進來：喊之後第 1 格在 (374.5,348.5)，等速飛到第 7 格到定位（第 13555–13561 格）', () => {
   const step = fr(226.993);
-  const { cx, cy } = L.CALLOUT.spots[L.POSITION.BOTTOM];
-  const brush = (/** @type {number} */ n) => buildScene(at(step + n * FRAME + 1e-6)).items
-    .filter((it) => it.type === 'polygon' && it.fill === L.CALLOUT.brush.color)
-    .map((it) => /** @type {Array<[number, number]>} */ (it.points).map(([x, y]) => [x - cx, y - cy]));
+  const spot = L.CALLOUT.spots[L.POSITION.BOTTOM];
+  const pos = (/** @type {number} */ t) => {
+    const it = /** @type {any} */ (buildScene(at(t)).items.find((i) => i.gt?.type === 'callout'));
+    return it && [it.x, it.y];
+  };
+  assert.equal(pos(step + FRAME + 1e-6), undefined, '第 1 格還沒出現（影片這格的字只有約 12 px）');
+  for (const n of [2, 4, 6]) {
+    const p = (n - 1) / 6;
+    const [x, y] = pos(step + n * FRAME + 1e-6);
+    assert.ok(Math.abs(x - (374.5 + (spot.cx - 374.5) * p)) < 0.01 && Math.abs(y - (348.5 + (spot.cy - 348.5) * p)) < 0.01, `第 ${n} 格 (${x},${y})`);
+  }
+  assert.deepEqual(pos(step + 7 * FRAME + 1e-6), [spot.cx, spot.cy], '第 7 格到定位');
+  assert.deepEqual(pos(step + 30 * FRAME + 1e-6), [spot.cx, spot.cy]);
+  // 其他喊聲在定位放大：對家碰 262.799 第 2 格就在定位
+  const top = L.CALLOUT.spots[L.POSITION.TOP];
+  assert.deepEqual(pos(fr(262.799) + 2 * FRAME + 1e-6), [top.cx, top.cy]);
+});
+
+test('碰西的金黃筆刷（大小固定、不跟字縮放、跟著字飛）：第 5 格左下一團出現，第 12–19 格右側一條從下往上長出來，第 51 格收起', () => {
+  const step = fr(226.993);
+  // 相對字的中心（字還在飛的時候筆刷跟著字走；去掉浮點誤差）
+  const round = (/** @type {number} */ v) => Math.round(v * 1e6) / 1e6;
+  const brush = (/** @type {number} */ n) => {
+    const items = buildScene(at(step + n * FRAME + 1e-6)).items;
+    const text = /** @type {any} */ (items.find((it) => it.gt?.type === 'callout'));
+    return items
+      .filter((it) => it.type === 'polygon' && it.fill === L.CALLOUT.brush.color)
+      .map((it) => /** @type {Array<[number, number]>} */ (it.points).map(([x, y]) => [round(x - text.x), round(y - text.y)]));
+  };
   const top = (/** @type {Array<[number, number]>} */ pts) => Math.min(...pts.map(([, y]) => y));
   assert.equal(brush(4).length, 0, '第 4 格還沒有');
   const blob = brush(5);

@@ -4732,7 +4732,7 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  * @property {boolean} [promptLeaving]  提示列是打出牌之後滑出的（說明收掉、五顆鈕平均排開）
  * @property {'cancel'|'ready'|null} [pressed]  重播：被按下的那顆鈕（放棄吃碰前「取消」暗下來的那幾格；按下聽／補聽之後到提示列滑出）
  * @property {{tile:number, age:number, win?:boolean}|null} [autoDraw]  重播：聽牌之後你摸到的那張由一隻手拿著（age：摸牌後幾秒；win：摸到的是胡牌，帶金光與粉紅爆光）
- * @property {{seat:number, kind:string, age:number}|null} [callout]  吃碰槓聽的喊聲大字
+ * @property {{seat:number, kind:string, age:number, from?:[number, number]}|null} [callout]  吃碰槓聽的喊聲大字（from：從這裡飛到定位）
  * @property {{kind?:'tsumo'|'ron', age:number, stage:string, stageAge:number, starts?:Record<string, number>}|null} [winSequence]  自摸／胡牌之後的動畫（kind：你自摸或別家胡；age 從胡牌起算，stageAge 從這一段開始起算；starts：每一段從胡牌起算的開始時間）
  * @property {Array<Array<[number|null, number|null]>>|null} [revealWall]  全開看牌時剩下的牌牆：依座位、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）
  * @property {{kind?:'seatDraw'|'dice', stage:'seatDraw'|'info'|'deal'|'empty'|'dice', rel:number, dealt:number, counter:number|null, status?:'previous'|'current'}|null} [intro]
@@ -6429,6 +6429,7 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {number} [out]             放大圈開始飛回牌河的時間（影片少數幾次比平常早；可以寫到兩格之間）
  * @property {number} [copy]            手上同種牌有好幾張時打第幾張（由左數、從 0 起；預設摸到的那張，沒有就最左邊那張）
  * @property {number} [press]           discardReady：你按下「聽」（補聽）的時間（之後到提示列滑出，那顆鈕暗著）
+ * @property {[number, number]} [calloutFrom]  吃碰槓：喊聲大字從這裡飛到定位（見 CALLOUT.fly；沒寫就在定位放大）
  */
 
 /**
@@ -7296,7 +7297,8 @@ const VIDEO_HAND3 = Object.freeze({
     [222.723, 0, 'discard', 'F', { pick: 222.404, hold: 0.05, lift: 494, liftX: 1099.5, move: 0.067, from: [1100, 384], out: 223.041 }],
     [223.108, 1, 'draw', 'W'],
     [225.486, 1, 'discard', 'W', { from: [899, 295.5] }],
-    [226.993, 0, 'pong'],
+    // 碰的大字不是在定位放大，而是從左上方飛進來：喊之後第 1 格在 (374.5,348.5)，等速飛到第 7 格到定位（第 13555–13561 格）
+    [226.993, 0, 'pong', '', { calloutFrom: [374.5, 348.5] }],
     [227.881, 0, 'discard', '7s', { pick: 227.629, hold: 0.033, lift: 488, liftX: 1032.5, move: 0.034, from: [1015, 406], out: 228.199 }],
     [228.283, 1, 'draw', 'N'],
     [228.986, 1, 'discard', 'N', { from: [858.5, 237.5], out: 229.304 }],
@@ -9323,7 +9325,9 @@ class ReplayModel {
       const age = t - callout.at - (own ? 0 : T.calloutDelay);
       const seconds = kind === 'flower' ? T.flowerCalloutSeconds : kind === 'ready' ? T.readyCalloutSeconds : T.calloutSeconds;
       if (age >= 0 && age < seconds) {
-        ui.callout = { seat: /** @type {number} */ (callout.event.seat), kind: callout.event.type, age };
+        const seat = /** @type {number} */ (callout.event.seat);
+        const from = callout.snap.steps?.find((s) => s.verb === kind && s.seat === seat)?.motion?.calloutFrom;
+        ui.callout = from ? { seat, kind, age, from } : { seat, kind, age };
       }
     }
 
@@ -9648,7 +9652,7 @@ class ReplayModel {
   lastEvent(i, test, from = 0) {
     for (let j = i; j >= from; j--) {
       const events = this.snapshots[j].events;
-      for (let k = events.length - 1; k >= 0; k--) if (test(events[k])) return { event: events[k], at: this.snapshots[j].at };
+      for (let k = events.length - 1; k >= 0; k--) if (test(events[k])) return { event: events[k], at: this.snapshots[j].at, snap: this.snapshots[j] };
     }
     return null;
   }
@@ -12879,6 +12883,7 @@ Object.defineProperties(exports, {
   "pointerDrop": { enumerable: true, get: () => pointerDrop },
   "HAND_DRAG": { enumerable: true, get: () => HAND_DRAG },
   "AUTO_DRAW": { enumerable: true, get: () => AUTO_DRAW },
+  "autoDrawPose": { enumerable: true, get: () => autoDrawPose },
   "RIVER_GRIDS": { enumerable: true, get: () => RIVER_GRIDS },
   "riverPositions": { enumerable: true, get: () => riverPositions },
   "DISCARD_POP": { enumerable: true, get: () => DISCARD_POP },
@@ -13075,38 +13080,96 @@ function pointerDrop(age) {
 const HAND_DRAG = Object.freeze({ liftY: 476, tileH: 116, edge: 12, spreadLeft: 8, spreadRight: 9 });
 
 /**
- * 重播：聽牌之後你摸牌，一隻手捏著摸到的那張停在右下角（手是本沙盒自己畫的卡通手指）。牌的位置與角度逐格量自影片第三局
- * 摸七條 284.102、摸八筒 292.090 兩次（每 3 格量一次牌底那條邊的斜率、左端與下緣，量法先拿我們自己畫的牌校正過）：
- *   - 牌 54×76（牌底 9）一出現中心在 (1104,597)、直立；0 到 1.0 秒等速往右轉到 24.4°（0.425 弧度），之後不動。
- *   - 沒胡（摸七條）：中心等速移到 (1093.5,560)，牌邊轉邊往上抬 37 px。
- *   - 胡牌（摸八筒）：牌幾乎不抬，中心先慢後快（照進度平方）移到 (1095.5,585.5)。
- * 指尖一開始壓到牌面下緣上方 14 px，跟著牌轉、0.8 秒時退到牌中心上方 16 px，之後慢慢抬到牌的上緣（2.8 秒）。
+ * 重播：聽牌之後你摸牌，一隻手捏著摸到的那張停在右下角（手是本沙盒自己畫的卡通手指）。逐格量自影片第三局
+ * 摸七條 284.102、摸八筒 292.090 兩次：每 1–3 格量牌底那條邊的斜率與位置，再沿牌的中軸往上找手指從牌面下緣上方多高開始
+ * （量法先拿我們自己畫的牌與手指校正過）。
+ *   - 大小：牌面下緣往上 12–24 px 那幾條線上，牌兩側白色的最外緣量寬（我們 61.5 寬的牌量到 59）。沒胡那張從頭到尾
+ *     量到 50.5，也就是 0.862 倍（53×78.4、牌底 9.3）；胡牌那張一開始一樣 51，0.1 到 1.0 秒等速放大到 59–60（61.5×91、
+ *     牌底 10.8），之後不再變（手指抬開、整張露出來也一樣大）。縮放時牌面下緣的中點不動（位置量的就是這個點）。
+ *   - 一出現直立、中心 (1103.5,591)；0 到 1.0 秒等速往右轉到 24.05°（胡牌那次 24.2°）。影片量到 24.0°、23.65°；
+ *     同一套量法量我們的牌，小的那張少 0.05°、放大完的少 0.55°（牌角的圓弧），下面的角度都已補回。
+ *   - 沒胡（摸七條）：中心等速移到 (1093.3,553.5)；1.83–2.11 秒手指抬開、牌往右下掉 15 px 到 (1098.6,568.1)、轉回 21.8°（drop）。
+ *   - 胡牌（摸八筒）：中心先慢後快（照進度平方）移到 (1098.5,579)；1.3–2.5 秒慢慢往右下挪到 (1104,585)、少轉 1.2°（settle）；
+ *     2.588 秒起手指抬到牌的上緣、牌往下滑到 (1104,596)、轉回 20.9°，先快後慢（reveal）。
+ * 手指（tip、winTip）：指尖在牌面下緣上方幾 px，照時間內插。影片的指尖是圓的（左右 16 px 處比正中高約 8 px），
+ * 最低點在牌的中軸往右 4 px（fingerDx）；後面兩根彎起來的手指不比指尖低。
  * 倒數走完前一格放回右邊另放的位置。
  */
 const AUTO_DRAW = Object.freeze({
-  tileW: 54,
-  tileH: 76,
-  edge: 9,
-  start: Object.freeze({ cx: 1104, cy: 597 }),
-  end: Object.freeze({ cx: 1093.5, cy: 560 }),
-  winEnd: Object.freeze({ cx: 1095.5, cy: 585.5 }),
-  angle: 0.425,
+  /** 胡牌那張放大完的大小；沒胡那張、胡牌一開始是 small 倍，胡牌在 grow 這段時間等速放大 */
+  tileW: 61.5,
+  tileH: 91,
+  edge: 10.8,
+  small: 0.862,
+  grow: Object.freeze({ from: 0.1, to: 1.0 }),
+  start: Object.freeze({ cx: 1103.5, cy: 591 }),
+  end: Object.freeze({ cx: 1093.3, cy: 553.5 }),
+  winEnd: Object.freeze({ cx: 1098.5, cy: 579 }),
+  angle: 0.4198,
+  winAngle: 0.423,
   tiltFrom: 0,
   tiltTo: 1,
-  /** [秒, 指尖在牌的座標系裡的 y（牌中心 0、往下為正）] */
-  tip: Object.freeze([[0, 24], [0.3, 22], [0.8, -16], [2.8, -36]]),
+  /** 沒胡：手指抬開、牌往右下掉（影片第 17073–17090 格，牌面下緣 584.7 → 600.1、24.0° → 21.7°，等速） */
+  drop: Object.freeze({ from: 1.83, to: 2.11, cx: 1098.6, cy: 568.1, angle: -0.0398 }),
+  /** 胡：牌慢慢往右下挪（影片 1.3–2.5 秒，牌面下緣 610.7 → 616.7，約等速；1.66–1.99 秒的金光蓋到牌底，那幾格量不準） */
+  settle: Object.freeze({ from: 1.3, to: 2.5, cx: 1104, cy: 585, angle: -0.021 }),
+  /**
+   * 胡：手指抬到牌的上緣、牌往下滑（影片第 17596–17612 格，牌面下緣 616.8 → 628.4）：先快後慢，
+   * 進度照 1 − e^(−t/0.06) 走、0.3 秒時補滿（影片 0.025 秒走了 37%、0.04 秒一半、0.14 秒 85%）
+   */
+  reveal: Object.freeze({ from: 2.588, seconds: 0.3, ease: 0.06, cx: 1104, cy: 596, angle: -0.038 }),
+  /**
+   * [秒, 指尖在牌面下緣上方幾 px]：沒胡（影片 1.86 秒前停在 32，0.25 秒內抬到 69）。數字是影片量到的減 2.5：
+   * 同一套量法量我們畫的手指會多 2.5 px（指尖外框那條線不算膚色）。
+   */
+  tip: Object.freeze([[0, 4.5], [0.1, 4.5], [0.5, 16.5], [1, 29.5], [1.86, 29.5], [2.04, 60.5], [2.11, 66.5]]),
+  /** 胡：影片 1.0 秒停在 36，1.3–2.5 秒慢慢抬到 54，2.6 秒起 0.23 秒內抬到牌的上緣（80）；一樣減 2.5 */
+  winTip: Object.freeze([[0, 4.5], [0.1, 5.5], [0.5, 17.5], [1, 33.5], [1.3, 33.5], [1.6, 37.5], [2.5, 51.5], [2.6, 53.5], [2.63, 65.5], [2.7, 72.5], [2.83, 77.5]]),
   fingerW: 60,
+  fingerDx: 4,
   /** 牌放回另放的位置：倒數走完前一格 */
   release: 1 / 59.711,
   /**
-   * 摸到的是胡牌（接著出自摸的提示）：1.66–1.99 秒牌的左下方一團金光（中心約 (1064,563)），
-   * 2.63 秒起一團粉紅爆光（中心約 (1104,591)，0.07 秒內放大到半徑 110）一直到放回去（影片第三局第 17540–17560、17598–17619 格）。
+   * 摸到的是胡牌（接著出自摸的提示）：1.66–1.99 秒牌的左下方一團金光（中心約 (1079,563)：影片金光左緣在第 15 張手牌上緣
+   * x≈1022，往右 30 px 內由淡變濃），2.63 秒起一團粉紅爆光（中心約 (1104,591)，0.07 秒內放大到半徑 110）一直到放回去（影片第三局第 17540–17560、17598–17619 格）。
    */
-  gold: Object.freeze({ from: 1.66, to: 1.99, fade: 0.08, cx: 1064, cy: 563, r: 62 }),
+  gold: Object.freeze({ from: 1.66, to: 1.99, fade: 0.08, cx: 1079, cy: 563, r: 62 }),
   burst: Object.freeze({ from: 2.63, grow: 0.07, cx: 1104, cy: 591, r: 110, rays: 14 }),
-  /** 爆光前後牌被亮出來：0.1 秒內放大到 1.2 倍、中心移到 (1106,599)，手指往右上讓開（影片 294.6–294.75） */
-  show: Object.freeze({ from: 2.58, seconds: 0.1, scale: 1.2, cx: 1106, cy: 599, fingerDx: 16, fingerDy: -26 }),
 });
+
+/**
+ * 聽牌後自動摸到的那張這一刻的中心、角度與大小（scale 倍的 tileW×tileH，見 AUTO_DRAW）。
+ * 下面的中心都是照放大完的牌寫的；縮小的牌照牌面下緣的中點不動換算。
+ * @param {number} age 摸牌後幾秒 @param {boolean} win 摸到的是胡牌
+ * @returns {{cx:number, cy:number, angle:number, scale:number}}
+ */
+function autoDrawPose(age, win) {
+  const P = AUTO_DRAW;
+  const lin = (/** @type {number} */ v) => Math.max(0, Math.min(1, v));
+  const k = lin((age - P.tiltFrom) / (P.tiltTo - P.tiltFrom));
+  const end = win ? P.winEnd : P.end;
+  const m = win ? k * k : k;
+  let cx = P.start.cx + (end.cx - P.start.cx) * m;
+  let cy = P.start.cy + (end.cy - P.start.cy) * m;
+  let angle = (win ? P.winAngle : P.angle) * k;
+  /** @param {{cx:number, cy:number, angle:number}} to @param {number} p @param {{cx:number, cy:number}} from */
+  const move = (to, p, from) => {
+    cx += (to.cx - from.cx) * p;
+    cy += (to.cy - from.cy) * p;
+    angle += to.angle * p;
+  };
+  if (!win) {
+    move(P.drop, lin((age - P.drop.from) / (P.drop.to - P.drop.from)), P.end);
+  } else {
+    move(P.settle, lin((age - P.settle.from) / (P.settle.to - P.settle.from)), P.winEnd);
+    const R = P.reveal;
+    const u = Math.max(0, Math.min(R.seconds, age - R.from));
+    move(R, (1 - Math.exp(-u / R.ease)) / (1 - Math.exp(-R.seconds / R.ease)), P.settle);
+  }
+  const scale = win ? P.small + (1 - P.small) * lin((age - P.grow.from) / (P.grow.to - P.grow.from)) : P.small;
+  const shrink = (1 - scale) * (P.tileH / 2 - P.edge);
+  return { cx: cx - shrink * Math.sin(angle), cy: cy + shrink * Math.cos(angle), angle, scale };
+}
 
 /**
  * 依畫面位置排列：下、右、上、左。位置量自參考影片（每張 35×51、間距 36）：
@@ -13249,6 +13312,12 @@ const CLAIM_SPOTLIGHT = Object.freeze({ cx: 574.5, cy: 206.5, r: 76, tileW: 80, 
  */
 const CALLOUT = Object.freeze({
   size: 112,
+  /**
+   * 從別處飛進來的喊聲（劇本 calloutFrom；影片只有第三局碰西 226.993 這樣，其他五次都在定位放大）：喊之後第 1 格在 calloutFrom、
+   * 等速飛到第 7 格到定位，背後的筆刷跟著字走（第 13555–13561 格）。age 從喊之後 0.03 秒起算，所以是第 1、7 格減 0.03。
+   * 第 1 格的字很小（約 12 px），我們跟其他喊聲一樣第 2 格才出現。
+   */
+  fly: Object.freeze({ from: 1 / 59.711 - 0.03, to: 7 / 59.711 - 0.03 }),
   /** 橘邊、深褐外框、淡出的外緣：各往字外多少 px（字級 112 時） */
   rim: 3.5,
   outline: 10,
@@ -15249,27 +15318,20 @@ class SceneBuilder {
         });
       }
     }
-    // 影片：0 到 1 秒等速轉；沒胡的牌等速往上抬，胡牌幾乎不抬、中心先慢後快
-    const k = lin((a.age - P.tiltFrom) / (P.tiltTo - P.tiltFrom));
-    const angle = P.angle * k;
-    const end = a.win ? P.winEnd : P.end;
-    const m = a.win ? k * k : k;
-    // 摸到胡牌：爆光前牌被亮出來（放大、往下移），手指讓開
-    const S = P.show;
-    const shown = a.win ? lin((a.age - S.from) / S.seconds) : 0;
-    const scale = 1 + (S.scale - 1) * shown;
-    const cx = P.start.cx + (end.cx - P.start.cx) * m + (S.cx - end.cx) * shown;
-    const cy = P.start.cy + (end.cy - P.start.cy) * m + (S.cy - end.cy) * shown;
+    // 影片：0 到 1 秒等速轉；沒胡的牌等速往上抬、之後手指抬開時往右下掉，胡牌幾乎不抬、最後手指抬開時往下滑（見 L.autoDrawPose）
+    const { cx, cy, angle, scale } = L.autoDrawPose(a.age, !!a.win);
     const rotate = { cx, cy, angle };
     const tw = P.tileW * scale;
     const th = P.tileH * scale;
-    const tile = this.tile({ x: cx - tw / 2, y: cy - th / 2, w: tw, h: th }, a.tile, 'flat', { edge: P.edge * scale, area: 'autoDraw', seat: seat.seat, index: 0 });
+    const edge = P.edge * scale;
+    const tile = this.tile({ x: cx - tw / 2, y: cy - th / 2, w: tw, h: th }, a.tile, 'flat', { edge, area: 'autoDraw', seat: seat.seat, index: 0 });
     tile.rotate = rotate;
-    // 手指（在牌的座標系裡畫，整組跟著牌轉）：指尖在 tipY，往上伸出畫面，稍微往右上斜
-    const tipY = cy + L.interpolate(/** @type {any} */ (P.tip), a.age) * scale + S.fingerDy * shown;
-    const fx = S.fingerDx * shown;
+    // 手指（在牌的座標系裡畫，整組跟著牌轉；手指不跟著牌縮放）：指尖在牌面下緣上方 tip px，往上伸出畫面，稍微往右上斜
+    const tipY = cy + th / 2 - edge - L.interpolate(/** @type {any} */ (a.win ? P.winTip : P.tip), a.age);
+    const fx = P.fingerDx;
     const w = P.fingerW;
-    const skin = { kind: 'linear', x0: cx - w / 2, y0: 0, x1: cx + w / 2, y1: 0, stops: [[0, '#f9d3bd'], [0.55, '#f2b9a0'], [1, '#dc977d']] };
+    // 膚色：正中最亮、兩側較深（影片的手指正中約 (253,208,196)、左右兩側約 (230,140,110)、(218,147,125)）
+    const skin = { kind: 'linear', x0: cx - w / 2, y0: 0, x1: cx + w / 2, y1: 0, stops: [[0, '#e9a487'], [0.45, '#fbd2c4'], [1, '#da9479']] };
     const lean = 0.12;
     const finger = (/** @type {number} */ dx, /** @type {number} */ top, /** @type {number} */ fw) => {
       // 指頭：下端圓的長條（多邊形近似），往上斜 lean
@@ -15283,16 +15345,16 @@ class SceneBuilder {
       pts.push([bx + fw / 2 + len * lean, top - len], [bx - fw / 2 + len * lean, top - len]);
       return pts;
     };
-    // 後面兩根彎起來的手指（只露出指節），再來是捏著牌的食指
-    this.push({ type: 'polygon', points: finger(w * 0.75, tipY - 28, w * 0.9), fill: '#e7a68b', stroke: 'rgba(150,80,60,0.35)', lineWidth: 1, rotate });
-    this.push({ type: 'polygon', points: finger(w * 0.35, tipY - 8, w * 0.95), fill: '#eeb197', stroke: 'rgba(150,80,60,0.35)', lineWidth: 1, rotate });
+    // 後面兩根彎起來的手指（只露出指節，下緣比指尖高 16、8 px：影片的指尖是圓的，右邊不比正中低），再來是捏著牌的食指
+    this.push({ type: 'polygon', points: finger(w * 0.75, tipY - 16 - w * 0.45, w * 0.9), fill: '#e7a68b', stroke: 'rgba(150,80,60,0.35)', lineWidth: 1, rotate });
+    this.push({ type: 'polygon', points: finger(w * 0.35, tipY - 8 - w * 0.475, w * 0.95), fill: '#eeb197', stroke: 'rgba(150,80,60,0.35)', lineWidth: 1, rotate });
     const tipCenterY = tipY - w / 2;
     this.push({ type: 'polygon', points: finger(0, tipCenterY, w), fill: skin, stroke: 'rgba(150,80,60,0.45)', lineWidth: 1.2, rotate });
-    // 指甲：淺粉紅、指尖那一截白
+    // 指甲：鮭魚粉紅（影片約 (248,170,155)，比手指深），指尖只有細細一條淡粉紅的邊（影片壓著牌時看不到白邊）
     const nw = w * 0.66;
     const nh = 30;
-    this.push({ type: 'roundRect', x: cx + fx - nw / 2, y: tipY - nh - 6, w: nw, h: nh, r: 11, fill: '#fbe1d8', stroke: 'rgba(200,130,110,0.6)', lineWidth: 1, rotate });
-    this.push({ type: 'roundRect', x: cx + fx - nw / 2, y: tipY - 13, w: nw, h: 8, r: 4, fill: '#ffffff', rotate });
+    this.push({ type: 'roundRect', x: cx + fx - nw / 2, y: tipY - nh - 6, w: nw, h: nh, r: 11, fill: '#f5b2a3', stroke: 'rgba(196,112,92,0.6)', lineWidth: 1, rotate });
+    this.push({ type: 'roundRect', x: cx + fx - nw / 2 + 2, y: tipY - 9, w: nw - 4, h: 3, r: 1.5, fill: '#fbd5c9', rotate });
     // 第一指節的紋
     this.push({ type: 'arc', cx: cx + fx, cy: tipY - nh - 30, r: w * 0.3, start: Math.PI * 0.2, end: Math.PI * 0.8, stroke: 'rgba(170,100,80,0.45)', lineWidth: 1.5, rotate });
   }
@@ -15644,7 +15706,7 @@ class SceneBuilder {
     const c = this.ui.callout;
     if (!c) return;
     const position = this.positionOf(c.seat);
-    const { cx, cy } = L.CALLOUT.spots[position];
+    let { cx, cy } = L.CALLOUT.spots[position];
     const label = CALLOUT_LABELS[c.kind] ?? '';
     if (!label) return;
     if (c.kind === 'flower') {
@@ -15656,6 +15718,12 @@ class SceneBuilder {
       return;
     }
     const C = L.CALLOUT;
+    // 從別處飛進來（第三局碰西）：字與筆刷一起等速飛到定位
+    if (c.from) {
+      const p = Math.max(0, Math.min(1, (c.age - C.fly.from) / (C.fly.to - C.fly.from)));
+      cx = c.from[0] + (cx - c.from[0]) * p;
+      cy = c.from[1] + (cy - c.from[1]) * p;
+    }
     // 吃碰槓（影片）：字放大衝過頭再回來；背後的金黃筆刷大小固定，左下一團先出現、右側一條再從下往上長出來；
     // 字是奶油色字身、橘紅邊、深褐外框（顏色量自影片 45.3、62.3 秒：橘紅邊中位數 (241,97,30)、外框平均 (87,20,5)）
     const k = L.calloutScale(c.age);

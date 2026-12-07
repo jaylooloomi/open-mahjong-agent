@@ -40,6 +40,7 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {number} [out]             放大圈開始飛回牌河的時間（影片少數幾次比平常早；可以寫到兩格之間）
  * @property {number} [copy]            手上同種牌有好幾張時打第幾張（由左數、從 0 起；預設摸到的那張，沒有就最左邊那張）
  * @property {number} [press]           discardReady：你按下「聽」（補聽）的時間（之後到提示列滑出，那顆鈕暗著）
+ * @property {[number, number]} [calloutFrom]  吃碰槓：喊聲大字從這裡飛到定位（見 CALLOUT.fly；沒寫就在定位放大）
  */
 
 /**

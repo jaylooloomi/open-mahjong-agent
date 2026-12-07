@@ -1154,27 +1154,20 @@ class SceneBuilder {
         });
       }
     }
-    // 影片：0 到 1 秒等速轉；沒胡的牌等速往上抬，胡牌幾乎不抬、中心先慢後快
-    const k = lin((a.age - P.tiltFrom) / (P.tiltTo - P.tiltFrom));
-    const angle = P.angle * k;
-    const end = a.win ? P.winEnd : P.end;
-    const m = a.win ? k * k : k;
-    // 摸到胡牌：爆光前牌被亮出來（放大、往下移），手指讓開
-    const S = P.show;
-    const shown = a.win ? lin((a.age - S.from) / S.seconds) : 0;
-    const scale = 1 + (S.scale - 1) * shown;
-    const cx = P.start.cx + (end.cx - P.start.cx) * m + (S.cx - end.cx) * shown;
-    const cy = P.start.cy + (end.cy - P.start.cy) * m + (S.cy - end.cy) * shown;
+    // 影片：0 到 1 秒等速轉；沒胡的牌等速往上抬、之後手指抬開時往右下掉，胡牌幾乎不抬、最後手指抬開時往下滑（見 L.autoDrawPose）
+    const { cx, cy, angle, scale } = L.autoDrawPose(a.age, !!a.win);
     const rotate = { cx, cy, angle };
     const tw = P.tileW * scale;
     const th = P.tileH * scale;
-    const tile = this.tile({ x: cx - tw / 2, y: cy - th / 2, w: tw, h: th }, a.tile, 'flat', { edge: P.edge * scale, area: 'autoDraw', seat: seat.seat, index: 0 });
+    const edge = P.edge * scale;
+    const tile = this.tile({ x: cx - tw / 2, y: cy - th / 2, w: tw, h: th }, a.tile, 'flat', { edge, area: 'autoDraw', seat: seat.seat, index: 0 });
     tile.rotate = rotate;
-    // 手指（在牌的座標系裡畫，整組跟著牌轉）：指尖在 tipY，往上伸出畫面，稍微往右上斜
-    const tipY = cy + L.interpolate(/** @type {any} */ (P.tip), a.age) * scale + S.fingerDy * shown;
-    const fx = S.fingerDx * shown;
+    // 手指（在牌的座標系裡畫，整組跟著牌轉；手指不跟著牌縮放）：指尖在牌面下緣上方 tip px，往上伸出畫面，稍微往右上斜
+    const tipY = cy + th / 2 - edge - L.interpolate(/** @type {any} */ (a.win ? P.winTip : P.tip), a.age);
+    const fx = P.fingerDx;
     const w = P.fingerW;
-    const skin = { kind: 'linear', x0: cx - w / 2, y0: 0, x1: cx + w / 2, y1: 0, stops: [[0, '#f9d3bd'], [0.55, '#f2b9a0'], [1, '#dc977d']] };
+    // 膚色：正中最亮、兩側較深（影片的手指正中約 (253,208,196)、左右兩側約 (230,140,110)、(218,147,125)）
+    const skin = { kind: 'linear', x0: cx - w / 2, y0: 0, x1: cx + w / 2, y1: 0, stops: [[0, '#e9a487'], [0.45, '#fbd2c4'], [1, '#da9479']] };
     const lean = 0.12;
     const finger = (/** @type {number} */ dx, /** @type {number} */ top, /** @type {number} */ fw) => {
       // 指頭：下端圓的長條（多邊形近似），往上斜 lean
@@ -1188,16 +1181,16 @@ class SceneBuilder {
       pts.push([bx + fw / 2 + len * lean, top - len], [bx - fw / 2 + len * lean, top - len]);
       return pts;
     };
-    // 後面兩根彎起來的手指（只露出指節），再來是捏著牌的食指
-    this.push({ type: 'polygon', points: finger(w * 0.75, tipY - 28, w * 0.9), fill: '#e7a68b', stroke: 'rgba(150,80,60,0.35)', lineWidth: 1, rotate });
-    this.push({ type: 'polygon', points: finger(w * 0.35, tipY - 8, w * 0.95), fill: '#eeb197', stroke: 'rgba(150,80,60,0.35)', lineWidth: 1, rotate });
+    // 後面兩根彎起來的手指（只露出指節，下緣比指尖高 16、8 px：影片的指尖是圓的，右邊不比正中低），再來是捏著牌的食指
+    this.push({ type: 'polygon', points: finger(w * 0.75, tipY - 16 - w * 0.45, w * 0.9), fill: '#e7a68b', stroke: 'rgba(150,80,60,0.35)', lineWidth: 1, rotate });
+    this.push({ type: 'polygon', points: finger(w * 0.35, tipY - 8 - w * 0.475, w * 0.95), fill: '#eeb197', stroke: 'rgba(150,80,60,0.35)', lineWidth: 1, rotate });
     const tipCenterY = tipY - w / 2;
     this.push({ type: 'polygon', points: finger(0, tipCenterY, w), fill: skin, stroke: 'rgba(150,80,60,0.45)', lineWidth: 1.2, rotate });
-    // 指甲：淺粉紅、指尖那一截白
+    // 指甲：鮭魚粉紅（影片約 (248,170,155)，比手指深），指尖只有細細一條淡粉紅的邊（影片壓著牌時看不到白邊）
     const nw = w * 0.66;
     const nh = 30;
-    this.push({ type: 'roundRect', x: cx + fx - nw / 2, y: tipY - nh - 6, w: nw, h: nh, r: 11, fill: '#fbe1d8', stroke: 'rgba(200,130,110,0.6)', lineWidth: 1, rotate });
-    this.push({ type: 'roundRect', x: cx + fx - nw / 2, y: tipY - 13, w: nw, h: 8, r: 4, fill: '#ffffff', rotate });
+    this.push({ type: 'roundRect', x: cx + fx - nw / 2, y: tipY - nh - 6, w: nw, h: nh, r: 11, fill: '#f5b2a3', stroke: 'rgba(196,112,92,0.6)', lineWidth: 1, rotate });
+    this.push({ type: 'roundRect', x: cx + fx - nw / 2 + 2, y: tipY - 9, w: nw - 4, h: 3, r: 1.5, fill: '#fbd5c9', rotate });
     // 第一指節的紋
     this.push({ type: 'arc', cx: cx + fx, cy: tipY - nh - 30, r: w * 0.3, start: Math.PI * 0.2, end: Math.PI * 0.8, stroke: 'rgba(170,100,80,0.45)', lineWidth: 1.5, rotate });
   }
@@ -1549,7 +1542,7 @@ class SceneBuilder {
     const c = this.ui.callout;
     if (!c) return;
     const position = this.positionOf(c.seat);
-    const { cx, cy } = L.CALLOUT.spots[position];
+    let { cx, cy } = L.CALLOUT.spots[position];
     const label = CALLOUT_LABELS[c.kind] ?? '';
     if (!label) return;
     if (c.kind === 'flower') {
@@ -1561,6 +1554,12 @@ class SceneBuilder {
       return;
     }
     const C = L.CALLOUT;
+    // 從別處飛進來（第三局碰西）：字與筆刷一起等速飛到定位
+    if (c.from) {
+      const p = Math.max(0, Math.min(1, (c.age - C.fly.from) / (C.fly.to - C.fly.from)));
+      cx = c.from[0] + (cx - c.from[0]) * p;
+      cy = c.from[1] + (cy - c.from[1]) * p;
+    }
     // 吃碰槓（影片）：字放大衝過頭再回來；背後的金黃筆刷大小固定，左下一團先出現、右側一條再從下往上長出來；
     // 字是奶油色字身、橘紅邊、深褐外框（顏色量自影片 45.3、62.3 秒：橘紅邊中位數 (241,97,30)、外框平均 (87,20,5)）
     const k = L.calloutScale(c.age);

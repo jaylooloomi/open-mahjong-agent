@@ -545,7 +545,9 @@ export class ReplayModel {
       const age = t - callout.at - (own ? 0 : T.calloutDelay);
       const seconds = kind === 'flower' ? T.flowerCalloutSeconds : kind === 'ready' ? T.readyCalloutSeconds : T.calloutSeconds;
       if (age >= 0 && age < seconds) {
-        ui.callout = { seat: /** @type {number} */ (callout.event.seat), kind: callout.event.type, age };
+        const seat = /** @type {number} */ (callout.event.seat);
+        const from = callout.snap.steps?.find((s) => s.verb === kind && s.seat === seat)?.motion?.calloutFrom;
+        ui.callout = from ? { seat, kind, age, from } : { seat, kind, age };
       }
     }
 
@@ -870,7 +872,7 @@ export class ReplayModel {
   lastEvent(i, test, from = 0) {
     for (let j = i; j >= from; j--) {
       const events = this.snapshots[j].events;
-      for (let k = events.length - 1; k >= 0; k--) if (test(events[k])) return { event: events[k], at: this.snapshots[j].at };
+      for (let k = events.length - 1; k >= 0; k--) if (test(events[k])) return { event: events[k], at: this.snapshots[j].at, snap: this.snapshots[j] };
     }
     return null;
   }
