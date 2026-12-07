@@ -207,7 +207,7 @@ test('全開看牌：你坐莊，莊家標記在你那一排自摸章右邊 (854
   assert.ok(flowers.every((it) => it.edge === 0), '沒有牌背色的厚邊');
 });
 
-test('碰西（226.993）：喊的那一格副露已在最後的位置、兩張西不見、放大圈收掉，手牌停一格再 0.1 秒滑到新位置（第 7 格到位）；一萬壓在副露底下、二萬蓋在上面', () => {
+test('碰西（226.993）：喊的那一格副露已在最後的位置、兩張西不見、放大圈收掉，手牌停一格再逐格滑到新位置（第 7 格到位）；一萬壓在副露底下、二萬蓋在上面', () => {
   const step = fr(226.993);
   assert.equal(Math.round(step * 59.711), 13554);
   const tiles = (/** @type {any} */ frame) => buildScene(frame).items.filter((it) => it.gt && (it.gt.area === 'hand' || it.gt.area === 'drawn' || it.gt.area === 'meld') && it.gt.seat === 0);
@@ -224,15 +224,19 @@ test('碰西（226.993）：喊的那一格副露已在最後的位置、兩張�
   assert.equal(claim.ui.meldIn?.slide, 0);
   const still = tiles(claim);
   assert.deepEqual([xOf(still, '1m'), xOf(still, '2m'), extraX(still)], [[L.handSlotX(0)], [L.handSlotX(1)], L.handSlotX(15)]);
-  assert.deepEqual(still.filter((it) => it.gt.area === 'meld').map((it) => it.x), [12, 69, 126], '副露一開始就在最後的位置');
+  assert.deepEqual(still.filter((it) => it.gt.area === 'meld').map((it) => it.x), [12.5, 70, 127.5], '副露一開始就在最後的位置');
   const order = (/** @type {(it:any) => boolean} */ f) => still.findIndex(f);
   const meldAt = order((it) => it.gt.area === 'meld');
   assert.ok(order((it) => label(it.tileId) === '1m') < meldAt, '一萬在副露底下');
   assert.ok(order((it) => label(it.tileId) === '2m') > meldAt, '二萬蓋在副露上面');
   assert.deepEqual(tiles(at(step + FRAME)).map((it) => it.x), still.map((it) => it.x), '下一格也還沒動');
-  // 第 4 格滑到一半、第 7 格到位
+  // 照 REPLAY_TIMING.claimSlide：第 2–6 格走了 0.11、0.33、0.45、0.67、0.77（原動畫每兩格一大步；這一次量到 0.44、0.78 兩格差 0.01），第 7 格到位
+  assert.deepEqual([2, 3, 4, 5, 6].map((d) => at(step + d * FRAME).ui.meldIn?.slide), [0.11, 0.33, 0.45, 0.67, 0.77]);
+  const part = (/** @type {number} */ a, /** @type {number} */ b) => a + (b - a) * 0.45;
   const half = tiles(at(step + 4 * FRAME));
-  assert.deepEqual([xOf(half, '1m'), xOf(half, '2m'), extraX(half)], [[(L.handSlotX(0) + L.handSlotX(3)) / 2], [(L.handSlotX(1) + L.handSlotX(4)) / 2], (L.handSlotX(15) + L.HAND.extraX) / 2]);
+  const got = [xOf(half, '1m')[0], xOf(half, '2m')[0], extraX(half)];
+  const want = [part(L.handSlotX(0), L.handSlotX(3)), part(L.handSlotX(1), L.handSlotX(4)), part(L.handSlotX(15), L.HAND.extraX)];
+  got.forEach((x, n) => assert.ok(Math.abs(x - want[n]) <= 0.051, `第 4 格 ${x} 應在 ${want[n]}（畫面座標取到 0.1 px）`));
   const done = tiles(at(step + 7 * FRAME + 0.001));
   assert.equal(at(step + 7 * FRAME + 0.001).ui.meldIn, undefined);
   assert.deepEqual([xOf(done, '1m'), xOf(done, '2m'), extraX(done)], [[L.handSlotX(3)], [L.handSlotX(4)], L.HAND.extraX]);

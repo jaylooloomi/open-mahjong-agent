@@ -25,10 +25,31 @@ export const STICKERS = Object.freeze({
 const COLUMN = Object.freeze({ x: 45, ys: Object.freeze([310, 390, 470]), r: 40 });
 
 /**
- * 一張貼圖：黑底灰框的圓、一隻小狗、上方的短句。
- * @param {Builder} b @param {number} cx @param {number} cy @param {string} kind @param {number} alpha @param {number} seat @param {number} index
+ * 收起之後留下的殘影（影片第四局 375.877–378.825，第 22444–22619 格）：三張都縮成約 0.72 倍、整張剩 0.42 的不透明度
+ * （跟沒有貼圖的格子比，圓盤範圍內亮度剩 0.58；圖案淡淡的看得出來）。
  */
-function sticker(b, cx, cy, kind, alpha, seat, index) {
+const GHOST = Object.freeze({ scale: 0.72, alpha: 0.42 });
+
+/**
+ * 把剛畫的幾個圖元以 (cx, cy) 為中心縮放 k 倍。
+ * @param {Array<Record<string, any>>} items @param {number} cx @param {number} cy @param {number} k
+ */
+function scaleItems(items, cx, cy, k) {
+  const sx = (/** @type {number} */ x) => cx + (x - cx) * k;
+  const sy = (/** @type {number} */ y) => cy + (y - cy) * k;
+  for (const it of items) {
+    for (const key of ['x', 'cx', 'x1', 'x2']) if (typeof it[key] === 'number') it[key] = sx(it[key]);
+    for (const key of ['y', 'cy', 'y1', 'y2']) if (typeof it[key] === 'number') it[key] = sy(it[key]);
+    for (const key of ['r', 'rx', 'ry', 'w', 'h', 'size', 'lineWidth', 'strokeWidth']) if (typeof it[key] === 'number') it[key] *= k;
+    if (Array.isArray(it.points)) it.points = it.points.map((/** @type {number[]} */ [x, y]) => [sx(x), sy(y)]);
+  }
+}
+
+/**
+ * 一張貼圖：黑底灰框的圓、一隻小狗、上方的短句。scale：殘影縮小（以圓心為中心）。
+ * @param {Builder} b @param {number} cx @param {number} cy @param {string} kind @param {number} alpha @param {number} seat @param {number} index @param {number} [scale]
+ */
+function sticker(b, cx, cy, kind, alpha, seat, index, scale = 1) {
   const s = STICKERS[/** @type {keyof typeof STICKERS} */ (kind)] ?? STICKERS.come;
   const start = b.items.length;
   b.push({ type: 'circle', cx, cy, r: COLUMN.r, fill: '#070707', stroke: '#6e6e72', lineWidth: 3.5, gt: { type: 'sticker', label: kind, area: 'sticker', seat, index } });
@@ -61,6 +82,7 @@ function sticker(b, cx, cy, kind, alpha, seat, index) {
   }
   // 短句（上方，黃字黑邊）
   b.text(cx, cy - 25, s.text, { size: 16, weight: 900, align: 'center', color: '#ffe46a', stroke: '#2a1800', strokeWidth: 3 });
+  if (scale !== 1) scaleItems(b.items.slice(start), cx, cy, scale);
   if (alpha < 1) {
     for (let i = start; i < b.items.length; i++) b.items[i].alpha = Math.round((b.items[i].alpha ?? 1) * alpha * 1000) / 1000;
   }
@@ -68,16 +90,17 @@ function sticker(b, cx, cy, kind, alpha, seat, index) {
 
 /** 畫面上的貼圖（ui.stickers） @param {Builder} b */
 export function stickerColumn(b) {
-  const st = /** @type {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number}|null|undefined} */ (b.ui.stickers);
+  const st = /** @type {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number, ghost?:boolean}|null|undefined} */ (b.ui.stickers);
   if (!st || !st.kinds.length) return;
   // 淡入、淡出各 0.1 秒；劇本可以照影片那一次寫別的秒數（0 = 當格出現或收起）
   const fadeIn = st.fadeIn ?? 0.1;
   const fadeOut = st.fadeOut ?? 0.1;
-  const alpha = Math.min(fadeIn > 0 ? clamp01(st.age / fadeIn) : 1, fadeOut > 0 ? clamp01(st.left / fadeOut) : 1);
+  const fade = Math.min(fadeIn > 0 ? clamp01(st.age / fadeIn) : 1, fadeOut > 0 ? clamp01(st.left / fadeOut) : 1);
+  const alpha = st.ghost ? fade * GHOST.alpha : fade;
   if (alpha <= 0) return;
   const position = b.positionOf(st.seat);
   const x = position === L.POSITION.RIGHT ? L.WIDTH - COLUMN.x : COLUMN.x;
   const kinds = st.kinds.slice(-COLUMN.ys.length);
   const offset = COLUMN.ys.length - kinds.length;
-  kinds.forEach((kind, i) => sticker(b, x, COLUMN.ys[offset + i], kind, alpha, st.seat, i));
+  kinds.forEach((kind, i) => sticker(b, x, COLUMN.ys[offset + i], kind, alpha, st.seat, i, st.ghost ? GHOST.scale : 1));
 }

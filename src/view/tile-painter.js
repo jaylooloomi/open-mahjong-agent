@@ -54,6 +54,14 @@ const POP_DOTS = Object.freeze({
 });
 /** 放大圈裡筒子的高寬比 */
 const POP_DOT_SQUASH = 0.95;
+/**
+ * 平放的牌（牌河、副露）上的筒子，跟手牌排法不同的點數。七筒量自影片第四局 389.5 秒暗槓疊上去的那張
+ * （還原上下壓扁之前的位置）：紅的四顆同手牌，綠的那排比手牌分得開（u 0.151、0.494、0.83）。
+ * @type {Readonly<Record<number, ReadonlyArray<[number, number, 'K'|'R'|'G', number]>>>}
+ */
+const FLAT_DOTS = Object.freeze({
+  7: [[0.151, 0.138, 'G', 0.16], [0.494, 0.222, 'G', 0.16], [0.83, 0.308, 'G', 0.16], [0.308, 0.576, 'R', 0.16], [0.692, 0.576, 'R', 0.16], [0.308, 0.878, 'R', 0.16], [0.692, 0.878, 'R', 0.16]],
+});
 /** 平放的牌（牌河、副露）上一筒的大圓：影片是扁的橢圓（上家牌河 33.0 起：寬 28、高 22），手牌上才是正圓 */
 const FLAT_BIG_DOT_SQUASH = 0.79;
 
@@ -66,8 +74,8 @@ const BOTTOM = [0.54, 1.035];
 const row3 = ([v0, v1], colors, cols = COLS3) => cols.map((u, i) => /** @type {StickSpec} */ ([u, v0, u, v1, colors[i]]));
 /** @param {number} u @param {number[]} span @param {'K'|'R'|'G'} k @returns {StickSpec} */
 const stick = (u, [v0, v1], k) => [u, v0, u, v1, k];
-/** 竹節的粗細（S 的倍數），沒寫的 0.19 @type {Readonly<Record<number, number>>} */
-const STICK_WIDTH = Object.freeze({ 7: 0.14, 8: 0.2 });
+/** 竹節的粗細（S 的倍數），沒寫的 0.19；七條、九條細（每根三環） @type {Readonly<Record<number, number>>} */
+const STICK_WIDTH = Object.freeze({ 7: 0.14, 8: 0.2, 9: 0.14 });
 /**
  * 用第一顆與最後一顆圈的圈心寫一串竹節，換成 chain 要的整串外緣（照放大圈的圖案框 72×97.76、圈外徑 15 px 換算）。
  * @param {number} u0 @param {number} v0 @param {number} u1 @param {number} v1 @param {'K'|'R'|'G'} k @returns {StickSpec}
@@ -99,8 +107,9 @@ const STICKS = Object.freeze({
     ringsAt(0.2, 0.101, 0.2, 0.396, 'G'), ringsAt(0.8, 0.101, 0.8, 0.396, 'G'), ringsAt(0.2, 0.396, 0.5, 0.186, 'G'), ringsAt(0.5, 0.186, 0.8, 0.396, 'G'),
     ringsAt(0.2, 0.606, 0.2, 0.901, 'K'), ringsAt(0.8, 0.606, 0.8, 0.901, 'K'), ringsAt(0.2, 0.606, 0.5, 0.814, 'K'), ringsAt(0.5, 0.814, 0.8, 0.606, 'K'),
   ],
-  // 九條量自牌河：三列比六條分得開
-  9: [[0, 0.31], [0.345, 0.655], [0.69, 1]].flatMap((span) => row3(span, ['G', 'R', 'K'], [0.155, 0.5, 0.845])),
+  // 九條量自牌河：三列比六條分得開；竹節跟七條一樣細、每根三環，上中下三根頭尾相接
+  // （第四局 356.701 對家打的九條放大圈：圈外徑約 10.5 px，綠的一行從 y 160 連到 253）
+  9: [[0.02, 0.34], [0.34, 0.66], [0.66, 0.98]].flatMap((span) => row3(span, ['G', 'R', 'K'], [0.155, 0.5, 0.845])),
 });
 
 /**
@@ -133,9 +142,10 @@ function disk(c, /** @type {number} */ x, /** @type {number} */ y, /** @type {nu
 /**
  * 筒子的一顆：實心圓，四片沿對角線的白色花瓣（尖端靠圓心、外端圓，最寬處約在半徑一半），
  * 中間留出粗十字、外圈留邊。花瓣大小照參考影片量的白色比例（每一圈半徑、每個角度）。
+ * tip：花瓣尖端離圓心多遠（以半徑計）；width：花瓣寬度的倍數（一筒的花心用比較短、比較窄的花瓣）。
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} c
  */
-function rosette(c, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r, /** @type {string} */ color) {
+function rosette(c, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r, /** @type {string} */ color, tip0 = 0.12, width = 1) {
   disk(c, x, y, r, color);
   c.fillStyle = PAPER;
   for (let k = 0; k < 4; k++) {
@@ -144,12 +154,13 @@ function rosette(c, /** @type {number} */ x, /** @type {number} */ y, /** @type 
     const sa = Math.sin(a);
     /** 沿對角線 s、垂直方向 t（以半徑計） @param {number} s @param {number} t @returns {[number, number]} */
     const at = (s, t) => [x + (ca * s - sa * t) * r, y + (sa * s + ca * t) * r];
-    const tip = at(0.12, 0);
+    const tip = at(tip0, 0);
     const end = at(0.82, 0);
-    const a1 = at(0.35, 0.3);
-    const a2 = at(0.85, 0.32);
-    const b1 = at(0.85, -0.32);
-    const b2 = at(0.35, -0.3);
+    const near = Math.max(0.35, tip0 + 0.1);
+    const a1 = at(near, 0.3 * width);
+    const a2 = at(0.85, 0.32 * width);
+    const b1 = at(0.85, -0.32 * width);
+    const b2 = at(near, -0.3 * width);
     c.beginPath();
     c.moveTo(tip[0], tip[1]);
     c.bezierCurveTo(a1[0], a1[1], a2[0], a2[1], end[0], end[1]);
@@ -160,22 +171,25 @@ function rosette(c, /** @type {number} */ x, /** @type {number} */ y, /** @type 
 }
 
 /**
- * 一筒的配色：近白的淡綠（細環、花瓣描邊；手牌、牌河上的影片看起來幾乎是白的，放大圈裡綠一點 popMint）、
- * 花瓣之間靠內的淺綠、花心外的米白環。
+ * 一筒的配色：0.9R 的細環是帶綠的淡綠（ring），花瓣是近白（petal），
+ * 花瓣之間、花瓣與米白環之間是淺綠（inner），花心外的米白環（cream）。
+ * 量自第三局手牌、第三局自己打與第四局上家打的一筒放大圈（最亮的兩成）：細環約 (196..202,245..249,203..206)、
+ * 花瓣約 (224..230,253,226..231)——花瓣比細環白，手牌和放大圈都一樣。
  */
-const BIG_DOT = Object.freeze({ mint: '#d6f6db', popMint: '#c4f2cb', inner: '#6aa274', cream: '#f5e6cc' });
+const BIG_DOT = Object.freeze({ ring: '#c6f6cb', petal: '#e4fde6', inner: '#6aa274', cream: '#f5e6cc' });
 
 /**
  * 一筒：深綠大圓，0.9R 一條淡綠細環；十二片花瓣的中軸在 ±15°、±45°…（正上方是兩片之間），
- * 每片是粗描邊的箭形：兩邊沿半徑從花心外圍直到 0.66R（跨 ±13°），再直線收成 0.82R 的尖端，
- * 中間一條深綠細縫（±3.5°、到 0.69R）；花瓣之間靠內（0.66R 內）是淺綠、靠外是深綠的三角；
- * 米白環到 0.43R，紅色花心 0.36R。量自影片放大圈與手牌：沿半徑、以花瓣中軸對齊的平均亮度與白色比例。
+ * 每片是近白的箭形：兩邊沿半徑從 0.55R 直到 0.68R（跨 ±11.5°），再直線收成 0.84R 的尖端，
+ * 中間一條深綠細縫（±3.5°、從 0.45R 到 0.7R），看起來像白色描邊、裡面綠；花瓣之間靠內（0.66R 內）是淺綠、靠外是深綠的三角，
+ * 花瓣根部和米白環之間隔一圈淺綠；米白環到 0.415R，紅色花心 0.37R（四片白花瓣短而窄、不碰到中心）。
+ * 量自影片放大圈與手牌：每 0.02R 一圈、以花瓣中軸對齊（每 2° 一格）的平均顏色與白色比例。
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} c
  */
-function bigDot(c, /** @type {number} */ cx, /** @type {number} */ cy, /** @type {number} */ R, mint = BIG_DOT.mint) {
+function bigDot(c, /** @type {number} */ cx, /** @type {number} */ cy, /** @type {number} */ R) {
   disk(c, cx, cy, R, INK.green);
   disk(c, cx, cy, R * 0.66, BIG_DOT.inner);
-  c.strokeStyle = mint;
+  c.strokeStyle = BIG_DOT.ring;
   c.lineWidth = Math.max(0.5, R * 0.065);
   c.beginPath();
   c.arc(cx, cy, R * 0.9, 0, Math.PI * 2);
@@ -199,14 +213,13 @@ function bigDot(c, /** @type {number} */ cx, /** @type {number} */ cy, /** @type
   };
   for (let k = 0; k < n; k++) {
     const a = k * step - Math.PI / 2 + step / 2;
-    c.fillStyle = mint;
-    leaf(a, R * 0.43, R * 0.66, R * 0.82, 13 * deg);
+    c.fillStyle = BIG_DOT.petal;
+    leaf(a, R * 0.55, R * 0.68, R * 0.84, 11.5 * deg);
     c.fillStyle = INK.green;
-    leaf(a, R * 0.43, R * 0.62, R * 0.69, 3.5 * deg);
+    leaf(a, R * 0.45, R * 0.63, R * 0.7, 3.5 * deg);
   }
-  disk(c, cx, cy, R * 0.455, INK.green);
-  disk(c, cx, cy, R * 0.43, BIG_DOT.cream);
-  rosette(c, cx, cy, R * 0.36, INK.red);
+  disk(c, cx, cy, R * 0.415, BIG_DOT.cream);
+  rosette(c, cx, cy, R * 0.37, INK.red, 0.26, 0.85);
 }
 
 /**
@@ -421,10 +434,10 @@ function paintDots(c, /** @type {number} */ rank, /** @type {number} */ w, /** @
     c.restore();
   };
   if (rank === 1) {
-    squashed(w / 2, h / 2, () => bigDot(c, w / 2, h / 2, S * 0.49, layout === 'pop' ? BIG_DOT.popMint : BIG_DOT.mint));
+    squashed(w / 2, h / 2, () => bigDot(c, w / 2, h / 2, S * 0.49));
     return;
   }
-  const layoutDots = (layout === 'pop' && POP_DOTS[rank]) || DOTS[rank];
+  const layoutDots = (layout === 'pop' && POP_DOTS[rank]) || (layout === 'flat' && FLAT_DOTS[rank]) || DOTS[rank];
   for (const [u, v, k, r] of layoutDots) squashed(w * u, h * v, () => rosette(c, w * u, h * v, S * r, COLORS[k]));
 }
 
@@ -435,7 +448,7 @@ function paintBamboo(c, /** @type {number} */ rank, /** @type {number} */ w, /**
     bird(c, w, h, S);
     return;
   }
-  // 竹節粗細：七條最細（影片 80×104 放大圈裡 10.5 px）、八條最粗（15 px），其他 0.19
+  // 竹節粗細：七條、九條最細（影片 80×104 放大圈裡 10.5 px）、八條最粗（15 px），其他 0.19
   const sw = S * (STICK_WIDTH[rank] ?? 0.19);
   for (const [u0, v0, u1, v1, k] of STICKS[rank]) chain(c, w * u0, h * v0, w * u1, h * v1, sw, COLORS[k]);
 }
@@ -538,8 +551,8 @@ export class TilePainter {
 
   /**
    * @param {CanvasRenderingContext2D} ctx
-   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, faceTop?:number, dim?:boolean|'idle'|'idleDim', outline?:string, rotation?:number, faceTurn?:boolean, gold?:boolean}} item
-   *   faceTurn：平放牌的圖案倒過來（朝對面）；gold：平放牌的牌面乘成金色（全開看牌時你聽的牌）
+   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, downFace?:number, faceTop?:number, glyph?:{squash:number, dy:number}, dim?:boolean|'idle'|'idleDim', outline?:string, rotation?:number, faceTurn?:boolean, gold?:boolean}} item
+   *   faceTurn：平放牌的圖案倒過來（朝對面）；gold：平放牌的牌面乘成金色（全開看牌時你聽的牌）；downFace：蓋著的牌近端牌側白色牌身的高度
    */
   draw(ctx, item) {
     if (item.style === 'slat') {
@@ -697,10 +710,27 @@ export class TilePainter {
     ctx.fillStyle = T.back;
     ctx.fillRect(x, y + h - edge - 1, w, edge + 1);
     if (item.kind == null) {
-      ctx.fillStyle = this.backGradient(ctx, y, h - edge);
-      ctx.fillRect(x, y, w, h - edge);
+      // 蓋著平放的牌（你的暗槓）：牌背朝上，近端的牌側上面一截是牌背色（比牌背亮）、下面一截是白色的牌身
+      // （影片第四局暗槓七筒：牌背 56 px、牌側牌背色 12 px、白 14 px）
+      const down = Math.max(0, Math.min(item.downFace ?? 0, h - edge - 2));
+      if (down > 0) {
+        const fb = ctx.createLinearGradient(0, y + h - down, 0, y + h);
+        fb.addColorStop(0, T.front[0]);
+        fb.addColorStop(1, T.front[1]);
+        ctx.fillStyle = fb;
+        ctx.fillRect(x, y + h - down, w, down);
+        ctx.fillStyle = T.backLight;
+        ctx.fillRect(x, y + h - down - edge - 1, w, edge + 1);
+      }
+      const top = h - edge - down;
+      ctx.fillStyle = this.backGradient(ctx, y, top);
+      ctx.fillRect(x, y, w, top);
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.fillRect(x + w * 0.12, y + (h - edge) * 0.12, w * 0.76, Math.max(1, (h - edge) * 0.06));
+      ctx.fillRect(x + w * 0.12, y + top * 0.12, w * 0.76, Math.max(1, top * 0.06));
+      if (down > 0) {
+        ctx.fillStyle = 'rgba(0,0,0,0.14)';
+        ctx.fillRect(x, y + top - 0.5, w, 1);
+      }
       return;
     }
     const front = Math.max(0, Math.min(item.front ?? h * 0.14, h - edge - 2));
@@ -722,9 +752,20 @@ export class TilePainter {
     ctx.fillStyle = 'rgba(0,0,0,0.14)';
     ctx.fillRect(x, y + h - edge - 1, w, 1);
     this.sideShade(ctx, x, y, w, h - edge);
-    // 影片的平放牌（牌河、副露）圖案幾乎用滿白色牌面：從牌面頂端開始，寬 86%、高 92%
+    // 影片的平放牌（牌河、副露）圖案幾乎用滿白色牌面：從牌面頂端開始，寬 86%、高 92%；
+    // item.glyph：整個圖案以牌頂為準上下壓扁 squash、再往下 dy px（槓疊上去那張）
     const top = item.faceTop ?? 0;
-    const paint = () => this.face(ctx, item.kind, x + w * 0.07, y + top + (fh - top) * 0.01, w * 0.86, (fh - top) * 0.92, 'flat');
+    const glyph = item.glyph;
+    const paint = () => {
+      if (glyph) {
+        ctx.save();
+        ctx.translate(0, y + glyph.dy);
+        ctx.scale(1, glyph.squash);
+        ctx.translate(0, -y);
+      }
+      this.face(ctx, item.kind, x + w * 0.07, y + top + (fh - top) * 0.01, w * 0.86, (fh - top) * 0.92, 'flat');
+      if (glyph) ctx.restore();
+    };
     if (item.faceTurn) {
       // 圖案朝向對面的人（例如對家的花）：只把牌面轉 180°，牌身的厚邊仍在靠你這一側
       ctx.save();

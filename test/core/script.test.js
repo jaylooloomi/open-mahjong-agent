@@ -185,3 +185,12 @@ test('劇本：discardReady 的 press（按下聽的時間）對齊到格子、�
   assert.equal(step.motion?.press, Math.round(9.5001 * 59.711) / 59.711);
   assert.throws(() => scriptSteps(/** @type {any} */ ({ steps: [[10, 0, 'discardReady', '1m', { press: 10.2 }]] })), /按聽的時間/);
 });
+
+test('劇本：吃碰槓之後手牌滑動的逐格進度（slidePath）每格在 0..1、最後一格是 1，只能寫在吃碰槓', () => {
+  const ok = scriptSteps(/** @type {any} */ ({ steps: [[10, 0, 'pong', '', { slidePath: [0, 0, 0.5, 1] }]] }));
+  assert.deepEqual(ok[0].motion?.slidePath, [0, 0, 0.5, 1]);
+  const bad = (/** @type {any} */ step) => () => scriptSteps(/** @type {any} */ ({ steps: [step] }));
+  assert.throws(bad([10, 0, 'pong', '', { slidePath: [0, 0.5] }]), /最後一格是 1/);
+  assert.throws(bad([10, 0, 'chow', '1p', { slidePath: [0, 1.2, 1] }]), /0\.\.1/);
+  assert.throws(bad([10, 0, 'discard', '1m', { slidePath: [0, 1] }]), /只有吃碰槓/);
+});

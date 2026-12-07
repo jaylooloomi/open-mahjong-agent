@@ -849,6 +849,7 @@ export const SETTLEMENT_ORDER = Object.freeze(['白板', '聽牌', '自摸', '�
 
 /**
  * 結算面板的台數明細與總台數：計分項目照影片排列；莊家有付或有胡時列出莊家台（影片閒家自摸也列莊家 1 台）。
+ * 連莊的「連 N 拉 N」不另列，跟莊家台合成一列（影片第四局你連 1 放槍：只有一列「莊家 3台」）。
  * @param {HandResult} result
  * @returns {{rows: Array<{name:string, tai:number}>, total:number}}
  */
@@ -856,15 +857,10 @@ export function settlementRows(result) {
   const rows = (result.items ?? []).map((i) => ({ name: i.name, tai: i.tai }));
   const dealerTai = result.dealerTai ?? 0;
   const involved = (result.payments ?? []).some((p) => p.tai > (result.tai ?? 0));
-  if (dealerTai > 0 && involved) {
-    const streak = Math.max(0, Math.round((dealerTai - 1) / 2));
-    rows.push({ name: '莊家', tai: dealerTai - 2 * streak });
-    if (streak > 0) rows.push({ name: `連${streak}拉${streak}`, tai: 2 * streak });
-  }
+  if (dealerTai > 0 && involved) rows.push({ name: '莊家', tai: dealerTai });
   const rank = (/** @type {string} */ name) => {
     const i = SETTLEMENT_ORDER.indexOf(name);
-    if (i >= 0) return i;
-    return /^連\d+拉\d+$/.test(name) ? SETTLEMENT_ORDER.indexOf('連莊') : SETTLEMENT_ORDER.length;
+    return i >= 0 ? i : SETTLEMENT_ORDER.length;
   };
   const ordered = rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r.name) - rank(b.r.name) || a.i - b.i).map((x) => x.r);
   return { rows: ordered, total: ordered.reduce((s, r) => s + r.tai, 0) };
@@ -872,6 +868,12 @@ export function settlementRows(result) {
 
 /** 卡片上方的「上家／對家／下家」（相對於你） */
 const SEAT_WORDS = Object.freeze(['自己', '下家', '對家', '上家']);
+
+/**
+ * 你放槍時結算面板上你的戰力往下數：面板出現那一格算第 0 格，「0」兩格之後在這些格各減 1，共 -9
+ * （影片第四局第 23587–23617 格逐格讀：567 → 558，下面一行 0、-1 … -9）。
+ */
+const RATING_LOSS_STEPS = Object.freeze([2, 7, 10, 13, 17, 20, 24, 27, 30]);
 
 /** 等級盾牌 @param {Builder} b @param {number} cx @param {number} cy @param {number} level */
 function levelShield(b, cx, cy, level) {
@@ -1139,9 +1141,14 @@ export function redSettlement(b, result, countdown, options = {}) {
       const won = result.winner === seat && !p.live;
       const k = (sa - 0.0414) * 59.711;
       const gain = won ? Math.min(30, Math.max(0, Math.round(0.766 * k + 0.0065 * k * k))) : 0;
+      // 你放槍：面板出現後第 2、7、10…30 格各減 1（RATING_LOSS_STEPS）
+      const gave = result.loser === seat && !p.live;
+      const frame = Math.round(sa * 59.711 - 0.56);
+      const loss = gave ? RATING_LOSS_STEPS.filter((step) => frame >= step).length : 0;
       ringIcon(b, x + 12, 513, '戰');
-      b.text(x + 35, 513, fmt(p.rating + gain), { size: 25, weight: 'bold', color: '#ffffff' });
+      b.text(x + 35, 513, fmt(p.rating + gain - loss), { size: 25, weight: 'bold', color: '#ffffff' });
       if (won) b.text(x, 542, sa < 0.033 ? '0' : `+${gain}`, { size: 24, weight: 'bold', color: '#ffb7c8' });
+      else if (gave) b.text(x, 542, loss === 0 ? '0' : `-${loss}`, { size: 24, weight: 'bold', color: '#ffb7c8' });
     }
   };
   // 你自己（大卡）

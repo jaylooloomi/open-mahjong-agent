@@ -5,11 +5,14 @@
 import { VIDEO_HAND1 } from './video-hand1.js';
 import { VIDEO_HAND2 } from './video-hand2.js';
 import { VIDEO_HAND3 } from './video-hand3.js';
+import { VIDEO_HAND4 } from './video-hand4.js';
 
 /** @typedef {import('../script.js').HandScript & Record<string, any>} AnyScript */
 
 /** @type {Readonly<Record<string, AnyScript>>} */
-export const SCRIPTS = Object.freeze({ [VIDEO_HAND1.id]: VIDEO_HAND1, [VIDEO_HAND2.id]: VIDEO_HAND2, [VIDEO_HAND3.id]: VIDEO_HAND3 });
+export const SCRIPTS = Object.freeze({
+  [VIDEO_HAND1.id]: VIDEO_HAND1, [VIDEO_HAND2.id]: VIDEO_HAND2, [VIDEO_HAND3.id]: VIDEO_HAND3, [VIDEO_HAND4.id]: VIDEO_HAND4,
+});
 
 /** @param {string} id @returns {AnyScript} */
 export function scriptById(id) {

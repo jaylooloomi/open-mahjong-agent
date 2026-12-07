@@ -27,9 +27,10 @@ function handElements() {
       id: `hand.${String(i).padStart(2, '0')}`,
       kind: 'hand',
       box: box(x + 4, 571, x + 61, 664),
-      // 牌面占滿中間；上緣下方那條（副露比較矮，那裡是背景）也要是牌面
+      // 牌面占滿中間；上緣下方那條（副露比較矮，那裡是背景）也要是牌面。
+      // 中間的門檻 0.25：圖案最密的牌變暗時很低（影片第四局 316、343、353 秒變暗的七筒只有 0.33–0.35），空格是 0
       present: [
-        { color: 'face', box: box(x + 10, 580, x + 55, 655), min: 0.35 },
+        { color: 'face', box: box(x + 10, 580, x + 55, 655), min: 0.25 },
         { color: 'face', box: box(x + 18, 568, x + 47, 578), min: 0.3 },
       ],
       search: { sx: 5, dyMin: -22, dyMax: 5 },
@@ -178,7 +179,8 @@ function popElements() {
     present: [
       { color: 'dark', box: box(s.cx - 66, s.cy - 8, s.cx - 48, s.cy + 8), min: 0.5 },
       { color: 'dark', box: box(s.cx + 48, s.cy - 8, s.cx + 66, s.cy + 8), min: 0.5 },
-      { color: 'face', box: box(s.cx - 25, s.cy - 35, s.cx + 25, s.cy + 35), min: 0.3 },
+      // 牌面：一筒的大綠圓蓋住這個窗的大半，影片裡只量到 0.29–0.30（第四局上家打的一筒），所以門檻放在 0.2
+      { color: 'face', box: box(s.cx - 25, s.cy - 35, s.cx + 25, s.cy + 35), min: 0.2 },
     ],
     search: { sx: 5, dyMin: -5, dyMax: 5 },
   }));
@@ -267,12 +269,12 @@ function calloutElements() {
   }));
 }
 
-/** 聽牌圓章（青綠）：右 (885,140)、上 (636,52)、左 (265,140)。 */
+/** 聽牌圓章（青綠）：右 (885,140)、上 (673.5,103)、左 (253,140)（左右都是圓心往左上 4.5、3.5 的 30×30 窗）。 */
 function badgeElements() {
   const spots = [
     { seat: 'right', cx: 885, cy: 140 },
     { seat: 'top', cx: 673.5, cy: 103 }, // 量自第二局 181.6 秒（對家聽牌）
-    { seat: 'left', cx: 265, cy: 140 },
+    { seat: 'left', cx: 253, cy: 140 }, // 量自第四局（上家 337.8 秒聽牌）：圓心 (257.5,143.5)
   ];
   return spots.map((s) => /** @type {ElementSpec} */ ({
     id: `badge.${s.seat}`,

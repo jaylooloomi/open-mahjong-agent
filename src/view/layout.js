@@ -62,19 +62,28 @@ export const bottomHandCapacity = (/** @type {number} */ meldCount) => Math.max(
 
 // ── 下方副露 ────────────────────────────────────────────────────────
 export const MELD = Object.freeze({
-  starts: Object.freeze([12, 204, 396, 588, 780]),
+  // 每組左緣與組內牌距量自影片第四局 389.5 秒最下面那條白色牌身：吃的那組 13..66、70..124、128..182，
+  // 暗槓三張連成 206..376，所以牌距 57.5（之前用的 57 到第三張差 1–2 px）
+  starts: Object.freeze([12.5, 205, 397.5, 590, 782.5]),
   tileW: 56,
-  pitch: 57,
+  pitch: 57.5,
   top: 584,
   h: 82, // 584..666（量自參考影片 47 秒），下緣 10 px 牌背色、往上 12 px 淺灰前緣
   edge: 10,
   raisedTop: 556, // 槓的第四張疊在中間那張上
   raisedH: 86,
   raisedEdge: 11,
+  /**
+   * 疊上去那張的圖案是平放的圖案上下壓扁成 0.85、再往下 3 px（從牌頂算）：影片第四局 389.5 秒暗槓的七筒，
+   * 圓點 15×12、紅點兩排在 587.7、602.6（平放的版型是 15×15、589.5、607）
+   */
+  raisedGlyph: Object.freeze({ squash: 0.85, dy: 3 }),
+  /** 暗槓蓋著的牌（影片第四局 389 秒）：牌背 584..640，近端牌側上面 12 px 牌背色（比牌背亮）、下面 14 px 白色牌身到 666 */
+  down: Object.freeze({ side: 12, face: 14 }),
 });
 
-/** 下方第 k 組副露的左緣（五組以後每組再往右 192）。 */
-export const meldStartX = (/** @type {number} */ k) => MELD.starts[k] ?? MELD.starts[MELD.starts.length - 1] + (k - MELD.starts.length + 1) * 192;
+/** 下方第 k 組副露的左緣（五組以後每組再往右 192.5）。 */
+export const meldStartX = (/** @type {number} */ k) => MELD.starts[k] ?? MELD.starts[MELD.starts.length - 1] + (k - MELD.starts.length + 1) * 192.5;
 
 // ── 下方花牌 ────────────────────────────────────────────────────────
 /** 參考影片你的花在 232..267 × 481..533（牌面 481..525、牌邊 526..532）。超過 span 張時壓縮間距，佔的寬度不變。 */
@@ -99,20 +108,52 @@ export function bottomFlowerRect(i, count = 1) {
 export const OPPONENT_FLOWER = Object.freeze({
   // 影片兩張緊靠著：牌面 723..762（每張 19.5）、217..245
   top: Object.freeze({ x: 742.5, dx: -19.5, y: 217, w: 19.5, h: 29 }),
-  // 左右兩家：平躺、一張疊一張，在牌牆盡頭旁（參考影片上家 307..335 × 247..269，在左邊牌牆上端）。
+  // 上家：平躺在他面前、左邊牌牆上端旁，從他的左手端（遠端）排起，下一張往近端疊（近的蓋住遠的）。
+  // 牌面是平行四邊形（farOuter、farInner、nearInner 三個角），牌身往下擠出 side px，近緣與朝桌心那一側都看得到牌側。
+  // 量自影片第四局第 21490 格（一張）：牌面 316..334.3 × 247.6..257.6、近緣 313..331 再往下 4.2 px 到 261.8；
+  // 第一局第 5553 格（兩張）：第二張往左 4.8、往下 6.6（兩張連成 307.5..334.3 × 247.6..268.5）。
+  left: Object.freeze({ farOuter: Object.freeze([316, 247.6]), farInner: Object.freeze([334.3, 247.6]), nearInner: Object.freeze([331.2, 257.6]), dx: -4.8, dy: 6.6, side: 4.2, span: 6 }),
   // 下家在右邊牌牆的下端（第二局 117 秒一張：牌面 966..987 × 465..476、下緣到 479；141 秒疊第二張，往左上錯開）。
-  left: Object.freeze({ x: 307, dx: 5, y: 251, dy: -4, w: 26, h: 19 }),
   right: Object.freeze({ x: 965.5, dx: -4, y: 464.5, dy: -6.5, w: 22, h: 15 }),
 });
 
-/** @returns {Rect} */
-export function opponentFlowerRect(/** @type {number} */ position, /** @type {number} */ i) {
+/**
+ * 上家第 i 張花的牌面四邊形；超過 span 張時壓縮間距（佔的範圍不變），才不會碰到左邊牌牆。
+ * @param {number} i
+ * @param {number} [count] 花的總張數
+ * @returns {{farOuter:number[], farInner:number[], nearOuter:number[], nearInner:number[]}}
+ */
+export function leftFlowerQuad(i, count = 1) {
+  const g = OPPONENT_FLOWER.left;
+  const k = count > g.span ? (i * (g.span - 1)) / (count - 1) : i;
+  const at = (/** @type {readonly number[]} */ p) => [p[0] + g.dx * k, p[1] + g.dy * k];
+  const farOuter = at(g.farOuter);
+  const farInner = at(g.farInner);
+  const nearInner = at(g.nearInner);
+  return { farOuter, farInner, nearInner, nearOuter: [nearInner[0] + farOuter[0] - farInner[0], nearInner[1] + farOuter[1] - farInner[1]] };
+}
+
+/**
+ * 對手第 i 張花佔的範圍（上家連牌側）。
+ * @param {number} position
+ * @param {number} i
+ * @param {number} [count] 花的總張數（上家超過 OPPONENT_FLOWER.left.span 張時壓縮）
+ * @returns {Rect}
+ */
+export function opponentFlowerRect(position, i, count = 1) {
   if (position === POSITION.TOP) {
     const g = OPPONENT_FLOWER.top;
     return { x: g.x + g.dx * i, y: g.y, w: g.w, h: g.h };
   }
-  const g = position === POSITION.LEFT ? OPPONENT_FLOWER.left : OPPONENT_FLOWER.right;
-  // 第二張起疊高 4 px（影片兩張的樣子），之後只往旁邊錯開，才不會疊進對家牌牆
+  if (position === POSITION.LEFT) {
+    const q = leftFlowerQuad(i, count);
+    const xs = [q.farOuter[0], q.farInner[0], q.nearOuter[0], q.nearInner[0]];
+    const x = Math.min(...xs);
+    const y = q.farOuter[1];
+    return { x, y, w: Math.max(...xs) - x, h: q.nearOuter[1] + OPPONENT_FLOWER.left.side - y };
+  }
+  const g = OPPONENT_FLOWER.right;
+  // 第二張起疊高（影片兩張的樣子），之後只往旁邊錯開，才不會疊進牌牆
   return { x: g.x + g.dx * i, y: g.y + g.dy * Math.min(i, 1), w: g.w, h: g.h };
 }
 
@@ -340,6 +381,14 @@ export const FLOWER_CALLOUT = Object.freeze({
   chars: Object.freeze([
     Object.freeze({ text: '補', dx: -39.5, dy: -7.5 }),
     Object.freeze({ text: '花', dx: 36, dy: 10 }),
+  ]),
+  /**
+   * 你自己的補花（量自影片第四局 333.356、338.279 秒摸到竹、菊：字身逐格對齊）：比上家的擺法補往右 3、往上 2，花往右 2、往下 1；
+   * 粉紅筆刷的下段被你的手牌蓋住（手牌上緣 HAND.top 以下看不到）。
+   */
+  mineChars: Object.freeze([
+    Object.freeze({ text: '補', dx: -36.5, dy: -9.5 }),
+    Object.freeze({ text: '花', dx: 38, dy: 11 }),
   ]),
   /**
    * 字的層次（由外到內）：往右下偏 (1,3) 的深紫紅陰影、深紫紅外框（字身外 6.5 px，帶粉紅外光）、
@@ -576,7 +625,7 @@ export function calloutScale(age) {
 
 /**
  * 聽牌後人物旁的青綠色「聽」圓章。下家量自參考影片（74–97 秒）：圓心 (889,143.5)，
- * 白環外緣半徑 28、環寬約 3.5，字 28×28；對家量自第二局（181.6 秒）：圓心 (673.5,103)，在人物肩膀右邊；上家跟下家左右對稱（還沒量到）；
+ * 白環外緣半徑 28、環寬約 3.5，字 28×28；對家量自第二局（181.6 秒）：圓心 (673.5,103)，在人物肩膀右邊；上家量自第四局（337.8 秒宣告）：圓心 (257,143.5)，比下家的鏡像再往左 4 px；
  * 你自己的量自第三局（278.2 秒起）：圓心 (889.5,499.5)，在下方牌牆右端，跟下家的同一條直線（打出補聽那張後第 3 格出現，先被提示列蓋暗）。
  * 打出聽牌那張後第 3 格（0.05 秒）才出現，先彈出（0.27 秒內從 42% 放大到 112% 再回 100%，原動畫約每兩格一步），
  * 出現後 2.470 秒第一次連跳兩下（先高 9、再高 4），之後每 2.7807 秒一次
@@ -591,7 +640,7 @@ export const READY_BADGE = Object.freeze({
     Object.freeze({ cx: 889.5, cy: 499.5 }),
     Object.freeze({ cx: 889, cy: 143.5 }),
     Object.freeze({ cx: 673.5, cy: 103 }),
-    Object.freeze({ cx: 261, cy: 143.5 }),
+    Object.freeze({ cx: 257, cy: 143.5 }),
   ]),
   /** 宣告聽牌後幾秒才出現 */
   delay: 0.05,
@@ -768,11 +817,12 @@ export const SEAT_SPOTS = Object.freeze([
 /**
  * 莊家標記是斜放的桃紅色小方塊（參考畫面對家坐莊時：頂面菱形中心 (786,274)、左右頂點 765..807、
  * 上下頂點 260..288，側面厚 10.5，最下尖端 y ≈ 298.5）；指向莊家的白色 ▲ 底邊離方塊 4 px、高 9.5、半寬 7.75。
- * spots 是頂面中心。其他三家放在各自左手邊、桌面上不與牌河牌牆重疊的位置；自己坐莊時狀態列另有「莊」。
+ * spots 是頂面中心。你坐莊時在你牌河左邊、手牌上方，▼ 朝下（影片第三、四局：頂面中心 (184, 507.5)）；
+ * 連莊時方塊右下多一個黃色「X 連莊數」（見 DEALER_STREAK）。左右兩家放在各自左手邊、桌面上不與牌河牌牆重疊的位置。
  * @type {ReadonlyArray<{cx:number, cy:number, arrow:'up'|'down'|'left'|'right'|null}>}
  */
 const DEALER_SPOTS = [
-  { cx: 360, cy: 418, arrow: null },
+  { cx: 184, cy: 507.5, arrow: 'down' },
   { cx: 872, cy: 400, arrow: 'right' },
   { cx: 786, cy: 274, arrow: 'up' },
   { cx: 360, cy: 280, arrow: 'left' },
@@ -783,6 +833,8 @@ export const DEALER_MARKER = Object.freeze({
   depth: 10.5,
   arrow: Object.freeze({ gap: 4, length: 9.5, half: 7.75 }),
   spots: Object.freeze(DEALER_SPOTS.map((s) => Object.freeze(s))),
+  /** 連莊數：頂面中心往右 25、往下 17 起的黃色「X1」（影片第四局：字高 12、左緣 x 209） */
+  streak: Object.freeze({ dx: 25, dy: 17, size: 17, color: '#f2f25a' }),
 });
 
 // ── 快速聊天 ────────────────────────────────────────────────────────

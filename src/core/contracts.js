@@ -205,7 +205,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {Array<{id:string, label:string, kinds:number[], action:Action}>} variants  吃／槓的可選組合
  * @property {Array<{tile:number, waits:Array<{kind:number, remaining:number}>}>} readyCandidates  打出後可聽牌的牌與聽張
  * @property {number[]} selectableTiles   目前可點選打出的手牌 id
- * @property {{seat:number, seconds:number, fade?:number, shake?:number|null}|null} timer  fade：放棄吃碰後鬧鐘淡掉的進度（0..1，留在桌面正中）；shake：你的倒數翻成 2 之後幾秒（鬧鐘左右搖）
+ * @property {{seat:number, seconds:number, fade?:number, shake?:number|null, appear?:number}|null} timer  fade：放棄吃碰後、倒數走完（seconds 0）鬧鐘淡掉的進度（0..1，留在桌面正中）；shake：你的倒數翻成 2 之後幾秒（鬧鐘左右搖）；appear：鬧鐘淡入時的不透明度（0..1）
  * @property {boolean} autoPlay           代打
  * @property {boolean} showScoreboard     戰況面板
  * @property {boolean} showSettings
@@ -220,7 +220,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * 以下只有劇本重播（runtime/replay.js）才有：
  * @property {number} [time]               影片秒數
  * @property {'intro'|'play'|'winGrab'|'winText'|'winShow'|'winPush'|'winCutIn'|'settlement'|'reveal'} [stage]  重播進行到哪一段
- * @property {{seat:number, seconds:number, shake?:number|null}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）；shake 同 timer
+ * @property {{seat:number, seconds:number, shake?:number|null, appear?:number}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）；shake、appear 同 timer
  * @property {{seat:number, tile:number, age:number, from?:[number, number]|null, flyIn?:number, flyOut?:number|null}|null} [discardPop]
  *   剛打出的牌放大在出牌那家旁邊：from 出現的位置，flyIn 從那裡飛到放大圈位置的進度（0..1），
  *   flyOut 飛回牌河的進度（0..1；還沒開始飛是 null）
@@ -237,9 +237,10 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {number} [promptOffset]  提示列往右移出的比例（0 = 在定位，1 = 整個在畫面右邊外面；滑進來、滑出去）
  * @property {string} [promptKind]  提示列滑出時，原本是哪一種請求的提示列（turn、claim……）
  * @property {boolean} [promptLeaving]  提示列是打出牌之後滑出的（說明收掉、五顆鈕平均排開）
- * @property {'cancel'|'ready'|null} [pressed]  重播：被按下的那顆鈕（放棄吃碰前「取消」暗下來的那幾格；按下聽／補聽之後到提示列滑出）
+ * @property {'cancel'|'ready'|'chow'|'pong'|'kong'|null} [pressed]  重播：被按下的那顆鈕（放棄吃碰前「取消」暗下來的那幾格；按下聽／補聽、吃碰、補槓之後到提示列滑出）
  * @property {{tile:number, age:number, win?:boolean}|null} [autoDraw]  重播：聽牌之後你摸到的那張由一隻手拿著（age：摸牌後幾秒；win：摸到的是胡牌，帶金光與粉紅爆光）
  * @property {{seat:number, kind:string, age:number, from?:[number, number]}|null} [callout]  吃碰槓聽的喊聲大字（from：從這裡飛到定位）
+ * @property {Array<{seat:number, kind:string, age:number, from?:[number, number]}>} [otherCallouts]  別家還沒收的喊聲大字（比 callout 早，畫在下面）
  * @property {{kind?:'tsumo'|'ron', age:number, stage:string, stageAge:number, starts?:Record<string, number>}|null} [winSequence]  自摸／胡牌之後的動畫（kind：你自摸或別家胡；age 從胡牌起算，stageAge 從這一段開始起算；starts：每一段從胡牌起算的開始時間）
  * @property {Array<Array<[number|null, number|null]>>|null} [revealWall]  全開看牌時剩下的牌牆：依座位、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）
  * @property {{kind?:'seatDraw'|'dice', stage:'seatDraw'|'info'|'deal'|'empty'|'dice', rel:number, dealt:number, counter:number|null, status?:'previous'|'current'}|null} [intro]
@@ -247,7 +248,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  *   counter = 剩餘張數滑入進度，status = 狀態列是上一局開局的讀數（previous）還是這一局
  * @property {{k:number, from:Record<number, number>}|null} [sort]  補花理牌：你的牌從配牌的槽位（from，16 起是右邊另放的位置）滑到理好的位置的進度
  * @property {number} [clear]  全開看牌之後淡成空桌的進度（0..1；1 = 只剩空桌）
- * @property {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number}|null} [stickers]  某家傳的貼圖（三張一組直排；淡入、淡出的秒數）
+ * @property {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number, ghost?:boolean}|null} [stickers]  某家傳的貼圖（三張一組直排；淡入、淡出的秒數；ghost：收起後留下的半透明殘影）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
