@@ -585,14 +585,18 @@ class SceneBuilder {
   }
 
   /** 名牌（風位、名字、分數、聽牌）與所在地標籤。 */
-  /** 所在地標籤 @param {{x:number, y:number, w:number, h:number}} loc @param {string} text @param {boolean} icon @param {number|null} seat */
+  /**
+   * 所在地標籤。框裡照影片量（第 12555、33438 格上方、第 7763 格右邊、第 12555 格左邊）：
+   * 定位針約 14×18，中心在框左緣 +14.5；字約 21.5 像素粗體，有針時從框左緣 +27 起，沒有針時置中。
+   * @param {{x:number, y:number, w:number, h:number}} loc @param {string} text @param {boolean} icon @param {number|null} seat
+   */
   pin(loc, text, icon, seat) {
     this.push({
       type: 'roundRect', x: loc.x, y: loc.y, w: loc.w, h: loc.h, r: 6, fill: 'rgba(8,14,20,0.6)', stroke: 'rgba(255,255,255,0.8)', lineWidth: 1,
       gt: { type: 'pin', label: text, area: 'table', seat, index: 0 },
     });
-    if (icon) this.push({ type: 'icon', name: 'pin', cx: loc.x + 13, cy: loc.y + loc.h / 2, size: 15, color: '#ffffff' });
-    this.text(icon ? loc.x + 25 : loc.x + loc.w / 2, loc.y + loc.h / 2 + 1, text, { size: 15, weight: 'bold', align: icon ? 'left' : 'center', maxWidth: loc.w - (icon ? 30 : 8) });
+    if (icon) this.push({ type: 'icon', name: 'pin', cx: loc.x + 14.5, cy: loc.y + loc.h / 2 + 0.5, size: 19, color: '#ffffff' });
+    this.text(icon ? loc.x + 27 : loc.x + loc.w / 2, loc.y + loc.h / 2 + 1, text, { size: 21.5, weight: 'bold', align: icon ? 'left' : 'center', maxWidth: loc.w - (icon ? 30 : 6) });
   }
 
   plates() {
@@ -609,7 +613,7 @@ class SceneBuilder {
       if (!seat || !spot) continue;
       const look = SEAT_LOOKS[seat.seat] ?? SEAT_LOOKS[0];
       const active = this.active === seat.seat;
-      // 所在地（參考畫面右邊那家：978..1073 × 330..355）；重播照劇本玩家的所在地，沒寫就不顯示
+      // 所在地（右邊那家 978..1073 × 330..355；上方那家在剩餘張數下 745..840 × 56..81）；重播照劇本玩家的所在地，沒寫就不顯示
       const where = this.ui.replay ? String(/** @type {Record<string, unknown>|undefined} */ (this.ui.replay.players?.[seat.seat])?.region ?? '') : look.location;
       if (where) this.pin(spot.location, where, true, seat.seat);
       // 名牌（本沙盒加的；參考影片打牌時沒有名牌，重播時不畫）
