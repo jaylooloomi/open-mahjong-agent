@@ -290,6 +290,7 @@ export function autoDrawPose(age, win) {
  *   下 y440 從 x252 往右、右 y318 從 x805 往左、上 y237 從 x721 往左、左 y318 從 x313 往右。
  * 影片第一局最多到對家 7 張、左右 6 張，都還在同一排；第二局下家第 7 張（南）也還在同一排（x 589）。
  * 左右兩家同一排 y318、相向排，第 8 張就會跟對面那家的第 7 張疊在一起，所以左右一排 7 張。
+ * 對家：第六局第 8 張（八萬，588.752）還在同一排（x 469），一排跟你一樣 12 張（第 12 張到 x 325，碰不到上家的牌河與牌牆）。
  * 換排後的位置是本沙盒的設計。
  * 下方第一排 12 張：影片第三局你打到第 10 張還在同一排（第 9、10 張在你出牌時被正中的鬧鐘蓋住；
  * 第 10 張起牌底蓋到下方牌牆左段牌墩的頂面 13 px）；第 13 張會碰到下方牌牆右段（x 705 起），所以換排點定在 12 張。
@@ -299,7 +300,7 @@ export function autoDrawPose(age, win) {
 export const RIVER_GRIDS = Object.freeze([
   Object.freeze({ x: 252, y: 440, dx: 36, dy: 40, cols: 12, cols2: 8, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 805, y: 318, dx: -36, dy: 40, cols: 7, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
-  Object.freeze({ x: 721, y: 237, dx: -36, dy: 40, cols: 7, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
+  Object.freeze({ x: 721, y: 237, dx: -36, dy: 40, cols: 12, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 313, y: 318, dx: 36, dy: 40, cols: 7, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
 ]);
 
@@ -751,15 +752,31 @@ export const TIMER = Object.freeze({
 /**
  * 出牌倒數（參考影片）：四家都有，從 5 數到 0 就消失。
  * 別家：紅底金框圓盤，在各家牌河前；你：鬧鐘，在手牌上方，有提示列時移到桌面正中（raised）。
- * 量到的中心：下 (576,472)、右 (859,325)、上 (576,259)、左 (300,329)、正中 (575,377)；金框外徑約 37。
+ * 中心：下 (576,472)、正中 (575,377)；別家的圓盤用金框外緣（亮度掉到 130 的地方）擬合圓
+ * （影片第六局第 31552 格下家、第 31008、31661、32086 格對家、第 31128、31726 格上家，每次差不到 0.02 px）：
+ * 右 (857.8,324)、上 (575,258.8)、左 (298.75,328.5)，擬合的半徑 39.2–39.3。
+ * 別家的圓盤（同一格逐半徑取各角度中位數）：平塗金 (248,199,40)，外緣一圈約 1.3 px 的深色細邊（半徑 39–40.3）；
+ * 紅面半徑 32.4（紅轉金的亮度中點），22 px 以內 (226,0,2)，往外漸暗（faceShade：[半徑, R]，24、26、28、30、31 px 是
+ * 217、207、192、171、161）；白色粗體數字「3」20×30、字框中心就在圓心。
+ * 箭頭（arrow，沿那家方向量的距離）：圓角三角形平塗同一種金，深橘細邊 1.5 px；推到最外時填色從 53.5 到 81、
+ * 底寬約 40，兩邊斜率 0.73（逐欄用亮度量上下緣，跟影片差不到 0.3 px）。畫的路徑（描邊中線）：底邊 52.9、尖角 85.7、
+ * 底邊半寬 23.6，底邊兩角圓角 2.5、尖端 4.6；
+ * 每秒往內收 bob（4.3 px）再推出去（節奏見 runtime/replay.js 的 REPLAY_TIMING.arrowBob）。
  */
 export const TURN_TIMER = Object.freeze({
-  r: 37,
+  r: 39.7,
+  rim: Object.freeze({ width: 1.3, color: 'rgb(122,86,8)' }),
+  gold: '#f8c728',
+  face: 32.4,
+  faceShade: Object.freeze([[0, 226], [22, 226], [24, 217], [26, 207], [28, 192], [29, 183], [30, 171], [31, 161], [32.4, 147]]
+    .map((s) => Object.freeze(s))),
+  digit: Object.freeze({ size: 41, dy: 3.2 }),
+  arrow: Object.freeze({ base: 52.9, tip: 85.7, half: 23.6, radii: Object.freeze([2.5, 4.6, 2.5]), line: 1.5, stroke: 'rgb(112,58,0)', bob: 4.3 }),
   spots: Object.freeze([
     Object.freeze({ cx: 576, cy: 472 }),
-    Object.freeze({ cx: 859, cy: 325 }),
-    Object.freeze({ cx: 576, cy: 259 }),
-    Object.freeze({ cx: 300, cy: 329 }),
+    Object.freeze({ cx: 857.8, cy: 324 }),
+    Object.freeze({ cx: 575, cy: 258.8 }),
+    Object.freeze({ cx: 298.75, cy: 328.5 }),
   ]),
   raised: Object.freeze({ cx: 575, cy: 377 }),
 });

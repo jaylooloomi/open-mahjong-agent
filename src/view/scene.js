@@ -1586,21 +1586,31 @@ class SceneBuilder {
     if (appear != null) for (const item of this.items.slice(first)) item.alpha = (item.alpha ?? 1) * appear;
   }
 
-  /** 紅底金框圓盤 @param {{seat:number, seconds:number}} t @param {{cx:number, cy:number}} at */
+  /**
+   * 別家的倒數：平塗金框紅底圓盤、白色數字，外面一個指向那家的圓角黃箭頭（量自參考影片，見 layout.js 的 TURN_TIMER）。
+   * 箭頭每秒往內收再推出去（ui.arrowBob：1 = 推到最外，重播照影片時間給；一般牌局沒有就停在最外）。
+   * @param {{seat:number, seconds:number}} t @param {{cx:number, cy:number}} at
+   */
   timerDisc(t, { cx, cy }) {
-    const R = L.TURN_TIMER.r;
+    const T = L.TURN_TIMER;
     this.push({
-      type: 'circle', cx, cy, r: R,
-      fill: { kind: 'linear', x0: 0, y0: cy - R, x1: 0, y1: cy + R, stops: [[0, '#ffe27a'], [0.5, '#f5b829'], [1, '#c98612']] },
-      shadow: { color: 'rgba(0,0,0,0.45)', blur: 8, x: 0, y: 3 },
+      type: 'circle', cx, cy, r: T.r, fill: T.gold, stroke: T.rim.color, lineWidth: T.rim.width,
       gt: { type: 'timer', label: String(t.seconds), area: 'timer', seat: t.seat, index: 0 },
     });
-    this.redFace(cx, cy, R - 8, t.seconds);
-    // 朝那家的黃色箭頭
+    const stops = T.faceShade.map(([r, red]) => [r / T.face, `rgb(${red},0,${red > 200 ? 2 : 1})`]);
+    this.push({ type: 'circle', cx, cy, r: T.face, fill: { kind: 'radial', x0: cx, y0: cy, r0: 0, x1: cx, y1: cy, r1: T.face, stops } });
+    this.text(cx, cy + T.digit.dy, String(t.seconds), { size: T.digit.size, weight: 'bold', family: 'num', align: 'center', color: '#ffffff' });
     const position = this.positionOf(t.seat);
     const dir = /** @type {const} */ (['down', 'right', 'up', 'left'])[position];
     const [dx, dy] = [[0, 1], [1, 0], [0, -1], [-1, 0]][position];
-    this.push({ type: 'triangle', cx: cx + dx * (R + 24), cy: cy + dy * (R + 24), size: 36, dir, fill: '#ffd23a', stroke: '#c98a00' });
+    const A = T.arrow;
+    const shift = -A.bob * (1 - Math.max(0, Math.min(1, this.ui.arrowBob ?? 1)));
+    /** 沿那家方向 d、側向 side 的點 @param {number} d @param {number} side */
+    const at = (d, side) => [cx + dx * (d + shift) - dy * side, cy + dy * (d + shift) + dx * side];
+    this.push({
+      type: 'polygon', dir, points: [at(A.base, -A.half), at(A.tip, 0), at(A.base, A.half)], radius: A.radii,
+      fill: T.gold, stroke: A.stroke, lineWidth: A.line,
+    });
   }
 
   /**
@@ -1646,17 +1656,6 @@ class SceneBuilder {
       fill: { kind: 'radial', x0: cx, y0: cy, r0: 0, x1: cx, y1: cy, r1: f, stops: [[0, '#e50003'], [0.69, '#df0002'], [0.79, '#d20002'], [0.85, '#c60002'], [0.92, '#b80002'], [0.95, '#aa0002'], [1, '#a00002']] },
     });
     this.text(cx, cy + C.digit.dy, String(t.seconds), { size: C.digit.size, weight: 'bold', family: 'num', align: 'center', color: '#ffffff', stroke: 'rgba(110,0,0,0.35)', strokeWidth: 1.5 });
-  }
-
-  /** 倒數的紅色圓面與白色數字 @param {number} cx @param {number} cy @param {number} r @param {number} seconds */
-  redFace(cx, cy, r, seconds) {
-    this.push({
-      type: 'circle', cx, cy, r,
-      // 影片的紅底是很純的紅 (230,0,3)，沒有亮點，只有外緣往內約 6 px 漸暗（26 px 處 (213,1,2)、29 px 處 (182,2,0)）
-      fill: { kind: 'radial', x0: cx, y0: cy, r0: 0, x1: cx, y1: cy, r1: r, stops: [[0, '#e60103'], [0.78, '#e40103'], [0.9, '#d40002'], [1, '#b40001']] },
-      stroke: '#8a0a0e', lineWidth: 1.5,
-    });
-    this.text(cx, cy + 2, String(seconds), { size: 38, weight: 'bold', align: 'center', color: '#ffffff', stroke: 'rgba(120,0,0,0.45)', strokeWidth: 2 });
   }
 
   // ── 吃碰槓聽的喊聲、聽牌圓章 ──────────────────────────────────────

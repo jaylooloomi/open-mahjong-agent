@@ -133,7 +133,8 @@ export function wallStacksShown(ui) {
   // 影片第四局牌牆比第一輪配牌晚開始長（配牌在玩家資訊面板後面），第四輪配牌那一格才長滿：配牌時照樣照時間長
   if (!intro) return 18;
   const I = introSpec(ui);
-  if (intro.rel < I.wallAt) return 0;
+  // 劇本 wallFirst：最先那 2 墩比之後每一步早出來（影片第六局第 30833 格就露出 2 墩，第 30839 格起才每 3 格多 2 墩）
+  if (intro.rel < I.wallAt) return I.wallFirst != null && intro.rel >= I.wallFirst ? 2 : 0;
   return Math.min(18, 2 + 2 * Math.floor((intro.rel - I.wallAt) / I.wallStep + 1e-9));
 }
 

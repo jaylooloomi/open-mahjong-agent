@@ -224,10 +224,14 @@ export function paintItem(ctx, item, tiles, ps = 1) {
     case 'polygon': {
       const pts = /** @type {Array<[number, number]>} */ (item.points ?? []);
       if (pts.length < 3) break;
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (const [x, y] of pts.slice(1)) ctx.lineTo(x, y);
-      ctx.closePath();
+      // radius：角畫成圓角，一個數字是每個角一樣，陣列是各角的半徑（別家倒數的箭頭）
+      if (item.radius) roundedPolygon(ctx, pts, Array.isArray(item.radius) ? item.radius : pts.map(() => item.radius));
+      else {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (const [x, y] of pts.slice(1)) ctx.lineTo(x, y);
+        ctx.closePath();
+      }
       ctx.lineJoin = 'round';
       fillAndStroke(ctx, item, ps);
       break;

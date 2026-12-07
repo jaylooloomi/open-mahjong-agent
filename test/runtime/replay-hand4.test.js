@@ -35,7 +35,7 @@ test('暗槓七筒：第 23125 格四張七筒變成副露、剩餘張數 30；�
     assert.equal(f.observation.request, null, '還沒輪到出牌');
     assert.equal(f.ui.handIdle, false, `第 ${k} 格手牌維持亮的`);
   }
-  // 倒數之前已經走完：新的鬧鐘（3）從槓的那一格晚 2 格照 alarmFadeIn 淡入，補到牌之前就開始
+  // 倒數之前已經走完：新的鬧鐘（3）從槓的那一格晚 2 格照 claimAlarmFadeIn 淡入，補到牌之前就開始
   for (const k of [23125, 23128]) assert.equal(at(k).ui.turnTimer, null, `第 ${k} 格還沒有鬧鐘`);
   const fading = at(23130).ui.turnTimer;
   assert.ok(fading && fading.seconds === 3 && Math.abs(fading.appear - 0.23) < 0.01, '第 23130 格淡入到 0.23');
@@ -81,21 +81,25 @@ test('倒數走完還沒出手：鬧鐘換成 0，0.022 秒後起 0.19 秒淡掉
   assert.equal(REPLAY_TIMING.zeroFade, 0.19);
 });
 
-test('鬧鐘淡入：每局第一手與可以吃的提示，正中的鬧鐘第 2 格起淡入、第 13 格全亮，淡入前手牌上方也沒有倒數；平常摸牌是當格整個出現', () => {
+test('鬧鐘淡入：每局第一手與可以吃的提示，正中的鬧鐘第 2 格起等速淡入、第 13 格全亮，淡入前手牌上方也沒有倒數；平常摸牌是當格整個出現', () => {
+  // 影片逐格量整個鬧鐘（第 19459、20753、22035 格起）：第 2、4、6、9、12 格約 0.08、0.22、0.40、0.65、0.91
+  const video = [[2, 0.08], [4, 0.22], [6, 0.4], [9, 0.65], [12, 0.91]];
   for (const prompt of [18768, 19459, 20753, 22035]) {
     for (const k of [prompt, prompt + 1]) {
       assert.equal(at(k).ui.timer, null, `第 ${k} 格還沒有鬧鐘`);
       assert.equal(at(k).ui.turnTimer, null);
     }
-    const early = at(prompt + 2).ui.timer;
-    assert.ok(early && Math.abs(early.appear - 0.12) < 0.02, `第 ${prompt + 2} 格剛開始淡入`);
-    assert.ok(Math.abs(at(prompt + 6).ui.timer.appear - 0.48) < 0.03, '第 6 格約一半');
+    for (const [d, a] of video) {
+      const clock = at(prompt + d).ui.timer;
+      assert.ok(clock && Math.abs(clock.appear - a) < 0.03, `第 ${prompt + d} 格 ${clock?.appear}（影片 ${a}）`);
+    }
     assert.equal(at(prompt + 13).ui.timer.appear, undefined, '第 13 格全亮');
     assert.equal(at(prompt + 13).ui.timer.seconds, 3);
   }
   // 淡入中的鬧鐘整個照不透明度畫
   const items = buildScene(at(19459 + 6)).items.filter((it) => it.type === 'text' && /** @type {any} */ (it).text === '3');
-  assert.ok(items.length > 0 && items.every((it) => Math.abs((/** @type {any} */ (it).alpha ?? 1) - 0.48) < 0.03));
+  const shown = at(19459 + 6).ui.timer.appear;
+  assert.ok(items.length > 0 && items.every((it) => Math.abs((/** @type {any} */ (it).alpha ?? 1) - shown) < 1e-9));
   // 你摸二筒（321.951）：當格就是整個鬧鐘
   assert.equal(at(19224).ui.timer?.seconds, 3);
   assert.equal(at(19224).ui.timer?.appear, undefined);

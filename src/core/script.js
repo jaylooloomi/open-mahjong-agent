@@ -53,6 +53,16 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  *                                      沒寫照 REPLAY_TIMING.claimSlide，影片少數幾次中間那一格走得不一樣）
  * @property {number[]} [closePath]     你打牌之後手牌合攏、摸到的那張插回去逐格走到幾成（打出那一格是第 0 格，最後一格是 1；
  *                                      沒寫照 REPLAY_TIMING 的 closeFrom–closeTo 等速，影片少數幾次一大一小地走）
+ * @property {PutBack} [putBack]        打這張之前先拿起另一張、拖一下又放回手牌（影片第六局打東風之前先拿起南風）
+ */
+
+/**
+ * 你先拿起來又放回去的那張牌（量自影片第六局第 34782–34839 格）。
+ * @typedef {Object} PutBack
+ * @property {string} tile                         那張牌（手上只有一張那種牌）
+ * @property {Array<[number, number, number]>} path  逐格追到的牌中心 [時間, x, y]：第一點拿起，之後照直線走；
+ *                                                最後幾點是放開之後飛回手牌的路，最後一點的下一格牌回到手牌裡
+ * @property {number} release                      放開的時間（牌河裡同種牌的淺青色這一格消失，手牌的空位從這時開始合攏）
  */
 
 /**
@@ -121,6 +131,15 @@ export function scriptSteps(script) {
       ...(Array.isArray(rawMotion.dragPath)
         ? { dragPath: rawMotion.dragPath.map((/** @type {any} */ p) => (Array.isArray(p) ? [snap(p[0]), p[1], p[2]] : p)) }
         : {}),
+      ...(rawMotion.putBack && Array.isArray(rawMotion.putBack.path)
+        ? {
+          putBack: {
+            ...rawMotion.putBack,
+            path: rawMotion.putBack.path.map((/** @type {any} */ p) => (Array.isArray(p) ? [snap(p[0]), p[1], p[2]] : p)),
+            release: Number.isFinite(rawMotion.putBack.release) ? snap(rawMotion.putBack.release) : rawMotion.putBack.release,
+          },
+        }
+        : {}),
     };
     if (motion?.dragPath !== undefined) {
       const path = /** @type {any} */ (motion.dragPath);
@@ -129,6 +148,18 @@ export function scriptSteps(script) {
         && path.every((/** @type {any} */ p, /** @type {number} */ k) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) && (k === 0 || p[0] > path[k - 1][0]))
         && path[path.length - 1][0] < t;
       if (!ok) throw new RangeError(`劇本第 ${index} 步拖牌的逐格位置要寫 [時間, x, y]，時間遞增、都在打出之前`);
+    }
+    if (motion?.putBack !== undefined) {
+      const back = /** @type {any} */ (motion.putBack);
+      if (verb !== 'discard' && verb !== 'discardReady') throw new RangeError(`劇本第 ${index} 步只有打牌之前才能拿起又放回`);
+      const path = back?.path;
+      const ok = typeof back?.tile === 'string' && Array.isArray(path) && path.length > 1
+        && path.every((/** @type {any} */ p, /** @type {number} */ k) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) && (k === 0 || p[0] > path[k - 1][0]))
+        && Number.isFinite(back.release) && back.release > path[0][0] && back.release <= path[path.length - 1][0];
+      if (!ok) throw new RangeError(`劇本第 ${index} 步拿起又放回要寫 tile、path（[時間, x, y]，時間遞增）與 path 範圍內的 release`);
+      parseKinds(back.tile);
+      const first = motion.dragPath?.[0]?.[0] ?? motion.pick ?? t;
+      if (!(path[path.length - 1][0] < first)) throw new RangeError(`劇本第 ${index} 步拿起又放回要在拿起要打的那張之前放回去`);
     }
     if (motion && (motion.pick !== undefined && !(motion.pick < t))) throw new RangeError(`劇本第 ${index} 步拖牌時間要在打出之前`);
     if (motion && (motion.press !== undefined && !(motion.press < t))) throw new RangeError(`劇本第 ${index} 步按聽的時間要在打出之前`);
