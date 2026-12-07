@@ -220,7 +220,8 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * 以下只有劇本重播（runtime/replay.js）才有：
  * @property {number} [time]               影片秒數
  * @property {'intro'|'play'|'winGrab'|'winText'|'winShow'|'winPush'|'winCutIn'|'settlement'|'reveal'} [stage]  重播進行到哪一段
- * @property {{seat:number, seconds:number, shake?:number|null, appear?:number}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）；shake、appear 同 timer
+ * @property {{seat:number, seconds:number, shake?:number|null, appear?:number, fade?:number|null}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）；shake、appear 同 timer；
+ *   別家倒數走完還沒出手時 seconds 是 0、fade 是淡掉的進度（0 → 1）
  * @property {{seat:number, tile:number, age:number, from?:[number, number]|null, flyIn?:number, flyOut?:number|null}|null} [discardPop]
  *   剛打出的牌放大在出牌那家旁邊：from 出現的位置，flyIn 從那裡飛到放大圈位置的進度（0..1），
  *   flyOut 飛回牌河的進度（0..1；還沒開始飛是 null）
@@ -249,6 +250,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {{k:number, from:Record<number, number>}|null} [sort]  補花理牌：你的牌從配牌的槽位（from，16 起是右邊另放的位置）滑到理好的位置的進度
  * @property {number} [clear]  全開看牌之後淡成空桌的進度（0..1；1 = 只剩空桌）
  * @property {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number, ghost?:boolean}|null} [stickers]  某家傳的貼圖（三張一組直排；淡入、淡出的秒數；ghost：收起後留下的半透明殘影）
+ * @property {{alpha:number}|null} [statusPanel]  牌局中途按「戰況」打開的四家資料面板（alpha：淡入淡出的不透明度）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）

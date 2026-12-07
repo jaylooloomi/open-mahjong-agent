@@ -36,8 +36,9 @@ const DOTS = Object.freeze({
   6: [[0.27, 0.17, 'G', 0.193], [0.73, 0.17, 'G', 0.193], [0.27, 0.51, 'R', 0.193], [0.73, 0.51, 'R', 0.193], [0.27, 0.848, 'R', 0.193], [0.73, 0.848, 'R', 0.193]],
   7: [[0.21, 0.153, 'G', 0.16], [0.5, 0.235, 'G', 0.16], [0.79, 0.317, 'G', 0.16], [0.308, 0.576, 'R', 0.16], [0.692, 0.576, 'R', 0.16], [0.308, 0.878, 'R', 0.16], [0.692, 0.878, 'R', 0.16]],
   8: [0.117, 0.372, 0.627, 0.882].flatMap((v) => /** @type {Array<[number, number, 'K', number]>} */ ([[0.316, v, 'K', 0.158], [0.684, v, 'K', 0.158]])),
-  // 九筒量自牌河：三排三列排滿，幾乎相接
-  9: [[0.202, 'G'], [0.5, 'R'], [0.798, 'K']].flatMap(([v, k]) => [0.161, 0.5, 0.839].map((u) => /** @type {[number, number, 'K'|'R'|'G', number]} */ ([u, /** @type {number} */ (v), /** @type {'K'|'R'|'G'} */ (k), 0.169]))),
+  // 九筒（第五局手牌第 24690、24720、25100 格）：三排分得比牌河開（圓心 y 599.5、626.5、652.5，手牌 556..669），
+  // 每顆小一點（直徑 17.5–18）；三列的間距 20.5 同牌河
+  9: [[0.156, 'G'], [0.513, 'R'], [0.85, 'K']].flatMap(([v, k]) => [0.161, 0.5, 0.839].map((u) => /** @type {[number, number, 'K'|'R'|'G', number]} */ ([u, /** @type {number} */ (v), /** @type {'K'|'R'|'G'} */ (k), 0.148]))),
 });
 
 /**
@@ -56,11 +57,13 @@ const POP_DOTS = Object.freeze({
 const POP_DOT_SQUASH = 0.95;
 /**
  * 平放的牌（牌河、副露）上的筒子，跟手牌排法不同的點數。七筒量自影片第四局 389.5 秒暗槓疊上去的那張
- * （還原上下壓扁之前的位置）：紅的四顆同手牌，綠的那排比手牌分得開（u 0.151、0.494、0.83）。
+ * （還原上下壓扁之前的位置）：紅的四顆同手牌，綠的那排比手牌分得開（u 0.151、0.494、0.83）。九筒量自牌河。
  * @type {Readonly<Record<number, ReadonlyArray<[number, number, 'K'|'R'|'G', number]>>>}
  */
 const FLAT_DOTS = Object.freeze({
   7: [[0.151, 0.138, 'G', 0.16], [0.494, 0.222, 'G', 0.16], [0.83, 0.308, 'G', 0.16], [0.308, 0.576, 'R', 0.16], [0.692, 0.576, 'R', 0.16], [0.308, 0.878, 'R', 0.16], [0.692, 0.878, 'R', 0.16]],
+  // 九筒量自牌河：三排三列排滿，幾乎相接
+  9: [[0.202, 'G'], [0.5, 'R'], [0.798, 'K']].flatMap(([v, k]) => [0.161, 0.5, 0.839].map((u) => /** @type {[number, number, 'K'|'R'|'G', number]} */ ([u, /** @type {number} */ (v), /** @type {'K'|'R'|'G'} */ (k), 0.169]))),
 });
 /** 平放的牌（牌河、副露）上一筒的大圓：影片是扁的橢圓（上家牌河 33.0 起：寬 28、高 22），手牌上才是正圓 */
 const FLAT_BIG_DOT_SQUASH = 0.79;
@@ -110,6 +113,15 @@ const STICKS = Object.freeze({
   // 九條量自牌河：三列比六條分得開；竹節跟七條一樣細、每根三環，上中下三根頭尾相接
   // （第四局 356.701 對家打的九條放大圈：圈外徑約 10.5 px，綠的一行從 y 160 連到 253）
   9: [[0.02, 0.34], [0.34, 0.66], [0.66, 0.98]].flatMap((span) => row3(span, ['G', 'R', 'K'], [0.155, 0.5, 0.845])),
+});
+/**
+ * 放大圈裡跟手牌排法不同的條子。六條量自第五局 449.85 秒你打的六條放大圈（牌面 80×104，第 26869 格）：
+ * 三列的位置同手牌，但兩排竹節都短一點、上下留白（黑的 y 476–517、綠的 524–567；照手牌的排法會畫到 471–573，
+ * 蓋到放大圈下緣）。手牌裡的六條照舊（第 26830 格逐列比過，差 1–2 px）。
+ * @type {Readonly<Record<number, ReadonlyArray<StickSpec>>>}
+ */
+const POP_STICKS = Object.freeze({
+  6: [...row3([0.025, 0.464], ['K', 'K', 'K']), ...row3([0.521, 0.979], ['G', 'G', 'G'])],
 });
 
 /**
@@ -335,6 +347,12 @@ const MAN_LAYOUT = Object.freeze({
   tile: Object.freeze({ num: [0.52, 0.222, 0.56, 0.41], man: [0.545, 0.755, 0.53, 0.53] }),
   pop: Object.freeze({ num: [0.54, 0.245, 0.56, 0.44], man: [0.535, 0.764, 0.606, 0.497] }),
 });
+/**
+ * 萬子數目字個別的高度（照「六」的字框縮放之後再乘，中心不動）：影片的八比楷書扁——手牌第 24720 格墨框 35×19、
+ * 第五局上家八萬的放大圈（第 25795 格）45×24，照六的字框畫是 36×25、41×32（同一格的四、六、九只差 1–3 px）。
+ * @type {Readonly<Record<number, number>>}
+ */
+const NUMERAL_HEIGHT = Object.freeze({ 7: 0.76 });
 
 /**
  * 在 (0,0,w,h) 的圖案框內畫出牌種圖案（圖案框是牌面扣掉上緣斜面與四周留白的範圍）。
@@ -351,12 +369,12 @@ export function paintFace(c, kind, w, h, layout = 'tile') {
   if (kind < 9) {
     // 外框、墨量與重心量自影片
     const M = MAN_LAYOUT[layout === 'pop' ? 'pop' : 'tile'];
-    brush(c, NUMERALS[kind], w * M.num[0], h * M.num[1], w * M.num[2], h * M.num[3], INK.black, 1.2, { fit: '六' });
+    brush(c, NUMERALS[kind], w * M.num[0], h * M.num[1], w * M.num[2], h * M.num[3] * (NUMERAL_HEIGHT[kind] ?? 1), INK.black, 1.2, { fit: '六' });
     brush(c, '萬', w * M.man[0], h * M.man[1], w * M.man[2], h * M.man[3], INK.red, 2);
   } else if (kind < 18) {
     paintDots(c, kind - 8, w, h, layout);
   } else if (kind < 27) {
-    paintBamboo(c, kind - 17, w, h);
+    paintBamboo(c, kind - 17, w, h, layout);
   } else if (kind < 33) {
     const name = NAMES[kind];
     const [bw, bh, weight, cu, cv] = (layout === 'pop' && POP_HONOR_BOX[name]) || HONOR_BOX[name] || [0.75, 0.62, 3, 0.5, 0.5];
@@ -442,7 +460,7 @@ function paintDots(c, /** @type {number} */ rank, /** @type {number} */ w, /** @
 }
 
 /** @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} c */
-function paintBamboo(c, /** @type {number} */ rank, /** @type {number} */ w, /** @type {number} */ h) {
+function paintBamboo(c, /** @type {number} */ rank, /** @type {number} */ w, /** @type {number} */ h, /** @type {'tile'|'pop'|'flat'} */ layout = 'tile') {
   const S = baseSize(w, h);
   if (rank === 1) {
     bird(c, w, h, S);
@@ -450,7 +468,8 @@ function paintBamboo(c, /** @type {number} */ rank, /** @type {number} */ w, /**
   }
   // 竹節粗細：七條、九條最細（影片 80×104 放大圈裡 10.5 px）、八條最粗（15 px），其他 0.19
   const sw = S * (STICK_WIDTH[rank] ?? 0.19);
-  for (const [u0, v0, u1, v1, k] of STICKS[rank]) chain(c, w * u0, h * v0, w * u1, h * v1, sw, COLORS[k]);
+  const sticks = (layout === 'pop' && POP_STICKS[rank]) || STICKS[rank];
+  for (const [u0, v0, u1, v1, k] of sticks) chain(c, w * u0, h * v0, w * u1, h * v1, sw, COLORS[k]);
 }
 
 /**
@@ -551,8 +570,9 @@ export class TilePainter {
 
   /**
    * @param {CanvasRenderingContext2D} ctx
-   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, downFace?:number, faceTop?:number, glyph?:{squash:number, dy:number}, dim?:boolean|'idle'|'idleDim', outline?:string, rotation?:number, faceTurn?:boolean, gold?:boolean}} item
-   *   faceTurn：平放牌的圖案倒過來（朝對面）；gold：平放牌的牌面乘成金色（全開看牌時你聽的牌）；downFace：蓋著的牌近端牌側白色牌身的高度
+   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, downFace?:number, faceTop?:number, glyph?:{squash:number, dy:number}, faceAs?:{w:number, h:number, edge:number}, dim?:boolean|'idle'|'idleDim', outline?:string, rotation?:number, faceTurn?:boolean, gold?:boolean}} item
+   *   faceTurn：平放牌的圖案倒過來（朝對面）；gold：平放牌的牌面乘成金色（全開看牌時你聽的牌）；downFace：蓋著的牌近端牌側白色牌身的高度；
+   *   faceAs：立牌的圖案照 w×h（上緣 edge）那種立牌的大小畫，對齊牌中心（拖著的牌）
    */
   draw(ctx, item) {
     if (item.style === 'slat') {
@@ -697,6 +717,17 @@ export class TilePainter {
     ctx.fillStyle = 'rgba(255,255,255,0.95)';
     ctx.fillRect(x, y + edge + bevel, w, Math.max(0.8, h * 0.012));
     this.sideShade(ctx, x, y + edge, w, body);
+    const as = item.faceAs;
+    if (as) {
+      // 圖案照另一種大小的立牌畫、對牌中心的位置也照那張（拖著的牌比手牌大，影片的圖案跟手牌一樣大：
+      // 第五局一筒的大圓手牌、拖著都是 60 px，圓心都在牌中心下方約 14 px）
+      const ab = as.h - as.edge;
+      const fw = as.w * 0.94;
+      const fh = ab * 0.74;
+      const dy = as.edge + ab * 0.215 + fh / 2 - as.h / 2;
+      this.face(ctx, item.kind, x + (w - fw) / 2, y + h / 2 + dy - fh / 2, fw, fh);
+      return;
+    }
     this.face(ctx, item.kind, x + w * 0.03, y + edge + body * 0.215, w * 0.94, body * 0.74);
   }
 

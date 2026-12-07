@@ -13,7 +13,7 @@ import { LABELS, NAMES, WIND_NAMES, kindOf } from '../core/tiles.js';
 import { wallStacks } from '../core/wall.js';
 import * as L from './layout.js';
 import { SEAT_LOOKS, THEME } from './theme.js';
-import { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, wallStacksShown } from './intro-scenes.js';
+import { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, statusPanel, wallStacksShown } from './intro-scenes.js';
 import { stickerColumn } from './stickers.js';
 import { redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } from './win-scenes.js';
 
@@ -21,7 +21,6 @@ import { redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } fr
 /** @typedef {import('../core/contracts.js').Observation} Observation */
 /** @typedef {import('../core/contracts.js').UiState} UiState */
 /** @typedef {import('../core/contracts.js').SeatView} SeatView */
-/** @typedef {import('../core/contracts.js').MeldView} MeldView */
 /** @typedef {import('../core/contracts.js').HitTarget} HitTarget */
 /** @typedef {import('../core/contracts.js').HandResult} HandResult */
 
@@ -29,6 +28,7 @@ import { redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } fr
  * @typedef {{type:string, label:string, area:string, seat:number|null, index:number, enabled?:boolean, reserved?:number}} GroundTruthTag
  *   reserved：牌牆那一墩有幾張是留牌（只有 type = 'wall' 有）
  * @typedef {{[key:string]: any, type:string, gt?:GroundTruthTag}} SceneItem
+ *   type 'layer'（alpha）…'layerEnd'：中間的東西先畫在另一層，收層時整層乘 alpha 貼回來（多層疊的字整塊一起淡）
  * @typedef {({shape:'rect', x:number, y:number, w:number, h:number} | {shape:'circle', cx:number, cy:number, r:number}) & {target: HitTarget}} HitRegion
  * @typedef {{width:number, height:number, items:SceneItem[], hits:HitRegion[]}} Scene
  * @typedef {{x:number, y:number, w:number, h:number}} Rect
@@ -228,11 +228,11 @@ class SceneBuilder {
     this.dealerMarker();
     this.plates();
     this.readyBadges();
+    this.opponentMelds();
     this.flowers({ mine: false });
     this.rivers();
     this.flowers({ mine: true });
     this.racks();
-    this.activeLine();
     this.actionBar();
     // 倒數畫在提示列後面：影片裡桌面正中的鬧鐘疊在提示列上緣那片漸暗的上面，沒有被壓暗
     this.timer();
@@ -246,10 +246,16 @@ class SceneBuilder {
     }
     // 喊聲大字蓋在手牌上面（影片：你碰的金色筆刷、你聽的青綠筆刷圈都蓋到手牌上緣：第一局 45.5、第三局 227.5、278.8 秒）
     this.callout();
+    // 戰況面板（影片第五局）：倒數、手牌與左邊的貼圖都在面板底下，出牌放大圈蓋在面板上面
+    const panel = this.ui.statusPanel != null;
+    if (panel) {
+      stickerColumn(this);
+      statusPanel(this);
+    }
     // 出牌放大圈蓋在手牌與喊聲大字上面（影片：你打出的那張放大在手牌上緣；聽牌打出的那張蓋在聽字上面）
     this.claimSpotlight();
     this.waitPreview();
-    stickerColumn(this);
+    if (!panel) stickerColumn(this);
     winOverlay(this);
     introOverlay(this);
     this.chatBubbles();
@@ -341,9 +347,10 @@ class SceneBuilder {
    * @param {Rect} r
    * @param {number|null} id 實體牌 id；null = 看不到
    * @param {string} style stand | flat | back（左右牌架看不到的牌另用 slat()）
-   * @param {{edge?:number, front?:number, downFace?:number, faceTop?:number, glyph?:{squash:number, dy:number}, area:string, seat?:number|null, index?:number, faceDown?:boolean, dim?:boolean|'idle'|'idleDim', tint?:string, outline?:string|null, rotation?:number, faceTurn?:boolean, gold?:boolean}} o
+   * @param {{edge?:number, front?:number, downFace?:number, faceTop?:number, glyph?:{squash:number, dy:number}, faceAs?:{w:number, h:number, edge:number}, area:string, seat?:number|null, index?:number, faceDown?:boolean, dim?:boolean|'idle'|'idleDim', tint?:string, outline?:string|null, rotation?:number, faceTurn?:boolean, gold?:boolean}} o
    *   faceTurn：平放牌的圖案倒過來（對家擺在自己面前的牌，圖案朝向他）；tint：整張牌蓋一層顏色；gold：牌面乘成金色；
-   *   front、faceTop：平放牌的前緣高度、圖案框往下讓出的 px（見 TilePainter.flatBody）；glyph：圖案以牌頂為準上下壓扁 squash、再往下 dy px
+   *   front、faceTop：平放牌的前緣高度、圖案框往下讓出的 px（見 TilePainter.flatBody）；glyph：圖案以牌頂為準上下壓扁 squash、再往下 dy px；
+   *   faceAs：立牌的圖案照另一種大小的立牌畫（拖著的牌，見 TilePainter.standBody）
    */
   tile(r, id, style, o) {
     const faceUp = id != null && !o.faceDown;
@@ -354,6 +361,7 @@ class SceneBuilder {
     if (o.downFace) item.downFace = o.downFace;
     if (o.faceTop) item.faceTop = o.faceTop;
     if (o.glyph) item.glyph = o.glyph;
+    if (o.faceAs) item.faceAs = o.faceAs;
     if (faceUp) item.tileId = id;
     if (o.dim) item.dim = o.dim;
     if (o.tint) item.tint = o.tint;
@@ -724,12 +732,6 @@ class SceneBuilder {
     }
   }
 
-  activeLine() {
-    const me = this.seatAt(0);
-    if (!me || this.active !== me.seat) return;
-    this.push({ type: 'rect', x: 7, y: 551, w: L.HAND.extraX + L.HAND.tileW - 7, h: 3, fill: THEME.accent.mint, alpha: 0.75 });
-  }
-
   // ── 牌河 ──────────────────────────────────────────────────────────
 
   rivers() {
@@ -871,8 +873,39 @@ class SceneBuilder {
     const start = introOf(this.ui) && seat.melds.length === 0 ? 1 : 17 - main.length;
     main.forEach((id, j) => specs.push(this.topRackSpec(start + j, id, j)));
     if (hasExtra) specs.push(this.topRackSpec(17, extra, main.length));
-    seat.melds.forEach((meld, k) => specs.push(...this.topMeldSpecs(k, meld)));
     for (const s of specs) this.tile(s.rect, s.id, s.style, { edge: 5, area: s.area, seat: seat.seat, index: s.index, faceDown: s.faceDown });
+  }
+
+  /**
+   * 別家的副露（L.MELD_STRIP），比別家的花、牌河、牌架早畫：影片對家的花疊在副露下緣上、下家的花蓋到副露朝桌心那一面；
+   * 上家的副露在遠端、暗手接在後面（近的蓋住遠的），下家的暗手在遠端、跟副露之間空著。
+   * 攤牌時左右兩家的副露跟攤開的牌一起畫（laidRack），對家的副露留在原位。
+   */
+  opponentMelds() {
+    for (const position of [L.POSITION.TOP, L.POSITION.LEFT, L.POSITION.RIGHT]) {
+      const seat = this.seatAt(position);
+      if (!seat || seat.melds.length === 0) continue;
+      if (position === L.POSITION.TOP) this.topMelds(seat);
+      else if (!(this.obs.result && Array.isArray(seat.hand))) this.sideMelds(position, seat);
+    }
+  }
+
+  /**
+   * 對家的副露：平躺一排靠右（L.MELD_STRIP.top），圖案朝對家；槓的第四張疊在中間那張上面，最後畫。
+   * @param {SeatView} seat
+   */
+  topMelds(seat) {
+    const G = L.MELD_STRIP.top;
+    seat.melds.forEach((meld, k) => {
+      const concealedKong = meld.type === 'kong' && meld.kong === 'concealed';
+      const count = meld.type === 'kong' ? 4 : 3;
+      for (let j = 0; j < count; j++) {
+        // 暗槓蓋著的是底下三張，疊上去的那張照牌面
+        this.tile(L.topMeldRect(k, j), meld.tiles[j] ?? null, 'flat', {
+          edge: G.edge, area: 'meld', seat: seat.seat, index: k * 4 + j, faceDown: concealedKong && j < 3, faceTurn: true,
+        });
+      }
+    });
   }
 
   /**
@@ -896,11 +929,11 @@ class SceneBuilder {
     if (position === L.POSITION.TOP) {
       const G = L.LAID.top;
       const rect = (/** @type {number} */ x) => ({ x, y: G.y, w: G.w, h: G.h + G.edge });
-      main.forEach((id, j) => this.tile(rect(G.right - G.dx * (j + 1)), id, 'flat', { ...o(j), edge: G.edge, faceTurn: true }));
+      // 副露留在牌局中的位置（靠右），攤開的手牌靠到副露左邊、隔 10（同牌局中暗手與副露之間）；沒有副露時靠右到 794
+      const melds = seat.melds.length;
+      const right = melds ? L.topMeldRect(melds - 1, 2).x - 10 : G.right;
+      main.forEach((id, j) => this.tile(rect(right - G.dx * (j + 1)), id, 'flat', { ...o(j), edge: G.edge, faceTurn: true }));
       if (extra != null) this.tile(rect(G.extraX), extra, 'flat', { ...o(main.length), edge: G.edge, faceTurn: true });
-      seat.melds.forEach((meld, k) => {
-        for (const s of this.topMeldSpecs(k, meld)) this.tile(s.rect, s.id, s.style, { edge: 5, area: s.area, seat: seat.seat, index: s.index, faceDown: s.faceDown });
-      });
       return;
     }
     const left = position === L.POSITION.LEFT;
@@ -963,21 +996,8 @@ class SceneBuilder {
   }
 
   /**
-   * @param {number} k
-   * @param {MeldView} meld
-   */
-  topMeldSpecs(k, meld) {
-    const isKong = meld.type === 'kong';
-    const concealedKong = isKong && meld.kong === 'concealed';
-    const xs = [2, 1, 0].map((j) => L.rackSlot(L.POSITION.TOP, 3 * k + j).x);
-    const out = xs.map((x, j) => ({ rect: { x, y: 174, w: 24, h: 38 }, id: meld.tiles[j] ?? null, style: 'flat', area: 'meld', index: k * 4 + j, faceDown: concealedKong }));
-    if (isKong) out.push({ rect: { x: xs[1], y: 162, w: 24, h: 38 }, id: meld.tiles[3] ?? null, style: 'flat', area: 'meld', index: k * 4 + 3, faceDown: false });
-    return out;
-  }
-
-  /**
-   * 左右兩家：看不到的暗手畫成參考畫面那條連續斜帶（一片片米色牌頂＋牌背），
-   * 看得到的暗手與副露側躺在同一條斜帶上（長邊朝桌心）。由遠到近畫，近的蓋住遠的。
+   * 左右兩家的暗手：看不到的畫成參考畫面那條連續斜帶（一片片米色牌頂＋牌背），看得到的側躺在同一條斜帶上（長邊朝桌心）。
+   * 由遠到近畫，近的蓋住遠的。副露另外畫（sideMelds）。
    * @param {number} position
    * @param {SeatView} seat
    */
@@ -993,7 +1013,7 @@ class SceneBuilder {
     /** @type {Array<{z:number, draw:() => void}>} */
     const specs = [];
     // 一排裡最靠近畫面的那張（近端沒有緊鄰的牌）看得到近端那一面
-    const occupied = [...plan.main, ...(plan.extra == null ? [] : [plan.extra]), ...plan.melds.flatMap((u) => [u, u + 1, u + 2])];
+    const occupied = [...plan.main, ...(plan.extra == null ? [] : [plan.extra])];
     const endVisible = (/** @type {number} */ u) => !occupied.some((v) => Math.abs(v - (u + 1)) < 0.01);
     /**
      * @param {number} u
@@ -1012,26 +1032,60 @@ class SceneBuilder {
     };
     main.forEach((id, j) => concealed(plan.main[j], id, j, model.clipY));
     if (plan.extra != null) concealed(plan.extra, extra, main.length, model.extraClipY);
+    specs.sort((a, b) => a.z - b.z);
+    for (const s of specs) s.draw();
+  }
+
+  /**
+   * 牌局中左右兩家的副露：照影片平躺在牌架上（L.MELD_STRIP：上家從遠端、下家從近端一組組排），由遠到近畫。
+   * @param {number} position
+   * @param {SeatView} seat
+   */
+  sideMelds(position, seat) {
+    const left = position === L.POSITION.LEFT;
+    const G = left ? L.MELD_STRIP.left : L.MELD_STRIP.right;
+    /** @type {Array<{z:number, draw:() => void}>} */
+    const specs = [];
     seat.melds.forEach((meld, k) => {
-      const u0 = plan.melds[k];
       const isKong = meld.type === 'kong';
       const faceDown = isKong && meld.kong === 'concealed';
       for (let j = 0; j < 3; j++) {
-        // 該家自己的左→右：左家是遠→近、右家是近→遠
-        const r = L.sideLyingRect(position, left ? u0 + j : u0 + 2 - j);
-        const o = { edge: 3, area: 'meld', seat: seat.seat, index: k * 4 + j, faceDown, rotation };
-        specs.push({ z: r.cy, draw: () => this.tile(r, meld.tiles[j] ?? null, 'flat', o) });
+        // 該家自己的左→右：上家是遠→近、下家是近→遠（meldQuad 已經換好）
+        const q = L.meldQuad(position, k, j);
+        const o = { area: 'meld', seat: seat.seat, index: k * 4 + j, faceDown };
+        specs.push({ z: (q.farOuter[1] + q.nearOuter[1]) / 2, draw: () => this.laidWithBody(q, left, meld.tiles[j] ?? null, o, G.down) });
       }
       if (isKong) {
-        // 槓的第四張疊在中間那張上面，比三張都晚畫
-        const mid = L.sideLyingRect(position, u0 + 1);
-        const r = { ...mid, y: mid.y - mid.h * 0.45 };
-        const o = { edge: 3, area: 'meld', seat: seat.seat, index: k * 4 + 3, rotation };
-        specs.push({ z: L.sideLyingRect(position, u0 + 2).cy + 0.1, draw: () => this.tile(r, meld.tiles[3] ?? null, 'flat', o) });
+        // 槓的第四張疊在中間那張上面（往上一個牌身的厚度），比三張都晚畫
+        const mid = L.meldQuad(position, k, 1);
+        const up = (/** @type {number[]} */ p) => [p[0] - G.down[0], p[1] - G.down[1]];
+        const q = { farOuter: up(mid.farOuter), farInner: up(mid.farInner), nearOuter: up(mid.nearOuter), nearInner: up(mid.nearInner) };
+        const last = L.meldQuad(position, k, left ? 2 : 0);
+        const o = { area: 'meld', seat: seat.seat, index: k * 4 + 3 };
+        specs.push({ z: Math.max(last.nearOuter[1], mid.nearOuter[1]) + 0.1, draw: () => this.laidWithBody(q, left, meld.tiles[3] ?? null, o, G.down) });
       }
     });
     specs.sort((a, b) => a.z - b.z);
     for (const s of specs) s.draw();
+  }
+
+  /**
+   * 一張平躺、看得到牌身的牌（牌局中左右兩家的副露）：先畫朝桌心那一面與近端那一面（上面白色牌身、下面牌背色），再貼牌面。
+   * 近端那一面平常被下一張蓋住，只有組與組之間、最後一張看得到。
+   * @param {{farOuter:number[], farInner:number[], nearOuter:number[], nearInner:number[]}} q
+   * @param {boolean} left
+   * @param {number|null} id
+   * @param {{area:string, seat:number, index:number, faceDown?:boolean}} o
+   * @param {readonly number[]} down 牌面往下到桌面的位移
+   */
+  laidWithBody(q, left, id, o, down) {
+    const at = (/** @type {number[]} */ p, /** @type {number} */ f) => [p[0] + down[0] * f, p[1] + down[1] * f];
+    const share = L.MELD_STRIP.bodyShare;
+    for (const [a, b] of [[q.farInner, q.nearInner], [q.nearOuter, q.nearInner]]) {
+      this.push({ type: 'polygon', points: [a, b, at(b, 1), at(a, 1)], fill: THEME.tile.back });
+      this.push({ type: 'polygon', points: [a, b, at(b, share), at(a, share)], fill: THEME.tile.front[1] });
+    }
+    return this.laidTile(q, left, id, { edge: 0, front: 0, ...o });
   }
 
   /**
@@ -1341,7 +1395,7 @@ class SceneBuilder {
   }
 
   /**
-   * 重播：你拖著要打的那張（跟手牌一樣寬、稍高，見 L.HAND_DRAG），先拿起到原位上方，再移到放開的地方。
+   * 重播：你拖著要打的那張（牌身比手牌大一點、圖案跟手牌一樣大，見 L.HAND_DRAG），先拿起到原位上方，再移到放開的地方。
    * @param {SeatView} seat @param {number|null} slotX 拖起那張原本的 x
    */
   draggedTile(seat, slotX) {
@@ -1353,7 +1407,9 @@ class SceneBuilder {
     const y0 = d.lift ?? D.liftY;
     const cx = x0 + (d.to[0] - x0) * d.move;
     const cy = y0 + (d.to[1] - y0) * d.move;
-    this.tile({ x: cx - H.tileW / 2, y: cy - D.tileH / 2, w: H.tileW, h: D.tileH }, d.tile, 'stand', { edge: D.edge, area: 'drag', seat: seat.seat, index: 0 });
+    this.tile({ x: cx - D.tileW / 2, y: cy - D.tileH / 2, w: D.tileW, h: D.tileH }, d.tile, 'stand', {
+      edge: D.edge, faceAs: { w: H.tileW, h: H.tileH, edge: H.edge }, area: 'drag', seat: seat.seat, index: 0,
+    });
   }
 
   /**
@@ -1466,7 +1522,9 @@ class SceneBuilder {
       const to = this.riverLanding(position, lifted) ?? spot;
       return { cx: lerp(spot.cx, to.cx, pop.flyOut), cy: lerp(spot.cy, to.cy, pop.flyOut), scale: lerp(1, P.endScale, pop.flyOut) };
     }
-    const from = pop.from ? { cx: pop.from[0], cy: pop.from[1] } : spot;
+    // 你打的牌從拖著的牌放開的地方出現（圓盤中心比牌中心高一點，見 L.DISCARD_POP.dropDy）
+    const dy = lifted.seat === this.viewer ? P.dropDy : 0;
+    const from = pop.from ? { cx: pop.from[0], cy: pop.from[1] + dy } : spot;
     const p = pop.flyIn ?? 1;
     return { cx: lerp(from.cx, spot.cx, p), cy: lerp(from.cy, spot.cy, p), scale: lerp(P.startScale, 1, p) };
   }
@@ -1636,6 +1694,9 @@ class SceneBuilder {
     // 字是奶油色字身、橘紅邊、深褐外框（顏色量自影片 45.3、62.3 秒：橘紅邊中位數 (241,97,30)、外框平均 (87,20,5)）
     const k = L.calloutScale(c.age);
     const size = C.size * k;
+    // 收掉時整個字一起淡（影片：外框、橘邊、字身像一張圖一樣變透明，見 L.CALLOUT.fadeOut）：先畫在另一層，整層乘不透明度
+    const opacity = L.calloutOpacity(c.age);
+    if (opacity < 1) this.push({ type: 'layer', alpha: opacity });
     for (const shape of L.calloutBrush(c.age)) this.push({ type: 'polygon', points: shape.map(([x, y]) => [cx + x, cy + y]), fill: C.brush.color });
     const dark = C.outlineColor;
     this.text(cx, cy, label, { size, weight: 900, align: 'center', color: dark, stroke: C.fadeColor, strokeWidth: 2 * C.fade * k });
@@ -1649,6 +1710,7 @@ class SceneBuilder {
     };
     const item = this.text(cx, cy, label, { size, weight: 900, align: 'center', color: fill });
     item.gt = { type: 'callout', label, area: 'callout', seat: c.seat, index: 0 };
+    if (opacity < 1) this.push({ type: 'layerEnd' });
   }
 
   /**

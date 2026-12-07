@@ -172,7 +172,7 @@ export const VIDEO_HAND2 = Object.freeze({
     [154.059, 3, 'draw', '1s'],
     [156.604, 3, 'discard', '1s', { from: [114, 490], out: 156.933 }],
     [157.157, 0, 'draw', 'C'],
-    [159.502, 0, 'discard', '2p', { pick: 159.133, hold: 0.115, lift: 473, liftX: 372.5, move: 0.052, from: [382, 444] }],
+    [159.502, 0, 'discard', '2p', { pick: 159.133, hold: 0.115, lift: 473, liftX: 372.5, move: 0.052, from: [382, 442.5] }],
     [161.193, 1, 'pass'],
     [161.193, 1, 'draw', 'E'],
     [162.550, 1, 'discard', 'E', { from: [874, 258] }],

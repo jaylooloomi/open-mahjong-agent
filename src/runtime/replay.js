@@ -101,6 +101,8 @@ export const REPLAY_TIMING = Object.freeze({
   /**
    * 你的倒數走完（歸零）還沒出手：正中的鬧鐘換成 0，0.022 秒後起 0.19 秒淡掉，提示列留著
    * （影片第四局三次：第 20380、20933、23095 格歸零，之後 1–2 格起淡、第 12–13 格消失）。
+   * 別家的圓盤也一樣（影片前五局五次：第一局第 3059 格、第五局第 28396、28720、29098、29576 格前後歸零，
+   * 逐格量圓盤的不透明度：歸零後第 1、6、11 格約 0.93、0.53、0.09，第 12 格消失；那家先出手的話當格收掉）。
    */
   zeroFadeFrom: 0.022,
   zeroFade: 0.19,
@@ -125,7 +127,11 @@ export const REPLAY_TIMING = Object.freeze({
   cancelPress: 7 / 59.711,
   passBandDelay: 0.6 / 59.711,
   calloutDelay: 0.03,    // 吃碰槓聽的大字：喊的那一刻後 0.03 秒出現（影片碰 44.78→44.81、61.69→61.72）
-  calloutSeconds: 1.0,   // 出現 1 秒（影片碰 44.81–45.80、61.72–62.74）
+  /**
+   * 出現後到淡完（影片碰 44.81、61.72 出現；0.977 秒起整個字等速淡掉，1.142 秒淡完，見 view/layout.js 的 CALLOUT.fadeOut：
+   * 第五局才量到，原本寫 1 秒當格收掉）
+   */
+  calloutSeconds: 1.142,
   /** 聽的大字（含背後的筆刷）：打出那一格起算，第 55 格收起（影片第二局對家 174.340 → 第 10465 格；動畫細節見 READY_CALLOUT） */
   readyCalloutSeconds: 54.5 / 59.711,
   /** 補花的粉紅大字（打牌中摸到花）：摸牌那一格起算，第 56 格（0.938 秒）消失（影片上家 91.39 → 92.33） */
@@ -253,6 +259,7 @@ export function winPhase(age, stages = WIN_STAGES.tsumo) {
  * @property {number|null} lift  拖起後停住時牌中心的 y（null = 預設）
  * @property {number|null} liftX  拖起後停住時牌中心的 x（null = 原位中心）
  * @property {number} move  移到放開位置的秒數
+ * @property {Array<[number, number, number]>|null} dragPath  逐格拖著那張牌的中心 [時間, x, y]（劇本有寫的才有）
  */
 
 /**
@@ -292,6 +299,25 @@ export function alarmAppear(age) {
     }
   }
   return 1;
+}
+
+/**
+ * 逐格拖牌在第 t 秒的牌中心：兩點之間照直線走，第一點之前在第一點、最後一點之後停在最後一點。
+ * @param {Array<[number, number, number]>} path [時間, x, y]… @param {number} t
+ * @returns {[number, number]}
+ */
+export function dragPointAt(path, t) {
+  if (t <= path[0][0]) return [path[0][1], path[0][2]];
+  for (let k = 1; k < path.length; k++) {
+    const [t1, x1, y1] = path[k];
+    if (t < t1) {
+      const [t0, x0, y0] = path[k - 1];
+      const u = (t - t0) / (t1 - t0);
+      return [x0 + (x1 - x0) * u, y0 + (y1 - y0) * u];
+    }
+  }
+  const last = path[path.length - 1];
+  return [last[1], last[2]];
 }
 
 /**
@@ -365,6 +391,16 @@ function coverOthers(obs, viewer) {
       melds: s.melds.map((m) => (m.kong === 'concealed' ? { ...m, tiles: m.tiles.map(() => null) } : m)),
     })),
   };
+}
+
+/**
+ * 牌桌整個被蓋住的時段 [起, 迄]（影片比對不比這幾秒）：戰況面板從開始淡入到消失。
+ * 面板上是四家的名字、稱號、公會與頭像（原創，跟影片不同），牌桌上的計分元素都在面板底下。
+ * @param {{statusPanels?: ReadonlyArray<readonly [number, number, number, number]>}} script
+ * @returns {Array<[number, number]>}
+ */
+export function coveredSpans(script) {
+  return (script.statusPanels ?? []).map(([from, , , gone]) => /** @type {[number, number]} */ ([from, gone]));
 }
 
 /** 不會自己走的時鐘：HumanController 只用來算按鈕，計時由重播依時間算 */
@@ -479,11 +515,12 @@ export class ReplayModel {
     const w = this.snapshots[this.snapshots.length - 1].obs.wall;
     if (w && w.head != null && w.tail != null && w.breakSeat != null && w.breakStack != null) {
       const tiles = hand.wall.tiles;
-      // 牌牆第 i 張偶數在上層：牌頭那墩只剩下層、牌尾（補花從尾端先拿下層）那墩只剩上層
+      // 牌牆第 i 張偶數在上層。兩頭只剩一張的那墩都是下層（從哪一頭拿都先拿上面那張）：
+      // 牌頭那墩剩的本來就是奇數號；牌尾補牌在引擎裡先拿奇數號，剩下的偶數號照影片（第五局下家牌牆外側那一欄）畫成下層
       this.revealWall = wallStacks(/** @type {Required<typeof w>} */ (w)).map((side) => side.map((st) => {
         /** @type {[number|null, number|null]} */
         const pair = [null, null];
-        for (const x of st.tiles) pair[x.wallIndex % 2] = tiles[x.wallIndex];
+        for (const x of st.tiles) pair[st.tiles.length === 1 && x.wallIndex + 1 >= w.tail ? 1 : x.wallIndex % 2] = tiles[x.wallIndex];
         return pair;
       }));
     }
@@ -560,7 +597,14 @@ export class ReplayModel {
       const left = this.secondsLeft(t, turnStart);
       // 只有你的鬧鐘會搖（別家的圓盤翻成 2 也不動：影片第三局下家 217.447）
       const shake = obs.turnSeat === this.viewer ? this.shakeAgeOf(t, turnStart) : null;
-      ui.turnTimer = left > 0 ? countdownOf(obs.turnSeat, left, shake) : null;
+      // 少數幾次別家的圓盤是淡進來的（劇本 timerFades，第五局）
+      const appear = this.timerAppear(turnStart, t);
+      ui.turnTimer = left > 0 && appear > 0 ? { ...countdownOf(obs.turnSeat, left, shake), ...(appear < 1 ? { appear } : {}) } : null;
+      // 別家倒數走完還沒出手：圓盤換成 0，跟你的鬧鐘一樣 0.022 秒後起 0.19 秒淡掉；那家出手就收掉（第五局才量到，見 zeroFade）
+      if (left <= 0 && obs.turnSeat !== this.viewer && appear > 0) {
+        const fade = (t - this.zeroAt(turnStart) - T.zeroFadeFrom) / T.zeroFade;
+        if (fade < 1) ui.turnTimer = { seat: obs.turnSeat, seconds: 0, fade: clamp01(fade) };
+      }
     }
     // 打牌、放棄之後，上一個提示列往右滑出（放棄是放開取消鈕後 0.6 格就滑；
     // 打牌後提示列換回五顆鈕平均排開的樣子再滑，「喊聽牌可增加一台」的說明不跟著滑：影片第三局 269.967）
@@ -659,6 +703,10 @@ export class ReplayModel {
     const stickers = this.stickersAt(t);
     if (stickers) ui.stickers = stickers;
 
+    // 牌局中途按「戰況」打開的四家資料面板
+    const panel = playing ? this.statusPanelAt(t) : null;
+    if (panel !== null) ui.statusPanel = { alpha: panel };
+
     // 自摸之後
     if (phase && obs.result) {
       ui.winSequence = { kind: this.winKind, age: t - /** @type {number} */ (this.winAt), stage: phase.stage, stageAge: phase.stageAge, starts: this.winStarts };
@@ -735,20 +783,29 @@ export class ReplayModel {
       if (t < coming.pick) return;
       const age = t - coming.pick;
       ui.handMotion = { lifted: tile, spread: clamp01(age / T.gapSpread) };
-      if (coming.from) ui.drag = { tile, move: clamp01((age - coming.hold) / coming.move), to: coming.from, lift: coming.lift, liftX: coming.liftX };
+      if (coming.dragPath) {
+        // 逐格拖牌：照劇本的點走（兩點之間照直線），最後一點之後停在那裡
+        const [x, y] = dragPointAt(coming.dragPath, t);
+        ui.drag = { tile, move: 1, to: [x, y], lift: y, liftX: x };
+      } else if (coming.from) {
+        ui.drag = { tile, move: clamp01((age - coming.hold) / coming.move), to: coming.from, lift: coming.lift, liftX: coming.liftX };
+      }
       return;
     }
     // 剛放開：手牌從留空位的樣子合攏，摸到的那張從另放的位置在手牌底下滑進去
+    // （劇本那一步有 closePath 就照寫的逐格進度，打出那一格是第 0 格）
     const snap = this.snapshots[i];
     const done = snap.events.find((e) => e.type === 'discard' && e.seat === this.viewer);
     const age = t - snap.at;
-    if (!done || i === 0 || age >= Math.max(T.closeTo, T.insertTo)) return;
+    const step = snap.steps?.find((s) => (s.verb === 'discard' || s.verb === 'discardReady') && s.seat === this.viewer);
+    const path = step?.motion?.closePath ?? null;
+    if (!done || i === 0 || age >= (path ? path.length / 59.711 : Math.max(T.closeTo, T.insertTo))) return;
     const before = this.snapshots[i - 1].obs.seats[this.viewer];
     if (!Array.isArray(before.hand)) return;
     ui.handMotion = {
-      closing: clamp01((age - T.closeFrom) / (T.closeTo - T.closeFrom)),
+      closing: path ? pathAt(path, age) : clamp01((age - T.closeFrom) / (T.closeTo - T.closeFrom)),
       prevMain: before.hand.slice(), prevExtra: before.drawn ?? null, removed: /** @type {number} */ (done.tile),
-      insert: clamp01((age - T.insertFrom) / (T.insertTo - T.insertFrom)),
+      insert: path ? pathAt(path, age) : clamp01((age - T.insertFrom) / (T.insertTo - T.insertFrom)),
     };
   }
 
@@ -789,6 +846,9 @@ export class ReplayModel {
         if (e.type !== 'discard') continue;
         const step = snap.steps?.find((s) => (s.verb === 'discard' || s.verb === 'discardReady') && s.seat === e.seat);
         const at = snap.at;
+        // 逐格拖牌的：拖起的時間是第一點，放大圈從最後一點出現
+        const drag = step?.motion?.dragPath ?? null;
+        const dropAt = drag ? /** @type {[number, number]} */ ([drag[drag.length - 1][1], drag[drag.length - 1][2]]) : null;
         let outAt = step?.motion?.out ?? at + T.popHold;
         const req = snap.obs.request;
         if (req && req.seat === this.viewer && req.kind !== 'turn' && req.kind !== 'draw') {
@@ -806,8 +866,10 @@ export class ReplayModel {
           claimed = true;
         }
         out.set(/** @type {number} */ (e.seq), {
-          at, from: step?.motion?.from ?? null, outAt, outPath, inPath: step?.motion?.inPath ?? null, endAt, claimed, pick: step?.motion?.pick ?? null,
+          at, from: step?.motion?.from ?? dropAt, outAt, outPath, inPath: step?.motion?.inPath ?? null, endAt, claimed,
+          pick: step?.motion?.pick ?? (drag ? drag[0][0] : null),
           hold: step?.motion?.hold ?? T.dragHold, lift: step?.motion?.lift ?? null, liftX: step?.motion?.liftX ?? null, move: step?.motion?.move ?? T.dragMove,
+          dragPath: drag,
         });
       }
     });
@@ -884,6 +946,45 @@ export class ReplayModel {
       }
     }
     return null;
+  }
+
+  /**
+   * 第 t 秒戰況面板的不透明度（劇本 statusPanels：[開始淡入, 全亮, 開始淡出, 消失]；淡入先快後慢、淡出先慢後快，
+   * 同第二局起開場的玩家資訊面板）；面板不在是 null。
+   * @private @param {number} t
+   */
+  statusPanelAt(t) {
+    const list = /** @type {Array<[number, number, number, number]>|undefined} */ (this.script.statusPanels) ?? [];
+    for (const [from, full, out, gone] of list) {
+      // 面板淡入淡出的起訖量到格子之間（第 24857.2 格），不對齊格子
+      if (t < from || t >= gone) continue;
+      if (t < full) {
+        const u = clamp01((t - from) / (full - from));
+        return 1 - (1 - u) * (1 - u);
+      }
+      if (t >= out) {
+        const u = clamp01((t - out) / (gone - out));
+        return 1 - u * u;
+      }
+      return 1;
+    }
+    return null;
+  }
+
+  /**
+   * 別家回合的圓盤在第 t 秒的不透明度：劇本 timerFades 有寫這個回合的（[回合開始, 開始畫, 那時的不透明度, 全亮]）
+   * 照寫的淡進來，其他都是當格整個出現（1）。
+   * @private @param {number} turnStart @param {number} t
+   */
+  timerAppear(turnStart, t) {
+    const list = /** @type {Array<[number, number, number, number]>|undefined} */ (this.script.timerFades) ?? [];
+    const hit = list.find(([at]) => Math.abs(at - turnStart) < 0.05);
+    if (!hit) return 1;
+    // 開始畫、全亮都對齊到格子（同時間軸）
+    const from = snapToFrame(this.script, hit[1]);
+    const full = snapToFrame(this.script, hit[3]);
+    if (t < from) return 0;
+    return t >= full ? 1 : hit[2] + (1 - hit[2]) * clamp01((t - from) / (full - from));
   }
 
   /**

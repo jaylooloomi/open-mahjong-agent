@@ -185,12 +185,13 @@ export function pointerDrop(age) {
 }
 
 /**
- * 重播：你拖著要打的牌（量自參考影片兩局共十二次出牌）。拿起的牌跟手牌一樣寬，但高 116（上緣牌背色 12 px、牌面 104；
- * 手牌是 113、10 px），像是往後仰了一點；拿起時牌中心在原位上方，高度跟著手指每次不同
- * （第一局 468–490.5、第二局 470–488，劇本每一步用 lift 寫，沒寫就用 liftY）；放開的地方 from 是牌的中心。
- * 手牌留下空位，左邊的牌往左讓 8 px、右邊的往右讓 9 px（另放的第 17 張不動）。
+ * 重播：你拖著要打的牌（量自參考影片兩局共十二次出牌）。拿起的牌比手牌大一點：寬 67.5、高 120（上緣牌背色 12.4 px；
+ * 手牌是 65×113、10 px）。第五局逐列量左右緣（亮度過半的位置）：第一局 29.1、81.3 秒，第五局 413.5、421.2、467.0 秒
+ * 都是 67.0–67.6（原本畫成跟手牌一樣寬，量到 64–65），高度約 120（413.5 秒 306.3–426.0），中心不變。
+ * 拿起時牌中心在原位上方，高度跟著手指每次不同（第一局 468–490.5、第二局 470–488，劇本每一步用 lift 寫，沒寫就用 liftY）；
+ * 放開的地方 from 是牌的中心。手牌留下空位，左邊的牌往左讓 8 px、右邊的往右讓 9 px（另放的第 17 張不動）。
  */
-export const HAND_DRAG = Object.freeze({ liftY: 476, tileH: 116, edge: 12, spreadLeft: 8, spreadRight: 9 });
+export const HAND_DRAG = Object.freeze({ liftY: 476, tileW: 67.5, tileH: 120, edge: 12.4, spreadLeft: 8, spreadRight: 9 });
 
 /**
  * 重播：聽牌之後你摸牌，一隻手捏著摸到的那張停在右下角（手是本沙盒自己畫的卡通手指）。逐格量自影片第三局
@@ -356,6 +357,11 @@ export const DISCARD_POP = Object.freeze({
   endScale: 0.3,
   landingY: 0.33,
   /**
+   * 你打的牌：放大圈在出牌處出現那一格，圓盤中心比拖著的牌（最後一格）的中心高 0.7 px。量自影片前五局 27 次出牌：
+   * 兩格各自跟重播比位移（亮度的互相關），放大圈比拖著的牌多往上 0.71 px（標準差 0.48）。別家的放大圈直接寫出現的位置，不加。
+   */
+  dropDy: -0.7,
+  /**
    * 牌在黑色圓盤裡不是正中間：量自影片 19 次出牌停住時牌面四邊（亮度 50% 的位置），
    * 三家的牌面中心都比圓盤中心偏右下約 (0.6, 0.55)（上 (575.0,207.1)、左 (298.7,324.0)、右 (871.5,324.0)）。
    */
@@ -426,7 +432,7 @@ export const FLOWER_CALLOUT = Object.freeze({
 export const CLAIM_SPOTLIGHT = Object.freeze({ cx: 574.5, cy: 206.5, r: 76, tileW: 80, tileH: 104 });
 
 /**
- * 吃碰槓聽的喊聲大字（出現 1 秒），量自參考影片：對家 (574,224)、下家 (840,340)、你在提示列中間 (580,490)；
+ * 吃碰槓聽的喊聲大字（吃碰槓出現約 1 秒、之後約 10 格整個淡掉，見 fadeOut），量自參考影片：對家 (574,224)、下家 (840,340)、你在提示列中間 (580,490)；
  * 上家沒出現過，跟下家左右對稱。聽是藍字，在下家人物旁 (936,308)。
  * 吃碰槓的字（影片四次停住時）：奶油色字身約 98×94，外面一圈約 3.5 px 橘邊、再一圈約 7 px 深褐外框（往外淡出），
  * 背後的金黃筆刷是字左下一團、右側一條（見 brush）。
@@ -452,7 +458,7 @@ export const CALLOUT = Object.freeze({
    * 對家碰 262.799、上家吃 267.522、下家碰 61.69（扣掉筆刷消失後那一格，留下變成金黃的像素）：
    *   - 喊之後第 5 格，字的左下一團整塊出現（字還小的第 5–6 格看得到它伸到字底下的部分）；
    *   - 第 12–19 格，字的右側一條從下往上長出來（頂端每格約 12 px），最上面一小撮往上翹的火焰；
-   *   - 字底下、左上、右上都沒有筆刷；第 51 格兩塊一起消失（字還留到第 60 格）。
+   *   - 字底下、左上、右上都沒有筆刷；第 51 格兩塊一起消失（字還留到第 60 格，之後才淡掉，見 fadeOut）。
    * 顏色是筆刷裡面的中位數 (222,175,25)。座標是字級 112 時、相對字中心。
    */
   brush: Object.freeze({
@@ -485,7 +491,24 @@ export const CALLOUT = Object.freeze({
     Object.freeze({ cx: 574.5, cy: 223 }),
     Object.freeze({ cx: 306, cy: 336.5 }),
   ]),
+  /**
+   * 收掉：整個字（外框、橘邊、字身一起）等速淡掉，看得到底下的桌布、倒數圓盤（時間是大字出現後幾秒，同 brush）。
+   * 量自影片前五局 28 次吃碰槓：逐格拿字的每一點跟喊之前那一格的背景比不透明度（扣掉倒數圓盤的位置），
+   * 沒被放大圈或提示列蓋到的 16 次擬合直線：開始淡的時間中位數 0.977 秒、淡完 1.142 秒（約 10 格；各次的起點差 ±1 格）。
+   * 補花、聽的大字是當格整個收掉，不淡（第一局第 5513、4443 格）。
+   */
+  fadeOut: Object.freeze({ from: 0.977, to: 1.142 }),
 });
+
+/**
+ * 吃碰槓大字這一刻的不透明度（見 CALLOUT.fadeOut）：1 → 0。
+ * @param {number|undefined} age 出現後幾秒（不知道就是 1）
+ */
+export function calloutOpacity(age) {
+  const F = CALLOUT.fadeOut;
+  if (age === undefined || !(age > F.from)) return 1;
+  return Math.max(0, Math.round((1 - (age - F.from) / (F.to - F.from)) * 1000) / 1000);
+}
 
 /**
  * 聽的大字（影片逐格量：第二局對家 174.340 秒打出二萬聽牌、第一局下家 73.469 秒打出五筒）。
@@ -1089,6 +1112,70 @@ export function laidQuad(position, u) {
     farOuter: [x(g.outer, y0), y0], farInner: [x(g.inner, y0), y0],
     nearOuter: [x(g.outer, y1), y1], nearInner: [x(g.inner, y1), y1],
   };
+}
+
+/**
+ * 牌局中別家的副露，量自影片第五局第 29250 格（上家三組、下家三組、對家一組），第一、三、四局對照是同一個位置：
+ *   對家：一排平躺、圖案朝對家（倒過來）。第一組靠右到 x 794.5，每張 22.33 寬、牌面 192.5–222.5、下緣 4 px 牌側；
+ *         之後每組往左 74（組與組之間隔 7，第三局兩組 653.5–720.5、727.5–794.5）；槓的第四張疊在中間那張上面、往上 12.5
+ *         （第一局 2400 格）。暗手照舊從左邊排起（TOP_RACK），跟副露之間空著。
+ *   左右兩家：一組組平躺在牌架那條斜帶上，每張的圖案轉 90°、上方朝桌心（同攤牌）。牌面外緣、內緣兩條直線 x = a + b (y − y0)，
+ *         接縫 y(s) = (p + q s)/(1 + c s)，組與組之間多隔 gap（s 的單位）：
+ *         上家從遠端排起，第 k 組佔 s ∈ [k (3 + gap), k (3 + gap) + 3]（量得接縫 199.5、209.5、220.5 | 235.5、247.75、260.5 | 277.5、291.5、305.5，到 319）；
+ *         下家從近端排起（下家的左手在近端），s 從第三組的遠端算：第 k 組佔 s ∈ [(2 − k)(3 + gap), (2 − k)(3 + gap) + 3]
+ *         （量得 341 | 384、398、414 | 440、456、474.5，到 494.5；第一組在一、二、三組時都是同一個位置）。
+ *         down：牌面往下到桌面的位移（牌身的厚度）。朝桌心那一面在內緣外（上家右邊約 5 px、下家左邊約 8.7 px），
+ *         近端那一面在下一張蓋不住的地方看得到（組與組之間、最後一張；下家最近那張 494.5–510.5）。上面 45% 是白色牌身、下面是牌背色。
+ */
+export const MELD_STRIP = Object.freeze({
+  top: Object.freeze({ right: 794.5, dx: 22.33, w: 22, y: 192.5, h: 30, edge: 4, groupDx: 74, kongRaise: 12.5 }),
+  left: Object.freeze({
+    y0: 208, outer: Object.freeze([285.5, -0.713]), inner: Object.freeze([319.5, -0.667]),
+    seam: Object.freeze([199.1, 7.159, -0.016542]), gap: 0.339, down: Object.freeze([-1, 9]),
+  }),
+  right: Object.freeze({
+    y0: 376, outer: Object.freeze([972, 0.754]), inner: Object.freeze([932, 0.7]),
+    seam: Object.freeze([340.46, 3.556, -0.02451]), gap: 0.422, down: Object.freeze([2.5, 16]),
+  }),
+  /** 牌側上面白色牌身佔的比例 */
+  bodyShare: 0.45,
+});
+
+/**
+ * 牌局中左右兩家第 k 組副露（該家自己的左→右數）第 j 張平躺的牌：四個角（遠外、遠內、近外、近內）。
+ * 接縫留 1 px（看得到前一張近端那一面的白色牌身，同影片接縫是一條淺灰線）。
+ * @param {number} position 1 右、3 左
+ * @param {number} k 第幾組（0 起）
+ * @param {number} j 那一組的第幾張（0..2，該家自己的左→右）
+ * @returns {{farOuter:number[], farInner:number[], nearOuter:number[], nearInner:number[]}}
+ */
+export function meldQuad(position, k, j) {
+  const left = position === POSITION.LEFT;
+  const g = left ? MELD_STRIP.left : MELD_STRIP.right;
+  const [p, q, c] = g.seam;
+  const yAt = (/** @type {number} */ s) => (p + q * s) / (1 + c * s);
+  const x = (/** @type {readonly number[]} */ line, /** @type {number} */ y) => line[0] + line[1] * (y - g.y0);
+  // 上家：自己的左手在遠端，第 j 張往近端數；下家：自己的左手在近端，第 j 張往遠端數
+  const s = left ? k * (3 + g.gap) + j : (2 - k) * (3 + g.gap) + 2 - j;
+  const y0 = yAt(s);
+  const y1 = yAt(s + 1) - 1;
+  return {
+    farOuter: [x(g.outer, y0), y0], farInner: [x(g.inner, y0), y0],
+    nearOuter: [x(g.outer, y1), y1], nearInner: [x(g.inner, y1), y1],
+  };
+}
+
+/**
+ * 牌局中對家第 k 組副露第 j 張（對家自己的左→右，在畫面上是右→左）的框（含下緣牌側）；j = 3 是槓疊上去的那張。
+ * @param {number} k
+ * @param {number} j
+ * @returns {Rect}
+ */
+export function topMeldRect(k, j) {
+  const G = MELD_STRIP.top;
+  const right = G.right - G.groupDx * k;
+  const x = right - G.dx * ((j === 3 ? 1 : j) + 1);
+  return { x, y: G.y - (j === 3 ? G.kongRaise : 0), w: G.w, h: G.h + G.edge };
 }
 
 /**

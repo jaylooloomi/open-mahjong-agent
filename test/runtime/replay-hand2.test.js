@@ -45,12 +45,12 @@ test('拖起的那張停在手指的位置（劇本的 lift、liftX），再直�
   assert.equal(holding.ui.drag.liftX, 975.5);
   const drag = buildScene(holding).items.filter((it) => it.gt?.area === 'drag');
   assert.equal(drag.length, 1);
-  assert.equal(drag[0].x + L.HAND.tileW / 2, 975.5);
+  assert.equal(drag[0].x + L.HAND_DRAG.tileW / 2, 975.5);
   assert.equal(drag[0].y + L.HAND_DRAG.tileH / 2, 470);
   const done = at(pick + 0.42 + 0.07 + 0.05);
   assert.equal(done.ui.drag.move, 1);
   const end = buildScene(done).items.find((it) => it.gt?.area === 'drag');
-  assert.deepEqual([end.x + L.HAND.tileW / 2, end.y + L.HAND_DRAG.tileH / 2], [996.5, 348]);
+  assert.deepEqual([end.x + L.HAND_DRAG.tileW / 2, end.y + L.HAND_DRAG.tileH / 2], [996.5, 348]);
 });
 
 test('聽牌的大字提示：對家 174.34 打二萬聽牌，當格出現、54.5 格後收起，不等別的喊聲', () => {

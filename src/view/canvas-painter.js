@@ -26,6 +26,8 @@ export const TABLE_OUTLINE = TABLE.felt;
  * @property {number|null} [hideTileId]  動畫中暫時不畫的牌（連同它的標記）
  * @property {SceneItem|null} [flying]  動畫中飛行的牌，最後畫
  * @property {{image: CanvasImageSource, opacity: number}|null} [overlay]  校準用的參考圖
+ * @property {(ctx: CanvasRenderingContext2D, depth: number) => CanvasRenderingContext2D|null} [createLayer]
+ *   開一層（scene 的 layer 指令）用的透明畫布，大小與座標轉換同 ctx；沒給就照 ctx.canvas 開一張（Node 沒有畫布時回 null）
  */
 
 /**
@@ -36,9 +38,40 @@ export const TABLE_OUTLINE = TABLE.felt;
 export function paintScene(ctx, scene, options) {
   const ps = options.pixelScale ?? 1;
   const hide = options.hideTileId ?? null;
+  const createLayer = options.createLayer ?? layerCanvas;
+  // layer … layerEnd：中間的東西先畫在一張透明畫布，收層時整張乘 alpha 貼回去（吃碰槓大字收掉時，外框、橘邊、字身整塊一起淡）。
+  // 開不了畫布時退回每一筆各自乘 alpha（疊在一起的地方會互相透出來）
+  /** @type {Array<{ctx: CanvasRenderingContext2D, alpha: number, layer: CanvasRenderingContext2D|null}>} */
+  const stack = [];
+  let target = ctx;
+  let fallbackAlpha = 1;
   for (const item of scene.items) {
+    if (item.type === 'layer') {
+      const alpha = Math.max(0, Math.min(1, item.alpha ?? 1));
+      const layer = createLayer(target, stack.length);
+      stack.push({ ctx: target, alpha, layer });
+      if (layer) target = layer;
+      else fallbackAlpha *= alpha;
+      continue;
+    }
+    if (item.type === 'layerEnd') {
+      const top = stack.pop();
+      if (!top) continue;
+      if (top.layer) {
+        top.ctx.save();
+        top.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        top.ctx.globalAlpha = top.alpha;
+        top.ctx.drawImage(top.layer.canvas, 0, 0);
+        top.ctx.restore();
+      } else {
+        fallbackAlpha /= top.alpha || 1;
+      }
+      target = top.ctx;
+      continue;
+    }
     if (hide != null && (item.tileId === hide || item.forTileId === hide)) continue;
-    paintItem(ctx, item, options.tilePainter, ps);
+    const drawn = fallbackAlpha < 1 ? { ...item, alpha: (item.alpha ?? 1) * fallbackAlpha } : item;
+    paintItem(target, drawn, options.tilePainter, ps);
   }
   if (options.flying) options.tilePainter.draw(ctx, /** @type {any} */ (options.flying));
   const overlay = options.overlay;
@@ -48,6 +81,35 @@ export function paintScene(ctx, scene, options) {
     ctx.drawImage(overlay.image, 0, 0, WIDTH, HEIGHT);
     ctx.restore();
   }
+}
+
+/** 每一層深度各留一張畫布重複用 @type {Array<HTMLCanvasElement|OffscreenCanvas>} */
+const layerPool = [];
+
+/**
+ * 跟 ctx 同樣大小（實際像素）、同樣座標轉換的透明畫布。沒有畫布可用（Node）時回 null。
+ * @param {CanvasRenderingContext2D} ctx @param {number} depth
+ * @returns {CanvasRenderingContext2D|null}
+ */
+function layerCanvas(ctx, depth) {
+  const base = /** @type {HTMLCanvasElement|undefined} */ (ctx.canvas);
+  if (!base || !(base.width > 0) || typeof ctx.getTransform !== 'function') return null;
+  let canvas = layerPool[depth];
+  if (!canvas || canvas.width !== base.width || canvas.height !== base.height) {
+    if (typeof OffscreenCanvas !== 'undefined') canvas = new OffscreenCanvas(base.width, base.height);
+    else if (typeof document !== 'undefined') {
+      canvas = document.createElement('canvas');
+      canvas.width = base.width;
+      canvas.height = base.height;
+    } else return null;
+    layerPool[depth] = canvas;
+  }
+  const layer = /** @type {CanvasRenderingContext2D|null} */ (canvas.getContext('2d'));
+  if (!layer) return null;
+  layer.setTransform(1, 0, 0, 1, 0, 0);
+  layer.clearRect(0, 0, canvas.width, canvas.height);
+  layer.setTransform(ctx.getTransform());
+  return layer;
 }
 
 /**

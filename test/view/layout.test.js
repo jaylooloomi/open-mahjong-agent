@@ -117,6 +117,36 @@ test('對手牌架：上方由右往左（對家自己的左手邊在畫面右�
   assert.ok(L.rackSlot(L.POSITION.RIGHT, 0).scale > L.rackSlot(L.POSITION.RIGHT, 16).scale);
 });
 
+test('牌局中別家的副露（量自影片第五局第 29250 格）：上家從遠端、下家從近端一組組平躺，組與組之間隔開；對家靠右一排', () => {
+  const near = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ tol) => assert.ok(Math.abs(a - b) <= tol, `${a} 跟 ${b} 差太多`);
+  // 上家：接縫 199.5、209.5、220.5 | 235.5、247.75、260.5 | 277.5、291.5、305.5，到 319
+  const left = (/** @type {number} */ k, /** @type {number} */ j) => L.meldQuad(L.POSITION.LEFT, k, j);
+  [[0, 0, 199.5], [0, 1, 209.5], [0, 2, 220.5], [1, 0, 235.5], [1, 1, 247.75], [1, 2, 260.5], [2, 0, 277.5], [2, 1, 291.5], [2, 2, 305.5]]
+    .forEach(([k, j, y]) => near(left(k, j).farOuter[1], y, 1));
+  near(left(2, 2).nearOuter[1] + 1, 319, 1);
+  // 牌面外緣、內緣（第 29250 格逐列量白色牌面的兩端）
+  near(left(0, 1).farOuter[0], 284, 1);
+  near(left(2, 2).farInner[0], 254.5, 1);
+  // 組裡的接縫 1 px，組與組之間多空一截（前一張近端那一面露出來）
+  assert.ok(left(1, 0).farOuter[1] - left(0, 2).nearOuter[1] > 3);
+  assert.ok(left(0, 1).farOuter[1] - left(0, 0).nearOuter[1] <= 1);
+  // 下家：第一組在最近（440、456、474.5，到 494.5），第二組 384、398、414，第三組從 341
+  const right = (/** @type {number} */ k, /** @type {number} */ j) => L.meldQuad(L.POSITION.RIGHT, k, j);
+  [[0, 2, 440], [0, 1, 456], [0, 0, 474.5], [1, 2, 384], [1, 1, 398], [1, 0, 414], [2, 2, 341]].forEach(([k, j, y]) => near(right(k, j).farOuter[1], y, 2));
+  near(right(0, 0).nearOuter[1] + 1, 494.5, 1);
+  near(right(0, 0).nearOuter[0], 1061, 1);
+  // 該家自己的左→右：上家遠→近、下家近→遠
+  assert.ok(left(0, 0).farOuter[1] < left(0, 2).farOuter[1]);
+  assert.ok(right(0, 0).farOuter[1] > right(0, 2).farOuter[1]);
+  // 對家：第一組 727.5–794.5、第二組 653.5–720.5，對家自己的第一張在畫面最右邊；槓的第四張疊在中間那張上面
+  assert.deepEqual([0, 1, 2].map((j) => Math.round(L.topMeldRect(0, j).x * 2) / 2), [772, 750, 727.5]);
+  assert.equal(Math.round(L.topMeldRect(1, 2).x * 2) / 2, 653.5);
+  const r = L.topMeldRect(0, 0);
+  assert.deepEqual([r.y, r.y + r.h - L.MELD_STRIP.top.edge, r.y + r.h], [192.5, 222.5, 226.5]);
+  assert.equal(L.topMeldRect(0, 3).x, L.topMeldRect(0, 1).x);
+  assert.equal(L.topMeldRect(0, 3).y, 192.5 - 12.5);
+});
+
 test('對手花牌列不碰到牌河與牌架', () => {
   /** @param {{x:number,y:number,w:number,h:number}} a @param {{x:number,y:number,w:number,h:number}} b */
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
