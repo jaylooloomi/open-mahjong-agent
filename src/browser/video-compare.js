@@ -90,6 +90,8 @@ export class VideoComparer {
     this.fps = fps;
     /** @type {Sample[]} 上一次 run 的每個時間點 */
     this.last = [];
+    /** @type {number[]} 上一次 run 跳過不比的時間點 */
+    this.skipped = [];
   }
 
   /**
@@ -131,27 +133,38 @@ export class VideoComparer {
 
   /**
    * 從 from 到 to 每 step 秒比一次，回傳摘要（完整結果留在 this.last）。
-   * @param {{from: number, to: number, step?: number, tolerance?: number, onSample?: (s: Sample) => void}} options
+   * skip：不比的時段 [起, 迄]（牌桌整個被蓋住的時候，例如戰況面板：面板上是名字、稱號、頭像，原創不比），
+   * 落在裡面的取樣時間記在 this.skipped。
+   * @param {{from: number, to: number, step?: number, tolerance?: number, skip?: ReadonlyArray<readonly [number, number]>, onSample?: (s: Sample) => void}} options
    */
-  async run({ from, to, step = 0.5, tolerance = 0.1, onSample }) {
+  async run({ from, to, step = 0.5, tolerance = 0.1, skip = [], onSample }) {
     /** @type {Sample[]} */
     const samples = [];
+    /** @type {number[]} */
+    const skipped = [];
     const n = Math.floor((to - from) / step + 1e-9);
     for (let i = 0; i <= n; i++) {
-      const s = await this.at(round3(from + i * step), { tolerance });
+      const t = round3(from + i * step);
+      if (skip.some(([a, b]) => t >= a && t <= b)) {
+        skipped.push(t);
+        continue;
+      }
+      const s = await this.at(t, { tolerance });
       samples.push(s);
       onSample?.(s);
     }
     this.last = samples;
-    return summarize(samples);
+    this.skipped = skipped;
+    return summarize(samples, { skipped });
   }
 }
 
 /**
  * 多個時間點的摘要：平均、最低、沒到門檻的時間點與每個元素錯了幾次。
- * @param {readonly Sample[]} samples @param {{target?: number}} [options] target：每個時間點要到的分數
+ * @param {readonly Sample[]} samples
+ * @param {{target?: number, skipped?: readonly number[]}} [options] target：每個時間點要到的分數；skipped：跳過不比的時間點（照抄進摘要）
  */
-export function summarize(samples, { target = 0.98 } = {}) {
+export function summarize(samples, { target = 0.98, skipped = [] } = {}) {
   const scores = samples.map((s) => s.score);
   /** @type {Record<string, number>} */
   const byElement = {};
@@ -163,6 +176,7 @@ export function summarize(samples, { target = 0.98 } = {}) {
     min: round3(Math.min(...scores, 1)),
     target,
     passing: samples.length - below.length,
+    skipped: [...skipped],
     below: below.map((s) => ({ t: s.t, score: round3(s.score), failures: s.failures.map(describe) })),
     byElement: Object.fromEntries(Object.entries(byElement).sort((a, b) => b[1] - a[1])),
   };

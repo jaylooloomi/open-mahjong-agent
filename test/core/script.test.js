@@ -194,3 +194,12 @@ test('劇本：吃碰槓之後手牌滑動的逐格進度（slidePath）每格�
   assert.throws(bad([10, 0, 'chow', '1p', { slidePath: [0, 1.2, 1] }]), /0\.\.1/);
   assert.throws(bad([10, 0, 'discard', '1m', { slidePath: [0, 1] }]), /只有吃碰槓/);
 });
+
+test('劇本：打牌之後手牌合攏的逐格進度（closePath）每格在 0..1、最後一格是 1，只能寫在打牌', () => {
+  const ok = scriptSteps(/** @type {any} */ ({ steps: [[10, 0, 'discard', '1m', { closePath: [0, 0, 0.2, 0.6, 1] }]] }));
+  assert.deepEqual(ok[0].motion?.closePath, [0, 0, 0.2, 0.6, 1]);
+  const bad = (/** @type {any} */ step) => () => scriptSteps(/** @type {any} */ ({ steps: [step] }));
+  assert.throws(bad([10, 0, 'discard', '1m', { closePath: [0, 0.5] }]), /最後一格是 1/);
+  assert.throws(bad([10, 0, 'discardReady', '1m', { closePath: [0, -0.1, 1] }]), /0\.\.1/);
+  assert.throws(bad([10, 0, 'pong', '', { closePath: [0, 1] }]), /只有打牌/);
+});

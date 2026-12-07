@@ -291,13 +291,51 @@ function infoAlpha(rel, I) {
  */
 function infoPanel(b, rel, I = INTRO) {
   if (rel < I.infoIn || rel >= I.infoGone) return;
-  const alpha = infoAlpha(rel, I);
-  const P = INTRO.info;
-  const a = (/** @type {number} */ v) => Math.round(v * alpha * 1000) / 1000;
-  b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(0,0,0,${a(P.dim)})`, gt: { type: 'infoPanel', label: '玩家資訊', area: 'info', seat: null, index: 0 } });
   // 第二局：面板淡入時還是上一局開局的幣、分、戰，infoSwitch 那一格才換成這一局的
   const before = I.infoSwitch != null && rel < I.infoSwitch ? /** @type {Array<Record<string, any>>|undefined} */ (b.ui.replay?.previous?.players) : undefined;
   const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? []).map((p, seat) => (before?.[seat] ? { ...p, ...before[seat] } : p));
+  playerPanel(b, infoAlpha(rel, I), players, { type: 'infoPanel', label: '玩家資訊', area: 'info' }, (seat, y) => {
+    const sv = b.obs.seats[seat];
+    if (I.tagsAt != null && rel >= I.tagsAt && sv) {
+      windTag(b, 870, y + 9, `門風${WIND_NAMES[sv.wind]}`, seat);
+      if (sv.isDealer) dealerTag(b, y, seat, Number(b.obs.match?.dealerStreak ?? 0));
+    } else if (I.panelDealer === seat && (I.panelDealerAt == null || rel >= I.panelDealerAt)) {
+      // 第四局：面板換成這一局的讀數那一格（panelDealerAt）才標上「莊」
+      dealerTag(b, y, seat);
+    }
+  });
+}
+
+/**
+ * 牌局中途按「戰況」打開的四家資料面板（影片第五局 416.3–419.7 秒；不透明度 b.ui.statusPanel.alpha 由重播給）：
+ * 跟開場的玩家資訊同一塊，讀數是這一局的，門風標籤與莊一直都在，亮出來的花牌照亮出的順序排在門風標籤下面
+ * （37×48、間距 40，量自影片第 24950 格）。
+ * @param {Builder} b
+ */
+export function statusPanel(b) {
+  const panel = /** @type {{alpha:number}|null|undefined} */ (b.ui.statusPanel);
+  if (!panel || !(panel.alpha > 0)) return;
+  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? []);
+  playerPanel(b, panel.alpha, players, { type: 'statusPanel', label: '戰況', area: 'status' }, (seat, y) => {
+    const sv = b.obs.seats[seat];
+    if (!sv) return;
+    windTag(b, 870, y + 9, `門風${WIND_NAMES[sv.wind]}`, seat);
+    if (sv.isDealer) dealerTag(b, y, seat);
+    sv.flowers.forEach((id, i) => b.tile({ x: 868.5 + 40 * i, y: y + 42.5, w: 37, h: 48 }, id, 'flat', { edge: 0, front: 0, area: 'statusFlower', seat, index: i }));
+  });
+}
+
+/**
+ * 四家資料面板本體（開場的玩家資訊、牌局中途的戰況面板共用）：整片暗幕、四列（對家、上家、下家、自己；自己那列紅底）、
+ * 左右箭頭、底下的牌局設定，整塊照 alpha 淡入淡出。每一列右上的門風、莊與花牌由 rowTags 畫。
+ * @param {Builder} b @param {number} alpha @param {Array<Record<string, any>>} players
+ * @param {{type: string, label: string, area: string}} gt
+ * @param {(seat: number, y: number) => void} rowTags
+ */
+function playerPanel(b, alpha, players, gt, rowTags) {
+  const P = INTRO.info;
+  const a = (/** @type {number} */ v) => Math.round(v * alpha * 1000) / 1000;
+  b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(0,0,0,${a(P.dim)})`, gt: { ...gt, seat: null, index: 0 } });
   const viewer = b.viewer < 0 ? 0 : b.viewer;
   const start = b.items.length;
   // 底下牌局設定那一條是黑底（影片兩局面板後面的狀態列位置都是全黑）
@@ -305,7 +343,6 @@ function infoPanel(b, rel, I = INTRO) {
   [2, 3, 1, 0].forEach((rel4, row) => {
     const seat = (viewer + rel4) % 4;
     const p = players[seat] ?? {};
-    const sv = b.obs.seats[seat];
     const y = P.rows[row];
     const self = rel4 === 0;
     b.push({
@@ -314,7 +351,7 @@ function infoPanel(b, rel, I = INTRO) {
         ? { kind: 'linear', x0: 0, y0: y, x1: 0, y1: y + P.h, stops: [[0, '#b40004'], [0.2, '#5c0507'], [0.5, '#620102'], [0.78, '#780208'], [1, '#8c0003']] }
         : { kind: 'linear', x0: 0, y0: y, x1: 0, y1: y + P.h, stops: [[0, '#050505'], [0.75, '#121212'], [1, '#262626']] },
       stroke: '#f4f4f4', lineWidth: 2.5,
-      gt: { type: 'infoRow', label: String(p.name ?? ''), area: 'info', seat, index: row },
+      gt: { type: 'infoRow', label: String(p.name ?? ''), area: gt.area, seat, index: row },
     });
     // 頭像（粉紅框）、等級、相對位置
     const look = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
@@ -343,13 +380,7 @@ function infoPanel(b, rel, I = INTRO) {
       ringIcon(b, 642, y + 57 + 34 * k, ch);
       b.text(669, y + 57 + 34 * k, value, { size: 24, color: '#ffffff' });
     });
-    if (I.tagsAt != null && rel >= I.tagsAt && sv) {
-      windTag(b, 870, y + 9, `門風${WIND_NAMES[sv.wind]}`, seat);
-      if (sv.isDealer) dealerTag(b, y, seat, Number(b.obs.match?.dealerStreak ?? 0));
-    } else if (I.panelDealer === seat && (I.panelDealerAt == null || rel >= I.panelDealerAt)) {
-      // 第四局：面板換成這一局的讀數那一格（panelDealerAt）才標上「莊」
-      dealerTag(b, y, seat);
-    }
+    rowTags(seat, y);
   });
   // 左右箭頭、底下的牌局設定
   b.push({ type: 'polygon', points: [[46, 261], [84, 232], [84, 290]], fill: '#ffffff', stroke: '#202020', lineWidth: 2 });

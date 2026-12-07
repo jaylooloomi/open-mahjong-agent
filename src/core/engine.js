@@ -232,23 +232,31 @@ export class HandEngine {
         for (let j = 0; j < 4; j++) p.hand.push(this.takeFront());
       }
     }
+    /** @type {Map<number, number>} 每張牌是那一家第幾張配到的（開局補花照配牌的順序補） */
+    const dealt = new Map();
+    for (const p of this.players) p.hand.forEach((id, k) => dealt.set(id, k));
     for (const p of this.players) {
       p.hand.sort(compareTiles);
       this.emit('deal', p.seat, undefined, { tiles: p.hand.slice() });
     }
-    if (!this.replaceOpeningFlowers()) return this;
+    if (!this.replaceOpeningFlowers(dealt)) return this;
     this.beginTurnWithDraw(this.dealer, false);
     return this;
   }
 
-  /** 開局補花：由莊家起逆時針，補到的仍是花則等四家都補完再下一輪。 @private */
-  replaceOpeningFlowers() {
+  /**
+   * 開局補花：由莊家起逆時針，每家照配到的順序補（參考影片第五局下家先配到蘭、後配到秋，先補蘭），
+   * 補到的仍是花則等四家都補完再下一輪。
+   * @private @param {Map<number, number>} [dealt] 每張牌是那一家第幾張配到的
+   */
+  replaceOpeningFlowers(dealt = new Map()) {
+    const order = (/** @type {number} */ id) => dealt.get(id) ?? Number.MAX_SAFE_INTEGER;
     let any = true;
     while (any) {
       any = false;
       for (let i = 0; i < 4; i++) {
         const p = this.players[(this.dealer + i) % 4];
-        const flowers = p.hand.filter((id) => kindOf(id) >= 34);
+        const flowers = p.hand.filter((id) => kindOf(id) >= 34).sort((a, b) => order(a) - order(b));
         if (!flowers.length) continue;
         any = true;
         for (const flower of flowers) {

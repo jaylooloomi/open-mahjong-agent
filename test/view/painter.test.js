@@ -176,6 +176,104 @@ test('七條（量自影片放大圈 55.0、58.3）：竹節細、每根三環�
   assert.ok(r > 3 && r < 4.2, String(r));
 });
 
+test('萬子的八比較扁（影片手牌墨框 35×19、放大圈 45×24）：高度是其他數目字的 0.76 倍、寬與中心不變', () => {
+  /** 數目字那一筆的縮放與位置（第一次 translate、scale 是數目字，第二次是萬） @param {number} kind @param {'tile'|'pop'} layout */
+  const numeral = (kind, layout) => {
+    const ctx = mockContext();
+    paintFace(ctx, kind, 72, 97.76, layout);
+    const at = /** @type {[string, number, number]} */ (ctx.calls.find((c) => c[0] === 'translate'));
+    const s = /** @type {[string, number, number]} */ (ctx.calls.find((c) => c[0] === 'scale'));
+    return { cx: at[1], cy: at[2], sx: s[1], sy: s[2] };
+  };
+  for (const layout of /** @type {const} */ (['tile', 'pop'])) {
+    const seven = numeral(6, layout);
+    const eight = numeral(7, layout);
+    assert.ok(Math.abs(eight.sy / seven.sy - 0.76) < 1e-9, `${layout} 高`);
+    assert.equal(eight.sx, seven.sx, `${layout} 寬`);
+    assert.deepEqual([eight.cx, eight.cy], [seven.cx, seven.cy], `${layout} 中心`);
+  }
+});
+
+test('六條（量自影片第五局 449.85 秒的放大圈）：三列同手牌，兩排竹節上下留白；手牌照舊用滿圖案框', () => {
+  /** 每排竹節的外緣（圖案框 72×97.76 的 y） @param {'tile'|'pop'} layout */
+  const rows = (layout) => {
+    const ctx = mockContext();
+    paintFace(ctx, 23, 72, 97.76, layout);
+    const rings = ctx.calls.filter((c) => c[0] === 'arc').map((c) => [Number(c[1]), Number(c[2]), Number(c[3])]);
+    assert.equal(rings.length, 18, `${layout}：6 根 × 3 環`);
+    const half = rings[0][2] + Number(ctx.lineWidth) / 2;
+    const top = rings.filter(([, y]) => y < 48.9).map(([, y]) => y);
+    const bottom = rings.filter(([, y]) => y > 48.9).map(([, y]) => y);
+    const xs = [...new Set(rings.map(([x]) => Math.round(x)))].sort((a, b) => a - b);
+    return { xs, top: [Math.min(...top) - half, Math.max(...top) + half], bottom: [Math.min(...bottom) - half, Math.max(...bottom) + half] };
+  };
+  // 放大圈：牌面 y 470–573、圖案框從 473.1 起；影片黑的 475.5–518、綠的 523.5–568
+  const pop = rows('pop');
+  assert.deepEqual(pop.xs, [15, 36, 57]);
+  for (const [got, want] of [[pop.top[0], 2.4], [pop.top[1], 44.9], [pop.bottom[0], 50.4], [pop.bottom[1], 94.9]]) {
+    assert.ok(Math.abs(got - want) < 1, `放大圈 ${got.toFixed(1)}，影片 ${want}`);
+  }
+  // 手牌（第 26830 格逐列比過）照舊：比放大圈的長
+  const tile = rows('tile');
+  assert.deepEqual(tile.xs, pop.xs);
+  assert.ok(tile.top[0] < pop.top[0] - 3 && tile.bottom[1] > pop.bottom[1] + 3);
+});
+
+test('九筒（量自影片第五局手牌第 24690、24720、25100 格）：手牌三排分得比牌河開、每顆小一點；牌河照舊排滿', () => {
+  /** 九顆圓的圓心與半徑（手牌的圖案框 61.1×76.22） @param {'tile'|'flat'} layout */
+  const dots = (layout) => {
+    const ctx = mockContext();
+    paintFace(ctx, 17, 61.1, 76.22, layout);
+    return ctx.calls.filter((c) => c[0] === 'arc').map((c) => [Number(c[1]), Number(c[2]), Number(c[3])]);
+  };
+  const S = Math.sqrt(61.1 * 76.22 * 0.8);
+  /** @param {number[][]} list @param {number} i */
+  const uniq = (list, i) => [...new Set(list.map((d) => Math.round(d[i] * 100) / 100))].sort((a, b) => a - b);
+  const hand = dots('tile');
+  assert.equal(hand.length, 9);
+  // 影片三排的圓心相隔 27、26 px，直徑 17.5–18；三列相隔 20.5
+  const ys = uniq(hand, 1);
+  assert.equal(ys.length, 3);
+  assert.ok(Math.abs(ys[1] - ys[0] - 27.2) < 0.5 && Math.abs(ys[2] - ys[1] - 25.7) < 0.5, ys.join(','));
+  assert.ok(Math.abs(hand[0][2] * 2 - 18) < 0.3, String(hand[0][2] * 2));
+  const xs = uniq(hand, 0);
+  assert.ok(Math.abs(xs[1] - xs[0] - 20.7) < 0.3 && Math.abs(xs[2] - xs[1] - 20.7) < 0.3, xs.join(','));
+  // 牌河：三排排滿、幾乎相接（同原本量的）
+  const flat = dots('flat');
+  const fy = uniq(flat, 1);
+  assert.deepEqual(fy.map((y) => Math.round((y / 76.22) * 1000) / 1000), [0.202, 0.5, 0.798]);
+  assert.ok(Math.abs(flat[0][2] - 0.169 * S) < 1e-9);
+});
+
+test('拖著的牌（67.5×120）的圖案跟手牌一樣大、對牌中心的位置也一樣（影片第五局一筒的大圓手牌、拖著都是 60 px）', () => {
+  const { painter } = mockTilePainter();
+  const H = L.HAND;
+  const D = L.HAND_DRAG;
+  /** 牌面圖案那一張點陣圖貼上去的位置 [x, y, w, h] @param {any} item */
+  const faceAt = (item) => {
+    const ctx = mockContext();
+    painter.draw(ctx, item);
+    const d = ctx.calls.filter((c) => c[0] === 'drawImage');
+    assert.equal(d.length, 1);
+    return d[0].slice(2).map(Number);
+  };
+  const hand = faceAt({ x: 100, y: H.top, w: H.tileW, h: H.tileH, kind: 9, style: 'stand', edge: H.edge });
+  const cx = 510;
+  const cy = 366.5;
+  const drag = faceAt({ x: cx - D.tileW / 2, y: cy - D.tileH / 2, w: D.tileW, h: D.tileH, kind: 9, style: 'stand', edge: D.edge, faceAs: { w: H.tileW, h: H.tileH, edge: H.edge } });
+  assert.ok(Math.abs(drag[2] - hand[2]) < 1e-9 && Math.abs(drag[3] - hand[3]) < 1e-9, '一樣大');
+  /** 圖案中心比牌中心偏多少 @param {number[]} f @param {number} x @param {number} y */
+  const off = (f, x, y) => [f[0] + f[2] / 2 - x, f[1] + f[3] / 2 - y];
+  const [hx, hy] = off(hand, 100 + H.tileW / 2, H.top + H.tileH / 2);
+  const [dx, dy] = off(drag, cx, cy);
+  assert.ok(Math.abs(dx - hx) < 1e-9 && Math.abs(dy - hy) < 1e-9, `手牌 (${hx}, ${hy})、拖著 (${dx}, ${dy})`);
+  // 影片：一筒的圓心在牌中心下方約 14 px（手牌 625.5 − 611.5、拖著 379.5 − 365.9）
+  assert.ok(Math.abs(dy - 13.75) < 0.5, String(dy));
+  // 沒寫 faceAs 的照牌身的大小畫（比手牌的大）
+  const scaled = faceAt({ x: cx - D.tileW / 2, y: cy - D.tileH / 2, w: D.tileW, h: D.tileH, kind: 9, style: 'stand', edge: D.edge });
+  assert.ok(scaled[2] > hand[2] + 2);
+});
+
 test('八條（量自影片放大圈 289.5）：上半綠的「｜∧｜」、下半黑的「｜∨｜」，外側兩豎直立，斜的兩根跟外側共用端點的圈', () => {
   const ctx = mockContext();
   paintFace(ctx, 25, 72, 97.76, 'pop');
@@ -229,6 +327,56 @@ test('動畫中隱藏的牌與它的標記不畫，飛行中的牌畫在最上�
   drawn.length = 0;
   paintScene(mockContext(), scene, { tilePainter: painter });
   assert.ok(drawn.some((it) => it.tileId === last.tile));
+});
+
+test('layer … layerEnd：中間的東西畫在另一層，收層時整層乘 alpha 貼回來；開不了畫布時退回每一筆各自乘 alpha', () => {
+  const { painter } = mockTilePainter();
+  const items = [
+    { type: 'rect', x: 0, y: 0, w: 10, h: 10, fill: '#000' },
+    { type: 'layer', alpha: 0.4 },
+    { type: 'rect', x: 1, y: 1, w: 5, h: 5, fill: '#f00' },
+    { type: 'rect', x: 2, y: 2, w: 5, h: 5, fill: '#0f0', alpha: 0.5 },
+    { type: 'layerEnd' },
+    { type: 'rect', x: 3, y: 3, w: 5, h: 5, fill: '#00f' },
+  ];
+  const scene = { width: 1150, height: 720, items, hits: [] };
+  /** 記下每次 fill 時的 fillStyle 與 globalAlpha（save / restore 照真的存回 globalAlpha） @param {any} ctx */
+  const recordFills = (ctx) => {
+    /** @type {Array<[unknown, unknown]>} */
+    const fills = [];
+    /** @type {unknown[]} */
+    const saved = [];
+    ctx.globalAlpha = 1;
+    ctx.fill = () => fills.push([ctx.fillStyle, ctx.globalAlpha]);
+    ctx.save = () => saved.push(ctx.globalAlpha);
+    ctx.restore = () => { ctx.globalAlpha = saved.pop(); };
+    return fills;
+  };
+  const main = mockContext();
+  const layer = mockContext();
+  layer.canvas = { width: 1725, height: 1080 };
+  const mainFills = recordFills(main);
+  const layerFills = recordFills(layer);
+  /** @type {Array<{args: unknown[], alpha: unknown, transform: unknown}>} */
+  const pasted = [];
+  main.setTransform = (/** @type {unknown[]} */ ...args) => { main.transform = args; };
+  main.drawImage = (/** @type {unknown[]} */ ...args) => pasted.push({ args, alpha: main.globalAlpha, transform: main.transform });
+  /** @type {Array<[unknown, number]>} */
+  const opened = [];
+  paintScene(main, scene, { tilePainter: painter, createLayer: (ctx, depth) => (opened.push([ctx, depth]), layer) });
+  assert.deepEqual(opened, [[main, 0]], '開一層（第 0 層），大小照畫的那張');
+  assert.deepEqual(layerFills.map(([s]) => s), ['#f00', '#0f0'], '層裡的兩筆畫在另一層');
+  assert.equal(layerFills[1][1], 0.5, '各自的 alpha 照舊');
+  assert.deepEqual(mainFills.map(([s]) => s), ['#000', '#00f'], '層外的照常畫在原本那張');
+  assert.equal(pasted.length, 1);
+  assert.deepEqual(pasted[0].args, [layer.canvas, 0, 0], '整層貼回來');
+  assert.equal(pasted[0].alpha, 0.4, '整層乘 alpha');
+  assert.deepEqual(pasted[0].transform, [1, 0, 0, 1, 0, 0], '照實際像素貼（不再乘座標轉換）');
+  // 沒有畫布（Node）：每一筆各自乘 alpha
+  const plain = mockContext();
+  const plainFills = recordFills(plain);
+  paintScene(plain, scene, { tilePainter: painter });
+  assert.deepEqual(plainFills, [['#000', 1], ['#f00', 0.4], ['#0f0', 0.2], ['#00f', 1]]);
 });
 
 test('參考圖疊在最上層，透明度照設定', () => {

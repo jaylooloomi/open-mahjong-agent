@@ -93,7 +93,7 @@ export const VIDEO_HAND3 = Object.freeze({
    *   - 你摸到八筒自摸：倒數照常走完（第 17621 格）才出現自摸的提示列，第 17670 格按下自摸。
    */
   steps: [
-    [216.057, 0, 'discard', 'E', { pick: 215.755, hold: 0.042, lift: 476, liftX: 838, move: 0.058, from: [838, 426] }],
+    [216.057, 0, 'discard', 'E', { pick: 215.755, hold: 0.042, lift: 476, liftX: 838, move: 0.058, from: [838, 424] }],
     [216.443, 1, 'draw', 'E'],
     [217.548, 1, 'discard', 'E', { from: [1013, 458], out: 217.866 }],
     [218.050, 2, 'draw', 'P'],
@@ -101,7 +101,7 @@ export const VIDEO_HAND3 = Object.freeze({
     [219.390, 3, 'draw', 'E'],
     [220.512, 3, 'discard', 'E', { from: [216.5, 341.5] }],
     [220.931, 0, 'draw', 'F'],
-    [222.723, 0, 'discard', 'F', { pick: 222.404, hold: 0.05, lift: 494, liftX: 1099.5, move: 0.067, from: [1100, 384], out: 223.041 }],
+    [222.723, 0, 'discard', 'F', { pick: 222.404, hold: 0.05, lift: 494, liftX: 1099.5, move: 0.067, from: [1100, 382.5], out: 223.041 }],
     [223.108, 1, 'draw', 'W'],
     [225.486, 1, 'discard', 'W', { from: [899, 295.5] }],
     // 碰的大字不是在定位放大，而是從左上方飛進來：喊之後第 1 格在 (374.5,348.5)，等速飛到第 7 格到定位（第 13555–13561 格）
@@ -122,7 +122,7 @@ export const VIDEO_HAND3 = Object.freeze({
     [236.992, 3, 'draw', 'N'],
     [238.231, 3, 'discard', 'N', { from: [142.5, 448.5], out: 238.549 }],
     [238.767, 0, 'draw', '6m'],
-    [240.391, 0, 'discard', 'C', { pick: 240.073, hold: 0.067, lift: 482, liftX: 1028, move: 0.067, from: [1028, 428.5], out: 240.709 }],
+    [240.391, 0, 'discard', 'C', { pick: 240.073, hold: 0.067, lift: 482, liftX: 1028, move: 0.067, from: [1028, 427.5], out: 240.709 }],
     [240.793, 1, 'draw', '3s'],
     [242.317, 1, 'discard', '3s', { from: [908.5, 309] }],
     [243.992, 2, 'chow', '1s'],
@@ -130,7 +130,7 @@ export const VIDEO_HAND3 = Object.freeze({
     [245.415, 3, 'draw', 'C'],
     [246.621, 3, 'discard', 'C', { from: [293, 232] }],
     [247.241, 0, 'draw', 'E'],
-    [248.145, 0, 'discard', 'E', { pick: 247.843, hold: 0.033, lift: 492, liftX: 1115.5, move: 0.084, from: [1121, 381], out: 248.463 }],
+    [248.145, 0, 'discard', 'E', { pick: 247.843, hold: 0.033, lift: 492, liftX: 1115.5, move: 0.084, from: [1121, 380], out: 248.463 }],
     [248.664, 1, 'draw', '2s'],
     [249.904, 1, 'discard', '2s', { from: [908.5, 308.5] }],
     [250.423, 2, 'draw', 'C'],
@@ -164,7 +164,7 @@ export const VIDEO_HAND3 = Object.freeze({
     [275.309, 3, 'discard', '3p', { from: [181.5, 392.5], out: 275.628 }],
     [275.845, 0, 'draw', 'F'],
     // 補聽：第 16553 格按下補聽（鈕暗下來），再拖發打出
-    [278.089, 0, 'discardReady', 'F', { press: 277.219, pick: 277.804, hold: 0.033, lift: 481, liftX: 1117.5, move: 0.067, from: [1115, 388.5], out: 278.408 }],
+    [278.089, 0, 'discardReady', 'F', { press: 277.219, pick: 277.804, hold: 0.033, lift: 481, liftX: 1117.5, move: 0.067, from: [1115, 387], out: 278.408 }],
     [278.575, 1, 'draw', '9p'],
     [280.618, 1, 'discard', '9p', { from: [890.5, 282.5] }],
     [281.858, 3, 'pong'],

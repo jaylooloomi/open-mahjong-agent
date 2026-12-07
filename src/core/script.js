@@ -37,6 +37,9 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {number} [lift]            拖起後停住時牌中心的 y（跟著手指，每次不太一樣；預設 HAND_DRAG.liftY）
  * @property {number} [liftX]           拖起後停住時牌中心的 x（手指按在牌上哪裡就偏哪邊，常比原位偏右幾 px；預設原位中心）
  * @property {number} [move]            從原位上方移到放開位置的秒數（預設 0.1）
+ * @property {Array<[number, number, number]>} [dragPath]  你逐格拖著那張牌的中心：[時間, x, y]…（時間遞增、都在打出之前；
+ *                                      兩點之間照直線走，最後一點之後停在那裡到打出。寫了這個就不用 pick／hold／move：
+ *                                      拖起的時間是第一點，放大圈從最後一點出現（影片第五局起逐格追拖著的那張）
  * @property {number} [out]             放大圈開始飛回牌河的時間（影片少數幾次比平常早；可以寫到兩格之間）
  * @property {number[]} [outPath]      飛回牌河逐格走到幾成（out 之後第 0、1、2…格；影片少數幾次一頓一頓地飛，照影片逐格量的寫），列完的下一格落進牌河
  * @property {number[]} [inPath]       從出牌處飛到放大圈逐格走到幾成（打出那一格是第 0 格；影片少數幾次一大一小地飛）
@@ -48,6 +51,8 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {[number, number]} [calloutFrom]  吃碰槓：喊聲大字從這裡飛到定位（見 CALLOUT.fly；沒寫就在定位放大）
  * @property {number[]} [slidePath]     你吃碰槓之後手牌逐格滑到新位置走到幾成（喊的那一格是第 0 格，最後一格是 1；
  *                                      沒寫照 REPLAY_TIMING.claimSlide，影片少數幾次中間那一格走得不一樣）
+ * @property {number[]} [closePath]     你打牌之後手牌合攏、摸到的那張插回去逐格走到幾成（打出那一格是第 0 格，最後一格是 1；
+ *                                      沒寫照 REPLAY_TIMING 的 closeFrom–closeTo 等速，影片少數幾次一大一小地走）
  */
 
 /**
@@ -113,7 +118,18 @@ export function scriptSteps(script) {
       ...(rawMotion.pick !== undefined ? { pick: snap(rawMotion.pick) } : {}),
       ...(rawMotion.press !== undefined ? { press: snap(rawMotion.press) } : {}),
       ...(rawMotion.draw !== undefined ? { draw: snap(rawMotion.draw) } : {}),
+      ...(Array.isArray(rawMotion.dragPath)
+        ? { dragPath: rawMotion.dragPath.map((/** @type {any} */ p) => (Array.isArray(p) ? [snap(p[0]), p[1], p[2]] : p)) }
+        : {}),
     };
+    if (motion?.dragPath !== undefined) {
+      const path = /** @type {any} */ (motion.dragPath);
+      if (verb !== 'discard' && verb !== 'discardReady') throw new RangeError(`劇本第 ${index} 步只有打牌才有拖牌的逐格位置`);
+      const ok = Array.isArray(path) && path.length > 0
+        && path.every((/** @type {any} */ p, /** @type {number} */ k) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) && (k === 0 || p[0] > path[k - 1][0]))
+        && path[path.length - 1][0] < t;
+      if (!ok) throw new RangeError(`劇本第 ${index} 步拖牌的逐格位置要寫 [時間, x, y]，時間遞增、都在打出之前`);
+    }
     if (motion && (motion.pick !== undefined && !(motion.pick < t))) throw new RangeError(`劇本第 ${index} 步拖牌時間要在打出之前`);
     if (motion && (motion.press !== undefined && !(motion.press < t))) throw new RangeError(`劇本第 ${index} 步按聽的時間要在打出之前`);
     if (motion && (motion.out !== undefined && !(motion.out > t))) throw new RangeError(`劇本第 ${index} 步放大圈飛回的時間要在打出之後`);
@@ -128,6 +144,13 @@ export function scriptSteps(script) {
       if (!['pong', 'chow', 'kong', 'concealedKong'].includes(verb)) throw new RangeError(`劇本第 ${index} 步只有吃碰槓才有手牌滑動的逐格進度`);
       if (!Array.isArray(path) || path.length < 2 || !path.every((v) => v >= 0 && v <= 1) || path[path.length - 1] !== 1) {
         throw new RangeError(`劇本第 ${index} 步手牌滑動的逐格進度每格要在 0..1 之間，最後一格是 1`);
+      }
+    }
+    if (motion?.closePath !== undefined) {
+      const path = motion.closePath;
+      if (verb !== 'discard' && verb !== 'discardReady') throw new RangeError(`劇本第 ${index} 步只有打牌才有手牌合攏的逐格進度`);
+      if (!Array.isArray(path) || path.length < 2 || !path.every((v) => v >= 0 && v <= 1) || path[path.length - 1] !== 1) {
+        throw new RangeError(`劇本第 ${index} 步手牌合攏的逐格進度每格要在 0..1 之間，最後一格是 1`);
       }
     }
     if (motion?.draw !== undefined) {

@@ -11,7 +11,7 @@ import { buildWall } from '../core/wall.js';
 import { Container } from '../di/container.js';
 import { registerCore, registerHeadless, registerRendered } from '../di/profiles.js';
 import { TOKENS, viewToken } from '../di/tokens.js';
-import { ReplayModel, ReplayPlayer } from '../runtime/replay.js';
+import { ReplayModel, ReplayPlayer, coveredSpans } from '../runtime/replay.js';
 import { CanvasView } from '../view/canvas-view.js';
 import { buildScene, groundTruth } from '../view/scene.js';
 import { VideoComparer, VideoFrames, describe, summarize } from './video-compare.js';
@@ -593,11 +593,15 @@ const api = {
       await ensureReplay(id);
       return sampleText(await videoComparer().at(t, { tolerance }));
     },
-    /** @param {{id?: string, from: number, to: number, step?: number, tolerance?: number, target?: number}} options */
-    run: async ({ id, target, ...options }) => {
+    /**
+     * skip：不比的時段 [起, 迄]；不寫就跳過劇本裡牌桌整個被蓋住的時候（戰況面板，見 coveredSpans）
+     * @param {{id?: string, from: number, to: number, step?: number, tolerance?: number, target?: number, skip?: Array<[number, number]>}} options
+     */
+    run: async ({ id, target, skip, ...options }) => {
       await ensureReplay(id);
-      await videoComparer().run(options);
-      return summarize(videoComparer().last, { target });
+      const c = videoComparer();
+      await c.run({ ...options, skip: skip ?? (replay ? coveredSpans(scriptById(replay.id)) : []) });
+      return summarize(c.last, { target, skipped: c.skipped });
     },
     /** 上一次 run 的第 t 秒（全部計分元素的細節） @param {number} t */
     sample: (t) => comparer?.last.find((s) => Math.abs(s.t - t) < 1e-6) ?? null,

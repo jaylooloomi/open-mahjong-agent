@@ -95,7 +95,7 @@ export const VIDEO_HAND1 = Object.freeze({
     [24.82, 3, 'draw', 'W'],
     [25.952, 3, 'discard', 'W', { from: [157, 429], out: 26.277 }],
     [26.5, 0, 'draw', '3p'],
-    [29.169, 0, 'discard', 'C', { pick: 28.89, lift: 468, from: [901.5, 395] }],
+    [29.169, 0, 'discard', 'C', { pick: 28.89, lift: 468, from: [901.5, 396] }],
     [30.668, 2, 'kong'],
     [32.602, 2, 'discard', '1p', { from: [408, 190] }],
     [33.0, 3, 'draw', '2m'],
@@ -103,7 +103,7 @@ export const VIDEO_HAND1 = Object.freeze({
     [34.619, 3, 'discard', '2m', { from: [156, 429], out: 34.9365 }],
     [35.17, 0, 'draw', '2p'],
     // 這次拖得快：第 2174 格拿起、停 2.3 格、2.7 格就拖到放開的位置（第 2179 格起停住）
-    [36.719, 0, 'discard', '1s', { pick: 36.409, hold: 0.0385, lift: 475.5, liftX: 507.5, move: 0.045, from: [513, 414] }],
+    [36.719, 0, 'discard', '1s', { pick: 36.409, hold: 0.0385, lift: 475.5, liftX: 507.5, move: 0.045, from: [513, 415] }],
     [37.13, 1, 'draw', '9p'],
     [38.752, 1, 'discard', '9p', { from: [918, 322] }],
     [39.26, 2, 'draw', 'F'],
