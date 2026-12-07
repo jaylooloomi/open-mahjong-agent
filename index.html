@@ -4698,7 +4698,7 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  * @property {Array<{id:string, label:string, kinds:number[], action:Action}>} variants  吃／槓的可選組合
  * @property {Array<{tile:number, waits:Array<{kind:number, remaining:number}>}>} readyCandidates  打出後可聽牌的牌與聽張
  * @property {number[]} selectableTiles   目前可點選打出的手牌 id
- * @property {{seat:number, seconds:number, fade?:number}|null} timer  fade：放棄吃碰後鬧鐘淡掉的進度（0..1，留在桌面正中）
+ * @property {{seat:number, seconds:number, fade?:number, shake?:number|null}|null} timer  fade：放棄吃碰後鬧鐘淡掉的進度（0..1，留在桌面正中）；shake：你的倒數翻成 2 之後幾秒（鬧鐘左右搖）
  * @property {boolean} autoPlay           代打
  * @property {boolean} showScoreboard     戰況面板
  * @property {boolean} showSettings
@@ -4713,7 +4713,7 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  * 以下只有劇本重播（runtime/replay.js）才有：
  * @property {number} [time]               影片秒數
  * @property {'intro'|'play'|'winGrab'|'winText'|'winShow'|'winPush'|'winCutIn'|'settlement'|'reveal'} [stage]  重播進行到哪一段
- * @property {{seat:number, seconds:number}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）
+ * @property {{seat:number, seconds:number, shake?:number|null}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）；shake 同 timer
  * @property {{seat:number, tile:number, age:number, from?:[number, number]|null, flyIn?:number, flyOut?:number|null}|null} [discardPop]
  *   剛打出的牌放大在出牌那家旁邊：from 出現的位置，flyIn 從那裡飛到放大圈位置的進度（0..1），
  *   flyOut 飛回牌河的進度（0..1；還沒開始飛是 null）
@@ -7272,7 +7272,7 @@ const VIDEO_HAND3 = Object.freeze({
   intro: { sortAt: 0.2975 },
   /**
    * 自摸之後各段（第 17670 格按下）：大字第 17686 格、推倒第 17774 格、橫幅第 17815 格、
-   * 結算面板第 17970 格、全開看牌第 17098 格起淡入（結算面板比第一局短 25 格）。
+   * 結算面板第 17970 格、全開看牌第 18098 格起淡入（結算面板比第一局短 25 格）。
    */
   win: { stages: [['winGrab', 0.28], ['winText', 1.454], ['winPush', 0.686], ['winCutIn', 2.596], ['settlement', 2.144]] },
   /** 全開看牌之後：第 18447–18462 格交叉淡成空桌（同第一局的 0.226 秒） */
@@ -7380,12 +7380,12 @@ const VIDEO_HAND3 = Object.freeze({
   ],
   /**
    * 你的提示列：ready = 吃碰槓聽胡列（聽亮藍＋說明），lateReady = 補聽列。
-   *   - 225.570：下家 225.486 打西風，第 13469 格才出現碰的提示（倒數照提示列算，第 13531 格 3 變 2）。
+   *   - 225.587：下家 225.486 打西風，第 13470 格才出現碰的提示（倒數照提示列算，第 13532 格 3 變 2）。
    *   - 264.340：對家打六萬聽牌，提示列當格滑進來，正中的鬧鐘第 15793 格才出現。
    *   - 295.105：摸到八筒（292.090）先照平常倒數，第 17621 格倒數走完才出現自摸的提示列（after：屬於哪一次摸牌）。
    */
   prompts: [
-    [225.570, 'claim', 'pong'], [260.371, 'turn', 'ready'], [264.340, 'claim', 'pong', { alarm: 264.491 }],
+    [225.587, 'claim', 'pong'], [260.371, 'turn', 'ready'], [264.340, 'claim', 'pong', { alarm: 264.491 }],
     [268.845, 'turn', 'ready'], [275.845, 'turn', 'lateReady'], [295.105, 'turn', 'tsumo', { after: 292.090 }],
   ],
   /**
@@ -8772,6 +8772,7 @@ Object.defineProperties(exports, {
   "WIN_STAGES": { enumerable: true, get: () => WIN_STAGES },
   "winStageStart": { enumerable: true, get: () => winStageStart },
   "winPhase": { enumerable: true, get: () => winPhase },
+  "bandInOffset": { enumerable: true, get: () => bandInOffset },
   "ReplayModel": { enumerable: true, get: () => ReplayModel },
   "ReplayPlayer": { enumerable: true, get: () => ReplayPlayer },
 });
@@ -8856,11 +8857,18 @@ const REPLAY_TIMING = Object.freeze({
   /** 你吃碰（之後沒有新的提示列）：正中的鬧鐘 0.03 秒後起 0.19 秒淡掉（第三局 226.993 之後第 2–13 格逐格量鐘面的紅） */
   claimTimerFadeFrom: 0.03,
   /**
-   * 提示列：0.117 秒從右邊滑進來；打牌後 0.03 秒起 0.12 秒往右滑出（影片 43.47–43.63、45.88–45.99）。
+   * 提示列從右邊滑進來：出現的那一格就已經露出左邊 252 px（位移 898 px），停一格，之後每格約 149 px 等速滑到定位；
+   * 吃碰的第 7.03 格到位，摸牌後的（聽、自摸）慢一點，第 7.13 格到位（影片逐格量提示列的水平位移：
+   * 第一局 43.509、58.62、95.119、96.62，第二局 118.940，第三局 225.587、260.371、264.340、268.845；
+   * 第三局兩次摸牌後的聽，影片是每兩格一大一小步，第 7 格都還差 20 px）。
+   * 打牌後 0.03 秒起 0.12 秒往右滑出（影片 45.88–45.99）。
    * 放棄吃碰是當格就滑（影片 96.44 放棄：第 5759.2 格起每格約 150 px），中間的鬧鐘不是馬上消失，
    * 而是 0.012 秒後起 0.19 秒內淡掉、留在桌面正中（第 5760–5768 格逐格量顏色）。
    */
-  bandIn: 0.117,
+  bandInFrom: 898 / 1150,
+  bandInHold: 1 / 59.711,
+  bandIn: 7.03 / 59.711,
+  bandInTurn: 7.13 / 59.711,
   bandOutDelay: 0.03,
   bandOut: 0.12,
   passTimerFadeFrom: 0.012,
@@ -9013,6 +9021,25 @@ function winPhase(age, stages = WIN_STAGES.tsumo) {
 
 /** @param {number} v */
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+/**
+ * 倒數：shake 是翻成 2 之後幾秒（你的鬧鐘搖），還沒到就不帶。
+ * @param {number} seat @param {number} seconds @param {number|null} shake
+ */
+function countdownOf(seat, seconds, shake) {
+  return shake == null ? { seat, seconds } : { seat, seconds, shake };
+}
+
+/**
+ * 提示列滑進來的位移（畫面寬的幾成）：出現那一格起停在 bandInFrom 一格，之後等速滑到定位（見 REPLAY_TIMING.bandIn）。
+ * @param {number} age 提示列出現後幾秒 @param {boolean} turn 摸牌後的提示（聽、自摸）
+ */
+function bandInOffset(age, turn) {
+  const T = REPLAY_TIMING;
+  if (age <= T.bandInHold) return T.bandInFrom;
+  const end = turn ? T.bandInTurn : T.bandIn;
+  return T.bandInFrom * (1 - clamp01((age - T.bandInHold) / (end - T.bandInHold)));
+}
 /** 會出大字的事件：吃碰槓聽是金字（聽是藍字），補花是粉紅字 */
 const CALLOUT_EVENTS = new Set(['pong', 'chow', 'kong', 'concealedKong', 'addedKong', 'ready', 'flower']);
 /** 吃別家打出的牌（副露）：你喊的時候手牌有碰牌動畫（見 REPLAY_TIMING.claimSlideFrom） */
@@ -9202,14 +9229,17 @@ class ReplayModel {
       Object.assign(ui, { promptMode: p.promptMode, buttons: { ...p.buttons }, selectableTiles: p.selectableTiles.slice(), readyStyle: p.readyStyle });
       prompted = p.shown;
       // 提示列從右邊滑進來（接著上一個提示列換內容的不再滑）
-      if (prompted && !this.promptOf(i - 1).shown) ui.promptOffset = 1 - clamp01((t - promptAt) / T.bandIn);
+      if (prompted && !this.promptOf(i - 1).shown) ui.promptOffset = bandInOffset(t - promptAt, human.kind === 'turn');
       // 倒數從提示列出現算起；正中的鬧鐘有時晚幾格才出現（劇本 prompts 的 alarm）
       const left = this.secondsLeft(t, promptAt);
-      if (left > 0 && t >= this.alarmStart(snap.at, promptAt)) ui.timer = { seat: this.viewer, seconds: left };
-      ui.turnTimer = left > 0 ? { seat: this.viewer, seconds: left } : null;
+      const shake = this.shakeAgeOf(t, promptAt);
+      if (left > 0 && t >= this.alarmStart(snap.at, promptAt)) ui.timer = countdownOf(this.viewer, left, shake);
+      ui.turnTimer = left > 0 ? countdownOf(this.viewer, left, shake) : null;
     } else if (obs.phase === 'turn' && playing && turnStart !== null) {
       const left = this.secondsLeft(t, turnStart);
-      ui.turnTimer = left > 0 ? { seat: obs.turnSeat, seconds: left } : null;
+      // 只有你的鬧鐘會搖（別家的圓盤翻成 2 也不動：影片第三局下家 217.447）
+      const shake = obs.turnSeat === this.viewer ? this.shakeAgeOf(t, turnStart) : null;
+      ui.turnTimer = left > 0 ? countdownOf(obs.turnSeat, left, shake) : null;
     }
     // 打牌、放棄之後，上一個提示列往右滑出（放棄是放開取消鈕後 0.6 格就滑；
     // 打牌後提示列換回五顆鈕平均排開的樣子再滑，「喊聽牌可增加一台」的說明不跟著滑：影片第三局 269.967）
@@ -9535,6 +9565,15 @@ class ReplayModel {
     const age = t - start;
     const first = this.firstTickOf(start);
     return this.turnSeconds - (age < first ? 0 : 1 + Math.floor(age - first));
+  }
+
+  /**
+   * 倒數翻成 2 之後幾秒（你的鬧鐘從這時起左右搖，見 L.ALARM_SHAKE）；還沒到 2 是 null。
+   * @private @param {number} t @param {number} start
+   */
+  shakeAgeOf(t, start) {
+    const age = t - (start + this.firstTickOf(start) + this.turnSeconds - 3);
+    return age >= 0 ? age : null;
   }
 
   /**
@@ -12848,6 +12887,9 @@ Object.defineProperties(exports, {
   "CALLOUT": { enumerable: true, get: () => CALLOUT },
   "READY_CALLOUT": { enumerable: true, get: () => READY_CALLOUT },
   "readyRingBand": { enumerable: true, get: () => readyRingBand },
+  "ALARM_SHAKE": { enumerable: true, get: () => ALARM_SHAKE },
+  "alarmShakeAngle": { enumerable: true, get: () => alarmShakeAngle },
+  "calloutBrush": { enumerable: true, get: () => calloutBrush },
   "calloutScale": { enumerable: true, get: () => calloutScale },
   "READY_BADGE": { enumerable: true, get: () => READY_BADGE },
   "interpolate": { enumerable: true, get: () => interpolate },
@@ -13033,20 +13075,24 @@ function pointerDrop(age) {
 const HAND_DRAG = Object.freeze({ liftY: 476, tileH: 116, edge: 12, spreadLeft: 8, spreadRight: 9 });
 
 /**
- * 重播：聽牌之後你摸牌，一隻手捏著摸到的那張停在右下角（手是本沙盒自己畫的卡通手指；牌的位置與角度量自影片第三局
- * 摸七條 284.102、摸八筒 292.090 兩次）：牌（54×76，牌底 9）一出現中心在 (1104,592)、直立，
- * 0.3 秒起到 0.8 秒往右轉 0.3 弧度（約 17°）、中心移到 (1097,568)；指尖一開始壓到牌面下緣上方 14 px，
- * 跟著牌轉、0.8 秒時退到牌中心上方 16 px，之後慢慢抬到牌的上緣（2.8 秒）。倒數走完前一格放回右邊另放的位置。
+ * 重播：聽牌之後你摸牌，一隻手捏著摸到的那張停在右下角（手是本沙盒自己畫的卡通手指）。牌的位置與角度逐格量自影片第三局
+ * 摸七條 284.102、摸八筒 292.090 兩次（每 3 格量一次牌底那條邊的斜率、左端與下緣，量法先拿我們自己畫的牌校正過）：
+ *   - 牌 54×76（牌底 9）一出現中心在 (1104,597)、直立；0 到 1.0 秒等速往右轉到 24.4°（0.425 弧度），之後不動。
+ *   - 沒胡（摸七條）：中心等速移到 (1093.5,560)，牌邊轉邊往上抬 37 px。
+ *   - 胡牌（摸八筒）：牌幾乎不抬，中心先慢後快（照進度平方）移到 (1095.5,585.5)。
+ * 指尖一開始壓到牌面下緣上方 14 px，跟著牌轉、0.8 秒時退到牌中心上方 16 px，之後慢慢抬到牌的上緣（2.8 秒）。
+ * 倒數走完前一格放回右邊另放的位置。
  */
 const AUTO_DRAW = Object.freeze({
   tileW: 54,
   tileH: 76,
   edge: 9,
-  start: Object.freeze({ cx: 1104, cy: 592 }),
-  end: Object.freeze({ cx: 1097, cy: 568 }),
-  angle: 0.3,
-  tiltFrom: 0.3,
-  tiltTo: 0.8,
+  start: Object.freeze({ cx: 1104, cy: 597 }),
+  end: Object.freeze({ cx: 1093.5, cy: 560 }),
+  winEnd: Object.freeze({ cx: 1095.5, cy: 585.5 }),
+  angle: 0.425,
+  tiltFrom: 0,
+  tiltTo: 1,
   /** [秒, 指尖在牌的座標系裡的 y（牌中心 0、往下為正）] */
   tip: Object.freeze([[0, 24], [0.3, 22], [0.8, -16], [2.8, -36]]),
   fingerW: 60,
@@ -13149,7 +13195,8 @@ const DISCARD_POP = Object.freeze({
 /**
  * 補花（打牌中摸到花才有，開場配牌的補花沒有）：量自影片 91.39 上家補花（第 5457 格摸牌）。
  *   - 摸牌後第 2 格起字的下方一道粉紅筆刷從左往右刷出來，第 12 格（0.2 秒）刷完；
- *   - 第 15 格（0.25 秒）起「補花」兩個字從中間往左右展開，0.42 秒展完；第 56 格（0.938 秒）全部消失。
+ *   - 0.217 秒起「補花」兩個字從中間往左右等速展開（每格約 6.4 px，0.42 秒字全露出來；三次補花逐格量露出的左右緣：
+ *     第一局上家 91.39、第三局對家 235.501、下家 255.213）；第 56 格（0.938 秒）全部消失。
  * 位置跟吃碰槓大字一樣（上家 (306,336.5)）。兩個字一高一低：補 (266.5,328)、花 (341.5,343.5)，
  * 字含外框約 74×79；白到粉紅的漸層字身 (250,228,240) → (229,162,201)、深紫紅外框、粉紅外光。
  */
@@ -13172,8 +13219,8 @@ const FLOWER_CALLOUT = Object.freeze({
   fill: Object.freeze([[0, '#fff4fa'], [0.6, '#fde3f0'], [1, '#f4b8d8']]),
   /** 字從中間往兩邊展開的半寬（展完時） */
   halfWidth: 92,
-  textFrom: 0.25,
-  textTo: 0.42,
+  textFrom: 0.217,
+  textTo: 0.457,
   /**
    * 粉紅筆刷：字下方一道月牙，左下一大團往右收細、在花字右邊往上翹到花字上緣（相對字中心；三次補花逐列量粉紅範圍都一樣：
    * 第一局上家 91.60、第三局對家 235.70、下家 255.40 秒）。不透明的 (222,144,188)，蓋在倒數上面、字的下面。
@@ -13198,7 +13245,7 @@ const CLAIM_SPOTLIGHT = Object.freeze({ cx: 574.5, cy: 206.5, r: 76, tileW: 80, 
  * 吃碰槓聽的喊聲大字（出現 1 秒），量自參考影片：對家 (574,224)、下家 (840,340)、你在提示列中間 (580,490)；
  * 上家沒出現過，跟下家左右對稱。聽是藍字，在下家人物旁 (936,308)。
  * 吃碰槓的字（影片四次停住時）：奶油色字身約 98×94，外面一圈約 3.5 px 橘邊、再一圈約 7 px 深褐外框（往外淡出），
- * 背後一大片金黃筆刷從左下往右上刷過。
+ * 背後的金黃筆刷是字左下一團、右側一條（見 brush）。
  */
 const CALLOUT = Object.freeze({
   size: 112,
@@ -13210,11 +13257,37 @@ const CALLOUT = Object.freeze({
   rimColor: '#f1611e',
   outlineColor: '#571405',
   fadeColor: 'rgba(87,20,5,0.45)',
-  /** 背後的筆刷（相對字中心，字級 112 時） */
-  splash: Object.freeze(/** @type {Array<[number, number]>} */ ([
-    [-84, 78], [-88, 52], [-74, 30], [-50, 10], [-26, -18], [2, -40], [32, -56], [58, -66], [80, -66], [86, -50],
-    [96, -34], [94, -6], [78, 18], [56, 40], [26, 62], [-6, 74], [-38, 80], [-64, 82],
-  ])),
+  /**
+   * 背後的金黃筆刷（相對字中心；大小固定，不跟著字縮放）。逐格量自影片六次吃碰槓：你碰 44.78、120.296、226.993，
+   * 對家碰 262.799、上家吃 267.522、下家碰 61.69（扣掉筆刷消失後那一格，留下變成金黃的像素）：
+   *   - 喊之後第 5 格，字的左下一團整塊出現（字還小的第 5–6 格看得到它伸到字底下的部分）；
+   *   - 第 12–19 格，字的右側一條從下往上長出來（頂端每格約 12 px），最上面一小撮往上翹的火焰；
+   *   - 字底下、左上、右上都沒有筆刷；第 51 格兩塊一起消失（字還留到第 60 格）。
+   * 顏色是筆刷裡面的中位數 (222,175,25)。座標是字級 112 時、相對字中心。
+   */
+  brush: Object.freeze({
+    color: '#deaf19',
+    blob: Object.freeze(/** @type {Array<[number, number]>} */ ([
+      [-66, 9], [-60, 11], [-54, 15], [-49, 20], [-43, 25], [-35, 29], [-19, 33], [-15, 38], [-13, 43], [-9, 48], [-7, 54],
+      [-8, 61], [-14, 70], [-22, 76], [-32, 78], [-42, 79], [-52, 76], [-62, 71], [-70, 65], [-77, 59], [-82, 53], [-84, 47],
+      [-84, 36], [-82, 30], [-80, 26], [-78, 22], [-75, 18], [-72, 14],
+    ])),
+    strip: Object.freeze(/** @type {Array<[number, number]>} */ ([
+      [56, -37], [62, -37], [67, -39], [70, -44], [71, -51], [73, -52], [75, -47], [77, -41], [76, -37], [70, -35], [70, -31],
+      [72, -28], [70, -24], [68, -21], [68, -18], [70, -15], [68, -11], [70, -8], [68, -5], [66, -3], [66, 2], [68, 5], [68, 9],
+      [65, 12], [63, 15], [62, 18], [62, 26], [60, 30], [58, 33], [55, 36], [50, 35], [48, 28], [48, 20], [50, 0], [50, -20], [52, -34],
+    ])),
+    /**
+     * 時間是大字出現後幾秒（大字在喊之後 0.03 秒出現，見 REPLAY_TIMING.calloutDelay）：
+     * 喊之後第 4.5 格起左下團；第 11.8–18.8 格右條露出的上緣從 y +36 等速升到 -53；第 50.5 格收起。
+     */
+    blobFrom: 4.5 / 59.711 - 0.03,
+    stripFrom: 11.8 / 59.711 - 0.03,
+    stripTo: 18.8 / 59.711 - 0.03,
+    stripBottom: 36,
+    stripTop: -53,
+    until: 50.5 / 59.711 - 0.03,
+  }),
   /** 字的中心：照影片字身（奶油色）的框對齊——你 (573.5,492.5)、下家 (842.5–845,335.5)、對家 (574.5,224) */
   spots: Object.freeze([
     Object.freeze({ cx: 574.5, cy: 494 }),
@@ -13302,6 +13375,51 @@ function readyRingBand(cx, cy, a0, a1) {
   const outer = angles.map((a) => at(a, radiiAt(a)[1]));
   const inner = angles.slice().reverse().map((a) => at(a, radiiAt(a)[0]));
   return [...outer, ...inner];
+}
+
+/**
+ * 你的鬧鐘在倒數翻成 2 之後左右搖（別家的圓盤不搖）。影片第三局四次逐格量鬧鐘的旋轉
+ * （260.371 聽、275.845 補聽、284.102 與 292.090 聽牌後自動摸牌，四次都一樣）：繞鐘心上方 15 px 的點擺，最大 ±14°；
+ * 翻成 2 的那一刻（照倒數的模型，在第一個顯示 2 的格前半格）之後 1.9 格起先往左轉（逆時針、鐘身往右），
+ * 7.5 格時轉到最大，之後照三角波每 12 格（0.201 秒）來回一次。
+ */
+const ALARM_SHAKE = Object.freeze({
+  pivotDy: -15,
+  amplitude: (14 * Math.PI) / 180,
+  start: 1.9 / 59.711,
+  peak: 7.5 / 59.711,
+  period: 12 / 59.711,
+});
+
+/**
+ * 鬧鐘搖的角度（弧度，正的是順時針）。
+ * @param {number|null|undefined} age 倒數翻成 2 之後幾秒（null：還沒到 2）
+ */
+function alarmShakeAngle(age) {
+  const S = ALARM_SHAKE;
+  if (age == null || !(age >= S.start)) return 0;
+  if (age < S.peak) return (-S.amplitude * (age - S.start)) / (S.peak - S.start);
+  const phase = ((age - S.peak) / S.period) % 1;
+  return phase < 0.5 ? -S.amplitude + 4 * S.amplitude * phase : 3 * S.amplitude - 4 * S.amplitude * phase;
+}
+
+/**
+ * 吃碰槓大字背後的筆刷這一刻要畫的多邊形（相對字中心、大小固定）：左下團整塊出現，右條從下往上露出來（見 CALLOUT.brush）。
+ * @param {number|undefined} age 大字出現後幾秒（不知道就整個畫出來）
+ * @returns {Array<Array<[number, number]>>}
+ */
+function calloutBrush(age) {
+  const B = CALLOUT.brush;
+  if (age === undefined) return [B.blob.slice(), B.strip.slice()];
+  if (!(age >= B.blobFrom) || age >= B.until) return [];
+  /** @type {Array<Array<[number, number]>>} */
+  const out = [B.blob.slice()];
+  if (age >= B.stripFrom) {
+    const p = Math.min(1, (age - B.stripFrom) / (B.stripTo - B.stripFrom));
+    const shown = clipBelow(B.strip.map(([x, y]) => [x, y]), B.stripBottom + (B.stripTop - B.stripBottom) * p);
+    if (shown.length >= 3) out.push(/** @type {Array<[number, number]>} */ (shown));
+  }
+  return out;
 }
 
 /**
@@ -14182,7 +14300,6 @@ class SceneBuilder {
     this.actionBar();
     // 倒數畫在提示列後面：影片裡桌面正中的鬧鐘疊在提示列上緣那片漸暗的上面，沒有被壓暗
     this.timer();
-    this.callout();
     this.variants();
     if (winRowActive(this.ui)) {
       // 自摸之後：你的手牌換成整排（副露、手牌、胡的那張）
@@ -14191,7 +14308,9 @@ class SceneBuilder {
       this.bottomMelds();
       this.bottomHand();
     }
-    // 出牌放大圈蓋在手牌上面（影片：你打出的那張放大在手牌上緣）
+    // 喊聲大字蓋在手牌上面（影片：你碰的金色筆刷、你聽的青綠筆刷圈都蓋到手牌上緣：第一局 45.5、第三局 227.5、278.8 秒）
+    this.callout();
+    // 出牌放大圈蓋在手牌與喊聲大字上面（影片：你打出的那張放大在手牌上緣；聽牌打出的那張蓋在聽字上面）
     this.claimSpotlight();
     this.waitPreview();
     stickerColumn(this);
@@ -15130,15 +15249,17 @@ class SceneBuilder {
         });
       }
     }
+    // 影片：0 到 1 秒等速轉；沒胡的牌等速往上抬，胡牌幾乎不抬、中心先慢後快
     const k = lin((a.age - P.tiltFrom) / (P.tiltTo - P.tiltFrom));
-    const e = k * k * (3 - 2 * k);
-    const angle = P.angle * e;
+    const angle = P.angle * k;
+    const end = a.win ? P.winEnd : P.end;
+    const m = a.win ? k * k : k;
     // 摸到胡牌：爆光前牌被亮出來（放大、往下移），手指讓開
     const S = P.show;
     const shown = a.win ? lin((a.age - S.from) / S.seconds) : 0;
     const scale = 1 + (S.scale - 1) * shown;
-    const cx = P.start.cx + (P.end.cx - P.start.cx) * e + (S.cx - P.end.cx) * shown;
-    const cy = P.start.cy + (P.end.cy - P.start.cy) * e + (S.cy - P.end.cy) * shown;
+    const cx = P.start.cx + (end.cx - P.start.cx) * m + (S.cx - end.cx) * shown;
+    const cy = P.start.cy + (end.cy - P.start.cy) * m + (S.cy - end.cy) * shown;
     const rotate = { cx, cy, angle };
     const tw = P.tileW * scale;
     const th = P.tileH * scale;
@@ -15419,7 +15540,7 @@ class SceneBuilder {
     if (t) this.countdown(t);
   }
 
-  /** @param {{seat:number, seconds:number, fade?:number|null}} t */
+  /** @param {{seat:number, seconds:number, fade?:number|null, shake?:number|null}} t */
   countdown(t) {
     if (!(t.seconds > 0)) return;
     const position = this.positionOf(t.seat);
@@ -15428,7 +15549,14 @@ class SceneBuilder {
     if (position === L.POSITION.BOTTOM) {
       // 提示列在（不是正要滑出）時鬧鐘在桌面正中；吃碰之後提示列滑出時新回合的鬧鐘已在手牌上方（影片第三局 226.993 起）
       const raised = fade != null || (this.ui.promptMode != null && this.ui.promptMode !== 'none' && !this.ui.promptLeaving);
-      this.alarmClock(t, raised ? L.TURN_TIMER.raised : L.TURN_TIMER.spots[0]);
+      const spot = raised ? L.TURN_TIMER.raised : L.TURN_TIMER.spots[0];
+      this.alarmClock(t, spot);
+      // 倒數翻成 2 之後左右搖
+      const angle = fade == null ? L.alarmShakeAngle(t.shake) : 0;
+      if (angle !== 0) {
+        const rotate = { cx: spot.cx, cy: spot.cy + L.ALARM_SHAKE.pivotDy, angle };
+        for (const item of this.items.slice(first)) item.rotate = rotate;
+      }
     } else {
       this.timerDisc(t, L.TURN_TIMER.spots[position]);
     }
@@ -15528,11 +15656,11 @@ class SceneBuilder {
       return;
     }
     const C = L.CALLOUT;
-    // 吃碰槓（影片）：放大衝過頭再回來；背後一大片金黃筆刷，字是奶油色字身、橘紅邊、深褐外框
-    // （顏色量自影片 45.3、62.3 秒：橘紅邊中位數 (241,97,30)、外框平均 (87,20,5)）
+    // 吃碰槓（影片）：字放大衝過頭再回來；背後的金黃筆刷大小固定，左下一團先出現、右側一條再從下往上長出來；
+    // 字是奶油色字身、橘紅邊、深褐外框（顏色量自影片 45.3、62.3 秒：橘紅邊中位數 (241,97,30)、外框平均 (87,20,5)）
     const k = L.calloutScale(c.age);
     const size = C.size * k;
-    this.push({ type: 'polygon', points: C.splash.map(([x, y]) => [cx + x * k, cy + y * k]), fill: '#ecb622' });
+    for (const shape of L.calloutBrush(c.age)) this.push({ type: 'polygon', points: shape.map(([x, y]) => [cx + x, cy + y]), fill: C.brush.color });
     const dark = C.outlineColor;
     this.text(cx, cy, label, { size, weight: 900, align: 'center', color: dark, stroke: C.fadeColor, strokeWidth: 2 * C.fade * k });
     this.text(cx, cy, label, { size, weight: 900, align: 'center', color: dark, stroke: dark, strokeWidth: 2 * C.outline * k });
@@ -16428,13 +16556,14 @@ const DOTS = Object.freeze({
 });
 
 /**
- * 放大圈裡的筒子：放大圈的牌不是手牌等比例放大，量自參考影片放大圈裡的三筒、五筒、九筒（80×104 的牌面）。
+ * 放大圈裡的筒子：放大圈的牌不是手牌等比例放大，量自參考影片放大圈裡的三筒、四筒（第三局 262.0 秒）、五筒、九筒（80×104 的牌面）。
  * 每一顆都比手牌的稍微扁一點（高是寬的 0.95，一筒的大圓也是），整組的中心在 v 0.507。
  * 沒在影片放大圈出現過的點數沿用手牌的排法。
  * @type {Readonly<Record<number, ReadonlyArray<[number, number, 'K'|'R'|'G', number]>>>}
  */
 const POP_DOTS = Object.freeze({
   3: [[0.248, 0.2104, 'G', 0.196], [0.5, 0.507, 'R', 0.196], [0.752, 0.8036, 'K', 0.196]],
+  4: [[0.244, 0.269, 'K', 0.205], [0.756, 0.269, 'G', 0.205], [0.244, 0.717, 'G', 0.205], [0.756, 0.717, 'K', 0.205]],
   5: [[0.2486, 0.2063, 'K', 0.209], [0.7514, 0.2063, 'G', 0.209], [0.5, 0.507, 'R', 0.209], [0.2486, 0.8077, 'G', 0.209], [0.7514, 0.8077, 'K', 0.209]],
   9: [[0.1903, 'G'], [0.507, 'R'], [0.8237, 'K']].flatMap(([v, k]) => [0.1532, 0.5, 0.8468].map((u) => /** @type {[number, number, 'K'|'R'|'G', number]} */ ([u, /** @type {number} */ (v), /** @type {'K'|'R'|'G'} */ (k), 0.1576]))),
 });
@@ -16453,7 +16582,20 @@ const row3 = ([v0, v1], colors, cols = COLS3) => cols.map((u, i) => /** @type {S
 /** @param {number} u @param {number[]} span @param {'K'|'R'|'G'} k @returns {StickSpec} */
 const stick = (u, [v0, v1], k) => [u, v0, u, v1, k];
 /** 竹節的粗細（S 的倍數），沒寫的 0.19 @type {Readonly<Record<number, number>>} */
-const STICK_WIDTH = Object.freeze({ 7: 0.14, 8: 0.165 });
+const STICK_WIDTH = Object.freeze({ 7: 0.14, 8: 0.2 });
+/**
+ * 用第一顆與最後一顆圈的圈心寫一串竹節，換成 chain 要的整串外緣（照放大圈的圖案框 72×97.76、圈外徑 15 px 換算）。
+ * @param {number} u0 @param {number} v0 @param {number} u1 @param {number} v1 @param {'K'|'R'|'G'} k @returns {StickSpec}
+ */
+const ringsAt = (u0, v0, u1, v1, k) => {
+  const [w, h, half] = [72, 97.76, 7.5];
+  const dx = (u1 - u0) * w;
+  const dy = (v1 - v0) * h;
+  const d = Math.hypot(dx, dy) || 1;
+  const ou = ((dx / d) * half) / w;
+  const ov = ((dy / d) * half) / h;
+  return [u0 - ou, v0 - ov, u1 + ou, v1 + ov, k];
+};
 /** 條子的竹節位置與配色（量自參考影片：四條、五條、六條） @type {Readonly<Record<number, ReadonlyArray<StickSpec>>>} */
 const STICKS = Object.freeze({
   2: [stick(0.5, TOP, 'G'), stick(0.5, BOTTOM, 'K')],
@@ -16465,9 +16607,12 @@ const STICKS = Object.freeze({
   // 七條量自放大圈（55.0、58.3，80×104）：竹節細、每根三環；中間一行紅一根、黑兩根上下接成一長條（y 5–37–99），
   // 兩側各兩根綠的從紅色下端開始，列比六條分得開（中心 x 16.25、40、63.5）
   7: [stick(0.5, [0.019, 0.347], 'R'), ...row3([0.347, 0.664], ['G', 'K', 'G'], [0.172, 0.5, 0.828]), ...row3([0.664, 0.981], ['G', 'K', 'G'], [0.172, 0.5, 0.828])],
+  // 八條量自放大圈（第三局 289.5 秒下家打的八條，79×103）：上半綠的「｜∧｜」、下半黑的「｜∨｜」，每串三顆圈（外徑 15、圈線 4 px）。
+  // 外側兩豎直立在 x 0.2、0.8（同五條的四角），中間斜的兩根跟外側共用端點那顆圈：上半從兩豎的下端斜上到正中的尖（y 0.186），
+  // 下半從兩豎的上端斜下到正中的底（y 0.814）
   8: [
-    [0.14, -0.01, 0.3, 0.44, 'G'], [0.33, 0.44, 0.47, 0.1, 'G'], [0.53, 0.1, 0.67, 0.44, 'G'], [0.7, 0.44, 0.86, -0.01, 'G'],
-    [0.14, 1.025, 0.3, 0.57, 'K'], [0.33, 0.57, 0.47, 0.91, 'K'], [0.53, 0.91, 0.67, 0.57, 'K'], [0.7, 0.57, 0.86, 1.025, 'K'],
+    ringsAt(0.2, 0.101, 0.2, 0.396, 'G'), ringsAt(0.8, 0.101, 0.8, 0.396, 'G'), ringsAt(0.2, 0.396, 0.5, 0.186, 'G'), ringsAt(0.5, 0.186, 0.8, 0.396, 'G'),
+    ringsAt(0.2, 0.606, 0.2, 0.901, 'K'), ringsAt(0.8, 0.606, 0.8, 0.901, 'K'), ringsAt(0.2, 0.606, 0.5, 0.814, 'K'), ringsAt(0.5, 0.814, 0.8, 0.606, 'K'),
   ],
   // 九條量自牌河：三列比六條分得開
   9: [[0, 0.31], [0.345, 0.655], [0.69, 1]].flatMap((span) => row3(span, ['G', 'R', 'K'], [0.155, 0.5, 0.845])),
@@ -16670,6 +16815,20 @@ const HONOR_BOX = Object.freeze({
 });
 
 /**
+ * 出牌放大圈裡字牌的字框（格式同 HONOR_BOX，相對於放大圈的圖案框）。量自參考影片第三局四個方位的放大圈
+ * （南 1 張、西 2 張、中 3 張、發 3 張、北 2 張，影片與重播用同一套量法相減）：放大圈的字比手牌的字框放大來得扁——
+ * 墨框南 53×54、西 55×48、中 54×60、北 52×52、發 62×57，上下都置中在牌面中線（y 50.5；南、發下緣筆畫細，
+ * 量出來的墨框比字框少 1 px，字框中心放低一點）；照手牌字框畫會高出 3–10 px、北還偏上 1.5 px。
+ * 西再放低 1.5 px：影片的西中間那一橫比楷書低 4 px，外框對齊時比對器最像的位置差 3 px，放低後差 1 px、外框差 1.5 px。
+ * 北的兩半影片分得比較開（右半那一豎差 5 px），字形不同，外框對齊就好。東跟手牌一樣（手牌的東本來就量自放大圈）。
+ * @type {Readonly<Record<string, [number, number, number, number, number]>>}
+ */
+const POP_HONOR_BOX = Object.freeze({
+  南: [0.75, 0.557, 1, 0.486, 0.493], 西: [0.8, 0.499, 2, 0.514, 0.5], 北: [0.742, 0.538, 2.5, 0.499, 0.485],
+  中: [0.78, 0.616, 3.5, 0.5, 0.49], 發: [0.894, 0.59, 1.5, 0.502, 0.495],
+});
+
+/**
  * 萬子的排法：[中心 u, 中心 v, 寬, 高]（相對於圖案框）。數目字照「六」的字框縮放，一到九大小一致；萬是紅字。
  * tile：手牌、牌河（影片的萬子整組比牌面中線偏右約 2 px）；
  * pop：出牌放大圈（量自影片放大圈裡的二、三、一、五萬：數目字 y 10–47、萬 21–60 × 53–97，整組置中）。
@@ -16685,7 +16844,7 @@ const MAN_LAYOUT = Object.freeze({
  * @param {number} kind
  * @param {number} w
  * @param {number} h
- * @param {'tile'|'pop'|'flat'} [layout]  pop：出牌放大圈裡的牌面（萬子排法不同）；flat：平放的牌（一筒的大圓壓扁）
+ * @param {'tile'|'pop'|'flat'} [layout]  pop：出牌放大圈裡的牌面（萬子排法、字牌字框不同）；flat：平放的牌（一筒的大圓壓扁）
  */
 function paintFace(c, kind, w, h, layout = 'tile') {
   c.save();
@@ -16702,7 +16861,7 @@ function paintFace(c, kind, w, h, layout = 'tile') {
     paintBamboo(c, kind - 17, w, h);
   } else if (kind < 33) {
     const name = NAMES[kind];
-    const [bw, bh, weight, cu, cv] = HONOR_BOX[name] ?? [0.75, 0.62, 3, 0.5, 0.5];
+    const [bw, bh, weight, cu, cv] = (layout === 'pop' && POP_HONOR_BOX[name]) || HONOR_BOX[name] || [0.75, 0.62, 3, 0.5, 0.5];
     const color = kind === 31 ? INK.red : kind === 32 ? INK.green : INK.black;
     brush(c, name, w * cu, h * cv, w * bw, h * bh, color, weight);
   } else if (kind === 33) {
@@ -16791,7 +16950,7 @@ function paintBamboo(c, /** @type {number} */ rank, /** @type {number} */ w, /**
     bird(c, w, h, S);
     return;
   }
-  // 竹節粗細：七條最細（影片 80×104 放大圈裡 10.5 px）、八條次之，其他 0.19
+  // 竹節粗細：七條最細（影片 80×104 放大圈裡 10.5 px）、八條最粗（15 px），其他 0.19
   const sw = S * (STICK_WIDTH[rank] ?? 0.19);
   for (const [u0, v0, u1, v1, k] of STICKS[rank]) chain(c, w * u0, h * v0, w * u1, h * v1, sw, COLORS[k]);
 }

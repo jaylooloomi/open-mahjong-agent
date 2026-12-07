@@ -41,13 +41,14 @@ const DOTS = Object.freeze({
 });
 
 /**
- * 放大圈裡的筒子：放大圈的牌不是手牌等比例放大，量自參考影片放大圈裡的三筒、五筒、九筒（80×104 的牌面）。
+ * 放大圈裡的筒子：放大圈的牌不是手牌等比例放大，量自參考影片放大圈裡的三筒、四筒（第三局 262.0 秒）、五筒、九筒（80×104 的牌面）。
  * 每一顆都比手牌的稍微扁一點（高是寬的 0.95，一筒的大圓也是），整組的中心在 v 0.507。
  * 沒在影片放大圈出現過的點數沿用手牌的排法。
  * @type {Readonly<Record<number, ReadonlyArray<[number, number, 'K'|'R'|'G', number]>>>}
  */
 const POP_DOTS = Object.freeze({
   3: [[0.248, 0.2104, 'G', 0.196], [0.5, 0.507, 'R', 0.196], [0.752, 0.8036, 'K', 0.196]],
+  4: [[0.244, 0.269, 'K', 0.205], [0.756, 0.269, 'G', 0.205], [0.244, 0.717, 'G', 0.205], [0.756, 0.717, 'K', 0.205]],
   5: [[0.2486, 0.2063, 'K', 0.209], [0.7514, 0.2063, 'G', 0.209], [0.5, 0.507, 'R', 0.209], [0.2486, 0.8077, 'G', 0.209], [0.7514, 0.8077, 'K', 0.209]],
   9: [[0.1903, 'G'], [0.507, 'R'], [0.8237, 'K']].flatMap(([v, k]) => [0.1532, 0.5, 0.8468].map((u) => /** @type {[number, number, 'K'|'R'|'G', number]} */ ([u, /** @type {number} */ (v), /** @type {'K'|'R'|'G'} */ (k), 0.1576]))),
 });
@@ -66,7 +67,20 @@ const row3 = ([v0, v1], colors, cols = COLS3) => cols.map((u, i) => /** @type {S
 /** @param {number} u @param {number[]} span @param {'K'|'R'|'G'} k @returns {StickSpec} */
 const stick = (u, [v0, v1], k) => [u, v0, u, v1, k];
 /** 竹節的粗細（S 的倍數），沒寫的 0.19 @type {Readonly<Record<number, number>>} */
-const STICK_WIDTH = Object.freeze({ 7: 0.14, 8: 0.165 });
+const STICK_WIDTH = Object.freeze({ 7: 0.14, 8: 0.2 });
+/**
+ * 用第一顆與最後一顆圈的圈心寫一串竹節，換成 chain 要的整串外緣（照放大圈的圖案框 72×97.76、圈外徑 15 px 換算）。
+ * @param {number} u0 @param {number} v0 @param {number} u1 @param {number} v1 @param {'K'|'R'|'G'} k @returns {StickSpec}
+ */
+const ringsAt = (u0, v0, u1, v1, k) => {
+  const [w, h, half] = [72, 97.76, 7.5];
+  const dx = (u1 - u0) * w;
+  const dy = (v1 - v0) * h;
+  const d = Math.hypot(dx, dy) || 1;
+  const ou = ((dx / d) * half) / w;
+  const ov = ((dy / d) * half) / h;
+  return [u0 - ou, v0 - ov, u1 + ou, v1 + ov, k];
+};
 /** 條子的竹節位置與配色（量自參考影片：四條、五條、六條） @type {Readonly<Record<number, ReadonlyArray<StickSpec>>>} */
 const STICKS = Object.freeze({
   2: [stick(0.5, TOP, 'G'), stick(0.5, BOTTOM, 'K')],
@@ -78,9 +92,12 @@ const STICKS = Object.freeze({
   // 七條量自放大圈（55.0、58.3，80×104）：竹節細、每根三環；中間一行紅一根、黑兩根上下接成一長條（y 5–37–99），
   // 兩側各兩根綠的從紅色下端開始，列比六條分得開（中心 x 16.25、40、63.5）
   7: [stick(0.5, [0.019, 0.347], 'R'), ...row3([0.347, 0.664], ['G', 'K', 'G'], [0.172, 0.5, 0.828]), ...row3([0.664, 0.981], ['G', 'K', 'G'], [0.172, 0.5, 0.828])],
+  // 八條量自放大圈（第三局 289.5 秒下家打的八條，79×103）：上半綠的「｜∧｜」、下半黑的「｜∨｜」，每串三顆圈（外徑 15、圈線 4 px）。
+  // 外側兩豎直立在 x 0.2、0.8（同五條的四角），中間斜的兩根跟外側共用端點那顆圈：上半從兩豎的下端斜上到正中的尖（y 0.186），
+  // 下半從兩豎的上端斜下到正中的底（y 0.814）
   8: [
-    [0.14, -0.01, 0.3, 0.44, 'G'], [0.33, 0.44, 0.47, 0.1, 'G'], [0.53, 0.1, 0.67, 0.44, 'G'], [0.7, 0.44, 0.86, -0.01, 'G'],
-    [0.14, 1.025, 0.3, 0.57, 'K'], [0.33, 0.57, 0.47, 0.91, 'K'], [0.53, 0.91, 0.67, 0.57, 'K'], [0.7, 0.57, 0.86, 1.025, 'K'],
+    ringsAt(0.2, 0.101, 0.2, 0.396, 'G'), ringsAt(0.8, 0.101, 0.8, 0.396, 'G'), ringsAt(0.2, 0.396, 0.5, 0.186, 'G'), ringsAt(0.5, 0.186, 0.8, 0.396, 'G'),
+    ringsAt(0.2, 0.606, 0.2, 0.901, 'K'), ringsAt(0.8, 0.606, 0.8, 0.901, 'K'), ringsAt(0.2, 0.606, 0.5, 0.814, 'K'), ringsAt(0.5, 0.814, 0.8, 0.606, 'K'),
   ],
   // 九條量自牌河：三列比六條分得開
   9: [[0, 0.31], [0.345, 0.655], [0.69, 1]].flatMap((span) => row3(span, ['G', 'R', 'K'], [0.155, 0.5, 0.845])),
@@ -283,6 +300,20 @@ const HONOR_BOX = Object.freeze({
 });
 
 /**
+ * 出牌放大圈裡字牌的字框（格式同 HONOR_BOX，相對於放大圈的圖案框）。量自參考影片第三局四個方位的放大圈
+ * （南 1 張、西 2 張、中 3 張、發 3 張、北 2 張，影片與重播用同一套量法相減）：放大圈的字比手牌的字框放大來得扁——
+ * 墨框南 53×54、西 55×48、中 54×60、北 52×52、發 62×57，上下都置中在牌面中線（y 50.5；南、發下緣筆畫細，
+ * 量出來的墨框比字框少 1 px，字框中心放低一點）；照手牌字框畫會高出 3–10 px、北還偏上 1.5 px。
+ * 西再放低 1.5 px：影片的西中間那一橫比楷書低 4 px，外框對齊時比對器最像的位置差 3 px，放低後差 1 px、外框差 1.5 px。
+ * 北的兩半影片分得比較開（右半那一豎差 5 px），字形不同，外框對齊就好。東跟手牌一樣（手牌的東本來就量自放大圈）。
+ * @type {Readonly<Record<string, [number, number, number, number, number]>>}
+ */
+const POP_HONOR_BOX = Object.freeze({
+  南: [0.75, 0.557, 1, 0.486, 0.493], 西: [0.8, 0.499, 2, 0.514, 0.5], 北: [0.742, 0.538, 2.5, 0.499, 0.485],
+  中: [0.78, 0.616, 3.5, 0.5, 0.49], 發: [0.894, 0.59, 1.5, 0.502, 0.495],
+});
+
+/**
  * 萬子的排法：[中心 u, 中心 v, 寬, 高]（相對於圖案框）。數目字照「六」的字框縮放，一到九大小一致；萬是紅字。
  * tile：手牌、牌河（影片的萬子整組比牌面中線偏右約 2 px）；
  * pop：出牌放大圈（量自影片放大圈裡的二、三、一、五萬：數目字 y 10–47、萬 21–60 × 53–97，整組置中）。
@@ -298,7 +329,7 @@ const MAN_LAYOUT = Object.freeze({
  * @param {number} kind
  * @param {number} w
  * @param {number} h
- * @param {'tile'|'pop'|'flat'} [layout]  pop：出牌放大圈裡的牌面（萬子排法不同）；flat：平放的牌（一筒的大圓壓扁）
+ * @param {'tile'|'pop'|'flat'} [layout]  pop：出牌放大圈裡的牌面（萬子排法、字牌字框不同）；flat：平放的牌（一筒的大圓壓扁）
  */
 export function paintFace(c, kind, w, h, layout = 'tile') {
   c.save();
@@ -315,7 +346,7 @@ export function paintFace(c, kind, w, h, layout = 'tile') {
     paintBamboo(c, kind - 17, w, h);
   } else if (kind < 33) {
     const name = NAMES[kind];
-    const [bw, bh, weight, cu, cv] = HONOR_BOX[name] ?? [0.75, 0.62, 3, 0.5, 0.5];
+    const [bw, bh, weight, cu, cv] = (layout === 'pop' && POP_HONOR_BOX[name]) || HONOR_BOX[name] || [0.75, 0.62, 3, 0.5, 0.5];
     const color = kind === 31 ? INK.red : kind === 32 ? INK.green : INK.black;
     brush(c, name, w * cu, h * cv, w * bw, h * bh, color, weight);
   } else if (kind === 33) {
@@ -404,7 +435,7 @@ function paintBamboo(c, /** @type {number} */ rank, /** @type {number} */ w, /**
     bird(c, w, h, S);
     return;
   }
-  // 竹節粗細：七條最細（影片 80×104 放大圈裡 10.5 px）、八條次之，其他 0.19
+  // 竹節粗細：七條最細（影片 80×104 放大圈裡 10.5 px）、八條最粗（15 px），其他 0.19
   const sw = S * (STICK_WIDTH[rank] ?? 0.19);
   for (const [u0, v0, u1, v1, k] of STICKS[rank]) chain(c, w * u0, h * v0, w * u1, h * v1, sw, COLORS[k]);
 }

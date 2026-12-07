@@ -205,7 +205,6 @@ class SceneBuilder {
     this.actionBar();
     // 倒數畫在提示列後面：影片裡桌面正中的鬧鐘疊在提示列上緣那片漸暗的上面，沒有被壓暗
     this.timer();
-    this.callout();
     this.variants();
     if (winRowActive(this.ui)) {
       // 自摸之後：你的手牌換成整排（副露、手牌、胡的那張）
@@ -214,7 +213,9 @@ class SceneBuilder {
       this.bottomMelds();
       this.bottomHand();
     }
-    // 出牌放大圈蓋在手牌上面（影片：你打出的那張放大在手牌上緣）
+    // 喊聲大字蓋在手牌上面（影片：你碰的金色筆刷、你聽的青綠筆刷圈都蓋到手牌上緣：第一局 45.5、第三局 227.5、278.8 秒）
+    this.callout();
+    // 出牌放大圈蓋在手牌與喊聲大字上面（影片：你打出的那張放大在手牌上緣；聽牌打出的那張蓋在聽字上面）
     this.claimSpotlight();
     this.waitPreview();
     stickerColumn(this);
@@ -1153,15 +1154,17 @@ class SceneBuilder {
         });
       }
     }
+    // 影片：0 到 1 秒等速轉；沒胡的牌等速往上抬，胡牌幾乎不抬、中心先慢後快
     const k = lin((a.age - P.tiltFrom) / (P.tiltTo - P.tiltFrom));
-    const e = k * k * (3 - 2 * k);
-    const angle = P.angle * e;
+    const angle = P.angle * k;
+    const end = a.win ? P.winEnd : P.end;
+    const m = a.win ? k * k : k;
     // 摸到胡牌：爆光前牌被亮出來（放大、往下移），手指讓開
     const S = P.show;
     const shown = a.win ? lin((a.age - S.from) / S.seconds) : 0;
     const scale = 1 + (S.scale - 1) * shown;
-    const cx = P.start.cx + (P.end.cx - P.start.cx) * e + (S.cx - P.end.cx) * shown;
-    const cy = P.start.cy + (P.end.cy - P.start.cy) * e + (S.cy - P.end.cy) * shown;
+    const cx = P.start.cx + (end.cx - P.start.cx) * m + (S.cx - end.cx) * shown;
+    const cy = P.start.cy + (end.cy - P.start.cy) * m + (S.cy - end.cy) * shown;
     const rotate = { cx, cy, angle };
     const tw = P.tileW * scale;
     const th = P.tileH * scale;
@@ -1442,7 +1445,7 @@ class SceneBuilder {
     if (t) this.countdown(t);
   }
 
-  /** @param {{seat:number, seconds:number, fade?:number|null}} t */
+  /** @param {{seat:number, seconds:number, fade?:number|null, shake?:number|null}} t */
   countdown(t) {
     if (!(t.seconds > 0)) return;
     const position = this.positionOf(t.seat);
@@ -1451,7 +1454,14 @@ class SceneBuilder {
     if (position === L.POSITION.BOTTOM) {
       // 提示列在（不是正要滑出）時鬧鐘在桌面正中；吃碰之後提示列滑出時新回合的鬧鐘已在手牌上方（影片第三局 226.993 起）
       const raised = fade != null || (this.ui.promptMode != null && this.ui.promptMode !== 'none' && !this.ui.promptLeaving);
-      this.alarmClock(t, raised ? L.TURN_TIMER.raised : L.TURN_TIMER.spots[0]);
+      const spot = raised ? L.TURN_TIMER.raised : L.TURN_TIMER.spots[0];
+      this.alarmClock(t, spot);
+      // 倒數翻成 2 之後左右搖
+      const angle = fade == null ? L.alarmShakeAngle(t.shake) : 0;
+      if (angle !== 0) {
+        const rotate = { cx: spot.cx, cy: spot.cy + L.ALARM_SHAKE.pivotDy, angle };
+        for (const item of this.items.slice(first)) item.rotate = rotate;
+      }
     } else {
       this.timerDisc(t, L.TURN_TIMER.spots[position]);
     }
@@ -1551,11 +1561,11 @@ class SceneBuilder {
       return;
     }
     const C = L.CALLOUT;
-    // 吃碰槓（影片）：放大衝過頭再回來；背後一大片金黃筆刷，字是奶油色字身、橘紅邊、深褐外框
-    // （顏色量自影片 45.3、62.3 秒：橘紅邊中位數 (241,97,30)、外框平均 (87,20,5)）
+    // 吃碰槓（影片）：字放大衝過頭再回來；背後的金黃筆刷大小固定，左下一團先出現、右側一條再從下往上長出來；
+    // 字是奶油色字身、橘紅邊、深褐外框（顏色量自影片 45.3、62.3 秒：橘紅邊中位數 (241,97,30)、外框平均 (87,20,5)）
     const k = L.calloutScale(c.age);
     const size = C.size * k;
-    this.push({ type: 'polygon', points: C.splash.map(([x, y]) => [cx + x * k, cy + y * k]), fill: '#ecb622' });
+    for (const shape of L.calloutBrush(c.age)) this.push({ type: 'polygon', points: shape.map(([x, y]) => [cx + x, cy + y]), fill: C.brush.color });
     const dark = C.outlineColor;
     this.text(cx, cy, label, { size, weight: 900, align: 'center', color: dark, stroke: C.fadeColor, strokeWidth: 2 * C.fade * k });
     this.text(cx, cy, label, { size, weight: 900, align: 'center', color: dark, stroke: dark, strokeWidth: 2 * C.outline * k });

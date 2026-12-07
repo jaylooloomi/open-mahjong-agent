@@ -127,6 +127,38 @@ test('牌面圖案：萬子是數字＋紅色萬，字牌與花牌寫上名稱',
   for (let kind = 9; kind < 27; kind++) assert.deepEqual(texts(kind), [], NAMES[kind]);
 });
 
+test('放大圈裡的字牌照影片量的字框（第三局四個方位的放大圈）：比手牌字框放大來得扁，北往下置中；東跟手牌一樣', () => {
+  /** 字框（圖案框 72×97.76 裡的中心與寬高，假 context 的字外框是 90×86）。 @param {number} kind @param {'tile'|'pop'} layout */
+  const box = (kind, layout) => {
+    const ctx = mockContext();
+    paintFace(ctx, kind, 72, 97.76, layout);
+    const at = /** @type {[string, number, number]} */ (ctx.calls.find((c) => c[0] === 'translate'));
+    const s = /** @type {[string, number, number]} */ (ctx.calls.find((c) => c[0] === 'scale'));
+    const weight = Number(ctx.lineWidth);
+    return { cx: at[1], cy: at[2], w: s[1] * (90 + weight), h: s[2] * (86 + weight) };
+  };
+  // 影片墨框（寬、高）；字框是墨框外緣，閾值量墨框會少 0–3 px
+  /** @type {Record<string, [number, number]>} */
+  const ink = { 南: [53, 54], 西: [55, 48], 北: [51.5, 52], 中: [54, 59.3], 發: [62, 57.3] };
+  for (const [name, [w, h]] of Object.entries(ink)) {
+    const kind = NAMES.indexOf(name);
+    const pop = box(kind, 'pop');
+    assert.ok(pop.w - w >= 0 && pop.w - w < 3, `${name} 寬 ${pop.w.toFixed(1)}，影片墨框 ${w}`);
+    assert.ok(pop.h - h > -0.5 && pop.h - h < 1.5, `${name} 高 ${pop.h.toFixed(1)}，影片墨框 ${h}`);
+    // 牌面中線：牌面 104 高、圖案框從 3.12 開始，影片的字都置中在牌面 y 50.5 附近（量墨框時下緣細筆畫會少 0–1 px；
+    // 西另外放低 1.5 px 讓中間那一橫對上）
+    const cy = pop.cy + 3.12 - (name === '西' ? 1.5 : 0);
+    assert.ok(cy > 50.3 && cy < 51.6, `${name} 中心 y ${cy.toFixed(2)}`);
+  }
+  // 北、南、中照手牌字框放大會高出 6–10 px
+  for (const name of ['北', '南', '中']) {
+    const kind = NAMES.indexOf(name);
+    assert.ok(box(kind, 'tile').h - box(kind, 'pop').h > 5.5, name);
+  }
+  assert.ok(box(NAMES.indexOf('北'), 'pop').cy - box(NAMES.indexOf('北'), 'tile').cy > 1.2, '北往下');
+  assert.deepEqual(box(NAMES.indexOf('東'), 'pop'), box(NAMES.indexOf('東'), 'tile'));
+});
+
 test('七條（量自影片放大圈 55.0、58.3）：竹節細、每根三環，中間一行紅一根接兩根黑，兩側各兩根綠', () => {
   const ctx = mockContext();
   // 放大圈的圖案框 72×97.76（牌面 80×104 去掉邊）
@@ -142,6 +174,24 @@ test('七條（量自影片放大圈 55.0、58.3）：竹節細、每根三環�
   // 環的外徑約 10.5 px（S 的 0.14 倍）
   const r = Number(rings[0][3]);
   assert.ok(r > 3 && r < 4.2, String(r));
+});
+
+test('八條（量自影片放大圈 289.5）：上半綠的「｜∧｜」、下半黑的「｜∨｜」，外側兩豎直立，斜的兩根跟外側共用端點的圈', () => {
+  const ctx = mockContext();
+  paintFace(ctx, 25, 72, 97.76, 'pop');
+  const rings = ctx.calls.filter((c) => c[0] === 'arc').map((c) => [Number(c[1]), Number(c[2]), Number(c[3])]);
+  // 每串三顆、八串；端點共用的圈畫兩次，不同的圈心 18 個（上下各 9）
+  assert.equal(rings.length, 24);
+  const centers = new Map(rings.map(([x, y]) => [`${Math.round(x)},${Math.round(y)}`, [x, y]]));
+  assert.equal(centers.size, 18);
+  // 影片的圈心（換到圖案框）：外側兩豎 x 14.4、57.6，上半 y 9.9、24.2、38.7；正中的尖 (36, 18.2)；下半 y 59.2、73.7、88.1；正中的底 (36, 79.6)
+  /** @param {number} x @param {number} y */
+  const near = (x, y) => [...centers.values()].some(([cx, cy]) => Math.abs(cx - x) < 0.8 && Math.abs(cy - y) < 0.8);
+  for (const x of [14.4, 57.6]) for (const y of [9.9, 24.2, 38.7, 59.2, 73.7, 88.1]) assert.ok(near(x, y), `外側 (${x}, ${y})`);
+  for (const [x, y] of [[36, 18.2], [25.4, 28.2], [46.6, 28.2], [36, 79.6], [25.1, 69.5], [46.9, 69.5]]) assert.ok(near(x, y), `中間 (${x}, ${y})`);
+  // 圈外徑 15 px：圈線 3.9、圈線中心半徑 5.55
+  const r = rings[0][2];
+  assert.ok(Math.abs(r + Number(ctx.lineWidth) / 2 - 7.5) < 0.1, String(r));
 });
 
 test('牌面依像素大小快取，倍率改變時重畫', () => {

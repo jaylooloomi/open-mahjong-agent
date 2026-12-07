@@ -79,11 +79,18 @@ export const REPLAY_TIMING = Object.freeze({
   /** 你吃碰（之後沒有新的提示列）：正中的鬧鐘 0.03 秒後起 0.19 秒淡掉（第三局 226.993 之後第 2–13 格逐格量鐘面的紅） */
   claimTimerFadeFrom: 0.03,
   /**
-   * 提示列：0.117 秒從右邊滑進來；打牌後 0.03 秒起 0.12 秒往右滑出（影片 43.47–43.63、45.88–45.99）。
+   * 提示列從右邊滑進來：出現的那一格就已經露出左邊 252 px（位移 898 px），停一格，之後每格約 149 px 等速滑到定位；
+   * 吃碰的第 7.03 格到位，摸牌後的（聽、自摸）慢一點，第 7.13 格到位（影片逐格量提示列的水平位移：
+   * 第一局 43.509、58.62、95.119、96.62，第二局 118.940，第三局 225.587、260.371、264.340、268.845；
+   * 第三局兩次摸牌後的聽，影片是每兩格一大一小步，第 7 格都還差 20 px）。
+   * 打牌後 0.03 秒起 0.12 秒往右滑出（影片 45.88–45.99）。
    * 放棄吃碰是當格就滑（影片 96.44 放棄：第 5759.2 格起每格約 150 px），中間的鬧鐘不是馬上消失，
    * 而是 0.012 秒後起 0.19 秒內淡掉、留在桌面正中（第 5760–5768 格逐格量顏色）。
    */
-  bandIn: 0.117,
+  bandInFrom: 898 / 1150,
+  bandInHold: 1 / 59.711,
+  bandIn: 7.03 / 59.711,
+  bandInTurn: 7.13 / 59.711,
   bandOutDelay: 0.03,
   bandOut: 0.12,
   passTimerFadeFrom: 0.012,
@@ -236,6 +243,25 @@ export function winPhase(age, stages = WIN_STAGES.tsumo) {
 
 /** @param {number} v */
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+/**
+ * 倒數：shake 是翻成 2 之後幾秒（你的鬧鐘搖），還沒到就不帶。
+ * @param {number} seat @param {number} seconds @param {number|null} shake
+ */
+function countdownOf(seat, seconds, shake) {
+  return shake == null ? { seat, seconds } : { seat, seconds, shake };
+}
+
+/**
+ * 提示列滑進來的位移（畫面寬的幾成）：出現那一格起停在 bandInFrom 一格，之後等速滑到定位（見 REPLAY_TIMING.bandIn）。
+ * @param {number} age 提示列出現後幾秒 @param {boolean} turn 摸牌後的提示（聽、自摸）
+ */
+export function bandInOffset(age, turn) {
+  const T = REPLAY_TIMING;
+  if (age <= T.bandInHold) return T.bandInFrom;
+  const end = turn ? T.bandInTurn : T.bandIn;
+  return T.bandInFrom * (1 - clamp01((age - T.bandInHold) / (end - T.bandInHold)));
+}
 /** 會出大字的事件：吃碰槓聽是金字（聽是藍字），補花是粉紅字 */
 const CALLOUT_EVENTS = new Set(['pong', 'chow', 'kong', 'concealedKong', 'addedKong', 'ready', 'flower']);
 /** 吃別家打出的牌（副露）：你喊的時候手牌有碰牌動畫（見 REPLAY_TIMING.claimSlideFrom） */
@@ -425,14 +451,17 @@ export class ReplayModel {
       Object.assign(ui, { promptMode: p.promptMode, buttons: { ...p.buttons }, selectableTiles: p.selectableTiles.slice(), readyStyle: p.readyStyle });
       prompted = p.shown;
       // 提示列從右邊滑進來（接著上一個提示列換內容的不再滑）
-      if (prompted && !this.promptOf(i - 1).shown) ui.promptOffset = 1 - clamp01((t - promptAt) / T.bandIn);
+      if (prompted && !this.promptOf(i - 1).shown) ui.promptOffset = bandInOffset(t - promptAt, human.kind === 'turn');
       // 倒數從提示列出現算起；正中的鬧鐘有時晚幾格才出現（劇本 prompts 的 alarm）
       const left = this.secondsLeft(t, promptAt);
-      if (left > 0 && t >= this.alarmStart(snap.at, promptAt)) ui.timer = { seat: this.viewer, seconds: left };
-      ui.turnTimer = left > 0 ? { seat: this.viewer, seconds: left } : null;
+      const shake = this.shakeAgeOf(t, promptAt);
+      if (left > 0 && t >= this.alarmStart(snap.at, promptAt)) ui.timer = countdownOf(this.viewer, left, shake);
+      ui.turnTimer = left > 0 ? countdownOf(this.viewer, left, shake) : null;
     } else if (obs.phase === 'turn' && playing && turnStart !== null) {
       const left = this.secondsLeft(t, turnStart);
-      ui.turnTimer = left > 0 ? { seat: obs.turnSeat, seconds: left } : null;
+      // 只有你的鬧鐘會搖（別家的圓盤翻成 2 也不動：影片第三局下家 217.447）
+      const shake = obs.turnSeat === this.viewer ? this.shakeAgeOf(t, turnStart) : null;
+      ui.turnTimer = left > 0 ? countdownOf(obs.turnSeat, left, shake) : null;
     }
     // 打牌、放棄之後，上一個提示列往右滑出（放棄是放開取消鈕後 0.6 格就滑；
     // 打牌後提示列換回五顆鈕平均排開的樣子再滑，「喊聽牌可增加一台」的說明不跟著滑：影片第三局 269.967）
@@ -758,6 +787,15 @@ export class ReplayModel {
     const age = t - start;
     const first = this.firstTickOf(start);
     return this.turnSeconds - (age < first ? 0 : 1 + Math.floor(age - first));
+  }
+
+  /**
+   * 倒數翻成 2 之後幾秒（你的鬧鐘從這時起左右搖，見 L.ALARM_SHAKE）；還沒到 2 是 null。
+   * @private @param {number} t @param {number} start
+   */
+  shakeAgeOf(t, start) {
+    const age = t - (start + this.firstTickOf(start) + this.turnSeconds - 3);
+    return age >= 0 ? age : null;
   }
 
   /**

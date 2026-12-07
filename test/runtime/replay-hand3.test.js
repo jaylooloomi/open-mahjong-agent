@@ -84,6 +84,12 @@ test('聽牌後摸七條：一隻手拿著摸到的那張，另放的位置空�
   assert.equal(items.filter((it) => it.gt?.area === 'drawn').length, 0, '另放的位置空著');
   const held = items.find((it) => it.gt?.area === 'autoDraw');
   assert.ok(held.rotate && held.rotate.angle > 0.2, '牌往右轉');
+  // 逐格量的位置：0.5 秒時轉到一半、中心 (1098.75,578.5)（影片 (1097.3–1097.7,577.4–579.1)）；1.2 秒時 24.4°、(1093.5,560)
+  const pose = (/** @type {number} */ age) => /** @type {any} */ (buildScene(at(draw + age)).items.find((it) => it.gt?.area === 'autoDraw')).rotate;
+  const half = pose(0.5);
+  assert.ok(Math.abs(half.angle - 0.2125) < 0.01 && Math.abs(half.cx - 1098.75) < 0.5 && Math.abs(half.cy - 578.5) < 0.5, JSON.stringify(half));
+  const still = pose(1.2);
+  assert.deepEqual([still.cx, still.cy, Math.round(still.angle * 1000)], [1093.5, 560, 425]);
   assert.ok(items.some((it) => it.type === 'polygon' && it.rotate === held.rotate), '手指跟著牌轉');
   // 放回去：第 17142 格（倒數走完前一格）
   const back = at(fr(287.083) + 0.005);
@@ -94,6 +100,10 @@ test('聽牌後摸七條：一隻手拿著摸到的那張，另放的位置空�
 
 test('聽牌後摸到八筒（胡牌）：拿著時先一團金光、最後粉紅爆光，放回去的下一格才出自摸的提示', () => {
   const draw = fr(292.09);
+  // 胡牌那張幾乎不抬：1.2 秒時中心 (1095.5,585.5)，比摸七條那次低 25.5 px；0.5 秒時才走了四分之一（影片 593.6）
+  const pose = (/** @type {number} */ age) => /** @type {any} */ (buildScene(at(draw + age)).items.find((it) => it.gt?.area === 'autoDraw')).rotate;
+  assert.deepEqual([pose(1.2).cx, pose(1.2).cy], [1095.5, 585.5]);
+  assert.ok(Math.abs(pose(0.5).cy - 594.125) < 0.5, String(pose(0.5).cy));
   const gold = buildScene(at(draw + 1.8)).items;
   assert.equal(at(draw + 1.8).ui.autoDraw.win, true);
   const glow = (/** @type {any[]} */ items, /** @type {number} */ cx) => items.some((it) => it.type === 'circle' && it.cx === cx && it.fill?.kind === 'radial');
@@ -202,6 +212,33 @@ test('碰西之後的鬧鐘與提示列：正中的 2 停住、0.03 秒後起 0.
   assert.ok(at(step + 3 * FRAME).ui.promptOffset * L.WIDTH > 165, '第 3 格「取消」鈕已出畫面');
 });
 
+test('碰西的金黃筆刷（大小固定、不跟字縮放）：第 5 格左下一團出現，第 12–19 格右側一條從下往上長出來，第 51 格收起', () => {
+  const step = fr(226.993);
+  const { cx, cy } = L.CALLOUT.spots[L.POSITION.BOTTOM];
+  const brush = (/** @type {number} */ n) => buildScene(at(step + n * FRAME + 1e-6)).items
+    .filter((it) => it.type === 'polygon' && it.fill === L.CALLOUT.brush.color)
+    .map((it) => /** @type {Array<[number, number]>} */ (it.points).map(([x, y]) => [x - cx, y - cy]));
+  const top = (/** @type {Array<[number, number]>} */ pts) => Math.min(...pts.map(([, y]) => y));
+  assert.equal(brush(4).length, 0, '第 4 格還沒有');
+  const blob = brush(5);
+  assert.equal(blob.length, 1, '第 5 格只有左下一團');
+  assert.deepEqual(blob[0], L.CALLOUT.brush.blob.map(([x, y]) => [x, y]), '整塊出現、大小固定（字這時還在放大）');
+  assert.ok(Math.min(...blob[0].map(([x]) => x)) === -84 && Math.max(...blob[0].map(([, y]) => y)) === 79, '左緣 -84、下緣 +79（蓋到手牌上緣）');
+  // 右條：影片第 13、14、16、17、18 格露出的上緣約 +20、+9、-18、-26、-40
+  assert.equal(brush(11).length, 1, '第 11 格右條還沒出來');
+  for (const [n, want] of [[13, 20], [14, 9], [16, -18], [17, -26], [18, -40]]) {
+    const shapes = brush(n);
+    assert.equal(shapes.length, 2);
+    assert.ok(Math.abs(top(shapes[1]) - want) <= 6, `第 ${n} 格右條上緣 ${top(shapes[1]).toFixed(1)}（影片約 ${want}）`);
+  }
+  const full = brush(19);
+  assert.equal(top(full[1]), -52, '第 19 格整條長完（最上面的火焰尖）');
+  assert.ok(Math.min(...full[1].map(([x]) => x)) >= 48 && Math.max(...full[1].map(([x]) => x)) <= 77, '右條在字的右緣外 48..77');
+  assert.deepEqual(brush(50), full, '第 50 格還在、不再變');
+  assert.equal(brush(51).length, 0, '第 51 格收起（字還在）');
+  assert.ok(buildScene(at(step + 51 * FRAME + 1e-6)).items.some((it) => it.gt?.type === 'callout'), '大字還在');
+});
+
 test('下家補梅（255.213）：字下方的粉紅月牙從左往右刷出來（0.2 秒刷完、蓋在倒數上面），之後補花兩個字才從中間展開', () => {
   const draw = fr(255.213);
   const F = L.FLOWER_CALLOUT;
@@ -232,4 +269,27 @@ test('補聽：第 16553 格按下補聽，那顆鈕暗到 0.62，拖發打出�
   const shade = items.find((it) => it.type === 'circle' && it.cx === disc.cx && it.cy === disc.cy && it.fill === 'rgba(0,0,0,0.38)');
   assert.ok(shade, '補聽鈕上蓋一層暗');
   assert.ok(items.indexOf(shade) > items.indexOf(disc));
+});
+
+test('倒數翻成 2 之後你的鬧鐘左右搖：繞鐘心上方 15 px 擺 ±14°、每 0.2 秒來回（275.845 補聽，第 16533 格翻成 2）；別家的圓盤不搖', () => {
+  const ring = (/** @type {number} */ k) => buildScene(at(k / 59.711 + 1e-4)).items.find((it) => it.gt?.type === 'timer' && it.gt.seat === 0);
+  assert.equal(ring(16533).rotate, undefined, '剛翻成 2 還沒搖');
+  assert.equal(ring(16520).rotate, undefined, '3 的時候不搖');
+  const pivot = ring(16540).rotate;
+  assert.deepEqual([pivot.cx, pivot.cy], [L.TURN_TIMER.raised.cx, L.TURN_TIMER.raised.cy - 15]);
+  // 影片逐格量的旋轉（度，負的是逆時針）
+  for (const [k, deg] of [[16535, -1.5], [16537, -7], [16539, -12], [16540, -14], [16542, -5.5], [16546, 14], [16552, -14], [16558, 14], [16564, -13.5]]) {
+    const got = (ring(k).rotate?.angle ?? 0) * 180 / Math.PI;
+    assert.ok(Math.abs(got - deg) <= 2.5, `第 ${k} 格 ${got.toFixed(1)}°（影片 ${deg}°）`);
+  }
+  // 整個鬧鐘一起轉（鈴、腳、閃電、數字都帶同一個旋轉）
+  const items = buildScene(at(16546 / 59.711 + 1e-4)).items;
+  const own = items.find((it) => it.gt?.type === 'timer' && it.gt.seat === 0);
+  const rotated = items.filter((it) => it.rotate && it.rotate === own.rotate);
+  assert.ok(rotated.length >= 10, `一起轉的 ${rotated.length} 個`);
+  assert.ok(rotated.some((it) => it.type === 'text' && it.text === '2'), '數字也一起轉');
+  // 下家 217.447 翻成 2，217.548 才打：圓盤不搖
+  const disc = buildScene(at(217.53)).items.find((it) => it.gt?.type === 'timer' && it.gt.seat === 1);
+  assert.equal(disc.gt.label, '2');
+  assert.equal(disc.rotate, undefined);
 });

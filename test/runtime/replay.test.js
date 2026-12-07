@@ -192,16 +192,21 @@ test('你出牌的手牌動畫（量自影片）：拿起、手牌留空位兩�
   assert.ok(after.every((it) => it.x === xsAfter[it.gt.index]), '回到靠右對齊的位置');
 });
 
-test('提示列從右邊滑進來（0.117 秒），打牌後 0.03 秒起往右滑走（0.12 秒）；滑動時整段一起移', async () => {
+test('提示列從右邊滑進來：出現那一格已露出左邊 252 px、停一格，之後每格約 149 px 滑到定位；打牌後 0.03 秒起往右滑走（0.12 秒）；滑動時整段一起移', async () => {
   const { buildScene } = await import('../../src/view/scene.js');
+  const FRAME = 1 / 59.711;
   // 上家 43.469 打牌，劇本寫影片第 2598 格（43.509）才出現碰的提示：之前手牌照別家回合畫（整排灰、沒有變暗）
   const shown = fr(43.509);
   const early = at(shown - 0.005);
   assert.equal(early.ui.promptOffset, undefined);
   assert.equal(early.observation.request, null);
-  const sliding = at(shown + 0.031);
-  assert.ok(Math.abs(sliding.ui.promptOffset - (1 - 0.031 / 0.117)) < 1e-6);
+  // 影片第 2598–2606 格量到的位移：898、898、753、596、454、305、152、4、0
+  const px = (/** @type {number} */ n) => at(shown + n * FRAME + 1e-6).ui.promptOffset * 1150;
+  assert.ok(Math.abs(px(0) - 898) < 1e-6, '出現那一格位移 898 px');
+  assert.ok(Math.abs(px(1) - 898) < 0.1, '停一格');
+  [753, 596, 454, 305, 152, 4].forEach((video, k) => assert.ok(Math.abs(px(k + 2) - video) < 10, `第 ${k + 2} 格 ${px(k + 2)}（影片 ${video}）`));
   assert.equal(at(43.64).ui.promptOffset, 0, '第 2606 格到定位');
+  const sliding = at(shown + 3 * FRAME);
   const band = buildScene(sliding).items.filter((it) => it.type === 'band' || it.gt?.area === 'actionBar');
   assert.ok(band.length > 3 && band.every((it) => Math.abs(it.shiftX - sliding.ui.promptOffset * 1150) < 1e-6));
   assert.equal(buildScene(sliding).hits.filter((h) => h.target?.kind === 'button').length, 0, '滑動中不能按');
