@@ -231,7 +231,7 @@
 
 ## 還沒做的
 
-- **第四局以後**：第四局（310.2–404.3 秒）見 [video-hand4.md](video-hand4.md)、第五局（404.3–516.3 秒）見 [video-hand5.md](video-hand5.md)；第六局以後還沒抄錄。
+- **第四局以後**：第四局（310.2–404.3 秒）見 [video-hand4.md](video-hand4.md)、第五局（404.3–516.3 秒）見 [video-hand5.md](video-hand5.md)、第六局（516.3–606.97 秒）見 [video-hand6.md](video-hand6.md)；第七局以後還沒抄錄（總覽見 [video-rest.md](video-rest.md)）。
 - ~~上家的聽章位置~~：第四局量到了（比下家的鏡像再往左 4 px），見 [video-hand4.md](video-hand4.md)。
 - **胡牌那張亮出來之後的外框**（294.5–295.0 秒）：影片的牌最後有一點立體感，牌兩側比牌面最下面那條白的中點偏右 2–3.5 px。
   我們的牌是平的，圓點位置對齊、兩側差 2–3.5 px。
