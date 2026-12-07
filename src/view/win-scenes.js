@@ -13,7 +13,8 @@
  * （以上從按下自摸起算；別家胡的分段見 runtime/replay.js 的 WIN_STAGES。）
  * 時間由 ui.winSequence（{stage, stageAge}）帶進來；人物、元寶與手是本沙盒自己畫的，只對齊位置與大小。
  */
-import { kindOf } from '../core/tiles.js';
+import { waitingKinds } from '../core/analysis.js';
+import { countsOfIds, kindOf } from '../core/tiles.js';
 import * as L from './layout.js';
 import { SEAT_LOOKS, THEME } from './theme.js';
 
@@ -75,7 +76,22 @@ export function revealedSet(result, seat) {
     const i = hand.indexOf(win);
     if (i >= 0) hand.splice(i, 1);
   }
-  return { melds: r.melds ?? [], concealed: sortTiles(hand), win, flowers: r.flowers ?? [] };
+  // 花照花的順序排（第三局對家先摸到秋、再補到春，全開看牌是春在左、秋在右）
+  return { melds: r.melds ?? [], concealed: sortTiles(hand), win, flowers: sortTiles(r.flowers ?? []) };
+}
+
+/**
+ * 全開看牌時標成金底的牌種：你胡牌時，胡牌前那手牌聽的牌（胡的那張也算）。
+ * 影片第一局你自摸四條（聽 4、7 條）、第三局自摸八筒（聽 5、8 筒），這些牌在你手牌以外的每一張都是金底；
+ * 第二局別家胡就沒有。
+ * @param {HandResult} result @param {number} viewer
+ * @returns {Set<number>}
+ */
+export function revealGoldKinds(result, viewer) {
+  if (result.winner !== viewer) return new Set();
+  const set = revealedSet(result, viewer);
+  if (!set) return new Set();
+  return new Set(waitingKinds(countsOfIds(set.concealed), 5 - set.melds.length));
 }
 
 /**
@@ -1238,14 +1254,21 @@ export const REVEAL_LAYOUT = Object.freeze({
   top: Object.freeze({ x: 413, y: 18, w: 31, h: 45, edge: 6, pitch: 31.6, meldPitch: 32, gap: 3, winGap: 11.8 }),
   left: Object.freeze({ x: 5.5, y: 99, w: 46.5, h: 31, pitch: 31.5, gap: 4.5, winGap: 11.8 }),
   right: Object.freeze({ x: 1097.5, bottom: 660, w: 46.5, h: 31, pitch: 31.5, gap: 4.5, winGap: 11.8 }),
-  /** 花牌 */
+  /**
+   * 花牌：沒有牌背色的厚邊，間距都是 27；左右兩家的花轉向他們（上家的字頭朝右、下家的字頭朝左）。
+   * 你的量自第一、三局（亮的牌面 202..228、229..255 × 606..640），對家量自第一、三局（796..821、823..848 × 73..106），
+   * 下家量自第二、三局（第一張 635..660、第二張疊在上面 608..633），上家量自第一局（79..113 × 118..143、145..170）。
+   */
   flowers: Object.freeze([
-    Object.freeze({ x: 203, y: 605, dx: 26.5, dy: 0, w: 26.5, h: 32 }),
-    Object.freeze({ x: 1036, y: 576.5, dx: 0, dy: -26.5, w: 34, h: 26.5 }),
-    Object.freeze({ x: 795, y: 73, dx: 26.5, dy: 0, w: 26.5, h: 33 }),
-    Object.freeze({ x: 80, y: 117, dx: 0, dy: 26.5, w: 34, h: 26.5 }),
+    Object.freeze({ x: 202, y: 606, dx: 27, dy: 0, w: 26.5, h: 34.5, rotation: 0 }),
+    Object.freeze({ x: 1036, y: 634, dx: 0, dy: -27, w: 34, h: 26.5, rotation: -Math.PI / 2 }),
+    Object.freeze({ x: 795.5, y: 72.5, dx: 27, dy: 0, w: 26.5, h: 34.5, rotation: 0 }),
+    Object.freeze({ x: 79, y: 117.5, dx: 0, dy: 27, w: 35, h: 26.5, rotation: Math.PI / 2 }),
   ]),
-  /** 莊家標記（下家坐莊量自第一局、對家坐莊量自第二局；其他位置依對稱） */
+  /**
+   * 莊家標記（下家坐莊量自第一局、對家坐莊量自第二局，上家依對稱）。
+   * 你坐莊時不在這裡：標在你那一排的自摸章右邊（見 revealOverlay）。
+   */
   dealer: Object.freeze([
     Object.freeze({ x: 150, y: 672 }),
     Object.freeze({ x: 998, y: 399 }),
@@ -1256,8 +1279,11 @@ export const REVEAL_LAYOUT = Object.freeze({
 
 /**
  * 全開看牌。b.ui.revealWall：依座位 0..3、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）。
- * 四塊面板都是上層畫在靠桌心那一側、下層在外側（影片第二局：牌頭那墩只剩下層，在左方面板外側一欄的最下面；
- * 牌尾那墩只剩上層，在上方面板靠桌心那一列的最右邊；開門骰子 4、5、4 合計 13 也只跟這個排法對得上）。
+ * 上下兩塊面板：每墩最上面那張（上層；只剩一張就是那一張）放在畫面靠下的那一排，被壓著的下層放在靠上的那一排
+ * （影片第一局：你牌頭那墩只剩下層的發，在下方面板下排最左邊；第二局：對家牌尾那墩只剩上層，在上方面板靠桌心那一排最右邊；
+ * 第三局：下方面板整墩的上層在下排、下層在上排，牌尾那墩只剩上層，在下排）。
+ * 左右兩塊：上層在靠桌心那一欄、下層在外側（第二局上家牌頭那墩只剩下層，在左方面板外側一欄的最下面；
+ * 開門骰子 4、5、4 合計 13 也只跟這個排法對得上）。
  * @param {Builder} b
  */
 export function revealOverlay(b) {
@@ -1273,6 +1299,10 @@ export function revealOverlay(b) {
   b.push({ type: 'roundRect', x: 71, y: 22, w: 26, h: 20, r: 3, fill: '#6a4200' });
   b.push({ type: 'circle', cx: 84, cy: 32, r: 6, fill: '#f8c42c' });
 
+  // 你胡牌時，你聽的牌在你手牌以外的每一張都是金底
+  const gold = revealGoldKinds(result, b.viewer);
+  const golden = (/** @type {number} */ id) => gold.has(kindOf(id));
+
   // 剩下的牌牆
   const wall = /** @type {Array<Array<[number|null, number|null]>>|undefined} */ (b.ui.revealWall);
   for (let position = 0; position < 4; position++) {
@@ -1280,17 +1310,31 @@ export function revealOverlay(b) {
     b.push({ type: 'rect', ...P, fill: 'rgba(119,176,22,0.62)', stroke: 'rgba(160,200,80,0.7)', lineWidth: 1, gt: { type: 'wallPanel', label: String(position), area: 'reveal', seat: null, index: position } });
     const seat = L.seatAtPosition(position, b.viewer);
     const stacks = wall?.[seat] ?? [];
+    if (position === L.POSITION.TOP || position === L.POSITION.BOTTOM) {
+      // 先畫靠上那一排（被壓著的下層），再畫靠下那一排（最上面那張），下排蓋住上排的牌底
+      for (const front of [false, true]) {
+        stacks.forEach(([upper, lower], k) => {
+          const id = front ? upper ?? lower : upper != null ? lower : null;
+          if (id == null) return;
+          const layer = id === upper ? 0 : 1;
+          const o = { edge: 4, area: 'revealWall', seat, index: k * 2 + layer, gold: golden(id) };
+          if (position === L.POSITION.TOP) {
+            b.tile(front ? { x: 302.5 + R.stackPitch * k, y: 138, w: 26, h: 34.5 } : { x: 307 + R.stackPitch * k, y: 107, w: 26, h: 34 }, id, 'flat', o);
+          } else {
+            const j = 17 - k;
+            // 第三局量的：下排 363 + 26.25j、上排往左 3.5 px
+            b.tile(front ? { x: 363 + R.stackPitch * j, y: 527, w: 26.5, h: 34.5 } : { x: 359.5 + R.stackPitch * j, y: 496, w: 26, h: 34 }, id, 'flat', o);
+          }
+        });
+      }
+      continue;
+    }
     stacks.forEach((pair, k) => {
       pair.forEach((id, layer) => {
         if (id == null) return;
         const upper = layer === 0;
-        const o = { edge: 4, area: 'revealWall', seat, index: k * 2 + layer };
-        if (position === L.POSITION.TOP) {
-          b.tile(upper ? { x: 302.5 + R.stackPitch * k, y: 138, w: 26, h: 34.5 } : { x: 307 + R.stackPitch * k, y: 107, w: 26, h: 34 }, id, 'flat', o);
-        } else if (position === L.POSITION.BOTTOM) {
-          const j = 17 - k;
-          b.tile(upper ? { x: 367.5 + R.stackPitch * j, y: 496, w: 26, h: 34 } : { x: 363 + R.stackPitch * j, y: 527, w: 26.5, h: 34.5 }, id, 'flat', o);
-        } else if (position === L.POSITION.LEFT) {
+        const o = { edge: 4, area: 'revealWall', seat, index: k * 2 + layer, gold: golden(id) };
+        if (position === L.POSITION.LEFT) {
           const y = 87.3 + R.sidePitch * (17 - k);
           b.tile(upper ? { x: 221, y: y - 4, w: 34, h: 26 } : { x: 189, y, w: 32, h: 26 }, id, 'flat', { ...o, rotation: Math.PI / 2 });
         } else {
@@ -1312,41 +1356,45 @@ export function revealOverlay(b) {
     river.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
       const p = spots[i];
       const col = (p.x - g.x) / g.dx;
-      b.tile({ x: to.x + col * to.dx, y: to.y + p.row * g.dy, w: g.w, h: g.h }, d.tile, 'flat', { edge: g.edge, area: 'revealRiver', seat: seat.seat, index: i });
+      b.tile({ x: to.x + col * to.dx, y: to.y + p.row * g.dy, w: g.w, h: g.h }, d.tile, 'flat', { edge: g.edge, area: 'revealRiver', seat: seat.seat, index: i, gold: golden(d.tile) });
     });
   }
 
   // 四家亮牌
+  /** @type {{x:number, y:number}|null} */
+  let bottomDealer = null;
   for (let position = 0; position < 4; position++) {
     const seatView = b.seatAt(position);
     if (!seatView) continue;
     const seat = seatView.seat;
     const set = revealedSet(result, seat);
     if (!set) continue;
-    const o = (/** @type {number} */ i) => ({ edge: 5, area: 'revealHand', seat, index: i });
+    // 你自己那一排不標
+    const o = (/** @type {number} */ i, /** @type {number} */ id) => ({ edge: 5, area: 'revealHand', seat, index: i, gold: seat !== b.viewer && golden(id) });
     /** @type {{x:number, y:number}|null} */
     let end = null;
     if (position === L.POSITION.TOP || position === L.POSITION.BOTTOM) {
       const G = position === L.POSITION.TOP ? R.top : R.bottom;
       const slots = rowSlots(set, G);
-      slots.forEach((s, i) => b.tile({ x: G.x + s.at, y: G.y - (s.raised ? 15 : 0), w: G.w, h: G.h }, s.id, 'flat', { ...o(i), edge: G.edge }));
+      slots.forEach((s, i) => b.tile({ x: G.x + s.at, y: G.y - (s.raised ? 15 : 0), w: G.w, h: G.h }, s.id, 'flat', { ...o(i, s.id), edge: G.edge }));
       const last = slots.at(-1);
       end = last ? { x: G.x + last.at + G.w, y: G.y + G.h / 2 } : null;
     } else if (position === L.POSITION.LEFT) {
       const G = R.left;
       const slots = rowSlots(set, G);
-      slots.forEach((s, i) => b.tile({ x: G.x + (s.raised ? 15 : 0), y: G.y + s.at, w: G.w, h: G.h }, s.id, 'flat', { ...o(i), rotation: Math.PI / 2 }));
+      slots.forEach((s, i) => b.tile({ x: G.x + (s.raised ? 15 : 0), y: G.y + s.at, w: G.w, h: G.h }, s.id, 'flat', { ...o(i, s.id), rotation: Math.PI / 2 }));
       const last = slots.at(-1);
       end = last ? { x: G.x + G.w / 2, y: G.y + last.at + G.h } : null;
     } else {
       const G = R.right;
       const slots = rowSlots(set, G);
-      slots.forEach((s, i) => b.tile({ x: G.x - (s.raised ? 15 : 0), y: G.bottom - G.h - s.at, w: G.w, h: G.h }, s.id, 'flat', { ...o(i), rotation: -Math.PI / 2 }));
+      slots.forEach((s, i) => b.tile({ x: G.x - (s.raised ? 15 : 0), y: G.bottom - G.h - s.at, w: G.w, h: G.h }, s.id, 'flat', { ...o(i, s.id), rotation: -Math.PI / 2 }));
       const last = slots.at(-1);
       end = last ? { x: G.x + G.w / 2, y: G.bottom - G.h - last.at } : null;
     }
     const F = R.flowers[position];
-    set.flowers.forEach((id, i) => b.tile({ x: F.x + F.dx * i, y: F.y + F.dy * i, w: F.w, h: F.h }, id, 'flat', { edge: 4, area: 'revealFlower', seat, index: i }));
+    // 圖案比桌上的花低一點（數字中心在牌高 28%、字在 69%）
+    set.flowers.forEach((id, i) => b.tile({ x: F.x + F.dx * i, y: F.y + F.dy * i, w: F.w, h: F.h }, id, 'flat', { edge: 0, front: 0, faceTop: 4, rotation: F.rotation, area: 'revealFlower', seat, index: i }));
     // 贏家旁邊的「自摸／胡牌」圓章、放槍那家的「放槍」圓章（第一局你自摸在整排右邊；第二局對家胡在整排左邊、
     // 上家放槍在牌河左邊 (120,360)；下家還沒有影片可量，照上家對稱）
     const won = result.winner === seat;
@@ -1357,16 +1405,19 @@ export function revealOverlay(b) {
       const word = won ? winWord(result) : '放槍';
       ringBadge(b, at.cx, at.cy, word, won, { type: won ? 'winBadge' : 'loseBadge', label: word, area: 'reveal', seat, index: 0 });
     }
+    // 你坐莊：莊家標記在自摸章右邊（第三局 854..883 × 688..716，整排右緣再右 100 px）；沒胡時還沒有影片可量，緊接在整排後面
+    if (position === L.POSITION.BOTTOM && seatView.isDealer && end) bottomDealer = { x: end.x + (won ? 100 : 12), y: 688 };
   }
   // 莊家標記
   const dealer = b.obs.seats.find((/** @type {any} */ s) => s.isDealer);
   if (dealer) {
-    const spot = R.dealer[b.positionOf(dealer.seat)];
+    const spot = b.positionOf(dealer.seat) === L.POSITION.BOTTOM && bottomDealer ? bottomDealer : R.dealer[b.positionOf(dealer.seat)];
     b.push({
       type: 'roundRect', x: spot.x, y: spot.y, w: 30, h: 31, r: 4,
       fill: { kind: 'linear', x0: 0, y0: spot.y, x1: 0, y1: spot.y + 31, stops: [[0, '#e0105a'], [1, '#a4053a']] },
       gt: { type: 'dealer', label: '莊', area: 'reveal', seat: dealer.seat, index: 0 },
     });
-    b.text(spot.x + 15, spot.y + 16, '莊', { size: 21, weight: 'bold', align: 'center', family: 'tile', color: '#ffe14a' });
+    // 粗黑體（第一、三局影片），不是牌面的楷書
+    b.text(spot.x + 15, spot.y + 16, '莊', { size: 21, weight: 'bold', align: 'center', family: 'ui', color: '#ffe14a' });
   }
 }

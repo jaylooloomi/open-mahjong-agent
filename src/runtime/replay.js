@@ -14,7 +14,7 @@
 import { HandEngine } from '../core/engine.js';
 import { Match } from '../core/match.js';
 import { createRules } from '../core/rules.js';
-import { ScriptCursor, cancelTimes, scriptMatchOptions, snapToFrame } from '../core/script.js';
+import { ScriptCursor, cancelTimes, passTimes, scriptMatchOptions, scriptSteps, snapToFrame } from '../core/script.js';
 import { kindFromLabel, kindOf } from '../core/tiles.js';
 import { wallStacks } from '../core/wall.js';
 import { HumanController, idleHumanUi } from './human.js';
@@ -67,15 +67,40 @@ export const REPLAY_TIMING = Object.freeze({
   insertFrom: 1 / 59.711,
   insertTo: 7 / 59.711,
   /**
-   * 提示列：0.117 秒從右邊滑進來；打牌後 0.03 秒起 0.12 秒往右滑出（影片 43.47–43.63、45.88–45.99）。
+   * 你碰（吃、明槓）：喊的那一格副露就出現在最後的位置、拿去碰的那兩張不見、放大圈收掉、手牌不再變暗；
+   * 剩下的手牌（連要另放的那張）停一格，第 1 格起 0.1 秒等速滑到新的位置，跟打牌後合攏一樣第 7 格到位
+   * （逐格量牌的左緣，喊之後第 2–7 格：第一局 44.783 +0.05/0.34/0.38/0.68/0.71/1、第三局 226.993 +0.12/0.335/0.45/0.67/0.78/1，
+   * 影片像是每兩格才動一次）。
+   */
+  claimSlideFrom: 1 / 59.711,
+  claimSlideTo: 7 / 59.711,
+  /** 你吃碰之後的提示列：喊之後 0.024 秒起滑（「取消」鈕第 2 格右移 80–100 px：第二局 120.296、第三局 226.993） */
+  claimBandOutDelay: 0.024,
+  /** 你吃碰（之後沒有新的提示列）：正中的鬧鐘 0.03 秒後起 0.19 秒淡掉（第三局 226.993 之後第 2–13 格逐格量鐘面的紅） */
+  claimTimerFadeFrom: 0.03,
+  /**
+   * 提示列從右邊滑進來：出現的那一格就已經露出左邊 252 px（位移 898 px），停一格，之後每格約 149 px 等速滑到定位；
+   * 吃碰的第 7.03 格到位，摸牌後的（聽、自摸）慢一點，第 7.13 格到位（影片逐格量提示列的水平位移：
+   * 第一局 43.509、58.62、95.119、96.62，第二局 118.940，第三局 225.587、260.371、264.340、268.845；
+   * 第三局兩次摸牌後的聽，影片是每兩格一大一小步，第 7 格都還差 20 px）。
+   * 打牌後 0.03 秒起 0.12 秒往右滑出（影片 45.88–45.99）。
    * 放棄吃碰是當格就滑（影片 96.44 放棄：第 5759.2 格起每格約 150 px），中間的鬧鐘不是馬上消失，
    * 而是 0.012 秒後起 0.19 秒內淡掉、留在桌面正中（第 5760–5768 格逐格量顏色）。
    */
-  bandIn: 0.117,
+  bandInFrom: 898 / 1150,
+  bandInHold: 1 / 59.711,
+  bandIn: 7.03 / 59.711,
+  bandInTurn: 7.13 / 59.711,
   bandOutDelay: 0.03,
   bandOut: 0.12,
   passTimerFadeFrom: 0.012,
   passTimerFade: 0.19,
+  /**
+   * 放棄吃碰：放棄前 7 格「取消」鈕被按下（亮度剩 0.6），放棄那一格放開、手牌變亮，提示列 0.6 格後才開始滑
+   * （第一局第 5753–5758 格按下、5759 放開、5759.2 起滑；第三局第 15939–15946 格按下、15947 放開、15947.6 起滑）。
+   */
+  cancelPress: 7 / 59.711,
+  passBandDelay: 0.6 / 59.711,
   calloutDelay: 0.03,    // 吃碰槓聽的大字：喊的那一刻後 0.03 秒出現（影片碰 44.78→44.81、61.69→61.72）
   calloutSeconds: 1.0,   // 出現 1 秒（影片碰 44.81–45.80、61.72–62.74）
   /** 聽的大字（含背後的筆刷）：打出那一格起算，第 55 格收起（影片第二局對家 174.340 → 第 10465 格；動畫細節見 READY_CALLOUT） */
@@ -218,8 +243,33 @@ export function winPhase(age, stages = WIN_STAGES.tsumo) {
 
 /** @param {number} v */
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+/**
+ * 倒數：shake 是翻成 2 之後幾秒（你的鬧鐘搖），還沒到就不帶。
+ * @param {number} seat @param {number} seconds @param {number|null} shake
+ */
+function countdownOf(seat, seconds, shake) {
+  return shake == null ? { seat, seconds } : { seat, seconds, shake };
+}
+
+/**
+ * 提示列滑進來的位移（畫面寬的幾成）：出現那一格起停在 bandInFrom 一格，之後等速滑到定位（見 REPLAY_TIMING.bandIn）。
+ * @param {number} age 提示列出現後幾秒 @param {boolean} turn 摸牌後的提示（聽、自摸）
+ */
+export function bandInOffset(age, turn) {
+  const T = REPLAY_TIMING;
+  if (age <= T.bandInHold) return T.bandInFrom;
+  const end = turn ? T.bandInTurn : T.bandIn;
+  return T.bandInFrom * (1 - clamp01((age - T.bandInHold) / (end - T.bandInHold)));
+}
 /** 會出大字的事件：吃碰槓聽是金字（聽是藍字），補花是粉紅字 */
 const CALLOUT_EVENTS = new Set(['pong', 'chow', 'kong', 'concealedKong', 'addedKong', 'ready', 'flower']);
+/** 吃別家打出的牌（副露）：你喊的時候手牌有碰牌動畫（見 REPLAY_TIMING.claimSlideFrom） */
+const OWN_CLAIMS = new Set(['pong', 'chow', 'kong']);
+/** 貼圖出現、消失的淡入淡出（秒；劇本可以逐次覆寫） */
+const STICKER_FADE = 0.1;
+/** 聽牌後自動摸牌：手拿著的那張在倒數走完前一格放回去 */
+const AUTO_DRAW_RELEASE = 1 / 59.711;
 
 /**
  * 別家的暗手蓋回背面（自摸之後、翻開之前；張數不變，畫面照樣畫牌背）。
@@ -248,9 +298,9 @@ const frozenClock = Object.freeze({
 export class ReplayModel {
   /**
    * @param {HandScript & Record<string, any>} script
-   * @param {{turnSeconds?: number, viewer?: number}} [options]
+   * @param {{turnSeconds?: number, viewer?: number}} [options]  turnSeconds 沒給就照劇本（影片第三局起每手 3 秒）
    */
-  constructor(script, { turnSeconds = REPLAY_TIMING.turnSeconds, viewer = 0 } = {}) {
+  constructor(script, { turnSeconds = Number(script.turnSeconds ?? REPLAY_TIMING.turnSeconds), viewer = 0 } = {}) {
     this.script = script;
     this.turnSeconds = turnSeconds;
     this.viewer = viewer;
@@ -260,6 +310,12 @@ export class ReplayModel {
     this.snapshots = [];
     /** 你按「取消」收起提示列的時間 */
     this.cancels = cancelTimes(script, viewer);
+    /** 你放棄吃碰的時間 */
+    this.passes = passTimes(script, viewer);
+    /** @type {Array<{press:number, at:number}>} 你按下聽（補聽）的時間與打出那張牌的時間 */
+    this.readyPresses = scriptSteps(script)
+      .filter((s) => s.seat === viewer && s.verb === 'discardReady' && s.motion?.press !== undefined)
+      .map((s) => ({ press: /** @type {number} */ (s.motion?.press), at: s.t }));
     /** @type {Observation|null} 配牌前（抓位、玩家資訊）的桌面 */
     this.preDeal = null;
     /** @type {number|null} 自摸／胡牌那一刻 */
@@ -383,7 +439,10 @@ export class ReplayModel {
     const asked = obs.request && obs.request.seat === this.viewer ? obs.request : null;
     // 影片偶爾晚一兩格才出現你的提示（劇本 prompts 寫實際出現的時間）：之前照別家回合畫，沒有提示、倒數與變暗
     const promptAt = asked ? this.promptStart(snap.at) : snap.at;
-    const human = asked && t >= promptAt ? asked : null;
+    // 你放棄吃碰：別家還在決定要不要吃碰時（整批要等最後一家才定），提示列照你放棄的那一格收（影片第三局 267.070）
+    const passAt = this.earlyPass(i);
+    const gone = passAt !== null && t >= passAt;
+    const human = asked && t >= promptAt && !gone ? asked : null;
 
     let prompted = false;
     if (human && playing) {
@@ -392,35 +451,73 @@ export class ReplayModel {
       Object.assign(ui, { promptMode: p.promptMode, buttons: { ...p.buttons }, selectableTiles: p.selectableTiles.slice(), readyStyle: p.readyStyle });
       prompted = p.shown;
       // 提示列從右邊滑進來（接著上一個提示列換內容的不再滑）
-      if (prompted && !this.promptOf(i - 1).shown) ui.promptOffset = 1 - clamp01((t - promptAt) / T.bandIn);
+      if (prompted && !this.promptOf(i - 1).shown) ui.promptOffset = bandInOffset(t - promptAt, human.kind === 'turn');
       // 倒數從提示列出現算起；正中的鬧鐘有時晚幾格才出現（劇本 prompts 的 alarm）
       const left = this.secondsLeft(t, promptAt);
-      if (left > 0 && t >= this.alarmStart(snap.at, promptAt)) ui.timer = { seat: this.viewer, seconds: left };
-      ui.turnTimer = left > 0 ? { seat: this.viewer, seconds: left } : null;
+      const shake = this.shakeAgeOf(t, promptAt);
+      if (left > 0 && t >= this.alarmStart(snap.at, promptAt)) ui.timer = countdownOf(this.viewer, left, shake);
+      ui.turnTimer = left > 0 ? countdownOf(this.viewer, left, shake) : null;
     } else if (obs.phase === 'turn' && playing && turnStart !== null) {
       const left = this.secondsLeft(t, turnStart);
-      ui.turnTimer = left > 0 ? { seat: obs.turnSeat, seconds: left } : null;
+      // 只有你的鬧鐘會搖（別家的圓盤翻成 2 也不動：影片第三局下家 217.447）
+      const shake = obs.turnSeat === this.viewer ? this.shakeAgeOf(t, turnStart) : null;
+      ui.turnTimer = left > 0 ? countdownOf(obs.turnSeat, left, shake) : null;
     }
-    // 打牌、放棄之後，上一個提示列往右滑出（放棄是當格就滑）
+    // 打牌、放棄之後，上一個提示列往右滑出（放棄是放開取消鈕後 0.6 格就滑；
+    // 打牌後提示列換回五顆鈕平均排開的樣子再滑，「喊聽牌可增加一台」的說明不跟著滑：影片第三局 269.967）
     const prev = i > 0 ? this.snapshots[i - 1].obs.request : null;
     const passed = snap.events.length === 0 && prev != null && prev.seat === this.viewer && prev.kind !== 'turn';
     const before = this.promptOf(i - 1);
-    const outAge = t - snap.at - (passed ? 0 : T.bandOutDelay);
-    if (!prompted && playing && before.shown && outAge < T.bandOut) {
+    // 上一批裡已經先放棄（提示列那時就收了），這一批不再滑一次
+    const earlier = i > 0 && this.earlyPass(i - 1) !== null;
+    const outAge = t - snap.at - (passed ? T.passBandDelay : this.ownClaim(snap) ? T.claimBandOutDelay : T.bandOutDelay);
+    if (!prompted && playing && before.shown && !earlier && outAge < T.bandOut) {
       Object.assign(ui, { promptMode: before.promptMode, buttons: { ...before.buttons }, readyStyle: before.readyStyle, promptKind: before.kind });
       ui.promptOffset = clamp01(outAge / T.bandOut);
+      if (!passed) ui.promptLeaving = true;
+    }
+    if (gone && playing) {
+      const p = this.promptOf(i);
+      const age = t - /** @type {number} */ (passAt) - T.passBandDelay;
+      if (p.shown && age < T.bandOut) {
+        Object.assign(ui, { promptMode: p.promptMode, buttons: { ...p.buttons }, readyStyle: p.readyStyle, promptKind: p.kind });
+        ui.promptOffset = clamp01(age / T.bandOut);
+      }
     }
     // 放棄之後，桌面正中的鬧鐘停在當時的秒數淡掉
-    if (passed && playing && !prompted) {
-      const fade = (t - snap.at - T.passTimerFadeFrom) / T.passTimerFade;
+    const passedAt = passed ? snap.at : gone ? /** @type {number} */ (passAt) : null;
+    if (passedAt !== null && playing && !prompted) {
+      const fade = (t - passedAt - T.passTimerFadeFrom) / T.passTimerFade;
+      const left = this.secondsLeft(passedAt, this.promptStart(passed ? this.snapshots[i - 1].at : snap.at));
+      if (fade < 1 && left > 0) ui.timer = { seat: this.viewer, seconds: left, fade: clamp01(fade) };
+    }
+    // 你吃碰之後沒有新的提示列：吃碰時正中的鬧鐘停在當時的秒數淡掉，跟放棄一樣（REPLAY_TIMING.claimTimerFadeFrom），
+    // 新回合的鬧鐘（ui.turnTimer）從喊的那一格起就在你手牌上方。有新的提示列（第一局碰完可以聽）就直接換成新的倒數
+    if (playing && i > 0 && !prompted && this.ownClaim(snap)) {
+      const fade = (t - snap.at - T.claimTimerFadeFrom) / T.passTimerFade;
       const left = this.secondsLeft(snap.at, this.promptStart(this.snapshots[i - 1].at));
       if (fade < 1 && left > 0) ui.timer = { seat: this.viewer, seconds: left, fade: clamp01(fade) };
     }
+    // 放棄前「取消」鈕被按下的那幾格
+    if (prompted && this.passes.some((p) => t >= p - T.cancelPress && t < p)) ui.pressed = 'cancel';
+    // 按下聽（補聽）之後那顆鈕一直暗著，打出牌、提示列滑出時也是（影片第三局 277.219 按下補聽、278.089 打出發）
+    if ((prompted || ui.promptLeaving) && this.readyPresses.some((r) => t >= r.press && t < r.at + T.bandOutDelay + T.bandOut)) ui.pressed = 'ready';
 
-    // 你放棄吃碰之後、摸牌之前，手牌維持亮的（影片 96.5）
-    if (passed) ui.handIdle = false;
+    // 你放棄吃碰之後、摸牌之前，手牌維持亮的（影片 96.5、第三局 267.070）
+    if (passedAt !== null) ui.handIdle = false;
 
     if (playing) this.handMotionAt(ui, i, t);
+    if (playing) this.meldInAt(ui, i, t);
+
+    // 聽牌之後你摸牌：一隻手拿著摸到的那張，倒數走完前一格放回右邊另放的位置
+    // （影片第三局：摸七條 284.102 → 287.083 放回、287.250 自動打出；摸八筒 292.090 → 295.088 放回、295.105 自摸提示）
+    const me = obs.seats[this.viewer];
+    if (playing && asked && asked.kind === 'turn' && me?.ready?.declared && me.drawn != null && turnStart !== null) {
+      const age = t - turnStart;
+      if (age >= 0 && age < this.turnSeconds - AUTO_DRAW_RELEASE) {
+        ui.autoDraw = { tile: me.drawn, age, win: asked.options.some((o) => o.type === 'tsumo') };
+      }
+    }
 
     // 出牌放大圈；落進牌河之後最新那張的指標開始上下跳
     const lastDiscard = this.lastEvent(i, (e) => e.type === 'discard');
@@ -478,6 +575,19 @@ export class ReplayModel {
     const covered = phase && obs.result && t - /** @type {number} */ (this.winAt) < this.revealHandsAt;
     const shown = asked && !human ? { ...obs, request: null } : obs;
     return { observation: covered ? coverOthers(shown, this.viewer) : shown, ui };
+  }
+
+  /**
+   * 第 i 個快照裡你放棄吃碰的時間：別家也在決定吃碰時，整批要等最後一家才定，你的放棄先收提示列（沒有就是 null）。
+   * @private @param {number} i
+   * @returns {number|null}
+   */
+  earlyPass(i) {
+    const snap = this.snapshots[i];
+    const req = snap?.obs.request;
+    if (!snap || !req || req.seat !== this.viewer || req.kind === 'turn') return null;
+    const nextAt = this.snapshots[i + 1]?.at ?? Infinity;
+    return this.passes.find((p) => p >= snap.at && p < nextAt) ?? null;
   }
 
   /**
@@ -540,6 +650,26 @@ export class ReplayModel {
       prevMain: before.hand.slice(), prevExtra: before.drawn ?? null, removed: /** @type {number} */ (done.tile),
       insert: clamp01((age - T.insertFrom) / (T.insertTo - T.insertFrom)),
     };
+  }
+
+  /** @private @param {Snapshot} snap 這一批是不是你吃碰（明槓） */
+  ownClaim(snap) {
+    return snap.events.some((e) => OWN_CLAIMS.has(e.type) && e.seat === this.viewer);
+  }
+
+  /**
+   * 你吃碰（明槓）之後手牌滑到新的位置（ui.meldIn；喊之前的手牌從上一個快照拿）。
+   * @private @param {UiState & Record<string, any>} ui @param {number} i @param {number} t
+   */
+  meldInAt(ui, i, t) {
+    const T = REPLAY_TIMING;
+    const snap = this.snapshots[i];
+    const age = t - snap.at;
+    if (i === 0 || age >= T.claimSlideTo || !this.ownClaim(snap)) return;
+    const before = this.snapshots[i - 1].obs.seats[this.viewer];
+    if (!Array.isArray(before.hand)) return;
+    const slide = clamp01((age - T.claimSlideFrom) / (T.claimSlideTo - T.claimSlideFrom));
+    ui.meldIn = { prevMain: before.hand.slice(), prevExtra: before.drawn ?? null, prevMelds: before.melds.length, slide };
   }
 
   /**
@@ -640,9 +770,11 @@ export class ReplayModel {
    * @private @param {number} t
    */
   stickersAt(t) {
-    const list = /** @type {Array<[number, number, number, string[]]>|undefined} */ (this.script.stickers) ?? [];
-    for (const [from, to, seat, kinds] of list) {
-      if (t >= from && t < to) return { seat, kinds: kinds.slice(), age: t - from, left: to - t };
+    const list = /** @type {Array<[number, number, number, string[], {fadeIn?: number, fadeOut?: number}?]>|undefined} */ (this.script.stickers) ?? [];
+    for (const [from, to, seat, kinds, options] of list) {
+      if (t >= from && t < to) {
+        return { seat, kinds: kinds.slice(), age: t - from, left: to - t, fadeIn: options?.fadeIn ?? STICKER_FADE, fadeOut: options?.fadeOut ?? STICKER_FADE };
+      }
     }
     return null;
   }
@@ -655,6 +787,15 @@ export class ReplayModel {
     const age = t - start;
     const first = this.firstTickOf(start);
     return this.turnSeconds - (age < first ? 0 : 1 + Math.floor(age - first));
+  }
+
+  /**
+   * 倒數翻成 2 之後幾秒（你的鬧鐘從這時起左右搖，見 L.ALARM_SHAKE）；還沒到 2 是 null。
+   * @private @param {number} t @param {number} start
+   */
+  shakeAgeOf(t, start) {
+    const age = t - (start + this.firstTickOf(start) + this.turnSeconds - 3);
+    return age >= 0 ? age : null;
   }
 
   /**
@@ -688,9 +829,19 @@ export class ReplayModel {
    * @param {number} at
    */
   promptStart(at) {
-    const prompts = /** @type {Array<[number, string, string]>|undefined} */ (this.script.prompts);
-    const hit = prompts?.find(([pt]) => Math.abs(pt - at) < 0.35);
+    const hit = this.promptEntry(at);
     return hit ? Math.max(at, snapToFrame(this.script, hit[0])) : at;
+  }
+
+  /**
+   * 劇本 prompts 裡屬於這一批事件（時間 at）的那一筆：時間差 0.35 秒以內；
+   * 第四欄寫 after 的是那一次摸牌的時間（第三局摸到自摸的牌，倒數走完 3 秒才出現提示列）。
+   * @private @param {number} at
+   * @returns {[number, string, string, {alarm?: number, after?: number}?]|undefined}
+   */
+  promptEntry(at) {
+    const prompts = /** @type {Array<[number, string, string, {alarm?: number, after?: number}?]>|undefined} */ (this.script.prompts);
+    return prompts?.find(([pt, , , options]) => Math.abs((options?.after ?? pt) - at) < 0.35);
   }
 
   /**
@@ -700,8 +851,7 @@ export class ReplayModel {
    * @private @param {number} at 那一批事件的時間 @param {number} promptAt 提示列出現的時間
    */
   alarmStart(at, promptAt) {
-    const prompts = /** @type {Array<[number, string, string, {alarm?: number}?]>|undefined} */ (this.script.prompts);
-    const alarm = prompts?.find(([pt]) => Math.abs(pt - at) < 0.35)?.[3]?.alarm;
+    const alarm = this.promptEntry(at)?.[3]?.alarm;
     return alarm === undefined ? promptAt : Math.max(promptAt, snapToFrame(this.script, alarm));
   }
 
@@ -710,9 +860,7 @@ export class ReplayModel {
    * @private @param {number} at
    */
   readyStyleAt(at) {
-    const prompts = /** @type {Array<[number, string, string]>|undefined} */ (this.script.prompts);
-    const hit = prompts?.find(([pt]) => Math.abs(pt - at) < 0.35);
-    return hit?.[2] === 'lateReady' ? 'lateReady' : 'ready';
+    return this.promptEntry(at)?.[2] === 'lateReady' ? 'lateReady' : 'ready';
   }
 
   /**
@@ -757,6 +905,7 @@ export class ReplayModel {
       readyStyle: 'ready',
       replay: {
         id: this.script.id, room: this.script.room ?? null, players: this.script.players, seatDraw: this.script.seatDraw ?? null, reward: Number(this.script.reward ?? 0),
+        turnSeconds: this.turnSeconds,
         // 開場的畫面時間（劇本 intro 覆寫 view 的預設）、換局前狀態列的讀數
         intro: this.script.intro ?? null, previous: this.script.previous ?? null, dice: this.script.dice ?? null,
       },
