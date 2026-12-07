@@ -10,6 +10,20 @@
         "8790"
       ],
       "port": 8790
+    },
+    {
+      "name": "sandbox-video",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/serve.js",
+        "--port",
+        "8790",
+        "--video",
+        "doc",
+        "--overlay",
+        "doc"
+      ],
+      "port": 8790
     }
   ]
 }

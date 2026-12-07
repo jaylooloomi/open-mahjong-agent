@@ -4,16 +4,17 @@
  * 零依賴的本機靜態伺服器：提供專案根目錄
  * （/ → index.html 單檔版，/dev.html → 直接載入 src/ 模組的開發版，/preview.html → 畫面預覽）。
  *
- *   node scripts/serve.js [--port 8790] [--host 127.0.0.1] [--overlay <png 絕對路徑>] [--video <影片路徑>]
+ *   node scripts/serve.js [--port 8790] [--host 127.0.0.1] [--overlay <圖片路徑或資料夾>] [--video <影片路徑或資料夾>]
  *
  * --overlay 只供比例校準：把指定的圖片放在 /__overlay.png，預覽頁可半透明疊在畫面上比對。
  * --video 只供比對：把參考影片放在 /__video（支援分段讀取，瀏覽器才能拖時間軸），
  *   重播時可並排、疊圖，或逐秒打分（見 docs/compare.md）。
- * 圖片與影片都直接從原路徑讀取，不會複製進專案。
+ * 圖片與影片都直接從原路徑讀取，不會複製進專案。給資料夾時取裡面檔名排序第一個相符的檔案
+ *（例如 --video doc --overlay doc：doc/ 裡的影片與參考圖，不必寫出檔名）。
  */
 import http from 'node:http';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,6 +45,34 @@ export const MIME = Object.freeze({
 
 const OVERLAY_PATH = '/__overlay.png';
 const VIDEO_PATH = '/__video';
+
+/** --video 給資料夾時找的副檔名 */
+export const VIDEO_EXTS = Object.freeze(['.mp4', '.webm']);
+/** --overlay 給資料夾時找的副檔名 */
+export const IMAGE_EXTS = Object.freeze(['.png', '.jpg', '.jpeg', '.webp']);
+
+/**
+ * --video／--overlay 的路徑：是檔案就照用；是資料夾就取裡面檔名排序第一個副檔名相符的檔案。
+ * 路徑不存在或資料夾裡沒有相符的檔案時丟出錯誤（啟動時就說，不要等到瀏覽器要檔才 404）。
+ * @param {string|null} target @param {readonly string[]} exts
+ * @returns {Promise<string|null>}
+ */
+export async function resolveMedia(target, exts) {
+  if (!target) return null;
+  let info;
+  try {
+    info = await stat(target);
+  } catch {
+    throw new Error(`找不到：${target}`);
+  }
+  if (!info.isDirectory()) return target;
+  const names = (await readdir(target, { withFileTypes: true }))
+    .filter((d) => d.isFile() && exts.includes(path.extname(d.name).toLowerCase()))
+    .map((d) => d.name)
+    .sort();
+  if (names.length === 0) throw new Error(`${target} 裡沒有 ${exts.join('／')} 檔`);
+  return path.join(target, names[0]);
+}
 
 /** @param {string} file */
 const mimeOf = (file) => MIME[/** @type {keyof typeof MIME} */ (path.extname(file).toLowerCase())] ?? 'application/octet-stream';
@@ -220,7 +249,7 @@ export function parseArgs(argv) {
     else if (arg === '--overlay') options.overlay = path.resolve(value());
     else if (arg === '--video') options.video = path.resolve(value());
     else if (arg === '--help' || arg === '-h') {
-      console.log('用法：node scripts/serve.js [--port 8790] [--host 127.0.0.1] [--overlay <png 絕對路徑>] [--video <影片路徑>]');
+      console.log('用法：node scripts/serve.js [--port 8790] [--host 127.0.0.1] [--overlay <圖片路徑或資料夾>] [--video <影片路徑或資料夾>]');
       process.exit(0);
     } else throw new Error(`不認得的參數：${arg}`);
   }
@@ -228,10 +257,12 @@ export function parseArgs(argv) {
   return options;
 }
 
-function main() {
+async function main() {
   let options;
   try {
     options = parseArgs(process.argv.slice(2));
+    options.video = await resolveMedia(options.video, VIDEO_EXTS);
+    options.overlay = await resolveMedia(options.overlay, IMAGE_EXTS);
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     process.exit(2);
