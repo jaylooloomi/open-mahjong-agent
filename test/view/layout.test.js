@@ -125,7 +125,7 @@ test('對手花牌列不碰到牌河與牌架', () => {
     const river = L.riverPositions(position, 14).map((p) => ({ x: p.x, y: p.y, w: g.w, h: g.h }));
     const rack = Array.from({ length: 18 }, (_, t) => L.rackSlot(position, Math.min(t, 17)));
     for (let i = 0; i < 8; i++) {
-      const f = L.opponentFlowerRect(position, i);
+      const f = L.opponentFlowerRect(position, i, 8);
       for (const r of river) {
         // 參考影片：對家的花在牌河第一張後面，下緣被那張蓋住幾 px（牌河畫在花的前面）
         const behind = position === L.POSITION.TOP && f.y + f.h - r.y <= 10;
@@ -148,7 +148,7 @@ test('左右牌架的斜帶不碰到同側的牌牆、花牌與牌河（全都�
         for (const p of part.points) assert.ok(inside(p), `位置 ${position} 第 ${j} 墩碰到牌架 (${p})`);
       }
     }
-    for (let i = 0; i < 8; i++) for (const p of corners(L.opponentFlowerRect(position, i))) assert.ok(inside(p), `位置 ${position} 第 ${i} 張花碰到牌架`);
+    for (let i = 0; i < 8; i++) for (const p of corners(L.opponentFlowerRect(position, i, 8))) assert.ok(inside(p), `位置 ${position} 第 ${i} 張花碰到牌架`);
     const rg = L.RIVER_GRIDS[position];
     for (const r of L.riverPositions(position, 24)) for (const p of corners({ ...r, w: rg.w, h: rg.h })) assert.ok(inside(p), `位置 ${position} 牌河碰到牌架`);
   }
@@ -199,7 +199,7 @@ test('牌牆不碰到牌河（兩排滿）與四家的花', () => {
       assert.ok(!overlap(L.bottomFlowerRect(i, 8), w.b) || w.position === L.POSITION.BOTTOM, `下方第 ${i} 張花碰到牌牆`);
     }
     for (const position of [L.POSITION.RIGHT, L.POSITION.LEFT]) {
-      const f = L.opponentFlowerRect(position, i);
+      const f = L.opponentFlowerRect(position, i, 8);
       for (const w of walls) assert.ok(!overlap(f, w.b), `位置 ${position} 第 ${i} 張花碰到位置 ${w.position} 的牌牆 ${JSON.stringify(f)} ${JSON.stringify(w.b)}`);
     }
   }

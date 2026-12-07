@@ -11,7 +11,7 @@ import { LABELS, kindOf } from '../../src/core/tiles.js';
 import { createHeadlessContainer } from '../../src/di/profiles.js';
 import { TOKENS, schedulerToken, viewToken } from '../../src/di/tokens.js';
 import { ImmediateScheduler } from '../../src/runtime/scheduler.js';
-import { buildScene, groundTruth } from '../../src/view/scene.js';
+import { buildScene, displayMeld, groundTruth } from '../../src/view/scene.js';
 
 /** @typedef {import('../../src/core/contracts.js').Frame} Frame */
 /** @typedef {ReturnType<typeof groundTruth>[number]} Truth */
@@ -58,7 +58,8 @@ function compare(frame) {
     expect(`座位 ${s} 花牌`, labelsAt(truth, 'flower', s), seat.flowers.map(label));
 
     const melds = truth.filter((t) => t.type === 'tile' && t.area === 'meld' && t.seat === s).sort((a, b) => a.index - b.index).map((t) => [t.index, t.label]);
-    const expectedMelds = seat.melds.flatMap((m, k) => m.tiles.map((id, j) => [k * 4 + j, id == null || (m.kong === 'concealed' && j < 3) ? 'back' : label(id)]));
+    // 畫面照影片的擺法：吃進來的那張放在順子中間（displayMeld）
+    const expectedMelds = seat.melds.map(displayMeld).flatMap((m, k) => m.tiles.map((id, j) => [k * 4 + j, id == null || (m.kong === 'concealed' && j < 3) ? 'back' : label(id)]));
     expect(`座位 ${s} 副露`, melds, expectedMelds);
 
     const visible = Array.isArray(seat.hand) ? [...seat.hand, ...(seat.drawn != null ? [seat.drawn] : [])].map(label) : null;

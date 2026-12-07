@@ -38,9 +38,16 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {number} [liftX]           拖起後停住時牌中心的 x（手指按在牌上哪裡就偏哪邊，常比原位偏右幾 px；預設原位中心）
  * @property {number} [move]            從原位上方移到放開位置的秒數（預設 0.1）
  * @property {number} [out]             放大圈開始飛回牌河的時間（影片少數幾次比平常早；可以寫到兩格之間）
+ * @property {number[]} [outPath]      飛回牌河逐格走到幾成（out 之後第 0、1、2…格；影片少數幾次一頓一頓地飛，照影片逐格量的寫），列完的下一格落進牌河
+ * @property {number[]} [inPath]       從出牌處飛到放大圈逐格走到幾成（打出那一格是第 0 格；影片少數幾次一大一小地飛）
  * @property {number} [copy]            手上同種牌有好幾張時打第幾張（由左數、從 0 起；預設摸到的那張，沒有就最左邊那張）
- * @property {number} [press]           discardReady：你按下「聽」（補聽）的時間（之後到提示列滑出，那顆鈕暗著）
+ * @property {number} [press]           你按下提示列那顆鈕的時間（之後到提示列滑出，那顆鈕暗著）：
+ *                                      discardReady 按「聽」（補聽）、chow／pong／kong 按吃碰槓、concealedKong／addedKong 按「補槓」
+ * @property {number} [draw]            concealedKong／addedKong：槓完過一下才從牌尾補到牌的時間（影片暗槓七筒晚 6 格；
+ *                                      這段時間剩餘張數只少 1、手上沒有摸進來的牌、倒數還沒開始；沒寫就是槓的那一格補到）
  * @property {[number, number]} [calloutFrom]  吃碰槓：喊聲大字從這裡飛到定位（見 CALLOUT.fly；沒寫就在定位放大）
+ * @property {number[]} [slidePath]     你吃碰槓之後手牌逐格滑到新位置走到幾成（喊的那一格是第 0 格，最後一格是 1；
+ *                                      沒寫照 REPLAY_TIMING.claimSlide，影片少數幾次中間那一格走得不一樣）
  */
 
 /**
@@ -105,10 +112,29 @@ export function scriptSteps(script) {
       ...rawMotion,
       ...(rawMotion.pick !== undefined ? { pick: snap(rawMotion.pick) } : {}),
       ...(rawMotion.press !== undefined ? { press: snap(rawMotion.press) } : {}),
+      ...(rawMotion.draw !== undefined ? { draw: snap(rawMotion.draw) } : {}),
     };
     if (motion && (motion.pick !== undefined && !(motion.pick < t))) throw new RangeError(`劇本第 ${index} 步拖牌時間要在打出之前`);
     if (motion && (motion.press !== undefined && !(motion.press < t))) throw new RangeError(`劇本第 ${index} 步按聽的時間要在打出之前`);
     if (motion && (motion.out !== undefined && !(motion.out > t))) throw new RangeError(`劇本第 ${index} 步放大圈飛回的時間要在打出之後`);
+    if (motion?.outPath !== undefined && (motion.out === undefined || !Array.isArray(motion.outPath) || !motion.outPath.every((v) => v >= 0 && v <= 1))) {
+      throw new RangeError(`劇本第 ${index} 步飛回牌河的逐格進度要寫 out，而且每格在 0..1 之間`);
+    }
+    if (motion?.inPath !== undefined && (!Array.isArray(motion.inPath) || !motion.inPath.every((v) => v >= 0 && v <= 1))) {
+      throw new RangeError(`劇本第 ${index} 步飛進放大圈的逐格進度每格要在 0..1 之間`);
+    }
+    if (motion?.slidePath !== undefined) {
+      const path = motion.slidePath;
+      if (!['pong', 'chow', 'kong', 'concealedKong'].includes(verb)) throw new RangeError(`劇本第 ${index} 步只有吃碰槓才有手牌滑動的逐格進度`);
+      if (!Array.isArray(path) || path.length < 2 || !path.every((v) => v >= 0 && v <= 1) || path[path.length - 1] !== 1) {
+        throw new RangeError(`劇本第 ${index} 步手牌滑動的逐格進度每格要在 0..1 之間，最後一格是 1`);
+      }
+    }
+    if (motion?.draw !== undefined) {
+      if (verb !== 'concealedKong' && verb !== 'addedKong') throw new RangeError(`劇本第 ${index} 步只有槓才有補牌時間`);
+      if (!(motion.draw > t)) throw new RangeError(`劇本第 ${index} 步補牌時間要在槓之後`);
+      last = motion.draw;
+    }
     return motion ? { t, seat, verb, arg, index, motion } : { t, seat, verb, arg, index };
   });
 }

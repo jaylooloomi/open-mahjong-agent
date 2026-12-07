@@ -130,7 +130,8 @@ export function seatDrawPins(ui) {
  */
 export function wallStacksShown(ui) {
   const intro = introOf(ui);
-  if (!intro || intro.dealt > 0) return 18;
+  // 影片第四局牌牆比第一輪配牌晚開始長（配牌在玩家資訊面板後面），第四輪配牌那一格才長滿：配牌時照樣照時間長
+  if (!intro) return 18;
   const I = introSpec(ui);
   if (intro.rel < I.wallAt) return 0;
   return Math.min(18, 2 + 2 * Math.floor((intro.rel - I.wallAt) / I.wallStep + 1e-9));
@@ -256,10 +257,14 @@ function windTag(b, x, y, label, seat) {
   b.text(x + 41.5, y + 15, label, { size: 21, weight: 'bold', align: 'center', color: '#ffffff', stroke: 'rgba(20,70,10,0.6)', strokeWidth: 2 });
 }
 
-/** 紅色「莊」標籤（玩家資訊面板那一列的右上） @param {Builder} b @param {number} y @param {number} seat */
-function dealerTag(b, y, seat) {
+/**
+ * 紅色「莊」標籤（玩家資訊面板那一列的右上）；連莊時右邊接著「x 連莊數」（影片第四局第 18683 格起「莊 x1」）
+ * @param {Builder} b @param {number} y @param {number} seat @param {number} [streak]
+ */
+function dealerTag(b, y, seat, streak = 0) {
   b.push({ type: 'roundRect', x: 965, y: y + 9, w: 28, h: 28, r: 3, fill: '#e01050', gt: { type: 'dealerTag', label: '莊', area: 'info', seat, index: 0 } });
   b.text(979, y + 24, '莊', { size: 20, weight: 'bold', align: 'center', family: 'tile', color: '#ffe14a' });
+  if (streak > 0) b.text(997, y + 25, `x${streak}`, { size: 19, align: 'left', family: 'ui', color: '#ffe14a' });
 }
 
 /**
@@ -280,7 +285,8 @@ function infoAlpha(rel, I) {
 
 /**
  * 玩家資訊面板（對家、上家、下家、自己）。I 是這個劇本的開場時間（introSpec）：
- * 第一局 tagsAt 起出現門風標籤與莊；第二局沒有門風標籤，「莊」標在 panelDealer（還是上一局的莊家）。
+ * 第一局 tagsAt 起出現門風標籤與莊；第二局沒有門風標籤，「莊」標在 panelDealer（還是上一局的莊家），
+ * 劇本有 panelDealerAt 的（第四局）到那時才標。
  * @param {Builder} b @param {number} rel @param {Record<string, any>} [I]
  */
 function infoPanel(b, rel, I = INTRO) {
@@ -339,8 +345,9 @@ function infoPanel(b, rel, I = INTRO) {
     });
     if (I.tagsAt != null && rel >= I.tagsAt && sv) {
       windTag(b, 870, y + 9, `門風${WIND_NAMES[sv.wind]}`, seat);
-      if (sv.isDealer) dealerTag(b, y, seat);
-    } else if (I.panelDealer === seat) {
+      if (sv.isDealer) dealerTag(b, y, seat, Number(b.obs.match?.dealerStreak ?? 0));
+    } else if (I.panelDealer === seat && (I.panelDealerAt == null || rel >= I.panelDealerAt)) {
+      // 第四局：面板換成這一局的讀數那一格（panelDealerAt）才標上「莊」
       dealerTag(b, y, seat);
     }
   });

@@ -3840,9 +3840,10 @@ function handElements() {
       id: `hand.${String(i).padStart(2, '0')}`,
       kind: 'hand',
       box: box(x + 4, 571, x + 61, 664),
-      // 牌面占滿中間；上緣下方那條（副露比較矮，那裡是背景）也要是牌面
+      // 牌面占滿中間；上緣下方那條（副露比較矮，那裡是背景）也要是牌面。
+      // 中間的門檻 0.25：圖案最密的牌變暗時很低（影片第四局 316、343、353 秒變暗的七筒只有 0.33–0.35），空格是 0
       present: [
-        { color: 'face', box: box(x + 10, 580, x + 55, 655), min: 0.35 },
+        { color: 'face', box: box(x + 10, 580, x + 55, 655), min: 0.25 },
         { color: 'face', box: box(x + 18, 568, x + 47, 578), min: 0.3 },
       ],
       search: { sx: 5, dyMin: -22, dyMax: 5 },
@@ -3991,7 +3992,8 @@ function popElements() {
     present: [
       { color: 'dark', box: box(s.cx - 66, s.cy - 8, s.cx - 48, s.cy + 8), min: 0.5 },
       { color: 'dark', box: box(s.cx + 48, s.cy - 8, s.cx + 66, s.cy + 8), min: 0.5 },
-      { color: 'face', box: box(s.cx - 25, s.cy - 35, s.cx + 25, s.cy + 35), min: 0.3 },
+      // 牌面：一筒的大綠圓蓋住這個窗的大半，影片裡只量到 0.29–0.30（第四局上家打的一筒），所以門檻放在 0.2
+      { color: 'face', box: box(s.cx - 25, s.cy - 35, s.cx + 25, s.cy + 35), min: 0.2 },
     ],
     search: { sx: 5, dyMin: -5, dyMax: 5 },
   }));
@@ -4080,12 +4082,12 @@ function calloutElements() {
   }));
 }
 
-/** 聽牌圓章（青綠）：右 (885,140)、上 (636,52)、左 (265,140)。 */
+/** 聽牌圓章（青綠）：右 (885,140)、上 (673.5,103)、左 (253,140)（左右都是圓心往左上 4.5、3.5 的 30×30 窗）。 */
 function badgeElements() {
   const spots = [
     { seat: 'right', cx: 885, cy: 140 },
     { seat: 'top', cx: 673.5, cy: 103 }, // 量自第二局 181.6 秒（對家聽牌）
-    { seat: 'left', cx: 265, cy: 140 },
+    { seat: 'left', cx: 253, cy: 140 }, // 量自第四局（上家 337.8 秒聽牌）：圓心 (257.5,143.5)
   ];
   return spots.map((s) => /** @type {ElementSpec} */ ({
     id: `badge.${s.seat}`,
@@ -4698,7 +4700,7 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  * @property {Array<{id:string, label:string, kinds:number[], action:Action}>} variants  吃／槓的可選組合
  * @property {Array<{tile:number, waits:Array<{kind:number, remaining:number}>}>} readyCandidates  打出後可聽牌的牌與聽張
  * @property {number[]} selectableTiles   目前可點選打出的手牌 id
- * @property {{seat:number, seconds:number, fade?:number, shake?:number|null}|null} timer  fade：放棄吃碰後鬧鐘淡掉的進度（0..1，留在桌面正中）；shake：你的倒數翻成 2 之後幾秒（鬧鐘左右搖）
+ * @property {{seat:number, seconds:number, fade?:number, shake?:number|null, appear?:number}|null} timer  fade：放棄吃碰後、倒數走完（seconds 0）鬧鐘淡掉的進度（0..1，留在桌面正中）；shake：你的倒數翻成 2 之後幾秒（鬧鐘左右搖）；appear：鬧鐘淡入時的不透明度（0..1）
  * @property {boolean} autoPlay           代打
  * @property {boolean} showScoreboard     戰況面板
  * @property {boolean} showSettings
@@ -4713,7 +4715,7 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  * 以下只有劇本重播（runtime/replay.js）才有：
  * @property {number} [time]               影片秒數
  * @property {'intro'|'play'|'winGrab'|'winText'|'winShow'|'winPush'|'winCutIn'|'settlement'|'reveal'} [stage]  重播進行到哪一段
- * @property {{seat:number, seconds:number, shake?:number|null}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）；shake 同 timer
+ * @property {{seat:number, seconds:number, shake?:number|null, appear?:number}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）；shake、appear 同 timer
  * @property {{seat:number, tile:number, age:number, from?:[number, number]|null, flyIn?:number, flyOut?:number|null}|null} [discardPop]
  *   剛打出的牌放大在出牌那家旁邊：from 出現的位置，flyIn 從那裡飛到放大圈位置的進度（0..1），
  *   flyOut 飛回牌河的進度（0..1；還沒開始飛是 null）
@@ -4730,9 +4732,10 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  * @property {number} [promptOffset]  提示列往右移出的比例（0 = 在定位，1 = 整個在畫面右邊外面；滑進來、滑出去）
  * @property {string} [promptKind]  提示列滑出時，原本是哪一種請求的提示列（turn、claim……）
  * @property {boolean} [promptLeaving]  提示列是打出牌之後滑出的（說明收掉、五顆鈕平均排開）
- * @property {'cancel'|'ready'|null} [pressed]  重播：被按下的那顆鈕（放棄吃碰前「取消」暗下來的那幾格；按下聽／補聽之後到提示列滑出）
+ * @property {'cancel'|'ready'|'chow'|'pong'|'kong'|null} [pressed]  重播：被按下的那顆鈕（放棄吃碰前「取消」暗下來的那幾格；按下聽／補聽、吃碰、補槓之後到提示列滑出）
  * @property {{tile:number, age:number, win?:boolean}|null} [autoDraw]  重播：聽牌之後你摸到的那張由一隻手拿著（age：摸牌後幾秒；win：摸到的是胡牌，帶金光與粉紅爆光）
  * @property {{seat:number, kind:string, age:number, from?:[number, number]}|null} [callout]  吃碰槓聽的喊聲大字（from：從這裡飛到定位）
+ * @property {Array<{seat:number, kind:string, age:number, from?:[number, number]}>} [otherCallouts]  別家還沒收的喊聲大字（比 callout 早，畫在下面）
  * @property {{kind?:'tsumo'|'ron', age:number, stage:string, stageAge:number, starts?:Record<string, number>}|null} [winSequence]  自摸／胡牌之後的動畫（kind：你自摸或別家胡；age 從胡牌起算，stageAge 從這一段開始起算；starts：每一段從胡牌起算的開始時間）
  * @property {Array<Array<[number|null, number|null]>>|null} [revealWall]  全開看牌時剩下的牌牆：依座位、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）
  * @property {{kind?:'seatDraw'|'dice', stage:'seatDraw'|'info'|'deal'|'empty'|'dice', rel:number, dealt:number, counter:number|null, status?:'previous'|'current'}|null} [intro]
@@ -4740,7 +4743,7 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  *   counter = 剩餘張數滑入進度，status = 狀態列是上一局開局的讀數（previous）還是這一局
  * @property {{k:number, from:Record<number, number>}|null} [sort]  補花理牌：你的牌從配牌的槽位（from，16 起是右邊另放的位置）滑到理好的位置的進度
  * @property {number} [clear]  全開看牌之後淡成空桌的進度（0..1；1 = 只剩空桌）
- * @property {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number}|null} [stickers]  某家傳的貼圖（三張一組直排；淡入、淡出的秒數）
+ * @property {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number, ghost?:boolean}|null} [stickers]  某家傳的貼圖（三張一組直排；淡入、淡出的秒數；ghost：收起後留下的半透明殘影）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
@@ -6427,9 +6430,16 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {number} [liftX]           拖起後停住時牌中心的 x（手指按在牌上哪裡就偏哪邊，常比原位偏右幾 px；預設原位中心）
  * @property {number} [move]            從原位上方移到放開位置的秒數（預設 0.1）
  * @property {number} [out]             放大圈開始飛回牌河的時間（影片少數幾次比平常早；可以寫到兩格之間）
+ * @property {number[]} [outPath]      飛回牌河逐格走到幾成（out 之後第 0、1、2…格；影片少數幾次一頓一頓地飛，照影片逐格量的寫），列完的下一格落進牌河
+ * @property {number[]} [inPath]       從出牌處飛到放大圈逐格走到幾成（打出那一格是第 0 格；影片少數幾次一大一小地飛）
  * @property {number} [copy]            手上同種牌有好幾張時打第幾張（由左數、從 0 起；預設摸到的那張，沒有就最左邊那張）
- * @property {number} [press]           discardReady：你按下「聽」（補聽）的時間（之後到提示列滑出，那顆鈕暗著）
+ * @property {number} [press]           你按下提示列那顆鈕的時間（之後到提示列滑出，那顆鈕暗著）：
+ *                                      discardReady 按「聽」（補聽）、chow／pong／kong 按吃碰槓、concealedKong／addedKong 按「補槓」
+ * @property {number} [draw]            concealedKong／addedKong：槓完過一下才從牌尾補到牌的時間（影片暗槓七筒晚 6 格；
+ *                                      這段時間剩餘張數只少 1、手上沒有摸進來的牌、倒數還沒開始；沒寫就是槓的那一格補到）
  * @property {[number, number]} [calloutFrom]  吃碰槓：喊聲大字從這裡飛到定位（見 CALLOUT.fly；沒寫就在定位放大）
+ * @property {number[]} [slidePath]     你吃碰槓之後手牌逐格滑到新位置走到幾成（喊的那一格是第 0 格，最後一格是 1；
+ *                                      沒寫照 REPLAY_TIMING.claimSlide，影片少數幾次中間那一格走得不一樣）
  */
 
 /**
@@ -6494,10 +6504,29 @@ function scriptSteps(script) {
       ...rawMotion,
       ...(rawMotion.pick !== undefined ? { pick: snap(rawMotion.pick) } : {}),
       ...(rawMotion.press !== undefined ? { press: snap(rawMotion.press) } : {}),
+      ...(rawMotion.draw !== undefined ? { draw: snap(rawMotion.draw) } : {}),
     };
     if (motion && (motion.pick !== undefined && !(motion.pick < t))) throw new RangeError(`劇本第 ${index} 步拖牌時間要在打出之前`);
     if (motion && (motion.press !== undefined && !(motion.press < t))) throw new RangeError(`劇本第 ${index} 步按聽的時間要在打出之前`);
     if (motion && (motion.out !== undefined && !(motion.out > t))) throw new RangeError(`劇本第 ${index} 步放大圈飛回的時間要在打出之後`);
+    if (motion?.outPath !== undefined && (motion.out === undefined || !Array.isArray(motion.outPath) || !motion.outPath.every((v) => v >= 0 && v <= 1))) {
+      throw new RangeError(`劇本第 ${index} 步飛回牌河的逐格進度要寫 out，而且每格在 0..1 之間`);
+    }
+    if (motion?.inPath !== undefined && (!Array.isArray(motion.inPath) || !motion.inPath.every((v) => v >= 0 && v <= 1))) {
+      throw new RangeError(`劇本第 ${index} 步飛進放大圈的逐格進度每格要在 0..1 之間`);
+    }
+    if (motion?.slidePath !== undefined) {
+      const path = motion.slidePath;
+      if (!['pong', 'chow', 'kong', 'concealedKong'].includes(verb)) throw new RangeError(`劇本第 ${index} 步只有吃碰槓才有手牌滑動的逐格進度`);
+      if (!Array.isArray(path) || path.length < 2 || !path.every((v) => v >= 0 && v <= 1) || path[path.length - 1] !== 1) {
+        throw new RangeError(`劇本第 ${index} 步手牌滑動的逐格進度每格要在 0..1 之間，最後一格是 1`);
+      }
+    }
+    if (motion?.draw !== undefined) {
+      if (verb !== 'concealedKong' && verb !== 'addedKong') throw new RangeError(`劇本第 ${index} 步只有槓才有補牌時間`);
+      if (!(motion.draw > t)) throw new RangeError(`劇本第 ${index} 步補牌時間要在槓之後`);
+      last = motion.draw;
+    }
     return motion ? { t, seat, verb, arg, index, motion } : { t, seat, verb, arg, index };
   });
 }
@@ -6672,11 +6701,14 @@ Object.defineProperties(exports, {
 const { VIDEO_HAND1 } = __require("src/core/scripts/video-hand1.js");
 const { VIDEO_HAND2 } = __require("src/core/scripts/video-hand2.js");
 const { VIDEO_HAND3 } = __require("src/core/scripts/video-hand3.js");
+const { VIDEO_HAND4 } = __require("src/core/scripts/video-hand4.js");
 
 /** @typedef {import('../script.js').HandScript & Record<string, any>} AnyScript */
 
 /** @type {Readonly<Record<string, AnyScript>>} */
-const SCRIPTS = Object.freeze({ [VIDEO_HAND1.id]: VIDEO_HAND1, [VIDEO_HAND2.id]: VIDEO_HAND2, [VIDEO_HAND3.id]: VIDEO_HAND3 });
+const SCRIPTS = Object.freeze({
+  [VIDEO_HAND1.id]: VIDEO_HAND1, [VIDEO_HAND2.id]: VIDEO_HAND2, [VIDEO_HAND3.id]: VIDEO_HAND3, [VIDEO_HAND4.id]: VIDEO_HAND4,
+});
 
 /** @param {string} id @returns {AnyScript} */
 function scriptById(id) {
@@ -6804,7 +6836,8 @@ const VIDEO_HAND1 = Object.freeze({
     [40.719, 2, 'discard', 'F', { from: [606, 189], out: 41.014 }],
     [41.2, 3, 'draw', 'P'],
     [43.469, 3, 'discard', 'P', { from: [292, 231] }],
-    [44.78, 0, 'pong'],
+    // 碰完手牌逐格滑：第 2–7 格 0.04、0.33、0.37、0.67、0.71、1（中間那一格比後三局少走）
+    [44.78, 0, 'pong', '', { slidePath: [0, 0, 0.04, 0.33, 0.37, 0.67, 0.71, 1] }],
     [45.851, 0, 'discard', '4s', { pick: 45.56, lift: 468, liftX: 775, from: [773, 440] }],
     [46.21, 1, 'draw', '5s'],
     [52.152, 1, 'discard', '5s', { from: [900, 296], out: 52.469 }],
@@ -6848,11 +6881,11 @@ const VIDEO_HAND1 = Object.freeze({
   /**
    * 你的提示列在影片裡出現的時間與樣子：ready = 吃碰槓聽胡列（聽亮藍＋說明），lateReady = 補聽／補槓。
    * 時間比那一批事件晚就照寫（43.469 上家打牌，第 2598 格才變暗、出現鬧鐘與提示列）。
-   * alarm：正中的鬧鐘比提示列晚出現的時間（95.119 上家打三筒，提示列當格滑進來，鬧鐘第 5689 格才出現）。
+   * alarmFade：正中的鬧鐘不是當格出現，而是淡入（95.119 上家打三筒，提示列當格滑進來，鬧鐘第 2 格起淡入、第 13 格全亮）。
    */
   prompts: [
     [43.509, 'claim', 'pong'], [44.78, 'turn', 'ready'], [58.62, 'turn', 'ready'],
-    [68.27, 'turn', 'lateReady'], [78.8, 'turn', 'lateReady'], [95.119, 'claim', 'chow', { alarm: 95.276 }], [96.62, 'turn', 'tsumo'],
+    [68.27, 'turn', 'lateReady'], [78.8, 'turn', 'lateReady'], [95.119, 'claim', 'chow', { alarmFade: true }], [96.62, 'turn', 'tsumo'],
   ],
   /**
    * 倒數第一次從 5 變 4 的時間跟平常（出現後第 62 格）不一樣的回合：[回合開始, 第一次翻頁]（影片逐格量，
@@ -7061,7 +7094,8 @@ const VIDEO_HAND2 = Object.freeze({
     [118.940, 2, 'discard', 'E', { from: [754.5, 189.5] }],
     [120.296, 0, 'pong'],
     // 碰完先拿起南（第 7227 格），停 2.3 格、2.4 格就拖到放開的位置
-    [121.318, 0, 'discard', 'S', { pick: 121.033, hold: 0.038, lift: 477, liftX: 902.5, move: 0.041, from: [906.5, 401], out: 121.636 }],
+    // 放大圈一大一小地飛進來（第 7246–7251 格走到 0.24、0.33、0.56、0.67、0.90、1；多數出牌是等速）
+    [121.318, 0, 'discard', 'S', { pick: 121.033, hold: 0.038, lift: 477, liftX: 902.5, move: 0.041, from: [906.5, 401], out: 121.636, inPath: [0, 0, 0.24, 0.33, 0.56, 0.67, 0.9, 1] }],
     [121.669, 1, 'draw', 'C'],
     [123.863, 1, 'discard', 'C', { from: [1013, 458], out: 124.181 }],
     [124.366, 2, 'draw', '4p'],
@@ -7122,10 +7156,10 @@ const VIDEO_HAND2 = Object.freeze({
   /** 影片上方「剩餘張數」在這些時間的讀數（對家 162.968 摸到蘭花、補七萬，同一格 42 直接變 40） */
   counterAt: [[117.0, 60], [122.0, 59], [162.9, 42], [163.1, 40], [166.0, 40], [181.6, 36], [182.5, 35], [184.0, 34]],
   /**
-   * 你的提示列：對家打東那一格（第 7102 格）提示列就從右邊滑進來，正中的鬧鐘第 7111 格才出現；
+   * 你的提示列：對家打東那一格（第 7102 格）提示列就從右邊滑進來，正中的鬧鐘第 7104 格起淡入、第 7115 格全亮（alarmFade）；
    * 倒數照樣從第 7102 格算（第 7164 格 5 變 4，+62）。
    */
-  prompts: [[118.940, 'claim', 'pong', { alarm: 119.090 }]],
+  prompts: [[118.940, 'claim', 'pong', { alarmFade: true }]],
   /**
    * 倒數第一次從 5 變 4 不在出現後第 62 格的回合：[回合開始, 第一次翻頁]（翻頁那一格之前 0.3 格）。
    */
@@ -7383,11 +7417,11 @@ const VIDEO_HAND3 = Object.freeze({
   /**
    * 你的提示列：ready = 吃碰槓聽胡列（聽亮藍＋說明），lateReady = 補聽列。
    *   - 225.587：下家 225.486 打西風，第 13470 格才出現碰的提示（倒數照提示列算，第 13532 格 3 變 2）。
-   *   - 264.340：對家打六萬聽牌，提示列當格滑進來，正中的鬧鐘第 15793 格才出現。
+   *   - 264.340：對家打六萬聽牌，提示列當格滑進來，正中的鬧鐘第 2 格起淡入、第 13 格全亮（alarmFade）。
    *   - 295.105：摸到八筒（292.090）先照平常倒數，第 17621 格倒數走完才出現自摸的提示列（after：屬於哪一次摸牌）。
    */
   prompts: [
-    [225.587, 'claim', 'pong'], [260.371, 'turn', 'ready'], [264.340, 'claim', 'pong', { alarm: 264.491 }],
+    [225.587, 'claim', 'pong'], [260.371, 'turn', 'ready'], [264.340, 'claim', 'pong', { alarmFade: true }],
     [268.845, 'turn', 'ready'], [275.845, 'turn', 'lateReady'], [295.105, 'turn', 'tsumo', { after: 292.090 }],
   ],
   /**
@@ -7454,6 +7488,328 @@ const VIDEO_HAND3 = Object.freeze({
     /** 你補聽、對家打六萬聽牌 */
     ready: [true, false, true, false],
     wall: { remaining: 40, drawable: 24, head: 99, tail: 139 },
+  },
+});
+
+});
+// ── src/core/scripts/video-hand4.js
+define("src/core/scripts/video-hand4.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "VIDEO_HAND4": { enumerable: true, get: () => VIDEO_HAND4 },
+});
+// @ts-check
+/**
+ * 參考影片第四局（影片 05:10.2–06:44.3）逐格抄錄成的劇本：第三局你自摸連莊，同一桌的第二局。
+ *
+ * 東風東局連莊 1，底 500 每台 200，每手 3 秒。你還是莊家，門風換了一輪：你西、下家北、對家東、上家南。
+ * 你配牌就有四張七筒，吃了上家的一筒、最後暗槓七筒；下家碰九條、吃一條之後胡你打的四條：
+ * 下家自己沒有台，你是莊家放槍付莊家台（莊家 1 台＋連一拉一 2 台）共 3 台 1,100，下家抽成 15% 實得 935。
+ *
+ * 抄錄方式與每個數字的出處見 docs/video-hand4.md。名字、稱號、公會都是自己取的（不用影片裡的帳號）。
+ *
+ * 牌的寫法同 tiles.js：1m..9m 萬、1p..9p 筒、1s..9s 條、E S W N 東南西北、C F P 中發白，
+ * 花牌 f1..f4 春夏秋冬、f5..f8 梅蘭菊竹。
+ */
+
+/** @type {import('../script.js').HandScript & Record<string, any>} */
+const VIDEO_HAND4 = Object.freeze({
+  id: 'video-hand4',
+  /** 頂列「場次」後面的編號：影片同一桌每局換一個（尾數 +30），本沙盒照樣只換尾數 */
+  room: 'pRuoKyedWB0468',
+  title: '影片第四局：莊家暗槓七筒後放槍，下家胡四條',
+  /** 從第三局淡成空桌之後（第 18523 格玩家資訊開始淡入）到第五局的玩家資訊出現之前（第 24143 格） */
+  source: { start: 310.2, end: 404.3 },
+  fps: 59.711,
+  rules: { base: 500, perTai: 200, feePercent: 15, rounds: 1 },
+  turnSeconds: 3,
+  roundWind: 0,
+  /** 東風東局：你連莊，還是這一圈的第一局 */
+  roundHand: 0,
+  dealerStreak: 1,
+  handNumber: 2,
+  dealer: 0,
+  /** 座位 0 你（下）、1 下家（右）、2 對家（上）、3 上家（左）的門風：西、北、東、南（第 18683 格面板上的門風標籤） */
+  seatWinds: [2, 3, 0, 1],
+  /**
+   * 開門骰子（第 18684 格面板淡出時骰盤上已經停住：左 1、中 3、上 3，點數 7）：
+   * 從莊家（你）數到第 7 家是對家，對家的牌牆留 7 墩當牌尾。
+   */
+  dice: [1, 3, 3],
+  /** 玩家資料：第三局結束時的幣、分（這一將累計）、戰力（第 18621 格面板換成的數字） */
+  players: [
+    { name: '阿明', title: '牌桌新秀', level: 5, coins: 441532, score: 3300, rating: 567, wins: 10353, winRate: 44, guild: '沙盒研究會', region: '', tag: '海外 菁英' },
+    { name: '小瑜', title: '牌桌常勝軍', level: 5, coins: 9134, score: -1100, rating: 484, wins: 3913, winRate: 41, guild: '目前沒有公會', region: '' },
+    { name: '佳蓉', title: '秋季挑戰者', level: 5, coins: 13416, score: -1100, rating: 501, wins: 5642, winRate: 39, guild: '雀友之家', region: '台南市', tag: '台南市新營區 高手' },
+    { name: '阿哲', title: '無', level: 4, coins: 24546, score: -1100, rating: 1162, wins: 631, winRate: 38, guild: '目前沒有公會', region: '' },
+  ],
+  /**
+   * 換局前的讀數（第三局開局的）：狀態列到 311.852 秒都是幣 438,727、分 0、戰 537，沒有莊與門風鈕；
+   * 玩家資訊面板淡入時四家也還是這些數字，第 18621 格（intro.infoSwitch）才換成 players，同一格你那一列標上「莊」。
+   */
+  previous: {
+    roundWind: 0,
+    roundHand: 0,
+    players: [
+      { coins: 438727, score: 0, rating: 537 },
+      { coins: 10234, score: 0, rating: 493 },
+      { coins: 14516, score: 0, rating: 510 },
+      { coins: 25646, score: 0, rating: 1171 },
+    ],
+  },
+  /**
+   * 開場（影片 310.2–314.3 秒逐格量；時間從配牌完成 dealAt 起算）：
+   *   第 18523.5–18535.5 格玩家資訊面板淡入（先快後慢，跟第二局一樣）；第 18621 格面板與狀態列換成這一局的讀數、你那一列出現「莊」；
+   *   第 18683 格面板上出現門風標籤與「莊 x1」，第 18680.5–18692.5 格面板淡出；骰盤與停住的骰子在面板後面，第 18688.5–18695.5 格淡掉；
+   *   第一輪配牌在面板後面，第 18705、18723、18740 格第二到第四輪；四邊牌牆在配牌時從靠骰盤那一端長出來，第 18740 格長滿；
+   *   第 18758 格補花理牌（花牌消失），第 18765 格理好，第 18768 格莊家摸第 17 張、提示列出現。
+   */
+  intro: {
+    kind: 'dice',
+    dealRounds: [-1.0, -0.5862, -0.2847, -0.0005],
+    sortAt: 0.3015,
+    sortSeconds: 0.117,
+    statusAt: -1.9929,
+    infoIn: -3.6258,
+    infoFull: -3.4248,
+    infoOut: -0.9965,
+    infoGone: -0.7955,
+    infoEase: true,
+    infoSwitch: -1.9929,
+    tagsAt: -0.9546,
+    panelDealer: 0,
+    panelDealerAt: -1.9929,
+    trayAt: -1.9929,
+    trayOut: -0.8625,
+    trayGone: -0.7453,
+    wallAt: -0.938,
+    wallStep: 0.1172,
+    roll: { at: [-1.9929], dice: [[[478, 365]], [[577, 365]], [[625, 295]]] },
+  },
+  /**
+   * 配牌（依發牌順序）。你的那份照影片配牌當下由左到右的順序；別家的牌背看不到，順序自訂，
+   * 內容照全開看牌與牌河倒推。
+   */
+  hands: [
+    'F 8m f5 7p 9m 7p 3p 8p 2p W 1s 3m 4s 7p 4s E',
+    '3p 4p 5p 5s 5s 6s 6s 7s S S 9s 9s 2s 3s C 6p',
+    '1m 3m 4m 6m 8m 8m 9m 5p 6p 2s 2s 2s 3s 7s 7s 9p',
+    '3m 4m 5m 6m 6m 8m f1 3s 4s 5s E E 8s 8s 2p 2m',
+  ],
+  /**
+   * 牌頭依序摸到的牌：莊家（你）第 17 張起共 28 張，接著是牌局結束時還在牌牆上的 46 張（全開看牌逐張抄錄）。
+   */
+  draws: [
+    '3s W P P 4p 3p N N 1s f8 f7 F 2p 1p E 9s P P 7s 4m W 4m F 5m 1s 3p 2m 4p',
+    '9p 6p 7m 9m 6m N 5s 8p 1m f4 6p F 2p 2m 4p 6s 2m 5p f2 7m 5p S 7m 9p 1s 1m 6s 1m 5m 4s 9s f6 1p 8s 3m 5m C N S 1p 8p 9p W C 1p C',
+  ].join(' '),
+  /** 牌尾依序補到的牌：開局你補梅、上家補春；你補竹、你補菊又補到秋再補；暗槓補七萬 */
+  back: '7p 9m 8s f3 8p 7m',
+  /** 結算面板右下的牌局獎勵（票券張數） */
+  reward: 2,
+  /**
+   * 提示列出現後第幾格滑到定位：這一局吃與摸牌後的都在第 7 格（逐格量 11 次的位移：第 4–7 格約 440–459、286–311、130–176、0，
+   * 每格約 150 px；前三局吃碰 7.03 格、摸牌後 7.13 格）。跟這不一樣的四次寫在 prompts。
+   */
+  bandIn: 7,
+  /** 第四輪配牌（四家 16 張配完）那一格：第 18740 格 */
+  dealAt: 313.845,
+  /** 補花理牌完、莊家摸第 17 張（第 18768 格），提示列同一格滑進來 */
+  playAt: 314.314,
+  firstTurnAt: 314.314,
+  /**
+   * 別家胡之後各段（第 23348 格四家攤牌）：推倒第 23399 格、過場第 23439 格、結算面板第 23587 格、全開看牌第 23735 格起
+   * （各段的界線放在換段那一格的前 0.56 格，同第二局）。
+   */
+  win: { stages: [['winShow', 0.8447], ['winPush', 0.67], ['winCutIn', 2.4786], ['settlement', 2.4786]] },
+  /** 全開看牌之後：第 24067–24081 格交叉淡成空桌（同第三局的 0.226 秒） */
+  outro: { clearAt: 403.065, clearSeconds: 0.226 },
+  /**
+   * 時間軸（影片秒數，逐格量到；量法同前三局，見 docs/video-hand4.md）。
+   *   - 摸牌、吃碰 = 那家倒數出現的那一格；打牌 = 出牌放大圈出現的那一格。
+   *   - out：最後一格全尺寸不是打出後第 20 格的（影片格子時間）。
+   *   - 你的三手倒數走完（歸零）之後才出牌：打三萬、打七條、按補槓；吃一筒也是倒數歸零後才按。
+   *   - 你打三萬是拖到畫面左上角才放開。
+   */
+  steps: [
+    [315.804, 0, 'discard', 'W', { pick: 315.52, hold: 0.059, lift: 483, liftX: 960, move: 0.042, from: [956, 418] }],
+    [316.19, 1, 'draw', 'W'],
+    [318.501, 1, 'discard', 'W', { from: [866, 248] }],
+    [318.986, 2, 'draw', 'P'],
+    [319.841, 2, 'discard', 'P', { from: [754.5, 189.5] }],
+    [320.36, 3, 'draw', 'P'],
+    [321.465, 3, 'discard', 'P', { from: [276, 256.5] }],
+    [321.951, 0, 'draw', '4p'],
+    [323.558, 0, 'discard', 'E', { pick: 323.19, hold: 0.092, lift: 488, liftX: 975.5, move: 0.092, from: [975, 390], out: 323.877 }],
+    [324.865, 3, 'pong'],
+    [325.886, 3, 'discard', '2p', { from: [169, 410.5] }],
+    // 你可以吃二筒，沒吃：第 19519–19525 格「取消」被按下、第 19526 格放開，之後提示列滑出、鬧鐘淡掉
+    [327.008, 0, 'pass'],
+    [327.159, 0, 'draw', '3p'],
+    // 飛回牌河一頓一頓的（out 是第 19610 格）：第 19611–19616 格放大圈中心 x 558.5、484.5、476、392.5、382.5、307.5
+    // （從 565.5 到 307.5 走了幾成），第 19617 格落進牌河
+    [328.097, 0, 'discard', 'F', { pick: 327.829, hold: 0.059, lift: 482, liftX: 1037, move: 0.042, from: [1048, 408], out: 328.415, outPath: [0, 0.03, 0.31, 0.35, 0.67, 0.71, 1] }],
+    [328.549, 1, 'draw', 'N'],
+    [329.772, 1, 'discard', 'N', { from: [890.5, 282.5] }],
+    [330.291, 2, 'draw', 'N'],
+    [331.128, 2, 'discard', 'N', { from: [730, 189.5] }],
+    [331.631, 3, 'draw', '1s'],
+    [332.736, 3, 'discard', '1s', { from: [267, 269.5] }],
+    [333.356, 0, 'draw', 'f8 8s'],
+    // 334.394、370.384、377.15 放大圈從右邊放開處一大一小地飛進來（逐格比對停住的放大圈找中心，以 x 算走了幾成）
+    [334.394, 0, 'discard', '8s', { pick: 334.093, hold: 0.059, lift: 478, liftX: 1119, move: 0.075, from: [1119.5, 398], inPath: [0, 0, 0.22, 0.33, 0.56, 0.66, 0.89, 1] }],
+    [336.119, 3, 'pong'],
+    [337.777, 3, 'discardReady', '2m', { from: [238, 311.5] }],
+    [338.279, 0, 'draw', 'f7 f3 8p'],
+    // 倒數第 20380 格歸零，第 20471 格才打出三萬（拖到畫面左上角放開）
+    [342.835, 0, 'discard', '3m', { pick: 342.6, hold: 0.008, lift: 486, liftX: 34.5, move: 0.059, from: [30.5, 388], out: 343.153 }],
+    [343.287, 1, 'draw', 'F'],
+    [345.246, 1, 'discard', 'F', { from: [842, 213.5] }],
+    [345.682, 2, 'draw', '2p'],
+    [346.988, 2, 'discard', '2p', { from: [408.5, 189.5] }],
+    [347.541, 3, 'draw', '1p'],
+    [347.557, 3, 'discard', '1p', { from: [114, 489.5] }],
+    // 倒數第 20933 格歸零，第 20937 格按下吃（鈕暗下來），第 20958 格吃進一筒
+    [350.991, 0, 'chow', '1p', { press: 350.639 }],
+    [352.665, 0, 'discard', '1s', { pick: 352.163, hold: 0.193, lift: 484, liftX: 897, move: 0.109, from: [897, 468], out: 352.984 }],
+    [353.101, 1, 'draw', 'E'],
+    [354.457, 1, 'discard', 'E', { from: [842, 213.5], out: 354.776 }],
+    [354.976, 2, 'draw', '9s'],
+    [356.701, 2, 'discard', '9s', { from: [483, 189.5] }],
+    [358.661, 1, 'pong'],
+    [359.465, 1, 'discard', 'C', { from: [928.5, 337.5] }],
+    [359.984, 2, 'draw', 'P'],
+    // 飛回牌河一大一小（第 21585–21590 格以縮放算 0.11、0.32、0.43、0.64、0.79、1；out 是預設的 +0.335 秒），第 21591 格落進牌河
+    [361.139, 2, 'discard', 'P', { from: [631, 189.5], out: 361.472, outPath: [0, 0.11, 0.32, 0.43, 0.64, 0.79, 1] }],
+    [361.726, 3, 'draw', 'P'],
+    [361.759, 3, 'discard', 'P', { from: [114, 490] }],
+    [362.262, 0, 'draw', '7s'],
+    [365.477, 0, 'discard', '7s', { pick: 365.142, hold: 0.075, lift: 478, liftX: 1097, move: 0.092, from: [1110, 415] }],
+    [366.984, 2, 'pong'],
+    [368.073, 2, 'discard', '9p', { from: [458, 189.5] }],
+    [368.492, 3, 'draw', '4m'],
+    [368.592, 3, 'discard', '4m', { from: [114, 490] }],
+    [369.027, 0, 'draw', 'W'],
+    [370.384, 0, 'discard', 'W', { pick: 370.049, hold: 0.025, lift: 476, liftX: 1118, move: 0.075, from: [1122, 374], inPath: [0, 0, 0.21, 0.3, 0.54, 0.64, 0.88, 0.96, 1] }],
+    [370.752, 1, 'draw', '4m'],
+    [373.181, 1, 'discard', '4m', { from: [961.5, 385], out: 373.482 }],
+    [373.7, 2, 'draw', 'F'],
+    [374.839, 2, 'discard', 'F', { from: [582, 189.5] }],
+    [375.341, 3, 'draw', '5m'],
+    [375.375, 3, 'discard', '5m', { from: [114, 489.5] }],
+    [375.877, 0, 'draw', '1s'],
+    // 飛回牌河只走了 4 格（第 22540–22543 格 0.23、0.31、0.57、0.67，以縮放與位置算），第 22544 格就落進牌河
+    [377.15, 0, 'discard', '1s', { pick: 376.882, hold: 0.059, lift: 488, liftX: 1116.5, move: 0.059, from: [1119, 413], out: 377.468,
+      inPath: [0, 0, 0.22, 0.33, 0.56, 0.67, 0.91, 0.99, 1], outPath: [0, 0.23, 0.31, 0.57, 0.67] }],
+    [378.825, 1, 'chow', '1s'],
+    [380.767, 1, 'discard', '6p', { from: [928.5, 337.5] }],
+    [381.27, 2, 'draw', '3p'],
+    [382.727, 2, 'discard', '3p', { from: [359.5, 189.5] }],
+    [383.145, 3, 'draw', '2m'],
+    [383.263, 3, 'discard', '2m', { from: [114, 489.5] }],
+    [383.748, 0, 'draw', '4p'],
+    // 暗槓七筒：倒數第 23095 格歸零，第 23115 格按下補槓，第 23125 格四張七筒變成副露（剩餘張數少 1），
+    // 第 23131 格才從牌尾補到七萬（再少 1），新的倒數從這一格算
+    // 暗槓完手牌逐格滑（追四筒，滑了 196 px）：第 2–6 格 0.18、0.31、0.53、0.64、0.86，之後慢慢靠過去，第 13 格才到位
+    [387.282, 0, 'concealedKong', '7p', {
+      press: 387.115, draw: 387.383, slidePath: [0, 0, 0.18, 0.31, 0.53, 0.64, 0.86, 0.86, 0.89, 0.9, 0.93, 0.95, 0.98, 1],
+    }],
+    // 兩張四條打右邊那張（手牌第 16 格空出來）
+    [389.945, 0, 'discard', '4s', { pick: 389.409, hold: 0.092, lift: 487, liftX: 1021.5, move: 0.109, from: [1021.5, 466], copy: 1 }],
+    // 下家胡你打的四條：第 23348 格四家攤牌
+    [391.017, 1, 'ron'],
+  ],
+  /** 影片上方「剩餘張數」在這些時間的讀數（你摸到竹補八條、摸到菊補到秋再補，同一格連跳） */
+  counterAt: [
+    [314.5, 61], [316.5, 60], [319.0, 59], [320.5, 58], [322.5, 57], [327.6, 56], [329.0, 55], [330.5, 54], [332.0, 53],
+    [333.8, 51], [339.0, 48], [344.0, 47], [346.0, 46], [348.5, 45], [353.5, 44], [355.5, 43], [360.5, 42], [362.0, 41],
+    [363.0, 40], [369.0, 39], [369.6, 38], [371.0, 37], [374.0, 36], [375.6, 35], [376.5, 34], [382.0, 33], [383.5, 32],
+    [385.0, 31], [388.9, 29],
+  ],
+  /**
+   * 你的提示列：ready = 吃碰槓聽胡列（第一手，槓亮著），lateReady = 補聽／補槓列（之後每一手，補槓亮著：手上一直有四張七筒）。
+   *   - 莊家第一手、369.027 摸西風，325.886、347.557 上家打二筒、一筒可以吃：提示列當格滑進來，
+   *     正中的鬧鐘第 2 格起淡入、第 13 格全亮（alarmFade；倒數照提示列算）。
+   *   - 提示列多數第 7 格到位（見 bandIn）；327.159、333.356、338.279 三次第 7 格還差 9、4、13 px，各寫 bandIn 7.06、7.03、7.1；
+   *     383.748 那次一大一小地走（第 2–6 格位移約 595、532、300、236、0），第 6 格就到位（bandIn: 6）。
+   */
+  prompts: [
+    [314.314, 'turn', 'ready', { alarmFade: true }], [321.951, 'turn', 'lateReady'], [325.886, 'claim', 'chow', { alarmFade: true }],
+    [327.159, 'turn', 'lateReady', { bandIn: 7.06 }], [333.356, 'turn', 'lateReady', { bandIn: 7.03 }], [338.279, 'turn', 'lateReady', { bandIn: 7.1 }],
+    [347.557, 'claim', 'chow', { alarmFade: true }], [362.262, 'turn', 'lateReady'], [369.027, 'turn', 'lateReady', { alarmFade: true }],
+    [375.877, 'turn', 'lateReady'], [383.748, 'turn', 'lateReady', { bandIn: 6 }],
+  ],
+  /**
+   * 倒數第一次翻頁不在出現後第 62 格的回合：[回合開始, 第一次翻頁]（翻頁那一格之前 0.3 格）。
+   */
+  clocks: [
+    [314.314, 315.3305], // 你第一手 18768 → 18829（+61）
+    [331.631, 332.6473], // 上家 19802 → 19863（+61）
+    [338.279, 339.2959], // 你 20199 → 20260（+61）
+    [345.682, 346.6983], // 對家 20641 → 20702（+61）
+    [347.557, 348.5673], // 你可以吃一筒 20753 → 20814（+61；放在翻頁前 0.7 格，第 20933 格才歸零，同影片）
+    [359.984, 361.0005], // 對家 21495 → 21556（+61）
+    [362.262, 363.2614], // 你 21631 → 21691（+60）
+    [369.027, 370.0273], // 你 22035 → 22095（+60）
+    [375.877, 376.877], // 你 22444 → 22504（+60）
+    [381.27, 382.2863], // 對家 22766 → 22827（+61）
+    [383.748, 384.765], // 你 22914 → 22975（+61）
+    [387.383, 388.3991], // 你暗槓補牌後 23131 → 23192（3 變 2 被槓字蓋住，照第 23252 格 2 變 1 倒推）
+  ],
+  /**
+   * 上家傳的貼圖（[開始, 結束, 座位, 種類們, 選項]），圖是本沙盒自己畫的（view/stickers.js）。
+   * 影片逐格看：黑底圓先淡入、圖才出現；輪到你決定（提示列出現）那一格整組收起，之後重新淡入（quiet：不是新傳的，不出聲）；
+   * 換成新的一組是當格換掉，再淡出、隔一下重新淡入。375.877 你摸牌那一格，剛收起的那組留下一層半透明的殘影（ghost），
+   * 到 378.825 新的一組淡入才不見。
+   */
+  stickers: [
+    [316.039, 318.199, 3, ['feed', 'god', 'come'], { fadeIn: 0.234, fadeOut: 0 }],
+    [318.199, 318.283, 3, ['feed', 'grr', 'long'], { fadeIn: 0, fadeOut: 0.07 }],
+    [318.417, 321.331, 3, ['feed', 'grr', 'long'], { quiet: true, fadeIn: 0.201 }],
+    [324.949, 325.886, 3, ['long', 'grr', 'cry'], { fadeIn: 0.218, fadeOut: 0 }],
+    [328.298, 330.341, 3, ['long', 'grr', 'cry'], { quiet: true, fadeIn: 0.251 }],
+    [336.219, 337.794, 3, ['long', 'grr', 'cry'], { fadeIn: 0.234, fadeOut: 0 }],
+    [337.794, 337.894, 3, ['feed', 'cry', 'grr'], { fadeIn: 0, fadeOut: 0.084 }],
+    [338.011, 338.279, 3, ['feed', 'cry', 'grr'], { quiet: true, fadeIn: 0.201, fadeOut: 0 }],
+    [343.052, 346.084, 3, ['feed', 'cry', 'grr'], { quiet: true, fadeIn: 0.234 }],
+    [352.766, 355.797, 3, ['play', 'tile', 'feed'], { fadeIn: 0.218 }],
+    [367.068, 369.027, 3, ['long', 'grr', 'cry'], { fadeIn: 0.234, fadeOut: 0 }],
+    [370.602, 371.64, 3, ['long', 'grr', 'cry'], { quiet: true, fadeIn: 0.234 }],
+    [372.879, 375.877, 3, ['feed', 'grr', 'long'], { fadeIn: 0.218, fadeOut: 0.067 }],
+    [375.877, 378.825, 3, ['feed', 'grr', 'long'], { quiet: true, ghost: true, fadeIn: 0, fadeOut: 0 }],
+    [378.825, 381.956, 3, ['long', 'grr', 'cry'], { fadeIn: 0.318 }],
+    [390.045, 392.993, 3, ['play', 'tile', 'feed'], { fadeIn: 0.234 }],
+  ],
+  expect: {
+    winner: 1,
+    loser: 0,
+    winType: 'ron',
+    tile: '4s',
+    /** 下家自己沒有台（碰、吃過，沒聽、沒花） */
+    items: [],
+    /** 結算面板上的台數明細：影片只有一列「莊家 3台」（莊家 1 台＋連一拉一 2 台合在一起） */
+    settlementItems: [['莊家', 3]],
+    totalTai: 3,
+    dealerTai: 3,
+    deltas: [-1100, 1100, 0, 0],
+    netDeltas: [-1100, 935, 0, 0],
+    coinsAfter: [440432, 10069, 13416, 24546],
+    /** 你放槍：結算面板上你的戰力 567 數到 558（-9） */
+    ratingAfter: [558, 484, 501, 1162],
+    /** 攤牌時四家的手牌（下家含胡的那張四條） */
+    hands: [
+      '7m 8m 9m 3p 4p 4p 8p 8p 3s 4s',
+      '3p 4p 5p 5s 5s 6s 6s 7s S S 4s',
+      '1m 3m 4m 6m 8m 8m 9m 5p 6p 2s 2s 2s 3s',
+      '3m 4m 5m 6m 6m 8m 9m 3s 4s 5s',
+    ],
+    melds: [['chow 1p', 'kong 7p'], ['pong 9s', 'chow 1s'], ['pong 7s'], ['pong E', 'pong 8s']],
+    flowers: ['f3 f5 f7 f8', '', '', 'f1'],
+    /** 牌河（被碰、被吃走的與被胡的四條不在牌河） */
+    rivers: ['W F 3m 1s W', 'W N F E C 4m 6p', 'P N 2p P 9p F 3p', 'P 2p 1s 2m P 4m 5m 2m'],
+    /** 上家 337.777 打二萬聽牌 */
+    ready: [false, false, false, true],
+    wall: { remaining: 46, drawable: 29, head: 92, tail: 138 },
   },
 });
 
@@ -8774,6 +9130,9 @@ Object.defineProperties(exports, {
   "WIN_STAGES": { enumerable: true, get: () => WIN_STAGES },
   "winStageStart": { enumerable: true, get: () => winStageStart },
   "winPhase": { enumerable: true, get: () => winPhase },
+  "alarmAppear": { enumerable: true, get: () => alarmAppear },
+  "flyOutAt": { enumerable: true, get: () => flyOutAt },
+  "flyInAt": { enumerable: true, get: () => flyInAt },
   "bandInOffset": { enumerable: true, get: () => bandInOffset },
   "ReplayModel": { enumerable: true, get: () => ReplayModel },
   "ReplayPlayer": { enumerable: true, get: () => ReplayPlayer },
@@ -8847,13 +9206,14 @@ const REPLAY_TIMING = Object.freeze({
   insertFrom: 1 / 59.711,
   insertTo: 7 / 59.711,
   /**
-   * 你碰（吃、明槓）：喊的那一格副露就出現在最後的位置、拿去碰的那兩張不見、放大圈收掉、手牌不再變暗；
-   * 剩下的手牌（連要另放的那張）停一格，第 1 格起 0.1 秒等速滑到新的位置，跟打牌後合攏一樣第 7 格到位
-   * （逐格量牌的左緣，喊之後第 2–7 格：第一局 44.783 +0.05/0.34/0.38/0.68/0.71/1、第三局 226.993 +0.12/0.335/0.45/0.67/0.78/1，
-   * 影片像是每兩格才動一次）。
+   * 你碰（吃、明槓、暗槓）：喊的那一格副露就出現在最後的位置、拿去碰的那兩張不見、放大圈收掉、手牌不再變暗；
+   * 剩下的手牌（連要另放的那張）停一格，之後逐格滑到新的位置，第 7 格到位。這是喊之後第 0、1、2…格走了幾成：
+   * 原動畫約 30 fps，每兩格走一大步（第 3、5、7 格在 1/3、2/3、1），中間那一格只多走一點。
+   * 逐格追一張牌的位置：第三局碰 226.993 是 0.11、0.33、0.44、0.67、0.78、1，第四局吃 350.991 是 0.11、0.34、0.45、0.66、0.77、1；
+   * 第二局碰 120.296 是 0.09、0.34、0.43、0.67、0.77、0.99（差不到 0.02）。走得不一樣的寫在劇本那一步的 slidePath：
+   * 第一局碰 44.78 中間那一格少走（0.04、0.33、0.37、0.67、0.71、1），第四局暗槓 387.282 第 6 格先到 0.86、第 13 格才到位。
    */
-  claimSlideFrom: 1 / 59.711,
-  claimSlideTo: 7 / 59.711,
+  claimSlide: Object.freeze([0, 0, 0.11, 0.33, 0.45, 0.67, 0.77, 1]),
   /** 你吃碰之後的提示列：喊之後 0.024 秒起滑（「取消」鈕第 2 格右移 80–100 px：第二局 120.296、第三局 226.993） */
   claimBandOutDelay: 0.024,
   /** 你吃碰（之後沒有新的提示列）：正中的鬧鐘 0.03 秒後起 0.19 秒淡掉（第三局 226.993 之後第 2–13 格逐格量鐘面的紅） */
@@ -8863,6 +9223,8 @@ const REPLAY_TIMING = Object.freeze({
    * 吃碰的第 7.03 格到位，摸牌後的（聽、自摸）慢一點，第 7.13 格到位（影片逐格量提示列的水平位移：
    * 第一局 43.509、58.62、95.119、96.62，第二局 118.940，第三局 225.587、260.371、264.340、268.845；
    * 第三局兩次摸牌後的聽，影片是每兩格一大一小步，第 7 格都還差 20 px）。
+   * 第四局不一樣：吃與摸牌後的提示列逐格量八次，第 6 格還差 146–173 px、第 7 格都到位（劇本 bandIn: 7），
+   * 383.748 那次一大一小地走、第 6 格就到位（那一次的 prompts 寫 bandIn: 6）。
    * 打牌後 0.03 秒起 0.12 秒往右滑出（影片 45.88–45.99）。
    * 放棄吃碰是當格就滑（影片 96.44 放棄：第 5759.2 格起每格約 150 px），中間的鬧鐘不是馬上消失，
    * 而是 0.012 秒後起 0.19 秒內淡掉、留在桌面正中（第 5760–5768 格逐格量顏色）。
@@ -8875,6 +9237,26 @@ const REPLAY_TIMING = Object.freeze({
   bandOut: 0.12,
   passTimerFadeFrom: 0.012,
   passTimerFade: 0.19,
+  /**
+   * 你的倒數走完（歸零）還沒出手：正中的鬧鐘換成 0，0.022 秒後起 0.19 秒淡掉，提示列留著
+   * （影片第四局三次：第 20380、20933、23095 格歸零，之後 1–2 格起淡、第 12–13 格消失）。
+   */
+  zeroFadeFrom: 0.022,
+  zeroFade: 0.19,
+  /**
+   * 劇本 prompts 寫 alarmFade 的提示（每局第一手、吃碰、第四局 369.027 摸西風）：正中的鬧鐘不是當格出現，
+   * 而是第 2 格起淡入、第 13 格全亮（[提示列出現後第幾格, 不透明度]；七次逐格量鐘面的紅：
+   * 第一局 95.119、第二局 118.940、第三局 264.340、第四局 314.314、325.886、347.557、369.027 都一樣）。
+   */
+  alarmFadeIn: Object.freeze([[1.5, 0], [2, 0.12], [3, 0.23], [5, 0.37], [6, 0.48], [8, 0.68], [10, 0.84], [12, 0.96], [12.5, 1]]
+    .map(([k, v]) => Object.freeze([k / 59.711, v]))),
+  /**
+   * 你的倒數走完（鬧鐘淡掉）之後才吃、槓：新回合的鬧鐘不是當格出現，而是喊之後晚 2 格照 alarmFadeIn 淡入
+   * （影片第四局吃一筒第 20958 格、暗槓第 23125 格，逐格量鬧鐘頂端的鈴：喊之後第 4、5、6、11、12、14 格 0.11、0.30、0.36、0.75、0.82、0.97）。
+   * 暗槓晚補到牌的，鬧鐘從槓的那一格就開始淡入（還是 3），倒數照樣從補到牌那一格算。
+   * 倒數還沒走完就喊（第二局 120.296、第三局 226.993 碰）是當格整個出現。
+   */
+  claimAlarmDelay: 2 / 59.711,
   /**
    * 放棄吃碰：放棄前 7 格「取消」鈕被按下（亮度剩 0.6），放棄那一格放開、手牌變亮，提示列 0.6 格後才開始滑
    * （第一局第 5753–5758 格按下、5759 放開、5759.2 起滑；第三局第 15939–15946 格按下、15947 放開、15947.6 起滑）。
@@ -9001,6 +9383,8 @@ function winPhase(age, stages = WIN_STAGES.tsumo) {
  * @property {number} at       打出（放大圈出現）
  * @property {[number, number]|null} from  出現的位置
  * @property {number} outAt    開始飛回牌河
+ * @property {number[]|null} outPath  飛回牌河逐格走到幾成（null = 0.1 秒等速）；列完的下一格落進牌河
+ * @property {number[]|null} inPath   從出牌處飛到放大圈逐格走到幾成（打出那一格是第 0 格；null = 停一格後 0.1 秒等速）
  * @property {number} endAt    落進牌河（或被拿走）
  * @property {boolean} claimed 被吃碰槓胡拿走（不飛回牌河）
  * @property {number|null} pick  你從手牌拖起這張牌的時間
@@ -9033,19 +9417,73 @@ function countdownOf(seat, seconds, shake) {
 }
 
 /**
+ * 提示列出現後 age 秒，正中鬧鐘的不透明度（照 REPLAY_TIMING.alarmFadeIn 內插）。
+ * @param {number} age
+ */
+function alarmAppear(age) {
+  const keys = REPLAY_TIMING.alarmFadeIn;
+  if (!(age > keys[0][0])) return 0;
+  for (let j = 1; j < keys.length; j++) {
+    const [x1, y1] = keys[j];
+    if (age <= x1) {
+      const [x0, y0] = keys[j - 1];
+      return y0 + ((y1 - y0) * (age - x0)) / (x1 - x0);
+    }
+  }
+  return 1;
+}
+
+/**
+ * 逐格的進度表：第 age 秒是第幾格（從 0 起），列完之後是 1。
+ * @param {number[]} path @param {number} age
+ */
+const pathAt = (path, age) => {
+  const j = Math.floor(age * 59.711 + 1e-6);
+  return j < 0 ? 0 : j < path.length ? clamp01(path[j]) : 1;
+};
+
+/**
+ * 放大圈開始飛回牌河 age 秒後走到幾成：劇本有 outPath 就照影片逐格量的（out 之後第 0、1、2…格），否則 0.1 秒等速。
+ * @param {{outPath: number[]|null}} life
+ * @param {number} age
+ */
+function flyOutAt(life, age) {
+  return life.outPath ? pathAt(life.outPath, age) : clamp01(age / REPLAY_TIMING.popFlyOut);
+}
+
+/**
+ * 打出 age 秒後放大圈從出牌處飛了幾成：劇本有 inPath 就照影片逐格量的（打出那一格是第 0 格），否則停一格後 0.1 秒等速。
+ * 影片多數是等速；少數幾次一大一小地走（例如 0.22、0.33、0.56、0.66、0.89、1），那幾次劇本寫 inPath。
+ * @param {{inPath: number[]|null}} life
+ * @param {number} age
+ */
+function flyInAt(life, age) {
+  const T = REPLAY_TIMING;
+  return life.inPath ? pathAt(life.inPath, age) : clamp01((age - T.popAppear) / T.popFlyIn);
+}
+
+/**
  * 提示列滑進來的位移（畫面寬的幾成）：出現那一格起停在 bandInFrom 一格，之後等速滑到定位（見 REPLAY_TIMING.bandIn）。
  * @param {number} age 提示列出現後幾秒 @param {boolean} turn 摸牌後的提示（聽、自摸）
+ * @param {number} [frames] 出現後第幾格到位（劇本寫的 bandIn；不寫照 REPLAY_TIMING 的 bandIn、bandInTurn）
  */
-function bandInOffset(age, turn) {
+function bandInOffset(age, turn, frames) {
   const T = REPLAY_TIMING;
   if (age <= T.bandInHold) return T.bandInFrom;
-  const end = turn ? T.bandInTurn : T.bandIn;
+  const end = frames !== undefined ? frames / 59.711 : turn ? T.bandInTurn : T.bandIn;
   return T.bandInFrom * (1 - clamp01((age - T.bandInHold) / (end - T.bandInHold)));
 }
 /** 會出大字的事件：吃碰槓聽是金字（聽是藍字），補花是粉紅字 */
 const CALLOUT_EVENTS = new Set(['pong', 'chow', 'kong', 'concealedKong', 'addedKong', 'ready', 'flower']);
-/** 吃別家打出的牌（副露）：你喊的時候手牌有碰牌動畫（見 REPLAY_TIMING.claimSlideFrom） */
-const OWN_CLAIMS = new Set(['pong', 'chow', 'kong']);
+/**
+ * 你喊了之後手牌有碰牌動畫（見 REPLAY_TIMING.claimSlide）、提示列照吃碰的節奏滑出：吃碰明槓別家打出的牌，
+ * 還有自己暗槓（影片第四局 387.282：四張七筒變成副露，摸進來的那張併進手牌一起滑）
+ */
+const OWN_CLAIMS = new Set(['pong', 'chow', 'kong', 'concealedKong']);
+/** 提示列上按下去會暗著的鈕：劇本那一步的動作 → 鈕（補槓列的「補槓」跟吃碰槓列的「槓」同一個鈕） */
+const PRESS_BUTTONS = /** @type {Readonly<Record<string, 'ready'|'chow'|'pong'|'kong'>>} */ (Object.freeze({
+  discardReady: 'ready', chow: 'chow', pong: 'pong', kong: 'kong', concealedKong: 'kong', addedKong: 'kong',
+}));
 /** 貼圖出現、消失的淡入淡出（秒；劇本可以逐次覆寫） */
 const STICKER_FADE = 0.1;
 /** 聽牌後自動摸牌：手拿著的那張在倒數走完前一格放回去 */
@@ -9092,10 +9530,15 @@ class ReplayModel {
     this.cancels = cancelTimes(script, viewer);
     /** 你放棄吃碰的時間 */
     this.passes = passTimes(script, viewer);
-    /** @type {Array<{press:number, at:number}>} 你按下聽（補聽）的時間與打出那張牌的時間 */
-    this.readyPresses = scriptSteps(script)
-      .filter((s) => s.seat === viewer && s.verb === 'discardReady' && s.motion?.press !== undefined)
-      .map((s) => ({ press: /** @type {number} */ (s.motion?.press), at: s.t }));
+    /**
+     * 你按下提示列鈕的時間、那一步生效的時間（打出、吃碰、槓）與那顆鈕；claim：之後提示列照吃碰的節奏滑出
+     * @type {Array<{button:'ready'|'chow'|'pong'|'kong', press:number, at:number, claim:boolean}>}
+     */
+    this.presses = scriptSteps(script)
+      .filter((s) => s.seat === viewer && s.motion?.press !== undefined && PRESS_BUTTONS[s.verb] !== undefined)
+      .map((s) => ({ button: PRESS_BUTTONS[s.verb], press: /** @type {number} */ (s.motion?.press), at: s.t, claim: OWN_CLAIMS.has(s.verb) }));
+    /** @type {Map<number, Observation>} 槓完還沒補到牌的桌面（依快照序號） */
+    this.beforeLate = new Map();
     /** @type {Observation|null} 配牌前（抓位、玩家資訊）的桌面 */
     this.preDeal = null;
     /** @type {number|null} 自摸／胡牌那一刻 */
@@ -9208,7 +9651,9 @@ class ReplayModel {
     if (i < 0) return this.introFrame(t);
     const T = REPLAY_TIMING;
     const snap = this.snapshots[i];
-    const obs = snap.obs;
+    // 槓完過一下才補到牌（劇本 motion.draw）：之前照還沒補的桌面畫（剩餘張數多 1、沒有摸進來的牌、沒有提示與倒數）
+    const late = lateDrawOf(snap);
+    const obs = late !== null && t < late ? this.beforeLateDraw(i) : snap.obs;
     const phase = this.winAt !== null && t >= this.winAt ? winPhase(t - this.winAt, this.winStages) : null;
     const ui = this.baseUi(t, { stage: phase ? phase.stage : 'play' });
     const playing = ui.stage === 'play';
@@ -9217,8 +9662,9 @@ class ReplayModel {
     // 回合起點：這一批動作讓某家進入出牌回合
     const turnStart = this.turnStartOf(i);
     const asked = obs.request && obs.request.seat === this.viewer ? obs.request : null;
-    // 影片偶爾晚一兩格才出現你的提示（劇本 prompts 寫實際出現的時間）：之前照別家回合畫，沒有提示、倒數與變暗
-    const promptAt = asked ? this.promptStart(snap.at) : snap.at;
+    // 影片偶爾晚一兩格才出現你的提示（劇本 prompts 寫實際出現的時間）：之前照別家回合畫，沒有提示、倒數與變暗；
+    // 槓完晚補到牌的，倒數從補到牌那一刻算
+    const promptAt = asked ? this.promptStart(late ?? snap.at) : snap.at;
     // 你放棄吃碰：別家還在決定要不要吃碰時（整批要等最後一家才定），提示列照你放棄的那一格收（影片第三局 267.070）
     const passAt = this.earlyPass(i);
     const gone = passAt !== null && t >= passAt;
@@ -9231,13 +9677,25 @@ class ReplayModel {
       Object.assign(ui, { promptMode: p.promptMode, buttons: { ...p.buttons }, selectableTiles: p.selectableTiles.slice(), readyStyle: p.readyStyle });
       prompted = p.shown;
       // 提示列從右邊滑進來（接著上一個提示列換內容的不再滑）
-      if (prompted && !this.promptOf(i - 1).shown) ui.promptOffset = bandInOffset(t - promptAt, human.kind === 'turn');
-      // 倒數從提示列出現算起；正中的鬧鐘有時晚幾格才出現（劇本 prompts 的 alarm）
+      if (prompted && !this.promptOf(i - 1).shown) ui.promptOffset = bandInOffset(t - promptAt, human.kind === 'turn', this.bandInFrames(snap.at));
+      // 倒數從提示列出現算起；有些提示的鬧鐘是淡入的（劇本 prompts 的 alarmFade），淡入前手牌上方也沒有倒數
       const left = this.secondsLeft(t, promptAt);
       const shake = this.shakeAgeOf(t, promptAt);
-      if (left > 0 && t >= this.alarmStart(snap.at, promptAt)) ui.timer = countdownOf(this.viewer, left, shake);
-      ui.turnTimer = left > 0 ? countdownOf(this.viewer, left, shake) : null;
-    } else if (obs.phase === 'turn' && playing && turnStart !== null) {
+      const appear = this.alarmFades(snap.at) ? alarmAppear(t - promptAt) : this.claimAlarmAppear(i, t) ?? 1;
+      const clock = () => ({ ...countdownOf(this.viewer, left, shake), ...(appear < 1 ? { appear } : {}) });
+      if (left > 0 && appear > 0) ui.timer = clock();
+      ui.turnTimer = left > 0 && appear > 0 ? clock() : null;
+      // 倒數走完還沒出手：鬧鐘換成 0 淡掉，提示列留著（影片第四局打三萬、吃一筒、暗槓七筒之前）
+      if (left <= 0 && prompted) {
+        const fade = (t - this.zeroAt(promptAt) - T.zeroFadeFrom) / T.zeroFade;
+        if (fade < 1) ui.timer = { seat: this.viewer, seconds: 0, fade: clamp01(fade) };
+      }
+    } else if (late !== null && t < late && playing && this.claimAlarmAppear(i, t) !== null) {
+      // 倒數走完之後才暗槓：補到牌之前鬧鐘（3）就從槓的那一格開始淡入（影片第四局第 23125–23131 格）
+      const appear = /** @type {number} */ (this.claimAlarmAppear(i, t));
+      const clock = () => ({ seat: this.viewer, seconds: this.turnSeconds, ...(appear < 1 ? { appear } : {}) });
+      if (appear > 0) Object.assign(ui, { timer: clock(), turnTimer: clock() });
+    } else if (obs.phase === 'turn' && playing && turnStart !== null && t >= turnStart) {
       const left = this.secondsLeft(t, turnStart);
       // 只有你的鬧鐘會搖（別家的圓盤翻成 2 也不動：影片第三局下家 217.447）
       const shake = obs.turnSeat === this.viewer ? this.shakeAgeOf(t, turnStart) : null;
@@ -9280,11 +9738,17 @@ class ReplayModel {
     }
     // 放棄前「取消」鈕被按下的那幾格
     if (prompted && this.passes.some((p) => t >= p - T.cancelPress && t < p)) ui.pressed = 'cancel';
-    // 按下聽（補聽）之後那顆鈕一直暗著，打出牌、提示列滑出時也是（影片第三局 277.219 按下補聽、278.089 打出發）
-    if ((prompted || ui.promptLeaving) && this.readyPresses.some((r) => t >= r.press && t < r.at + T.bandOutDelay + T.bandOut)) ui.pressed = 'ready';
+    // 按下聽（補聽）、吃、補槓之後那顆鈕一直暗著，打出牌（吃進來、槓下去）、提示列滑出時也是
+    // （影片第三局 277.219 按下補聽、278.089 打出發；第四局 350.639 按下吃、350.991 吃進一筒，387.115 按下補槓、387.282 槓）
+    const press = (prompted || ui.promptLeaving)
+      ? this.presses.find((r) => t >= r.press && t < r.at + (r.claim ? T.claimBandOutDelay : T.bandOutDelay) + T.bandOut)
+      : undefined;
+    if (press) ui.pressed = press.button;
 
     // 你放棄吃碰之後、摸牌之前，手牌維持亮的（影片 96.5、第三局 267.070）
     if (passedAt !== null) ui.handIdle = false;
+    // 槓完還沒從牌尾補到牌：手牌維持亮的（影片第四局第 23125–23130 格牌面亮度 254，不是別家回合的灰 207）
+    if (late !== null && t < late) ui.handIdle = false;
 
     if (playing) this.handMotionAt(ui, i, t);
     if (playing) this.meldInAt(ui, i, t);
@@ -9308,27 +9772,20 @@ class ReplayModel {
         const age = t - life.at;
         ui.discardPop = {
           seat: /** @type {number} */ (event.seat), tile: /** @type {number} */ (event.tile), age, from: life.from,
-          flyIn: clamp01((age - T.popAppear) / T.popFlyIn),
-          flyOut: !life.claimed && t >= life.outAt ? clamp01((t - life.outAt) / T.popFlyOut) : null,
+          flyIn: flyInAt(life, age),
+          flyOut: !life.claimed && t >= life.outAt ? flyOutAt(life, t - life.outAt) : null,
         };
       } else if (!life.claimed) {
         ui.pointerAge = t - life.endAt;
       }
     }
 
-    // 吃碰槓聽的金字；打牌中摸到花是粉紅的「補花」（開場配牌那一批的補花沒有）
-    const callout = this.lastEvent(i, (e) => CALLOUT_EVENTS.has(e.type), 1);
-    if (callout && playing) {
-      const kind = callout.event.type;
-      // 補花、聽從那一格就開始（動畫自己的時間軸在畫面那邊），吃碰槓晚 0.03 秒出現
-      const own = kind === 'flower' || kind === 'ready';
-      const age = t - callout.at - (own ? 0 : T.calloutDelay);
-      const seconds = kind === 'flower' ? T.flowerCalloutSeconds : kind === 'ready' ? T.readyCalloutSeconds : T.calloutSeconds;
-      if (age >= 0 && age < seconds) {
-        const seat = /** @type {number} */ (callout.event.seat);
-        const from = callout.snap.steps?.find((s) => s.verb === kind && s.seat === seat)?.motion?.calloutFrom;
-        ui.callout = from ? { seat, kind, age, from } : { seat, kind, age };
-      }
+    // 吃碰槓聽的金字；打牌中摸到花是粉紅的「補花」（開場配牌那一批的補花沒有）。
+    // 不同家的同時在畫面上：最新的那個是 callout，別家還沒收的放 otherCallouts（影片第四局上家 337.777 聽、你 338.279 補花）
+    if (playing) {
+      const [latest, ...others] = this.calloutsAt(i, t);
+      if (latest) ui.callout = latest;
+      if (others.length) ui.otherCallouts = others.reverse();
     }
 
     // 聽牌圓章：各家宣告後過了幾秒
@@ -9440,17 +9897,20 @@ class ReplayModel {
   }
 
   /**
-   * 你吃碰（明槓）之後手牌滑到新的位置（ui.meldIn；喊之前的手牌從上一個快照拿）。
+   * 你吃碰（明槓、暗槓）之後手牌滑到新的位置（ui.meldIn；喊之前的手牌從上一個快照拿）。
    * @private @param {UiState & Record<string, any>} ui @param {number} i @param {number} t
    */
   meldInAt(ui, i, t) {
-    const T = REPLAY_TIMING;
     const snap = this.snapshots[i];
-    const age = t - snap.at;
-    if (i === 0 || age >= T.claimSlideTo || !this.ownClaim(snap)) return;
+    if (i === 0 || !this.ownClaim(snap)) return;
+    // 劇本那一步有 slidePath 就照寫的（喊的那一格是第 0 格），沒有就照 REPLAY_TIMING.claimSlide；走到 1 就不再是動畫
+    const step = snap.steps?.find((s) => s.seat === this.viewer && OWN_CLAIMS.has(s.verb));
+    const path = step?.motion?.slidePath ?? REPLAY_TIMING.claimSlide;
+    const j = Math.floor((t - snap.at) * 59.711 + 1e-6);
+    if (j >= path.length - 1) return;
     const before = this.snapshots[i - 1].obs.seats[this.viewer];
     if (!Array.isArray(before.hand)) return;
-    const slide = clamp01((age - T.claimSlideFrom) / (T.claimSlideTo - T.claimSlideFrom));
+    const slide = clamp01(path[Math.max(0, j)]);
     ui.meldIn = { prevMain: before.hand.slice(), prevExtra: before.drawn ?? null, prevMelds: before.melds.length, slide };
   }
 
@@ -9475,7 +9935,9 @@ class ReplayModel {
           const drawn = this.snapshots.slice(j + 1).find((s) => s.events.some((ev) => ev.type === 'draw'));
           outAt = Math.max(outAt, drawn ? drawn.at : Infinity);
         }
-        let endAt = outAt + T.popLand;
+        // 有逐格的飛回進度時，列完的下一格落進牌河
+        const outPath = step?.motion?.outPath ?? null;
+        let endAt = outPath ? outAt + outPath.length / 59.711 - 1e-6 : outAt + T.popLand;
         let claimed = false;
         const after = this.snapshots[j + 1];
         if (after && after.at < endAt && after.events.some((ev) => claims.has(ev.type))) {
@@ -9483,7 +9945,7 @@ class ReplayModel {
           claimed = true;
         }
         out.set(/** @type {number} */ (e.seq), {
-          at, from: step?.motion?.from ?? null, outAt, endAt, claimed, pick: step?.motion?.pick ?? null,
+          at, from: step?.motion?.from ?? null, outAt, outPath, inPath: step?.motion?.inPath ?? null, endAt, claimed, pick: step?.motion?.pick ?? null,
           hold: step?.motion?.hold ?? T.dragHold, lift: step?.motion?.lift ?? null, liftX: step?.motion?.liftX ?? null, move: step?.motion?.move ?? T.dragMove,
         });
       }
@@ -9552,10 +10014,12 @@ class ReplayModel {
    * @private @param {number} t
    */
   stickersAt(t) {
-    const list = /** @type {Array<[number, number, number, string[], {fadeIn?: number, fadeOut?: number}?]>|undefined} */ (this.script.stickers) ?? [];
+    const list = /** @type {Array<[number, number, number, string[], {fadeIn?: number, fadeOut?: number, ghost?: boolean}?]>|undefined} */ (this.script.stickers) ?? [];
     for (const [from, to, seat, kinds, options] of list) {
       if (t >= from && t < to) {
-        return { seat, kinds: kinds.slice(), age: t - from, left: to - t, fadeIn: options?.fadeIn ?? STICKER_FADE, fadeOut: options?.fadeOut ?? STICKER_FADE };
+        const out = { seat, kinds: kinds.slice(), age: t - from, left: to - t, fadeIn: options?.fadeIn ?? STICKER_FADE, fadeOut: options?.fadeOut ?? STICKER_FADE };
+        // 收起之後留下的半透明殘影（影片第四局 375.877–378.825）
+        return options?.ghost ? { ...out, ghost: true } : out;
       }
     }
     return null;
@@ -9569,6 +10033,36 @@ class ReplayModel {
     const age = t - start;
     const first = this.firstTickOf(start);
     return this.turnSeconds - (age < first ? 0 : 1 + Math.floor(age - first));
+  }
+
+  /**
+   * 回合從 start 開始，倒數在第幾秒歸零（最後一次翻頁）。
+   * @private @param {number} start
+   */
+  zeroAt(start) {
+    return start + this.firstTickOf(start) + this.turnSeconds - 1;
+  }
+
+  /**
+   * 第 i 個快照槓完、還沒從牌尾補到牌時的桌面：剩餘張數多 1（牌尾退一張）、槓的那家沒有摸進來的牌、沒有提示。
+   * @private @param {number} i
+   * @returns {Observation}
+   */
+  beforeLateDraw(i) {
+    const hit = this.beforeLate.get(i);
+    if (hit) return hit;
+    const snap = this.snapshots[i];
+    const seat = snap.steps?.find((s) => s.motion?.draw !== undefined)?.seat ?? snap.obs.turnSeat;
+    const w = snap.obs.wall;
+    /** @type {Observation} */
+    const obs = {
+      ...snap.obs,
+      wall: { ...w, tail: w.tail + 1, remaining: w.remaining + 1, drawable: w.drawable + 1 },
+      seats: snap.obs.seats.map((s) => (s.seat === seat ? { ...s, concealedCount: s.concealedCount - 1, drawn: null, hasDrawnTile: false } : s)),
+      request: null,
+    };
+    this.beforeLate.set(i, obs);
+    return obs;
   }
 
   /**
@@ -9601,7 +10095,8 @@ class ReplayModel {
       const s = this.snapshots[j];
       if (s.obs.phase !== 'turn' || s.obs.turnSeat !== obs.turnSeat) break;
       const began = j === 0 || s.events.some((e) => (e.type === 'draw' && e.seat === obs.turnSeat) || ((e.type === 'pong' || e.type === 'chow') && e.seat === obs.turnSeat));
-      if (began) return j === 0 ? (this.script.firstTurnAt ?? s.at) : s.at;
+      // 槓完晚補到牌的，回合從補到牌那一刻算
+      if (began) return j === 0 ? (this.script.firstTurnAt ?? s.at) : (lateDrawOf(s) ?? s.at);
     }
     return this.snapshots[i].at;
   }
@@ -9619,22 +10114,43 @@ class ReplayModel {
    * 劇本 prompts 裡屬於這一批事件（時間 at）的那一筆：時間差 0.35 秒以內；
    * 第四欄寫 after 的是那一次摸牌的時間（第三局摸到自摸的牌，倒數走完 3 秒才出現提示列）。
    * @private @param {number} at
-   * @returns {[number, string, string, {alarm?: number, after?: number}?]|undefined}
+   * @returns {[number, string, string, {alarmFade?: boolean, after?: number, bandIn?: number}?]|undefined}
    */
   promptEntry(at) {
-    const prompts = /** @type {Array<[number, string, string, {alarm?: number, after?: number}?]>|undefined} */ (this.script.prompts);
+    const prompts = /** @type {Array<[number, string, string, {alarmFade?: boolean, after?: number, bandIn?: number}?]>|undefined} */ (this.script.prompts);
     return prompts?.find(([pt, , , options]) => Math.abs((options?.after ?? pt) - at) < 0.35);
   }
 
   /**
-   * 你的提示列出現後，正中的鬧鐘什麼時候出現：劇本 prompts 第四欄有 alarm 就照寫，沒有就跟提示列同時。
-   * 影片的倒數照樣從提示列出現算（第一局吃 95.119 的鬧鐘 95.276 才出現、第二局碰 118.940 的 119.090 才出現，
-   * 5 變 4 仍在提示列出現後第 62 格）。
-   * @private @param {number} at 那一批事件的時間 @param {number} promptAt 提示列出現的時間
+   * 這一次提示的鬧鐘是不是淡入的：劇本 prompts 第四欄寫 alarmFade（沒寫就跟提示列同一格整個出現）。
+   * 影片的倒數照樣從提示列出現算（第一局吃 95.119、第二局碰 118.940：5 變 4 仍在提示列出現後第 62 格）。
+   * @private @param {number} at 那一批事件的時間
    */
-  alarmStart(at, promptAt) {
-    const alarm = this.promptEntry(at)?.[3]?.alarm;
-    return alarm === undefined ? promptAt : Math.max(promptAt, snapToFrame(this.script, alarm));
+  alarmFades(at) {
+    return this.promptEntry(at)?.[3]?.alarmFade === true;
+  }
+
+  /**
+   * 你倒數走完（鬧鐘淡掉）之後才吃碰槓：新回合的鬧鐘照 alarmFadeIn 淡入，從喊的那一格晚 claimAlarmDelay 起算；
+   * 不是這種情形回傳 null（鬧鐘當格整個出現）。
+   * @private @param {number} i @param {number} t
+   * @returns {number|null}
+   */
+  claimAlarmAppear(i, t) {
+    const snap = this.snapshots[i];
+    if (i === 0 || !this.ownClaim(snap)) return null;
+    if (snap.at < this.zeroAt(this.promptStart(this.snapshots[i - 1].at))) return null;
+    return alarmAppear(t - snap.at - REPLAY_TIMING.claimAlarmDelay);
+  }
+
+  /**
+   * 這一次提示列出現後第幾格到位：劇本 prompts 第四欄寫的 bandIn，沒寫就用整局的 bandIn（第四局每一次都在第 7 格），
+   * 都沒寫照 REPLAY_TIMING（吃碰 7.03、摸牌後 7.13 格）。
+   * @private @param {number} at 那一批事件的時間
+   * @returns {number|undefined}
+   */
+  bandInFrames(at) {
+    return this.promptEntry(at)?.[3]?.bandIn ?? /** @type {number|undefined} */ (this.script.bandIn);
   }
 
   /**
@@ -9643,6 +10159,40 @@ class ReplayModel {
    */
   readyStyleAt(at) {
     return this.promptEntry(at)?.[2] === 'lateReady' ? 'lateReady' : 'ready';
+  }
+
+  /**
+   * 第 t 秒還在畫面上的喊聲大字，由新到舊、每家只留最新的一個（只看第 1 個快照以後的，開場配牌那一批的補花沒有）。
+   * @private @param {number} i @param {number} t
+   * @returns {Array<{seat:number, kind:string, age:number, from?:[number, number]}>}
+   */
+  calloutsAt(i, t) {
+    const T = REPLAY_TIMING;
+    const longest = Math.max(T.calloutSeconds + T.calloutDelay, T.flowerCalloutSeconds, T.readyCalloutSeconds);
+    /** @type {Array<{seat:number, kind:string, age:number, from?:[number, number]}>} */
+    const out = [];
+    const seen = new Set();
+    for (let j = i; j >= 1; j--) {
+      const snap = this.snapshots[j];
+      if (t - snap.at > longest) break;
+      for (let k = snap.events.length - 1; k >= 0; k--) {
+        const event = snap.events[k];
+        if (!CALLOUT_EVENTS.has(event.type)) continue;
+        const seat = /** @type {number} */ (event.seat);
+        if (seen.has(seat)) continue;
+        seen.add(seat);
+        const kind = event.type;
+        // 補花、聽從那一格就開始（動畫自己的時間軸在畫面那邊），吃碰槓晚 0.03 秒出現
+        const own = kind === 'flower' || kind === 'ready';
+        const age = t - snap.at - (own ? 0 : T.calloutDelay);
+        const seconds = kind === 'flower' ? T.flowerCalloutSeconds : kind === 'ready' ? T.readyCalloutSeconds : T.calloutSeconds;
+        if (!(age >= 0 && age < seconds)) continue;
+        /** @type {[number, number]|undefined} */
+        const from = snap.steps?.find((s) => s.verb === kind && s.seat === seat)?.motion?.calloutFrom;
+        out.push(from ? { seat, kind, age, from } : { seat, kind, age });
+      }
+    }
+    return out;
   }
 
   /**
@@ -9714,6 +10264,16 @@ function dealOrderOf(script, viewer, events) {
     out.push(pool.splice(at, 1)[0]);
   }
   return out.concat(pool);
+}
+
+/**
+ * 這一批動作裡槓完晚補到牌的時間（劇本 motion.draw；沒有就是 null）。
+ * @param {Snapshot} snap
+ * @returns {number|null}
+ */
+function lateDrawOf(snap) {
+  const step = snap.steps?.find((s) => s.motion?.draw !== undefined);
+  return step ? /** @type {number} */ (step.motion?.draw) : null;
 }
 
 /**
@@ -12580,7 +13140,8 @@ function seatDrawPins(ui) {
  */
 function wallStacksShown(ui) {
   const intro = introOf(ui);
-  if (!intro || intro.dealt > 0) return 18;
+  // 影片第四局牌牆比第一輪配牌晚開始長（配牌在玩家資訊面板後面），第四輪配牌那一格才長滿：配牌時照樣照時間長
+  if (!intro) return 18;
   const I = introSpec(ui);
   if (intro.rel < I.wallAt) return 0;
   return Math.min(18, 2 + 2 * Math.floor((intro.rel - I.wallAt) / I.wallStep + 1e-9));
@@ -12706,10 +13267,14 @@ function windTag(b, x, y, label, seat) {
   b.text(x + 41.5, y + 15, label, { size: 21, weight: 'bold', align: 'center', color: '#ffffff', stroke: 'rgba(20,70,10,0.6)', strokeWidth: 2 });
 }
 
-/** 紅色「莊」標籤（玩家資訊面板那一列的右上） @param {Builder} b @param {number} y @param {number} seat */
-function dealerTag(b, y, seat) {
+/**
+ * 紅色「莊」標籤（玩家資訊面板那一列的右上）；連莊時右邊接著「x 連莊數」（影片第四局第 18683 格起「莊 x1」）
+ * @param {Builder} b @param {number} y @param {number} seat @param {number} [streak]
+ */
+function dealerTag(b, y, seat, streak = 0) {
   b.push({ type: 'roundRect', x: 965, y: y + 9, w: 28, h: 28, r: 3, fill: '#e01050', gt: { type: 'dealerTag', label: '莊', area: 'info', seat, index: 0 } });
   b.text(979, y + 24, '莊', { size: 20, weight: 'bold', align: 'center', family: 'tile', color: '#ffe14a' });
+  if (streak > 0) b.text(997, y + 25, `x${streak}`, { size: 19, align: 'left', family: 'ui', color: '#ffe14a' });
 }
 
 /**
@@ -12730,7 +13295,8 @@ function infoAlpha(rel, I) {
 
 /**
  * 玩家資訊面板（對家、上家、下家、自己）。I 是這個劇本的開場時間（introSpec）：
- * 第一局 tagsAt 起出現門風標籤與莊；第二局沒有門風標籤，「莊」標在 panelDealer（還是上一局的莊家）。
+ * 第一局 tagsAt 起出現門風標籤與莊；第二局沒有門風標籤，「莊」標在 panelDealer（還是上一局的莊家），
+ * 劇本有 panelDealerAt 的（第四局）到那時才標。
  * @param {Builder} b @param {number} rel @param {Record<string, any>} [I]
  */
 function infoPanel(b, rel, I = INTRO) {
@@ -12789,8 +13355,9 @@ function infoPanel(b, rel, I = INTRO) {
     });
     if (I.tagsAt != null && rel >= I.tagsAt && sv) {
       windTag(b, 870, y + 9, `門風${WIND_NAMES[sv.wind]}`, seat);
-      if (sv.isDealer) dealerTag(b, y, seat);
-    } else if (I.panelDealer === seat) {
+      if (sv.isDealer) dealerTag(b, y, seat, Number(b.obs.match?.dealerStreak ?? 0));
+    } else if (I.panelDealer === seat && (I.panelDealerAt == null || rel >= I.panelDealerAt)) {
+      // 第四局：面板換成這一局的讀數那一格（panelDealerAt）才標上「莊」
       dealerTag(b, y, seat);
     }
   });
@@ -12877,6 +13444,7 @@ Object.defineProperties(exports, {
   "FLOWER": { enumerable: true, get: () => FLOWER },
   "bottomFlowerRect": { enumerable: true, get: () => bottomFlowerRect },
   "OPPONENT_FLOWER": { enumerable: true, get: () => OPPONENT_FLOWER },
+  "leftFlowerQuad": { enumerable: true, get: () => leftFlowerQuad },
   "opponentFlowerRect": { enumerable: true, get: () => opponentFlowerRect },
   "RIVER": { enumerable: true, get: () => RIVER },
   "RIVER_POINTER": { enumerable: true, get: () => RIVER_POINTER },
@@ -12990,19 +13558,28 @@ const bottomHandCapacity = (/** @type {number} */ meldCount) => Math.max(0, 16 -
 
 // ── 下方副露 ────────────────────────────────────────────────────────
 const MELD = Object.freeze({
-  starts: Object.freeze([12, 204, 396, 588, 780]),
+  // 每組左緣與組內牌距量自影片第四局 389.5 秒最下面那條白色牌身：吃的那組 13..66、70..124、128..182，
+  // 暗槓三張連成 206..376，所以牌距 57.5（之前用的 57 到第三張差 1–2 px）
+  starts: Object.freeze([12.5, 205, 397.5, 590, 782.5]),
   tileW: 56,
-  pitch: 57,
+  pitch: 57.5,
   top: 584,
   h: 82, // 584..666（量自參考影片 47 秒），下緣 10 px 牌背色、往上 12 px 淺灰前緣
   edge: 10,
   raisedTop: 556, // 槓的第四張疊在中間那張上
   raisedH: 86,
   raisedEdge: 11,
+  /**
+   * 疊上去那張的圖案是平放的圖案上下壓扁成 0.85、再往下 3 px（從牌頂算）：影片第四局 389.5 秒暗槓的七筒，
+   * 圓點 15×12、紅點兩排在 587.7、602.6（平放的版型是 15×15、589.5、607）
+   */
+  raisedGlyph: Object.freeze({ squash: 0.85, dy: 3 }),
+  /** 暗槓蓋著的牌（影片第四局 389 秒）：牌背 584..640，近端牌側上面 12 px 牌背色（比牌背亮）、下面 14 px 白色牌身到 666 */
+  down: Object.freeze({ side: 12, face: 14 }),
 });
 
-/** 下方第 k 組副露的左緣（五組以後每組再往右 192）。 */
-const meldStartX = (/** @type {number} */ k) => MELD.starts[k] ?? MELD.starts[MELD.starts.length - 1] + (k - MELD.starts.length + 1) * 192;
+/** 下方第 k 組副露的左緣（五組以後每組再往右 192.5）。 */
+const meldStartX = (/** @type {number} */ k) => MELD.starts[k] ?? MELD.starts[MELD.starts.length - 1] + (k - MELD.starts.length + 1) * 192.5;
 
 // ── 下方花牌 ────────────────────────────────────────────────────────
 /** 參考影片你的花在 232..267 × 481..533（牌面 481..525、牌邊 526..532）。超過 span 張時壓縮間距，佔的寬度不變。 */
@@ -13027,20 +13604,52 @@ function bottomFlowerRect(i, count = 1) {
 const OPPONENT_FLOWER = Object.freeze({
   // 影片兩張緊靠著：牌面 723..762（每張 19.5）、217..245
   top: Object.freeze({ x: 742.5, dx: -19.5, y: 217, w: 19.5, h: 29 }),
-  // 左右兩家：平躺、一張疊一張，在牌牆盡頭旁（參考影片上家 307..335 × 247..269，在左邊牌牆上端）。
+  // 上家：平躺在他面前、左邊牌牆上端旁，從他的左手端（遠端）排起，下一張往近端疊（近的蓋住遠的）。
+  // 牌面是平行四邊形（farOuter、farInner、nearInner 三個角），牌身往下擠出 side px，近緣與朝桌心那一側都看得到牌側。
+  // 量自影片第四局第 21490 格（一張）：牌面 316..334.3 × 247.6..257.6、近緣 313..331 再往下 4.2 px 到 261.8；
+  // 第一局第 5553 格（兩張）：第二張往左 4.8、往下 6.6（兩張連成 307.5..334.3 × 247.6..268.5）。
+  left: Object.freeze({ farOuter: Object.freeze([316, 247.6]), farInner: Object.freeze([334.3, 247.6]), nearInner: Object.freeze([331.2, 257.6]), dx: -4.8, dy: 6.6, side: 4.2, span: 6 }),
   // 下家在右邊牌牆的下端（第二局 117 秒一張：牌面 966..987 × 465..476、下緣到 479；141 秒疊第二張，往左上錯開）。
-  left: Object.freeze({ x: 307, dx: 5, y: 251, dy: -4, w: 26, h: 19 }),
   right: Object.freeze({ x: 965.5, dx: -4, y: 464.5, dy: -6.5, w: 22, h: 15 }),
 });
 
-/** @returns {Rect} */
-function opponentFlowerRect(/** @type {number} */ position, /** @type {number} */ i) {
+/**
+ * 上家第 i 張花的牌面四邊形；超過 span 張時壓縮間距（佔的範圍不變），才不會碰到左邊牌牆。
+ * @param {number} i
+ * @param {number} [count] 花的總張數
+ * @returns {{farOuter:number[], farInner:number[], nearOuter:number[], nearInner:number[]}}
+ */
+function leftFlowerQuad(i, count = 1) {
+  const g = OPPONENT_FLOWER.left;
+  const k = count > g.span ? (i * (g.span - 1)) / (count - 1) : i;
+  const at = (/** @type {readonly number[]} */ p) => [p[0] + g.dx * k, p[1] + g.dy * k];
+  const farOuter = at(g.farOuter);
+  const farInner = at(g.farInner);
+  const nearInner = at(g.nearInner);
+  return { farOuter, farInner, nearInner, nearOuter: [nearInner[0] + farOuter[0] - farInner[0], nearInner[1] + farOuter[1] - farInner[1]] };
+}
+
+/**
+ * 對手第 i 張花佔的範圍（上家連牌側）。
+ * @param {number} position
+ * @param {number} i
+ * @param {number} [count] 花的總張數（上家超過 OPPONENT_FLOWER.left.span 張時壓縮）
+ * @returns {Rect}
+ */
+function opponentFlowerRect(position, i, count = 1) {
   if (position === POSITION.TOP) {
     const g = OPPONENT_FLOWER.top;
     return { x: g.x + g.dx * i, y: g.y, w: g.w, h: g.h };
   }
-  const g = position === POSITION.LEFT ? OPPONENT_FLOWER.left : OPPONENT_FLOWER.right;
-  // 第二張起疊高 4 px（影片兩張的樣子），之後只往旁邊錯開，才不會疊進對家牌牆
+  if (position === POSITION.LEFT) {
+    const q = leftFlowerQuad(i, count);
+    const xs = [q.farOuter[0], q.farInner[0], q.nearOuter[0], q.nearInner[0]];
+    const x = Math.min(...xs);
+    const y = q.farOuter[1];
+    return { x, y, w: Math.max(...xs) - x, h: q.nearOuter[1] + OPPONENT_FLOWER.left.side - y };
+  }
+  const g = OPPONENT_FLOWER.right;
+  // 第二張起疊高（影片兩張的樣子），之後只往旁邊錯開，才不會疊進牌牆
   return { x: g.x + g.dx * i, y: g.y + g.dy * Math.min(i, 1), w: g.w, h: g.h };
 }
 
@@ -13268,6 +13877,14 @@ const FLOWER_CALLOUT = Object.freeze({
   chars: Object.freeze([
     Object.freeze({ text: '補', dx: -39.5, dy: -7.5 }),
     Object.freeze({ text: '花', dx: 36, dy: 10 }),
+  ]),
+  /**
+   * 你自己的補花（量自影片第四局 333.356、338.279 秒摸到竹、菊：字身逐格對齊）：比上家的擺法補往右 3、往上 2，花往右 2、往下 1；
+   * 粉紅筆刷的下段被你的手牌蓋住（手牌上緣 HAND.top 以下看不到）。
+   */
+  mineChars: Object.freeze([
+    Object.freeze({ text: '補', dx: -36.5, dy: -9.5 }),
+    Object.freeze({ text: '花', dx: 38, dy: 11 }),
   ]),
   /**
    * 字的層次（由外到內）：往右下偏 (1,3) 的深紫紅陰影、深紫紅外框（字身外 6.5 px，帶粉紅外光）、
@@ -13504,7 +14121,7 @@ function calloutScale(age) {
 
 /**
  * 聽牌後人物旁的青綠色「聽」圓章。下家量自參考影片（74–97 秒）：圓心 (889,143.5)，
- * 白環外緣半徑 28、環寬約 3.5，字 28×28；對家量自第二局（181.6 秒）：圓心 (673.5,103)，在人物肩膀右邊；上家跟下家左右對稱（還沒量到）；
+ * 白環外緣半徑 28、環寬約 3.5，字 28×28；對家量自第二局（181.6 秒）：圓心 (673.5,103)，在人物肩膀右邊；上家量自第四局（337.8 秒宣告）：圓心 (257,143.5)，比下家的鏡像再往左 4 px；
  * 你自己的量自第三局（278.2 秒起）：圓心 (889.5,499.5)，在下方牌牆右端，跟下家的同一條直線（打出補聽那張後第 3 格出現，先被提示列蓋暗）。
  * 打出聽牌那張後第 3 格（0.05 秒）才出現，先彈出（0.27 秒內從 42% 放大到 112% 再回 100%，原動畫約每兩格一步），
  * 出現後 2.470 秒第一次連跳兩下（先高 9、再高 4），之後每 2.7807 秒一次
@@ -13519,7 +14136,7 @@ const READY_BADGE = Object.freeze({
     Object.freeze({ cx: 889.5, cy: 499.5 }),
     Object.freeze({ cx: 889, cy: 143.5 }),
     Object.freeze({ cx: 673.5, cy: 103 }),
-    Object.freeze({ cx: 261, cy: 143.5 }),
+    Object.freeze({ cx: 257, cy: 143.5 }),
   ]),
   /** 宣告聽牌後幾秒才出現 */
   delay: 0.05,
@@ -13696,11 +14313,12 @@ const SEAT_SPOTS = Object.freeze([
 /**
  * 莊家標記是斜放的桃紅色小方塊（參考畫面對家坐莊時：頂面菱形中心 (786,274)、左右頂點 765..807、
  * 上下頂點 260..288，側面厚 10.5，最下尖端 y ≈ 298.5）；指向莊家的白色 ▲ 底邊離方塊 4 px、高 9.5、半寬 7.75。
- * spots 是頂面中心。其他三家放在各自左手邊、桌面上不與牌河牌牆重疊的位置；自己坐莊時狀態列另有「莊」。
+ * spots 是頂面中心。你坐莊時在你牌河左邊、手牌上方，▼ 朝下（影片第三、四局：頂面中心 (184, 507.5)）；
+ * 連莊時方塊右下多一個黃色「X 連莊數」（見 DEALER_STREAK）。左右兩家放在各自左手邊、桌面上不與牌河牌牆重疊的位置。
  * @type {ReadonlyArray<{cx:number, cy:number, arrow:'up'|'down'|'left'|'right'|null}>}
  */
 const DEALER_SPOTS = [
-  { cx: 360, cy: 418, arrow: null },
+  { cx: 184, cy: 507.5, arrow: 'down' },
   { cx: 872, cy: 400, arrow: 'right' },
   { cx: 786, cy: 274, arrow: 'up' },
   { cx: 360, cy: 280, arrow: 'left' },
@@ -13711,6 +14329,8 @@ const DEALER_MARKER = Object.freeze({
   depth: 10.5,
   arrow: Object.freeze({ gap: 4, length: 9.5, half: 7.75 }),
   spots: Object.freeze(DEALER_SPOTS.map((s) => Object.freeze(s))),
+  /** 連莊數：頂面中心往右 25、往下 17 起的黃色「X1」（影片第四局：字高 12、左緣 x 209） */
+  streak: Object.freeze({ dx: 25, dy: 17, size: 17, color: '#f2f25a' }),
 });
 
 // ── 快速聊天 ────────────────────────────────────────────────────────
@@ -14161,6 +14781,7 @@ Object.defineProperties(exports, {
   "bellOutline": { enumerable: true, get: () => bellOutline },
   "boundsOf": { enumerable: true, get: () => boundsOf },
   "settlementSummary": { enumerable: true, get: () => settlementSummary },
+  "displayMeld": { enumerable: true, get: () => displayMeld },
 });
 // @ts-check
 /**
@@ -14322,10 +14943,41 @@ function settlementSummary(result, match) {
   return { rows, total, payLine };
 }
 
+/**
+ * 吃的那組照影片的擺法：吃進來的那張放在中間（影片第三局上家吃六萬擺成四萬、六萬、五萬；第四局你吃一筒擺成二筒、一筒、三筒，
+ * 下家吃一條擺成二條、一條、三條，全開看牌也一樣）。引擎裡的順子照大小排（計分用），只有畫面換順序。
+ * @template {{type:string, tiles:Array<number|null>, claimedTile?:number|null}} M
+ * @param {M} meld @returns {M}
+ */
+function displayMeld(meld) {
+  if (meld.type !== 'chow' || meld.claimedTile == null || meld.tiles.length !== 3) return meld;
+  const at = meld.tiles.indexOf(meld.claimedTile);
+  if (at < 0 || at === 1) return meld;
+  const others = meld.tiles.filter((_, j) => j !== at);
+  return { ...meld, tiles: [others[0], meld.claimedTile, others[1]] };
+}
+
+/**
+ * 觀察狀態裡的副露（含攤牌結果）換成畫面的擺法；沒有要換的就原樣回傳。
+ * @param {Observation} obs @returns {Observation}
+ */
+function displayObservation(obs) {
+  const needs = (/** @type {ReadonlyArray<{type:string, tiles:Array<number|null>, claimedTile?:number|null}>|undefined} */ melds) => (melds ?? []).some((m) => displayMeld(m) !== m);
+  const seatsNeed = obs.seats.some((s) => needs(s.melds));
+  const revealed = obs.result?.revealed;
+  const resultNeeds = Array.isArray(revealed) && revealed.some((r) => needs(r?.melds));
+  if (!seatsNeed && !resultNeeds) return obs;
+  return {
+    ...obs,
+    seats: seatsNeed ? obs.seats.map((s) => ({ ...s, melds: s.melds.map(displayMeld) })) : obs.seats,
+    result: resultNeeds && obs.result ? { ...obs.result, revealed: obs.result.revealed.map((r) => (r ? { ...r, melds: r.melds.map(displayMeld) } : r)) } : obs.result,
+  };
+}
+
 class SceneBuilder {
   /** @param {Frame} frame */
   constructor(frame) {
-    this.obs = frame.observation;
+    this.obs = displayObservation(frame.observation);
     this.ui = frame.ui;
     this.viewer = this.obs.viewer;
     /** @type {SceneItem[]} */
@@ -14474,9 +15126,9 @@ class SceneBuilder {
    * @param {Rect} r
    * @param {number|null} id 實體牌 id；null = 看不到
    * @param {string} style stand | flat | back（左右牌架看不到的牌另用 slat()）
-   * @param {{edge?:number, front?:number, faceTop?:number, area:string, seat?:number|null, index?:number, faceDown?:boolean, dim?:boolean|'idle'|'idleDim', tint?:string, outline?:string|null, rotation?:number, faceTurn?:boolean, gold?:boolean}} o
+   * @param {{edge?:number, front?:number, downFace?:number, faceTop?:number, glyph?:{squash:number, dy:number}, area:string, seat?:number|null, index?:number, faceDown?:boolean, dim?:boolean|'idle'|'idleDim', tint?:string, outline?:string|null, rotation?:number, faceTurn?:boolean, gold?:boolean}} o
    *   faceTurn：平放牌的圖案倒過來（對家擺在自己面前的牌，圖案朝向他）；tint：整張牌蓋一層顏色；gold：牌面乘成金色；
-   *   front、faceTop：平放牌的前緣高度、圖案框往下讓出的 px（見 TilePainter.flatBody）
+   *   front、faceTop：平放牌的前緣高度、圖案框往下讓出的 px（見 TilePainter.flatBody）；glyph：圖案以牌頂為準上下壓扁 squash、再往下 dy px
    */
   tile(r, id, style, o) {
     const faceUp = id != null && !o.faceDown;
@@ -14484,7 +15136,9 @@ class SceneBuilder {
     /** @type {SceneItem} */
     const item = { type: 'tile', x: r.x, y: r.y, w: r.w, h: r.h, kind, style, edge: o.edge ?? 0 };
     if (o.front != null) item.front = o.front;
+    if (o.downFace) item.downFace = o.downFace;
     if (o.faceTop) item.faceTop = o.faceTop;
+    if (o.glyph) item.glyph = o.glyph;
     if (faceUp) item.tileId = id;
     if (o.dim) item.dim = o.dim;
     if (o.tint) item.tint = o.tint;
@@ -14667,6 +15321,9 @@ class SceneBuilder {
         });
         // 字是粗黑體（17×18 px），不是牌面的楷書
         this.text(d.x + d.w / 2, d.y + d.h / 2 + 1, '莊', { size: 20, weight: 'bold', align: 'center', family: 'ui', color: '#ffe14a' });
+        // 連莊：右邊黃色「x 連莊數」（影片第四局：x1 在 1024..1050）
+        const streak = Number(match.dealerStreak ?? 0);
+        if (streak > 0) this.text(d.x + d.w + 4, d.y + d.h / 2 + 1, `x${streak}`, { size: 21, align: 'left', family: 'ui', color: '#ffe14a' });
       }
       const b = S.windBadge;
       this.push({
@@ -14827,6 +15484,12 @@ class SceneBuilder {
       color: '#faff53', stroke: 'rgba(150,20,40,0.55)', strokeWidth: 1.5,
       rotate: { cx, cy: cy + 1, angle: -Math.PI / 4 }, squashY: { cy: cy + 1, k: 0.75 },
     });
+    // 連莊：方塊右下的「X 連莊數」
+    const streak = Number(this.obs.match?.dealerStreak ?? 0);
+    if (streak > 0) {
+      const K = L.DEALER_MARKER.streak;
+      this.text(cx + K.dx, cy + K.dy, `X${streak}`, { size: K.size, weight: 'bold', align: 'left', family: 'ui', color: K.color });
+    }
     if (spot.arrow) {
       const [dx, dy] = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] }[spot.arrow];
       // 三角形的底邊離方塊的頂點 gap（往下的話從側面底下算）
@@ -14906,12 +15569,31 @@ class SceneBuilder {
       seat.flowers.forEach((id, i) => {
         if (position === 0) {
           this.tile(L.bottomFlowerRect(i, seat.flowers.length), id, 'flat', { edge: L.FLOWER.edge, area: 'flower', seat: seat.seat, index: i });
+        } else if (position === L.POSITION.LEFT) {
+          this.leftFlower(L.leftFlowerQuad(i, seat.flowers.length), id, seat.seat, i);
         } else {
           // 對家的花圖案朝他（影片上是倒的）
           this.tile(L.opponentFlowerRect(position, i), id, 'flat', { edge: 4, area: 'flower', seat: seat.seat, index: i, faceTurn: position === L.POSITION.TOP });
         }
       });
     }
+  }
+
+  /**
+   * 上家一張平躺的花：牌面貼到透視的平行四邊形上（圖案的上方朝桌心），牌身往下擠出一截，
+   * 近緣與朝桌心那一側看得到牌側（上面一條淺灰、下面牌背藍；影片是米色＋牌背色）。
+   * @param {{farOuter:number[], farInner:number[], nearOuter:number[], nearInner:number[]}} q
+   * @param {number} id
+   * @param {number} seat
+   * @param {number} index
+   */
+  leftFlower(q, id, seat, index) {
+    const e = L.OPPONENT_FLOWER.left.side;
+    const down = (/** @type {number[]} */ p, /** @type {number} */ d) => [p[0], p[1] + d];
+    const sides = (/** @type {number} */ d) => [q.farInner, down(q.farInner, d), down(q.nearInner, d), down(q.nearOuter, d), q.nearOuter, q.nearInner];
+    this.push({ type: 'polygon', points: sides(e), fill: THEME.tile.back });
+    this.push({ type: 'polygon', points: sides(1.3), fill: THEME.tile.front[1] });
+    this.laidTile(q, true, id, { edge: 0, front: 0, area: 'flower', seat, index });
   }
 
   // ── 對手牌架 ──────────────────────────────────────────────────────
@@ -15037,7 +15719,7 @@ class SceneBuilder {
    * @param {{farOuter:number[], farInner:number[], nearOuter:number[], nearInner:number[]}} q
    * @param {boolean} left
    * @param {number|null} id
-   * @param {{edge?:number, area:string, seat?:number|null, index?:number, faceDown?:boolean}} o
+   * @param {{edge?:number, front?:number, area:string, seat?:number|null, index?:number, faceDown?:boolean}} o
    */
   laidTile(q, left, id, o) {
     const lw = 24;
@@ -15180,12 +15862,14 @@ class SceneBuilder {
     for (let j = 0; j < 3; j++) {
       const r = { x: start + j * M.pitch, y: M.top, w: M.tileW, h: M.h };
       rects.push(r);
-      this.tile(r, meld.tiles[j] ?? null, 'flat', { edge: M.edge, area: 'meld', seat: seat.seat, index: k * 4 + j, faceDown: concealedKong });
+      // 暗槓蓋著的三張：近端的牌側看得到牌背色一截、白色牌身一截（M.down）
+      const side = concealedKong ? { edge: M.down.side, downFace: M.down.face } : { edge: M.edge };
+      this.tile(r, meld.tiles[j] ?? null, 'flat', { ...side, area: 'meld', seat: seat.seat, index: k * 4 + j, faceDown: concealedKong });
     }
     if (isKong) {
       const r = { x: start + M.pitch, y: M.raisedTop, w: M.tileW, h: M.raisedH };
       rects.push(r);
-      this.tile(r, meld.tiles[3] ?? null, 'flat', { edge: M.raisedEdge, area: 'meld', seat: seat.seat, index: k * 4 + 3 });
+      this.tile(r, meld.tiles[3] ?? null, 'flat', { edge: M.raisedEdge, glyph: M.raisedGlyph, area: 'meld', seat: seat.seat, index: k * 4 + 3 });
     }
     // 吃碰來的那張標一個小三角指向出牌那家；重播照影片不標
     if (meld.claimedTile != null && meld.fromSeat != null && !this.ui.replay) {
@@ -15408,8 +16092,8 @@ class SceneBuilder {
   }
 
   /**
-   * 重播你吃碰（明槓）之後的手牌：每張從喊之前的位置（喊之前的手牌照一樣的規則排）等速滑到新的位置，要另放的那張也是
-   * （三局的碰逐格量，見 REPLAY_TIMING.claimSlideFrom）。新的副露一開始就在最後的位置：喊之前在它左緣（含）以左的牌
+   * 重播你吃碰（明槓、暗槓）之後的手牌：每張從喊之前的位置（喊之前的手牌照一樣的規則排）滑到新的位置，要另放的那張也是
+   * （每一格走幾成逐格量，見 REPLAY_TIMING.claimSlide）。新的副露一開始就在最後的位置：喊之前在它左緣（含）以左的牌
    * （beneath）畫在它底下，其他的蓋在它上面，滑開時才一張張露出來（影片最左那張一萬被西蓋住、二萬蓋住第二張西）。
    * 沒有動畫時回傳 null。
    * @param {SeatView} seat @param {(number|null)[]} main @param {number[]} xs @param {number|null} extra
@@ -15602,12 +16286,13 @@ class SceneBuilder {
     if (t) this.countdown(t);
   }
 
-  /** @param {{seat:number, seconds:number, fade?:number|null, shake?:number|null}} t */
+  /** @param {{seat:number, seconds:number, fade?:number|null, shake?:number|null, appear?:number}} t */
   countdown(t) {
-    if (!(t.seconds > 0)) return;
+    const fade = 'fade' in t && t.fade != null ? t.fade : null;
+    // 0 只出現在倒數走完、鬧鐘淡掉的那幾格（影片第四局）
+    if (!(t.seconds > 0) && !(t.seconds === 0 && fade != null)) return;
     const position = this.positionOf(t.seat);
     const first = this.items.length;
-    const fade = 'fade' in t && t.fade != null ? t.fade : null;
     if (position === L.POSITION.BOTTOM) {
       // 提示列在（不是正要滑出）時鬧鐘在桌面正中；吃碰之後提示列滑出時新回合的鬧鐘已在手牌上方（影片第三局 226.993 起）
       const raised = fade != null || (this.ui.promptMode != null && this.ui.promptMode !== 'none' && !this.ui.promptLeaving);
@@ -15622,8 +16307,10 @@ class SceneBuilder {
     } else {
       this.timerDisc(t, L.TURN_TIMER.spots[position]);
     }
-    // 放棄吃碰後鬧鐘淡掉
+    // 放棄吃碰後鬧鐘淡掉；有些提示的鬧鐘是淡入的（appear）
     if (fade != null) for (const item of this.items.slice(first)) item.alpha = (item.alpha ?? 1) * (1 - fade);
+    const appear = 'appear' in t && t.appear != null ? t.appear : null;
+    if (appear != null) for (const item of this.items.slice(first)) item.alpha = (item.alpha ?? 1) * appear;
   }
 
   /** 紅底金框圓盤 @param {{seat:number, seconds:number}} t @param {{cx:number, cy:number}} at */
@@ -15701,16 +16388,22 @@ class SceneBuilder {
 
   // ── 吃碰槓聽的喊聲、聽牌圓章 ──────────────────────────────────────
 
-  /** 喊聲大字：吃碰槓是橘黃字，聽是藍字；約 1.3 秒（重播才有，一般牌局用對話框喊） */
+  /**
+   * 喊聲大字：吃碰槓是橘黃字，聽是藍字；約 1.3 秒（重播才有，一般牌局用對話框喊）。
+   * 不同家的可以同時在畫面上（影片第四局上家聽的大字還沒收，你摸到花的「補花」就出來了）：較早的先畫、壓在下面。
+   */
   callout() {
-    const c = this.ui.callout;
-    if (!c) return;
+    for (const c of [...(this.ui.otherCallouts ?? []), this.ui.callout]) if (c) this.oneCallout(c);
+  }
+
+  /** @param {NonNullable<UiState['callout']>} c */
+  oneCallout(c) {
     const position = this.positionOf(c.seat);
     let { cx, cy } = L.CALLOUT.spots[position];
     const label = CALLOUT_LABELS[c.kind] ?? '';
     if (!label) return;
     if (c.kind === 'flower') {
-      this.flowerCallout(L.CALLOUT.spots[position], c);
+      this.flowerCallout(L.CALLOUT.spots[position], c, position === L.POSITION.BOTTOM);
       return;
     }
     if (c.kind === 'ready') {
@@ -15785,16 +16478,19 @@ class SceneBuilder {
   /**
    * 補花（重播：打牌中摸到花）：字下方一道粉紅筆刷從左往右刷出來，接著「補花」兩個字從中間往左右展開
    * （補在左上、花在右下），白到粉紅的漸層字身、深紫紅外框、粉紅外光。時間與位置見 L.FLOWER_CALLOUT。
-   * @param {{cx:number, cy:number}} spot @param {{seat:number, age?:number}} c
+   * 你自己的補花兩個字照影片另外擺（mineChars），筆刷被你的手牌蓋住（手牌上緣以下看不到）。
+   * @param {{cx:number, cy:number}} spot @param {{seat:number, age?:number}} c @param {boolean} [mine]
    */
-  flowerCallout({ cx, cy }, c) {
+  flowerCallout({ cx, cy }, c, mine = false) {
     const F = L.FLOWER_CALLOUT;
     const age = c.age ?? 1;
     if (age >= F.strokeFrom) {
       const brushed = Math.min(1, (age - F.strokeFrom) / (F.strokeTo - F.strokeFrom));
       const right = F.strokeLeft + (F.strokeRight - F.strokeLeft) * brushed;
-      const clip = { x: cx + F.strokeLeft - 2, y: cy - 60, w: right - F.strokeLeft + 2, h: 140 };
-      this.push({ type: 'polygon', points: F.stroke.map(([x, y]) => [cx + x, cy + y]), fill: F.strokeColor, ...(brushed < 1 ? { clip } : {}) });
+      const top = cy - 60;
+      const bottom = mine ? Math.min(cy + 80, L.HAND.top) : cy + 80;
+      const clip = { x: cx + F.strokeLeft - 2, y: top, w: (brushed < 1 ? right : F.strokeRight + 2) - F.strokeLeft + 2, h: bottom - top };
+      this.push({ type: 'polygon', points: F.stroke.map(([x, y]) => [cx + x, cy + y]), fill: F.strokeColor, ...(brushed < 1 || mine ? { clip } : {}) });
     }
     const open = Math.max(0, Math.min(1, (age - F.textFrom) / (F.textTo - F.textFrom)));
     if (open <= 0) return;
@@ -15802,7 +16498,7 @@ class SceneBuilder {
     const clip = { x: cx - half, y: cy - F.size * 1.4, w: half * 2, h: F.size * 2.8 };
     /** @type {any} */
     let last = null;
-    for (const ch of F.chars) {
+    for (const ch of mine ? F.mineChars : F.chars) {
       const x = cx + ch.dx;
       const y = cy + ch.dy;
       const fill = { kind: 'linear', x0: 0, y0: y - F.size * 0.45, x1: 0, y1: y + F.size * 0.45, stops: F.fill };
@@ -15947,8 +16643,11 @@ class SceneBuilder {
       size: label.length > 1 ? 43 : 59, weight: 900, align: 'center', family: 'ui',
       color: enabled ? '#ffffff' : B.disabledText, stroke: enabled ? 'rgba(0,0,0,0.3)' : undefined, strokeWidth: 3,
     });
-    // 重播：按下聽（補聽）之後整顆暗到 0.62（影片第三局第 16553 格起，上緣 (249,186,118) → (159,122,80)、白字變灰）
-    if (name === 'ready' && this.ui.pressed === 'ready') this.push({ type: 'circle', cx, cy, r: A.radius, fill: 'rgba(0,0,0,0.38)' });
+    // 重播：按下聽（補聽）之後整顆暗到 0.62（影片第三局第 16553 格起，上緣 (249,186,118) → (159,122,80)、白字變灰）；
+    // 按下吃、補槓暗到 0.59（第四局第 20937、23115 格起，鈕中央 60×60 的亮度 169.5 → 99.5、169.0 → 100.1）
+    if (this.ui.pressed === name && name !== 'cancel') {
+      this.push({ type: 'circle', cx, cy, r: A.radius, fill: name === 'ready' ? 'rgba(0,0,0,0.38)' : 'rgba(0,0,0,0.41)' });
+    }
     if (enabled) this.hit({ shape: 'circle', cx, cy, r: A.radius }, { kind: 'button', button: name });
   }
 
@@ -16405,10 +17104,31 @@ const STICKERS = Object.freeze({
 const COLUMN = Object.freeze({ x: 45, ys: Object.freeze([310, 390, 470]), r: 40 });
 
 /**
- * 一張貼圖：黑底灰框的圓、一隻小狗、上方的短句。
- * @param {Builder} b @param {number} cx @param {number} cy @param {string} kind @param {number} alpha @param {number} seat @param {number} index
+ * 收起之後留下的殘影（影片第四局 375.877–378.825，第 22444–22619 格）：三張都縮成約 0.72 倍、整張剩 0.42 的不透明度
+ * （跟沒有貼圖的格子比，圓盤範圍內亮度剩 0.58；圖案淡淡的看得出來）。
  */
-function sticker(b, cx, cy, kind, alpha, seat, index) {
+const GHOST = Object.freeze({ scale: 0.72, alpha: 0.42 });
+
+/**
+ * 把剛畫的幾個圖元以 (cx, cy) 為中心縮放 k 倍。
+ * @param {Array<Record<string, any>>} items @param {number} cx @param {number} cy @param {number} k
+ */
+function scaleItems(items, cx, cy, k) {
+  const sx = (/** @type {number} */ x) => cx + (x - cx) * k;
+  const sy = (/** @type {number} */ y) => cy + (y - cy) * k;
+  for (const it of items) {
+    for (const key of ['x', 'cx', 'x1', 'x2']) if (typeof it[key] === 'number') it[key] = sx(it[key]);
+    for (const key of ['y', 'cy', 'y1', 'y2']) if (typeof it[key] === 'number') it[key] = sy(it[key]);
+    for (const key of ['r', 'rx', 'ry', 'w', 'h', 'size', 'lineWidth', 'strokeWidth']) if (typeof it[key] === 'number') it[key] *= k;
+    if (Array.isArray(it.points)) it.points = it.points.map((/** @type {number[]} */ [x, y]) => [sx(x), sy(y)]);
+  }
+}
+
+/**
+ * 一張貼圖：黑底灰框的圓、一隻小狗、上方的短句。scale：殘影縮小（以圓心為中心）。
+ * @param {Builder} b @param {number} cx @param {number} cy @param {string} kind @param {number} alpha @param {number} seat @param {number} index @param {number} [scale]
+ */
+function sticker(b, cx, cy, kind, alpha, seat, index, scale = 1) {
   const s = STICKERS[/** @type {keyof typeof STICKERS} */ (kind)] ?? STICKERS.come;
   const start = b.items.length;
   b.push({ type: 'circle', cx, cy, r: COLUMN.r, fill: '#070707', stroke: '#6e6e72', lineWidth: 3.5, gt: { type: 'sticker', label: kind, area: 'sticker', seat, index } });
@@ -16441,6 +17161,7 @@ function sticker(b, cx, cy, kind, alpha, seat, index) {
   }
   // 短句（上方，黃字黑邊）
   b.text(cx, cy - 25, s.text, { size: 16, weight: 900, align: 'center', color: '#ffe46a', stroke: '#2a1800', strokeWidth: 3 });
+  if (scale !== 1) scaleItems(b.items.slice(start), cx, cy, scale);
   if (alpha < 1) {
     for (let i = start; i < b.items.length; i++) b.items[i].alpha = Math.round((b.items[i].alpha ?? 1) * alpha * 1000) / 1000;
   }
@@ -16448,18 +17169,19 @@ function sticker(b, cx, cy, kind, alpha, seat, index) {
 
 /** 畫面上的貼圖（ui.stickers） @param {Builder} b */
 function stickerColumn(b) {
-  const st = /** @type {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number}|null|undefined} */ (b.ui.stickers);
+  const st = /** @type {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number, ghost?:boolean}|null|undefined} */ (b.ui.stickers);
   if (!st || !st.kinds.length) return;
   // 淡入、淡出各 0.1 秒；劇本可以照影片那一次寫別的秒數（0 = 當格出現或收起）
   const fadeIn = st.fadeIn ?? 0.1;
   const fadeOut = st.fadeOut ?? 0.1;
-  const alpha = Math.min(fadeIn > 0 ? clamp01(st.age / fadeIn) : 1, fadeOut > 0 ? clamp01(st.left / fadeOut) : 1);
+  const fade = Math.min(fadeIn > 0 ? clamp01(st.age / fadeIn) : 1, fadeOut > 0 ? clamp01(st.left / fadeOut) : 1);
+  const alpha = st.ghost ? fade * GHOST.alpha : fade;
   if (alpha <= 0) return;
   const position = b.positionOf(st.seat);
   const x = position === L.POSITION.RIGHT ? L.WIDTH - COLUMN.x : COLUMN.x;
   const kinds = st.kinds.slice(-COLUMN.ys.length);
   const offset = COLUMN.ys.length - kinds.length;
-  kinds.forEach((kind, i) => sticker(b, x, COLUMN.ys[offset + i], kind, alpha, st.seat, i));
+  kinds.forEach((kind, i) => sticker(b, x, COLUMN.ys[offset + i], kind, alpha, st.seat, i, st.ghost ? GHOST.scale : 1));
 }
 
 });
@@ -16637,6 +17359,14 @@ const POP_DOTS = Object.freeze({
 });
 /** 放大圈裡筒子的高寬比 */
 const POP_DOT_SQUASH = 0.95;
+/**
+ * 平放的牌（牌河、副露）上的筒子，跟手牌排法不同的點數。七筒量自影片第四局 389.5 秒暗槓疊上去的那張
+ * （還原上下壓扁之前的位置）：紅的四顆同手牌，綠的那排比手牌分得開（u 0.151、0.494、0.83）。
+ * @type {Readonly<Record<number, ReadonlyArray<[number, number, 'K'|'R'|'G', number]>>>}
+ */
+const FLAT_DOTS = Object.freeze({
+  7: [[0.151, 0.138, 'G', 0.16], [0.494, 0.222, 'G', 0.16], [0.83, 0.308, 'G', 0.16], [0.308, 0.576, 'R', 0.16], [0.692, 0.576, 'R', 0.16], [0.308, 0.878, 'R', 0.16], [0.692, 0.878, 'R', 0.16]],
+});
 /** 平放的牌（牌河、副露）上一筒的大圓：影片是扁的橢圓（上家牌河 33.0 起：寬 28、高 22），手牌上才是正圓 */
 const FLAT_BIG_DOT_SQUASH = 0.79;
 
@@ -16649,8 +17379,8 @@ const BOTTOM = [0.54, 1.035];
 const row3 = ([v0, v1], colors, cols = COLS3) => cols.map((u, i) => /** @type {StickSpec} */ ([u, v0, u, v1, colors[i]]));
 /** @param {number} u @param {number[]} span @param {'K'|'R'|'G'} k @returns {StickSpec} */
 const stick = (u, [v0, v1], k) => [u, v0, u, v1, k];
-/** 竹節的粗細（S 的倍數），沒寫的 0.19 @type {Readonly<Record<number, number>>} */
-const STICK_WIDTH = Object.freeze({ 7: 0.14, 8: 0.2 });
+/** 竹節的粗細（S 的倍數），沒寫的 0.19；七條、九條細（每根三環） @type {Readonly<Record<number, number>>} */
+const STICK_WIDTH = Object.freeze({ 7: 0.14, 8: 0.2, 9: 0.14 });
 /**
  * 用第一顆與最後一顆圈的圈心寫一串竹節，換成 chain 要的整串外緣（照放大圈的圖案框 72×97.76、圈外徑 15 px 換算）。
  * @param {number} u0 @param {number} v0 @param {number} u1 @param {number} v1 @param {'K'|'R'|'G'} k @returns {StickSpec}
@@ -16682,8 +17412,9 @@ const STICKS = Object.freeze({
     ringsAt(0.2, 0.101, 0.2, 0.396, 'G'), ringsAt(0.8, 0.101, 0.8, 0.396, 'G'), ringsAt(0.2, 0.396, 0.5, 0.186, 'G'), ringsAt(0.5, 0.186, 0.8, 0.396, 'G'),
     ringsAt(0.2, 0.606, 0.2, 0.901, 'K'), ringsAt(0.8, 0.606, 0.8, 0.901, 'K'), ringsAt(0.2, 0.606, 0.5, 0.814, 'K'), ringsAt(0.5, 0.814, 0.8, 0.606, 'K'),
   ],
-  // 九條量自牌河：三列比六條分得開
-  9: [[0, 0.31], [0.345, 0.655], [0.69, 1]].flatMap((span) => row3(span, ['G', 'R', 'K'], [0.155, 0.5, 0.845])),
+  // 九條量自牌河：三列比六條分得開；竹節跟七條一樣細、每根三環，上中下三根頭尾相接
+  // （第四局 356.701 對家打的九條放大圈：圈外徑約 10.5 px，綠的一行從 y 160 連到 253）
+  9: [[0.02, 0.34], [0.34, 0.66], [0.66, 0.98]].flatMap((span) => row3(span, ['G', 'R', 'K'], [0.155, 0.5, 0.845])),
 });
 
 /**
@@ -16716,9 +17447,10 @@ function disk(c, /** @type {number} */ x, /** @type {number} */ y, /** @type {nu
 /**
  * 筒子的一顆：實心圓，四片沿對角線的白色花瓣（尖端靠圓心、外端圓，最寬處約在半徑一半），
  * 中間留出粗十字、外圈留邊。花瓣大小照參考影片量的白色比例（每一圈半徑、每個角度）。
+ * tip：花瓣尖端離圓心多遠（以半徑計）；width：花瓣寬度的倍數（一筒的花心用比較短、比較窄的花瓣）。
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} c
  */
-function rosette(c, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r, /** @type {string} */ color) {
+function rosette(c, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r, /** @type {string} */ color, tip0 = 0.12, width = 1) {
   disk(c, x, y, r, color);
   c.fillStyle = PAPER;
   for (let k = 0; k < 4; k++) {
@@ -16727,12 +17459,13 @@ function rosette(c, /** @type {number} */ x, /** @type {number} */ y, /** @type 
     const sa = Math.sin(a);
     /** 沿對角線 s、垂直方向 t（以半徑計） @param {number} s @param {number} t @returns {[number, number]} */
     const at = (s, t) => [x + (ca * s - sa * t) * r, y + (sa * s + ca * t) * r];
-    const tip = at(0.12, 0);
+    const tip = at(tip0, 0);
     const end = at(0.82, 0);
-    const a1 = at(0.35, 0.3);
-    const a2 = at(0.85, 0.32);
-    const b1 = at(0.85, -0.32);
-    const b2 = at(0.35, -0.3);
+    const near = Math.max(0.35, tip0 + 0.1);
+    const a1 = at(near, 0.3 * width);
+    const a2 = at(0.85, 0.32 * width);
+    const b1 = at(0.85, -0.32 * width);
+    const b2 = at(near, -0.3 * width);
     c.beginPath();
     c.moveTo(tip[0], tip[1]);
     c.bezierCurveTo(a1[0], a1[1], a2[0], a2[1], end[0], end[1]);
@@ -16743,22 +17476,25 @@ function rosette(c, /** @type {number} */ x, /** @type {number} */ y, /** @type 
 }
 
 /**
- * 一筒的配色：近白的淡綠（細環、花瓣描邊；手牌、牌河上的影片看起來幾乎是白的，放大圈裡綠一點 popMint）、
- * 花瓣之間靠內的淺綠、花心外的米白環。
+ * 一筒的配色：0.9R 的細環是帶綠的淡綠（ring），花瓣是近白（petal），
+ * 花瓣之間、花瓣與米白環之間是淺綠（inner），花心外的米白環（cream）。
+ * 量自第三局手牌、第三局自己打與第四局上家打的一筒放大圈（最亮的兩成）：細環約 (196..202,245..249,203..206)、
+ * 花瓣約 (224..230,253,226..231)——花瓣比細環白，手牌和放大圈都一樣。
  */
-const BIG_DOT = Object.freeze({ mint: '#d6f6db', popMint: '#c4f2cb', inner: '#6aa274', cream: '#f5e6cc' });
+const BIG_DOT = Object.freeze({ ring: '#c6f6cb', petal: '#e4fde6', inner: '#6aa274', cream: '#f5e6cc' });
 
 /**
  * 一筒：深綠大圓，0.9R 一條淡綠細環；十二片花瓣的中軸在 ±15°、±45°…（正上方是兩片之間），
- * 每片是粗描邊的箭形：兩邊沿半徑從花心外圍直到 0.66R（跨 ±13°），再直線收成 0.82R 的尖端，
- * 中間一條深綠細縫（±3.5°、到 0.69R）；花瓣之間靠內（0.66R 內）是淺綠、靠外是深綠的三角；
- * 米白環到 0.43R，紅色花心 0.36R。量自影片放大圈與手牌：沿半徑、以花瓣中軸對齊的平均亮度與白色比例。
+ * 每片是近白的箭形：兩邊沿半徑從 0.55R 直到 0.68R（跨 ±11.5°），再直線收成 0.84R 的尖端，
+ * 中間一條深綠細縫（±3.5°、從 0.45R 到 0.7R），看起來像白色描邊、裡面綠；花瓣之間靠內（0.66R 內）是淺綠、靠外是深綠的三角，
+ * 花瓣根部和米白環之間隔一圈淺綠；米白環到 0.415R，紅色花心 0.37R（四片白花瓣短而窄、不碰到中心）。
+ * 量自影片放大圈與手牌：每 0.02R 一圈、以花瓣中軸對齊（每 2° 一格）的平均顏色與白色比例。
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} c
  */
-function bigDot(c, /** @type {number} */ cx, /** @type {number} */ cy, /** @type {number} */ R, mint = BIG_DOT.mint) {
+function bigDot(c, /** @type {number} */ cx, /** @type {number} */ cy, /** @type {number} */ R) {
   disk(c, cx, cy, R, INK.green);
   disk(c, cx, cy, R * 0.66, BIG_DOT.inner);
-  c.strokeStyle = mint;
+  c.strokeStyle = BIG_DOT.ring;
   c.lineWidth = Math.max(0.5, R * 0.065);
   c.beginPath();
   c.arc(cx, cy, R * 0.9, 0, Math.PI * 2);
@@ -16782,14 +17518,13 @@ function bigDot(c, /** @type {number} */ cx, /** @type {number} */ cy, /** @type
   };
   for (let k = 0; k < n; k++) {
     const a = k * step - Math.PI / 2 + step / 2;
-    c.fillStyle = mint;
-    leaf(a, R * 0.43, R * 0.66, R * 0.82, 13 * deg);
+    c.fillStyle = BIG_DOT.petal;
+    leaf(a, R * 0.55, R * 0.68, R * 0.84, 11.5 * deg);
     c.fillStyle = INK.green;
-    leaf(a, R * 0.43, R * 0.62, R * 0.69, 3.5 * deg);
+    leaf(a, R * 0.45, R * 0.63, R * 0.7, 3.5 * deg);
   }
-  disk(c, cx, cy, R * 0.455, INK.green);
-  disk(c, cx, cy, R * 0.43, BIG_DOT.cream);
-  rosette(c, cx, cy, R * 0.36, INK.red);
+  disk(c, cx, cy, R * 0.415, BIG_DOT.cream);
+  rosette(c, cx, cy, R * 0.37, INK.red, 0.26, 0.85);
 }
 
 /**
@@ -17004,10 +17739,10 @@ function paintDots(c, /** @type {number} */ rank, /** @type {number} */ w, /** @
     c.restore();
   };
   if (rank === 1) {
-    squashed(w / 2, h / 2, () => bigDot(c, w / 2, h / 2, S * 0.49, layout === 'pop' ? BIG_DOT.popMint : BIG_DOT.mint));
+    squashed(w / 2, h / 2, () => bigDot(c, w / 2, h / 2, S * 0.49));
     return;
   }
-  const layoutDots = (layout === 'pop' && POP_DOTS[rank]) || DOTS[rank];
+  const layoutDots = (layout === 'pop' && POP_DOTS[rank]) || (layout === 'flat' && FLAT_DOTS[rank]) || DOTS[rank];
   for (const [u, v, k, r] of layoutDots) squashed(w * u, h * v, () => rosette(c, w * u, h * v, S * r, COLORS[k]));
 }
 
@@ -17018,7 +17753,7 @@ function paintBamboo(c, /** @type {number} */ rank, /** @type {number} */ w, /**
     bird(c, w, h, S);
     return;
   }
-  // 竹節粗細：七條最細（影片 80×104 放大圈裡 10.5 px）、八條最粗（15 px），其他 0.19
+  // 竹節粗細：七條、九條最細（影片 80×104 放大圈裡 10.5 px）、八條最粗（15 px），其他 0.19
   const sw = S * (STICK_WIDTH[rank] ?? 0.19);
   for (const [u0, v0, u1, v1, k] of STICKS[rank]) chain(c, w * u0, h * v0, w * u1, h * v1, sw, COLORS[k]);
 }
@@ -17121,8 +17856,8 @@ class TilePainter {
 
   /**
    * @param {CanvasRenderingContext2D} ctx
-   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, faceTop?:number, dim?:boolean|'idle'|'idleDim', outline?:string, rotation?:number, faceTurn?:boolean, gold?:boolean}} item
-   *   faceTurn：平放牌的圖案倒過來（朝對面）；gold：平放牌的牌面乘成金色（全開看牌時你聽的牌）
+   * @param {{x:number, y:number, w:number, h:number, kind:number|null, style:string, edge?:number, front?:number, downFace?:number, faceTop?:number, glyph?:{squash:number, dy:number}, dim?:boolean|'idle'|'idleDim', outline?:string, rotation?:number, faceTurn?:boolean, gold?:boolean}} item
+   *   faceTurn：平放牌的圖案倒過來（朝對面）；gold：平放牌的牌面乘成金色（全開看牌時你聽的牌）；downFace：蓋著的牌近端牌側白色牌身的高度
    */
   draw(ctx, item) {
     if (item.style === 'slat') {
@@ -17280,10 +18015,27 @@ class TilePainter {
     ctx.fillStyle = T.back;
     ctx.fillRect(x, y + h - edge - 1, w, edge + 1);
     if (item.kind == null) {
-      ctx.fillStyle = this.backGradient(ctx, y, h - edge);
-      ctx.fillRect(x, y, w, h - edge);
+      // 蓋著平放的牌（你的暗槓）：牌背朝上，近端的牌側上面一截是牌背色（比牌背亮）、下面一截是白色的牌身
+      // （影片第四局暗槓七筒：牌背 56 px、牌側牌背色 12 px、白 14 px）
+      const down = Math.max(0, Math.min(item.downFace ?? 0, h - edge - 2));
+      if (down > 0) {
+        const fb = ctx.createLinearGradient(0, y + h - down, 0, y + h);
+        fb.addColorStop(0, T.front[0]);
+        fb.addColorStop(1, T.front[1]);
+        ctx.fillStyle = fb;
+        ctx.fillRect(x, y + h - down, w, down);
+        ctx.fillStyle = T.backLight;
+        ctx.fillRect(x, y + h - down - edge - 1, w, edge + 1);
+      }
+      const top = h - edge - down;
+      ctx.fillStyle = this.backGradient(ctx, y, top);
+      ctx.fillRect(x, y, w, top);
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.fillRect(x + w * 0.12, y + (h - edge) * 0.12, w * 0.76, Math.max(1, (h - edge) * 0.06));
+      ctx.fillRect(x + w * 0.12, y + top * 0.12, w * 0.76, Math.max(1, top * 0.06));
+      if (down > 0) {
+        ctx.fillStyle = 'rgba(0,0,0,0.14)';
+        ctx.fillRect(x, y + top - 0.5, w, 1);
+      }
       return;
     }
     const front = Math.max(0, Math.min(item.front ?? h * 0.14, h - edge - 2));
@@ -17305,9 +18057,20 @@ class TilePainter {
     ctx.fillStyle = 'rgba(0,0,0,0.14)';
     ctx.fillRect(x, y + h - edge - 1, w, 1);
     this.sideShade(ctx, x, y, w, h - edge);
-    // 影片的平放牌（牌河、副露）圖案幾乎用滿白色牌面：從牌面頂端開始，寬 86%、高 92%
+    // 影片的平放牌（牌河、副露）圖案幾乎用滿白色牌面：從牌面頂端開始，寬 86%、高 92%；
+    // item.glyph：整個圖案以牌頂為準上下壓扁 squash、再往下 dy px（槓疊上去那張）
     const top = item.faceTop ?? 0;
-    const paint = () => this.face(ctx, item.kind, x + w * 0.07, y + top + (fh - top) * 0.01, w * 0.86, (fh - top) * 0.92, 'flat');
+    const glyph = item.glyph;
+    const paint = () => {
+      if (glyph) {
+        ctx.save();
+        ctx.translate(0, y + glyph.dy);
+        ctx.scale(1, glyph.squash);
+        ctx.translate(0, -y);
+      }
+      this.face(ctx, item.kind, x + w * 0.07, y + top + (fh - top) * 0.01, w * 0.86, (fh - top) * 0.92, 'flat');
+      if (glyph) ctx.restore();
+    };
     if (item.faceTurn) {
       // 圖案朝向對面的人（例如對家的花）：只把牌面轉 180°，牌身的厚邊仍在靠你這一側
       ctx.save();
@@ -18350,6 +19113,7 @@ const SETTLEMENT_ORDER = Object.freeze(['白板', '聽牌', '自摸', '花牌', 
 
 /**
  * 結算面板的台數明細與總台數：計分項目照影片排列；莊家有付或有胡時列出莊家台（影片閒家自摸也列莊家 1 台）。
+ * 連莊的「連 N 拉 N」不另列，跟莊家台合成一列（影片第四局你連 1 放槍：只有一列「莊家 3台」）。
  * @param {HandResult} result
  * @returns {{rows: Array<{name:string, tai:number}>, total:number}}
  */
@@ -18357,15 +19121,10 @@ function settlementRows(result) {
   const rows = (result.items ?? []).map((i) => ({ name: i.name, tai: i.tai }));
   const dealerTai = result.dealerTai ?? 0;
   const involved = (result.payments ?? []).some((p) => p.tai > (result.tai ?? 0));
-  if (dealerTai > 0 && involved) {
-    const streak = Math.max(0, Math.round((dealerTai - 1) / 2));
-    rows.push({ name: '莊家', tai: dealerTai - 2 * streak });
-    if (streak > 0) rows.push({ name: `連${streak}拉${streak}`, tai: 2 * streak });
-  }
+  if (dealerTai > 0 && involved) rows.push({ name: '莊家', tai: dealerTai });
   const rank = (/** @type {string} */ name) => {
     const i = SETTLEMENT_ORDER.indexOf(name);
-    if (i >= 0) return i;
-    return /^連\d+拉\d+$/.test(name) ? SETTLEMENT_ORDER.indexOf('連莊') : SETTLEMENT_ORDER.length;
+    return i >= 0 ? i : SETTLEMENT_ORDER.length;
   };
   const ordered = rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r.name) - rank(b.r.name) || a.i - b.i).map((x) => x.r);
   return { rows: ordered, total: ordered.reduce((s, r) => s + r.tai, 0) };
@@ -18373,6 +19132,12 @@ function settlementRows(result) {
 
 /** 卡片上方的「上家／對家／下家」（相對於你） */
 const SEAT_WORDS = Object.freeze(['自己', '下家', '對家', '上家']);
+
+/**
+ * 你放槍時結算面板上你的戰力往下數：面板出現那一格算第 0 格，「0」兩格之後在這些格各減 1，共 -9
+ * （影片第四局第 23587–23617 格逐格讀：567 → 558，下面一行 0、-1 … -9）。
+ */
+const RATING_LOSS_STEPS = Object.freeze([2, 7, 10, 13, 17, 20, 24, 27, 30]);
 
 /** 等級盾牌 @param {Builder} b @param {number} cx @param {number} cy @param {number} level */
 function levelShield(b, cx, cy, level) {
@@ -18640,9 +19405,14 @@ function redSettlement(b, result, countdown, options = {}) {
       const won = result.winner === seat && !p.live;
       const k = (sa - 0.0414) * 59.711;
       const gain = won ? Math.min(30, Math.max(0, Math.round(0.766 * k + 0.0065 * k * k))) : 0;
+      // 你放槍：面板出現後第 2、7、10…30 格各減 1（RATING_LOSS_STEPS）
+      const gave = result.loser === seat && !p.live;
+      const frame = Math.round(sa * 59.711 - 0.56);
+      const loss = gave ? RATING_LOSS_STEPS.filter((step) => frame >= step).length : 0;
       ringIcon(b, x + 12, 513, '戰');
-      b.text(x + 35, 513, fmt(p.rating + gain), { size: 25, weight: 'bold', color: '#ffffff' });
+      b.text(x + 35, 513, fmt(p.rating + gain - loss), { size: 25, weight: 'bold', color: '#ffffff' });
       if (won) b.text(x, 542, sa < 0.033 ? '0' : `+${gain}`, { size: 24, weight: 'bold', color: '#ffb7c8' });
+      else if (gave) b.text(x, 542, loss === 0 ? '0' : `-${loss}`, { size: 24, weight: 'bold', color: '#ffb7c8' });
     }
   };
   // 你自己（大卡）

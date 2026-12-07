@@ -28,17 +28,17 @@ test('自己的手牌照參考槽位排列，剛摸的牌在 x = 1076，選起�
   assert.equal(drawn[0].tileId, frame.observation.seats[0].drawn);
 });
 
-test('副露從參考起點 12、204 排列，槓的第四張疊在中間；暗手接在副露右邊', () => {
+test('副露從參考起點 12.5、205 排列（牌距 57.5），槓的第四張疊在中間；暗手接在副露右邊', () => {
   const frame = buildFixture('opponentMelds');
   const scene = buildScene(frame);
   const melds = tilesIn(scene, 'meld', 0);
   const base = melds.filter((t) => t.y === L.MELD.top).map((t) => t.x);
-  assert.deepEqual(base, [12, 69, 126, 204, 261, 318]);
+  assert.deepEqual(base, [12.5, 70, 127.5, 205, 262.5, 320]);
   const raised = melds.filter((t) => t.y === L.MELD.raisedTop);
   assert.equal(raised.length, 1);
-  assert.equal(raised[0].x, 204 + L.MELD.pitch);
+  assert.equal(raised[0].x, 205 + L.MELD.pitch);
   // 自己的暗槓：底下三張蓋著，上面那張看得到
-  assert.ok(melds.filter((t) => t.x >= 204 && t.y === L.MELD.top).every((t) => t.kind === null));
+  assert.ok(melds.filter((t) => t.x >= 205 && t.y === L.MELD.top).every((t) => t.kind === null));
   assert.notEqual(raised[0].kind, null);
   const hand = tilesIn(scene, 'hand', 0);
   assert.equal(hand.length, 10);
