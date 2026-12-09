@@ -208,6 +208,8 @@ export class Session {
      * @type {{kind:'tsumo'|'ron', at:number, stages:import('./replay.js').WinStages, starts:Record<string, number>}|null}
      */
     this.winFx = null;
+    /** @type {{tile:number, x:number, y:number}|null} 你正用滑鼠拖著的牌（邏輯座標） */
+    this.dragging = null;
     /** @type {{at:number, wall:Array<Array<[number|null, number|null]>>|null}|null} 結算後的全開看牌 */
     this.revealFx = null;
 
@@ -367,6 +369,21 @@ export class Session {
       case 'settlementNext':
         this.continueWaiter?.();
         return;
+      case 'dragMove':
+        // 拖牌中：那張跟著滑鼠，手牌留空位（畫法照影片的拖牌，見 frame）
+        if (this.isManual() && this.human?.ui.selectableTiles.includes(hit.tile)) {
+          this.dragging = { tile: hit.tile, x: hit.x, y: hit.y };
+          this.refresh();
+        }
+        return;
+      case 'dropTile':
+        this.dragging = null;
+        if (!this.human?.dropTile(hit.tile)) this.refresh();
+        return;
+      case 'dragCancel':
+        this.dragging = null;
+        this.refresh();
+        return;
       case 'closePanel':
         this.panels = { scoreboard: false, settings: false };
         if (this.waitingFor === 'matchEnd') this.continueWaiter?.();
@@ -525,6 +542,12 @@ export class Session {
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();
     if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
+    // 你正拖著要打的牌：跟著滑鼠，手牌留空位、兩邊讓開
+    if (this.dragging && ui.selectableTiles.includes(this.dragging.tile)) {
+      const d = this.dragging;
+      ui.handMotion = { lifted: d.tile, spread: 1 };
+      ui.drag = { tile: d.tile, move: 1, to: [d.x, d.y], lift: d.y, liftX: d.x };
+    } else this.dragging = null;
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
     if (this.videoFxOn() && this.panels.scoreboard) {
       const m = /** @type {any} */ (observation.match ?? {});

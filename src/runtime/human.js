@@ -158,6 +158,23 @@ export class HumanController {
     return false;
   }
 
+  /**
+   * 拖牌出牌：放開就直接打出那張（不用先選起）；不能打的照點擊的規則提示。
+   * @param {number} tile @returns {boolean} 有沒有打出
+   */
+  dropTile(tile) {
+    const active = this.active;
+    if (!active || active.req.kind !== 'turn') return false;
+    const ready = this.ui.promptMode === 'ready';
+    const option = active.req.options.find((o) => o.type === 'discard' && o.tile === tile && !!o.ready === ready);
+    if (!option) {
+      this.clickTile(tile);
+      return false;
+    }
+    this.finish(option);
+    return true;
+  }
+
   /** @param {HitTarget} hit */
   handleHover(hit) {
     const tile = hit && hit.kind === 'handTile' ? hit.tile : null;
