@@ -9,6 +9,7 @@
  *   - 別家的出牌倒數圓盤（從摸牌或吃碰那一刻起算）與每秒收放的箭頭
  *   - 你的提示列（吃碰槓聽胡）從右邊滑進來
  *   - 聽牌之後你摸到的牌由一隻手拿著（摸到胡牌帶金光）
+ *   - 別家傳貼圖（三張一組，約 3 秒）：吃碰槓得手偶爾傳、胡牌時傳；你想太久時上家傳「好久喔」
  *   - 你選起要打的牌：照影片把那張拿起到原位上方，手牌留空位、兩邊讓開
  *   - 你打出之後手牌合攏、摸到的那張從另放的位置滑進去；你吃碰（明槓）之後手牌逐格滑到新的位置
  * 時間常數全部沿用 REPLAY_TIMING，畫法在 view/scene.js（跟重播同一套）。
@@ -27,6 +28,10 @@ const CLAIM_EVENTS = new Set(['pong', 'chow', 'kong', 'win']);
 const TURN_EVENTS = new Set(['draw', 'pong', 'chow', 'kong']);
 /** 你吃碰（明槓）之後手牌要滑到新的位置 */
 const OWN_CLAIMS = new Set(['pong', 'chow', 'kong']);
+/** 貼圖停留的秒數（影片約 3 秒，淡入淡出各 0.1 秒） */
+const STICKER_SECONDS = 3;
+/** 你想牌超過幾秒，上家傳「好久喔」 */
+const SLOW_SECONDS = 8;
 /** 聽牌圓章動完之後就不用再一直重畫（秒） */
 const READY_SETTLE = 3;
 
@@ -61,6 +66,10 @@ export class LiveEffects {
     this.meldIn = null;
     /** @type {{tile:number, at:number}|null} 你選起（拿起）要打的牌 */
     this.lift = null;
+    /** @type {{seat:number, kinds:string[], at:number}|null} 別家傳的貼圖 */
+    this.sticker = null;
+    /** 這一回合已經催過你了（同一回合只傳一次） */
+    this.nagged = -1;
   }
 
   /** 新的一局：全部清掉 */
@@ -74,6 +83,8 @@ export class LiveEffects {
     this.closing = null;
     this.meldIn = null;
     this.lift = null;
+    this.sticker = null;
+    this.nagged = -1;
   }
 
   /**
@@ -102,6 +113,10 @@ export class LiveEffects {
       if (e.type === 'win') this.turn = null;
       if (CALLOUT_EVENTS.has(e.type) && !(e.type === 'flower' && phase === 'deal')) this.calls.set(seat, { kind: e.type, at: t });
       if (e.type === 'ready' && !this.readyAt.has(seat)) this.readyAt.set(seat, t);
+      // 別家吃碰槓得手偶爾傳貼圖（照事件序號決定，同一副牌每次一樣）；別家胡一定傳
+      if (seat !== this.viewer && ((OWN_CLAIMS.has(e.type) && e.seq % 3 === 0) || e.type === 'win')) {
+        this.sticker = { seat, kinds: e.type === 'win' ? ['god', 'tile', 'play'] : ['tile', 'come', 'god'], at: t };
+      }
     }
   }
 
@@ -208,6 +223,16 @@ export class LiveEffects {
       ui.autoDraw = { tile: me.drawn, age: t - this.turn.at, win: req.options.some((o) => o.type === 'tsumo') };
     }
 
+    // 你想太久：上家傳「好久喔」（每一回合一次）
+    if (playing && req && req.seat === viewer && this.turn?.seat === viewer && t - this.turn.at > SLOW_SECONDS && this.nagged !== this.turn.at) {
+      this.nagged = this.turn.at;
+      this.sticker = { seat: (viewer + 3) % 4, kinds: ['long', 'feed', 'grr'], at: t };
+    }
+    const st = this.sticker;
+    if (st && t - st.at < STICKER_SECONDS) {
+      ui.stickers = { seat: st.seat, kinds: st.kinds.slice(), age: t - st.at, left: STICKER_SECONDS - (t - st.at), fadeIn: 0.1, fadeOut: 0.1 };
+    }
+
     // 聽牌圓章
     /** @type {Record<number, number>} */
     const readyAges = {};
@@ -230,6 +255,7 @@ export class LiveEffects {
   moving(t) {
     if (this.turn) return true; // 別家倒數的箭頭每秒收放
     if (this.closing || this.meldIn) return true;
+    if (this.sticker && t - this.sticker.at < STICKER_SECONDS) return true; // 貼圖淡入淡出
     if (this.lift && t - this.lift.at < REPLAY_TIMING.gapSpread + 0.05) return true; // 手牌讓開 // 手牌合攏、吃碰後滑動
     if (this.prompt && t - this.prompt.at < REPLAY_TIMING.bandInTurn + 0.05) return true; // 提示列滑進來
     if (this.pop && (t < this.pop.endAt || !this.pop.claimed)) return true; // 放大圈、指標上下跳
