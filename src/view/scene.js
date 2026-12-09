@@ -15,6 +15,7 @@ import * as L from './layout.js';
 import { SEAT_LOOKS, THEME } from './theme.js';
 import { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, statusPanel, wallStacksShown } from './intro-scenes.js';
 import { stickerColumn } from './stickers.js';
+import { matchEndOverlay } from './match-end-scenes.js';
 import { drawOverlay, redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } from './win-scenes.js';
 
 /** @typedef {import('../core/contracts.js').Frame} Frame */
@@ -330,6 +331,8 @@ class SceneBuilder {
     // 影片特效開著時戰況改成影片的四家資料面板（ui.statusPanel）
     if (this.ui.showScoreboard && this.ui.statusPanel == null) this.scoreboardPanel();
     if (this.ui.showSettings) this.settingsPanel();
+    // 一將結束（影片特效）：總結算、等待配桌、配桌，蓋在最上面
+    matchEndOverlay(this);
   }
 
   // ── 基本工具 ──────────────────────────────────────────────────────
