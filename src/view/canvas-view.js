@@ -26,6 +26,10 @@ import { THEME } from './theme.js';
 
 /** 捨牌飛到牌河的時間（毫秒）。 */
 export const DISCARD_ANIMATION_MS = 180;
+/** 按下手牌後移動超過幾個邏輯像素算拖牌 */
+const DRAG_START = 8;
+/** 放開的地方比手牌上緣高多少才算打出 */
+const DRAG_DROP_MARGIN = 30;
 
 /** @type {Scene} */
 const EMPTY_SCENE = Object.freeze({ width: L.WIDTH, height: L.HEIGHT, items: [{ type: 'background' }], hits: [] });
@@ -83,19 +87,54 @@ export class CanvasView {
 
     this.handleMove = (/** @type {PointerEvent} */ e) => {
       this.pointer = this.toLogical(e.clientX, e.clientY);
+      const press = this.press;
+      if (press && (press.moved || Math.hypot(this.pointer.x - press.x, this.pointer.y - press.y) > DRAG_START)) {
+        press.moved = true;
+        for (const cb of [...this.hitListeners]) cb({ kind: 'dragMove', tile: press.tile, x: this.pointer.x, y: this.pointer.y }, this.pointer);
+        return;
+      }
       this.updateHover();
     };
     this.handleLeave = () => {
       this.pointer = null;
       this.updateHover();
     };
+    /**
+     * 用滑鼠拖牌出牌（參考影片：把牌從手牌拖到桌面放開才打出）：在可打的手牌上按下、移動超過幾像素就算拖，
+     * 拖動中回報 dragMove，放開在手牌上方算打出（dropTile），放回手牌算取消（dragCancel）；拖過之後的 click 不算點擊。
+     * @type {{tile:number, x:number, y:number, moved:boolean}|null}
+     */
+    this.press = null;
+    this.skipClick = false;
+    const emit = (/** @type {HitTarget} */ target, /** @type {{x:number, y:number}} */ p) => {
+      for (const cb of [...this.hitListeners]) cb(target, p);
+    };
+    this.handleDown = (/** @type {PointerEvent} */ e) => {
+      const p = this.toLogical(e.clientX, e.clientY);
+      const target = hitTest(this.scene, p.x, p.y);
+      this.press = target?.kind === 'handTile' ? { tile: target.tile, x: p.x, y: p.y, moved: false } : null;
+    };
+    this.handleUp = (/** @type {PointerEvent} */ e) => {
+      const press = this.press;
+      this.press = null;
+      if (!press?.moved) return;
+      const p = this.toLogical(e.clientX, e.clientY);
+      this.skipClick = true;
+      emit(p.y < L.HAND.top - DRAG_DROP_MARGIN ? { kind: 'dropTile', tile: press.tile } : { kind: 'dragCancel' }, p);
+    };
     this.handleClick = (/** @type {MouseEvent} */ e) => {
+      if (this.skipClick) {
+        this.skipClick = false;
+        return;
+      }
       const p = this.toLogical(e.clientX, e.clientY);
       const target = hitTest(this.scene, p.x, p.y);
       for (const cb of [...this.hitListeners]) cb(target, p);
     };
     this.handleResize = () => this.relayout();
     this.canvas.addEventListener('pointermove', this.handleMove);
+    this.canvas.addEventListener('pointerdown', this.handleDown);
+    this.canvas.addEventListener('pointerup', this.handleUp);
     this.canvas.addEventListener('pointerleave', this.handleLeave);
     this.canvas.addEventListener('click', this.handleClick);
     this.win.addEventListener('resize', this.handleResize);
@@ -176,6 +215,8 @@ export class CanvasView {
     this.resizeObserver?.disconnect();
     this.win.removeEventListener('resize', this.handleResize);
     this.canvas.removeEventListener('pointermove', this.handleMove);
+    this.canvas.removeEventListener('pointerdown', this.handleDown);
+    this.canvas.removeEventListener('pointerup', this.handleUp);
     this.canvas.removeEventListener('pointerleave', this.handleLeave);
     this.canvas.removeEventListener('click', this.handleClick);
     this.hitListeners.clear();

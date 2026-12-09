@@ -289,6 +289,9 @@ export const CHAT_STICKERS = Object.freeze([
  *   {kind:'chat'} |
  *   {kind:'chatPhrase', index:number} |
  *   {kind:'chatSticker', index:number} |
+ *   {kind:'dragMove', tile:number, x:number, y:number} |
+ *   {kind:'dropTile', tile:number} |
+ *   {kind:'dragCancel'} |
  *   null
  * )} HitTarget
  */

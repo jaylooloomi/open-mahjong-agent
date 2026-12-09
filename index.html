@@ -4932,6 +4932,9 @@ const CHAT_STICKERS = Object.freeze([
  *   {kind:'chat'} |
  *   {kind:'chatPhrase', index:number} |
  *   {kind:'chatSticker', index:number} |
+ *   {kind:'dragMove', tile:number, x:number, y:number} |
+ *   {kind:'dropTile', tile:number} |
+ *   {kind:'dragCancel'} |
  *   null
  * )} HitTarget
  */
@@ -9907,6 +9910,23 @@ class HumanController {
     return false;
   }
 
+  /**
+   * 拖牌出牌：放開就直接打出那張（不用先選起）；不能打的照點擊的規則提示。
+   * @param {number} tile @returns {boolean} 有沒有打出
+   */
+  dropTile(tile) {
+    const active = this.active;
+    if (!active || active.req.kind !== 'turn') return false;
+    const ready = this.ui.promptMode === 'ready';
+    const option = active.req.options.find((o) => o.type === 'discard' && o.tile === tile && !!o.ready === ready);
+    if (!option) {
+      this.clickTile(tile);
+      return false;
+    }
+    this.finish(option);
+    return true;
+  }
+
   /** @param {HitTarget} hit */
   handleHover(hit) {
     const tile = hit && hit.kind === 'handTile' ? hit.tile : null;
@@ -12366,6 +12386,8 @@ class Session {
      * @type {{kind:'tsumo'|'ron', at:number, stages:import('./replay.js').WinStages, starts:Record<string, number>}|null}
      */
     this.winFx = null;
+    /** @type {{tile:number, x:number, y:number}|null} 你正用滑鼠拖著的牌（邏輯座標） */
+    this.dragging = null;
     /** @type {{at:number, wall:Array<Array<[number|null, number|null]>>|null}|null} 結算後的全開看牌 */
     this.revealFx = null;
 
@@ -12525,6 +12547,21 @@ class Session {
       case 'settlementNext':
         this.continueWaiter?.();
         return;
+      case 'dragMove':
+        // 拖牌中：那張跟著滑鼠，手牌留空位（畫法照影片的拖牌，見 frame）
+        if (this.isManual() && this.human?.ui.selectableTiles.includes(hit.tile)) {
+          this.dragging = { tile: hit.tile, x: hit.x, y: hit.y };
+          this.refresh();
+        }
+        return;
+      case 'dropTile':
+        this.dragging = null;
+        if (!this.human?.dropTile(hit.tile)) this.refresh();
+        return;
+      case 'dragCancel':
+        this.dragging = null;
+        this.refresh();
+        return;
       case 'closePanel':
         this.panels = { scoreboard: false, settings: false };
         if (this.waitingFor === 'matchEnd') this.continueWaiter?.();
@@ -12683,6 +12720,12 @@ class Session {
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();
     if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
+    // 你正拖著要打的牌：跟著滑鼠，手牌留空位、兩邊讓開
+    if (this.dragging && ui.selectableTiles.includes(this.dragging.tile)) {
+      const d = this.dragging;
+      ui.handMotion = { lifted: d.tile, spread: 1 };
+      ui.drag = { tile: d.tile, move: 1, to: [d.x, d.y], lift: d.y, liftX: d.x };
+    } else this.dragging = null;
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
     if (this.videoFxOn() && this.panels.scoreboard) {
       const m = /** @type {any} */ (observation.match ?? {});
@@ -14462,6 +14505,10 @@ const { THEME } = __require("src/view/theme.js");
 
 /** 捨牌飛到牌河的時間（毫秒）。 */
 const DISCARD_ANIMATION_MS = 180;
+/** 按下手牌後移動超過幾個邏輯像素算拖牌 */
+const DRAG_START = 8;
+/** 放開的地方比手牌上緣高多少才算打出 */
+const DRAG_DROP_MARGIN = 30;
 
 /** @type {Scene} */
 const EMPTY_SCENE = Object.freeze({ width: L.WIDTH, height: L.HEIGHT, items: [{ type: 'background' }], hits: [] });
@@ -14519,19 +14566,54 @@ class CanvasView {
 
     this.handleMove = (/** @type {PointerEvent} */ e) => {
       this.pointer = this.toLogical(e.clientX, e.clientY);
+      const press = this.press;
+      if (press && (press.moved || Math.hypot(this.pointer.x - press.x, this.pointer.y - press.y) > DRAG_START)) {
+        press.moved = true;
+        for (const cb of [...this.hitListeners]) cb({ kind: 'dragMove', tile: press.tile, x: this.pointer.x, y: this.pointer.y }, this.pointer);
+        return;
+      }
       this.updateHover();
     };
     this.handleLeave = () => {
       this.pointer = null;
       this.updateHover();
     };
+    /**
+     * 用滑鼠拖牌出牌（參考影片：把牌從手牌拖到桌面放開才打出）：在可打的手牌上按下、移動超過幾像素就算拖，
+     * 拖動中回報 dragMove，放開在手牌上方算打出（dropTile），放回手牌算取消（dragCancel）；拖過之後的 click 不算點擊。
+     * @type {{tile:number, x:number, y:number, moved:boolean}|null}
+     */
+    this.press = null;
+    this.skipClick = false;
+    const emit = (/** @type {HitTarget} */ target, /** @type {{x:number, y:number}} */ p) => {
+      for (const cb of [...this.hitListeners]) cb(target, p);
+    };
+    this.handleDown = (/** @type {PointerEvent} */ e) => {
+      const p = this.toLogical(e.clientX, e.clientY);
+      const target = hitTest(this.scene, p.x, p.y);
+      this.press = target?.kind === 'handTile' ? { tile: target.tile, x: p.x, y: p.y, moved: false } : null;
+    };
+    this.handleUp = (/** @type {PointerEvent} */ e) => {
+      const press = this.press;
+      this.press = null;
+      if (!press?.moved) return;
+      const p = this.toLogical(e.clientX, e.clientY);
+      this.skipClick = true;
+      emit(p.y < L.HAND.top - DRAG_DROP_MARGIN ? { kind: 'dropTile', tile: press.tile } : { kind: 'dragCancel' }, p);
+    };
     this.handleClick = (/** @type {MouseEvent} */ e) => {
+      if (this.skipClick) {
+        this.skipClick = false;
+        return;
+      }
       const p = this.toLogical(e.clientX, e.clientY);
       const target = hitTest(this.scene, p.x, p.y);
       for (const cb of [...this.hitListeners]) cb(target, p);
     };
     this.handleResize = () => this.relayout();
     this.canvas.addEventListener('pointermove', this.handleMove);
+    this.canvas.addEventListener('pointerdown', this.handleDown);
+    this.canvas.addEventListener('pointerup', this.handleUp);
     this.canvas.addEventListener('pointerleave', this.handleLeave);
     this.canvas.addEventListener('click', this.handleClick);
     this.win.addEventListener('resize', this.handleResize);
@@ -14612,6 +14694,8 @@ class CanvasView {
     this.resizeObserver?.disconnect();
     this.win.removeEventListener('resize', this.handleResize);
     this.canvas.removeEventListener('pointermove', this.handleMove);
+    this.canvas.removeEventListener('pointerdown', this.handleDown);
+    this.canvas.removeEventListener('pointerup', this.handleUp);
     this.canvas.removeEventListener('pointerleave', this.handleLeave);
     this.canvas.removeEventListener('click', this.handleClick);
     this.hitListeners.clear();
