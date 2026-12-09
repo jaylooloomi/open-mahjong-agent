@@ -46,6 +46,7 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {number} [copy]            手上同種牌有好幾張時打第幾張（由左數、從 0 起；預設摸到的那張，沒有就最左邊那張）
  * @property {number} [press]           你按下提示列那顆鈕的時間（之後到提示列滑出，那顆鈕暗著）：
  *                                      discardReady 按「聽」（補聽）、chow／pong／kong 按吃碰槓、concealedKong／addedKong 按「補槓」
+ * @property {number} [toggle]          discardReady：按下聽之後那顆鈕換成「取消聽」的時間（又亮起來，到提示列滑出；影片第八局第 49761 格按、第 49766 格換字）
  * @property {number} [choose]          chow：有好幾種吃法時跳出吃法框的時間（按下吃之後；影片第七局第 39409 格按吃、第 39412 格三個橘框）
  * @property {number} [chosen]          chow：在吃法框裡點下吃法的時間（點的那框先暗、5 格後三框都暗，到吃進來為止）
  * @property {number} [draw]            concealedKong／addedKong：槓完過一下才從牌尾補到牌的時間（影片暗槓七筒晚 6 格；
@@ -130,6 +131,7 @@ export function scriptSteps(script) {
       ...(rawMotion.pick !== undefined ? { pick: snap(rawMotion.pick) } : {}),
       ...(rawMotion.press !== undefined ? { press: snap(rawMotion.press) } : {}),
       ...(rawMotion.draw !== undefined ? { draw: snap(rawMotion.draw) } : {}),
+      ...(rawMotion.toggle !== undefined ? { toggle: snap(rawMotion.toggle) } : {}),
       ...(rawMotion.choose !== undefined ? { choose: snap(rawMotion.choose) } : {}),
       ...(rawMotion.chosen !== undefined ? { chosen: snap(rawMotion.chosen) } : {}),
       ...(Array.isArray(rawMotion.dragPath)
@@ -167,6 +169,9 @@ export function scriptSteps(script) {
     }
     if (motion && (motion.pick !== undefined && !(motion.pick < t))) throw new RangeError(`劇本第 ${index} 步拖牌時間要在打出之前`);
     if (motion && (motion.press !== undefined && !(motion.press < t))) throw new RangeError(`劇本第 ${index} 步按聽的時間要在打出之前`);
+    if (motion?.toggle !== undefined && !(verb === 'discardReady' && motion.press !== undefined && motion.press < motion.toggle && motion.toggle < t)) {
+      throw new RangeError(`劇本第 ${index} 步換成「取消聽」要寫在喊聽（discardReady）、按下聽之後、打出之前`);
+    }
     if (motion && (motion.choose !== undefined || motion.chosen !== undefined)) {
       const ok = verb === 'chow' && motion.choose !== undefined && motion.chosen !== undefined
         && (motion.press === undefined || motion.press < motion.choose) && motion.choose < motion.chosen && motion.chosen < t;

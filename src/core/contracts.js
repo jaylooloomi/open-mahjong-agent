@@ -211,6 +211,7 @@ export const CHAT_STICKERS = Object.freeze([
  * @property {{chow:boolean, pong:boolean, kong:boolean, ready:boolean, win:boolean, winLabel:'胡'|'自摸', cancel:boolean}} buttons
  * @property {Array<{id:string, label:string, kinds:number[], action:Action}>} variants  吃／槓的可選組合
  * @property {{index:number, age:number}} [variantChosen]  重播：在吃法框裡點下第幾個、點下之後幾秒（那框先暗、之後三框都暗）
+ * @property {boolean} [readyToggle]  重播：喊聽之後聽鈕換成「取消聽」（又亮起來，到提示列滑出）
  * @property {Array<{tile:number, waits:Array<{kind:number, remaining:number}>}>} readyCandidates  打出後可聽牌的牌與聽張
  * @property {number[]} selectableTiles   目前可點選打出的手牌 id
  * @property {{seat:number, seconds:number, fade?:number, shake?:number|null, appear?:number}|null} timer  fade：放棄吃碰後、倒數走完（seconds 0）鬧鐘淡掉的進度（0..1，留在桌面正中）；shake：你的倒數翻成 2 之後幾秒（鬧鐘左右搖）；appear：鬧鐘淡入時的不透明度（0..1）
