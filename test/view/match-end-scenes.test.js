@@ -25,6 +25,15 @@ test('一將結束的總結算：四張卡片、最終贏家、只有「再玩�
   assert.equal(next[0].x, again?.x);
 });
 
+test('幣不夠下一將的人：卡片正下方寫「金額不足」（影片第九局之後的那一將結算）', () => {
+  const short = players.map((p, s) => ({ ...p, short: s === 1 || s === 2 }));
+  const { items } = sceneWith({ stage: 'summary', countdown: 12, players: short });
+  const marks = items.filter((i) => i.gt?.type === 'matchShort');
+  assert.deepEqual(marks.map((m) => m.gt.seat).sort(), [1, 2]);
+  const card = MATCH_END_LAYOUT.others[1];
+  assert.ok(marks.some((m) => Math.abs(m.x - (card.x + card.w / 2)) < 1), '對家那張卡片正下方');
+});
+
 test('等待配桌的讀取字與配桌畫面：等的人數、按鈕不能按', () => {
   const loading = sceneWith({ stage: 'loading', countdown: null });
   assert.ok(loading.items.some((i) => i.gt?.type === 'matchLoading'));

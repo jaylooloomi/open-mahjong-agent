@@ -1246,10 +1246,12 @@ export class Session {
    */
   async matchEndScene(match, signal) {
     const observation = match.observe(this.config.viewer);
-    const players = this.statusPlayersOf(observation);
+    const rules = /** @type {any} */ (match.rules ?? {});
+    // 幣不夠下一將的門檻（影片第九局之後：974 寫「金額不足」、5,217 沒有）；規則沒給就用底的 4 倍
+    const minCoins = Number(rules.minCoins ?? (rules.base ?? 100) * 4);
+    const players = this.statusPlayersOf(observation).map((p) => ({ ...p, short: Number(p.coins ?? Infinity) < minCoins }));
     const best = Math.max(...match.scores);
     const winners = [0, 1, 2, 3].filter((s) => match.scores[s] === best && best > 0);
-    const rules = /** @type {any} */ (match.rules ?? {});
     const table = `${rules.base ?? 100}底/${rules.perTai ?? 20}台 ${rules.rounds ?? 1}圈/${this.human?.turnSeconds ?? 5}秒 一般局`;
     const seconds = this.config.matchEndSeconds;
     this.matchEndFx = { stage: 'summary', at: this.fxNow(), players, winners, table, countdown: seconds > 0 ? seconds : null };
