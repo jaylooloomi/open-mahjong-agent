@@ -22,6 +22,8 @@ const CHAT_BUBBLE_MS = 2600;
 const CALLOUT_MS = 1500;
 /** 影片特效開著時，結算面板收起後全開看牌停留的秒數 */
 const REVEAL_SECONDS = 4;
+/** 一將第一局的開場從抓位的骰盤出現前一點起播（view/intro-scenes.js INTRO.trayAt = −4.4） */
+const SEAT_DRAW_FROM = -4.5;
 /** 流局字樣停留的秒數（影片 1149.78–1153.2） */
 const DRAW_SECONDS = 3.4;
 /** 全開看牌最後淡成空桌的秒數 */
@@ -215,7 +217,7 @@ export class Session {
     this.dragging = null;
     /** @type {{at:number}|null} 流局（影片特效）：「流局」字樣出現的時間 */
     this.drawFx = null;
-    /** @type {{at:number}|null} 開場（影片特效）：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入 */
+    /** @type {{at:number, order?:number[]|null, from?:Record<number, number>}|null} 開場（影片特效）：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入、補花理牌 */
     this.introFx = null;
     /** @type {{at:number, wall:Array<Array<[number|null, number|null]>>|null}|null} 結算後的全開看牌 */
     this.revealFx = null;
@@ -538,17 +540,30 @@ export class Session {
       ui.introSpec = { ...T, panelDealer: observation.dealer };
       ui.intro = { kind: 'dice', stage: rel < T.infoIn ? 'empty' : rel < T.infoGone ? 'info' : dealt === 0 ? 'dice' : 'deal', rel, dealt, counter, status: 'current' };
     } else {
-      ui.intro = { kind: 'seatDraw', stage: rel < T.infoEnd ? 'info' : 'deal', rel, dealt, counter, status: 'current' };
+      // 一將的第一局照影片：骰盤、三顆骰子落下、東南西北風牌飛向各家（這一局真的門風），之後玩家資訊與配牌
+      const v = this.config.viewer < 0 ? 0 : this.config.viewer;
+      const windOf = (/** @type {number} */ k) => '東南西北'[observation.seats[(v + k) % 4]?.wind ?? k];
+      ui.seatDrawSpec = { dice: observation.wall?.dice, winds: { bottom: windOf(0), right: windOf(1), top: windOf(2), left: windOf(3) } };
+      ui.intro = { kind: 'seatDraw', stage: rel < T.infoAt ? 'seatDraw' : rel < T.infoEnd ? 'info' : 'deal', rel, dealt, counter, status: 'current' };
     }
     ui.statusPlayers = this.statusPlayersOf(observation);
     const n = 4 * dealt;
+    const fx = /** @type {{at:number, order?:number[]|null, from?:Record<number, number>}} */ (this.introFx);
+    const sorting = rel >= T.sortAt && fx.order != null;
+    if (sorting) {
+      // 補花理牌：花牌收到花牌區，每張從配牌的槽位滑到理好的位置（補到的牌從右邊另放的位置；同重播 ui.sort）
+      ui.sort = { k: Math.max(0, Math.min(1, (rel - T.sortAt - T.sortDelay) / (T.sortSeconds - T.sortDelay))), from: fx.from ?? {} };
+    }
     const obs = {
       ...observation,
       phase: 'deal',
       request: null,
-      seats: observation.seats.map((s) => ({
-        ...s, concealedCount: n, hand: Array.isArray(s.hand) ? s.hand.slice(0, n) : null, drawn: null, hasDrawnTile: false, flowers: [], melds: [],
-      })),
+      seats: observation.seats.map((s) => {
+        if (sorting) return { ...s, concealedCount: 16, drawn: null, hasDrawnTile: false, melds: [] };
+        // 配牌中：你的牌照配到的順序一輪輪長出來（花牌還在手上），別家只看得到張數
+        const mine = s.seat === this.config.viewer && fx.order ? fx.order.slice(0, n) : Array.isArray(s.hand) ? s.hand.slice(0, n) : null;
+        return { ...s, concealedCount: n, hand: mine, drawn: null, hasDrawnTile: false, flowers: [], melds: [] };
+      }),
     };
     return { observation: /** @type {any} */ (obs), ui };
   }
@@ -568,13 +583,33 @@ export class Session {
   }
 
   /**
+   * 補花理牌的計畫：你配到的順序（含花牌）與理好之後每張從哪裡滑過來（配牌的槽位；補到的牌 16 起）。
+   * @private @param {GameEvent[]} events 開局的事件 @param {import('../core/engine.js').HandEngine} hand
+   * @returns {{order:number[]|null, from:Record<number, number>}}
+   */
+  sortPlanOf(events, hand) {
+    const v = this.config.viewer;
+    const deal = events.find((e) => e.type === 'deal' && e.seat === v);
+    const order = /** @type {number[]|undefined} */ (deal?.data?.order);
+    if (v < 0 || !order) return { order: null, from: {} };
+    const extra = events.filter((e) => e.type === 'draw' && e.seat === v && e.data?.opening).map((e) => /** @type {number} */ (e.tile));
+    /** @type {Record<number, number>} */
+    const from = {};
+    for (const id of hand.players[v].hand) {
+      const at = order.indexOf(id);
+      from[id] = at >= 0 ? at : 16 + Math.max(0, extra.indexOf(id));
+    }
+    return { order: order.slice(), from };
+  }
+
+  /**
    * 這一局開場的時間：一將的第一局照影片第一局（玩家資訊、四輪配牌），之後照影片第二局的擲骰開場
    * （骰子落點與時間沿用第二局量的，點數是這一局真的開門骰子）。start 是開場從哪一秒起播（rel）。
    * @private @returns {Record<string, any>}
    */
   introTiming() {
     const first = !this.match || this.match.handNumber <= 1;
-    if (first) return { ...INTRO_TIMING, start: INTRO_TIMING.infoAt };
+    if (first) return { ...INTRO_TIMING, start: SEAT_DRAW_FROM };
     const T = { ...INTRO_TIMING, ...VIDEO_HAND2.intro };
     return { ...T, start: T.infoIn - 0.1 };
   }
@@ -763,17 +798,17 @@ export class Session {
       if (this.guide && this.guideHand) this.endGuide();
       hand = match.startHand();
       if (this.guide) this.guideHand = hand;
-      await this.flush(match, signal);
+      const opening = await this.flush(match, signal);
       // 照劇本打：開場照影片播完才開打，之後的節奏從這裡算
       if (this.guide) {
         if (!(await this.guideScene('opening', signal))) await this.pace('deal', signal);
       } else if (this.videoFxOn() && this.scheduler.realtime) {
         // 照影片開場：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入，之後才開打
-        this.introFx = { at: this.fxNow() };
+        this.introFx = { at: this.fxNow(), ...this.sortPlanOf(opening, hand) };
         try {
           this.refresh();
           const T = this.introTiming();
-          await this.fxWait(this.introFx.at, T.sortAt - T.start, signal);
+          await this.fxWait(this.introFx.at, T.sortAt + T.sortSeconds - T.start, signal);
         } finally {
           this.introFx = null;
         }

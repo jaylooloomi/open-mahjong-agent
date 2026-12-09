@@ -236,8 +236,10 @@ export class HandEngine {
     const dealt = new Map();
     for (const p of this.players) p.hand.forEach((id, k) => dealt.set(id, k));
     for (const p of this.players) {
+      // order：配到的順序（還沒理牌；畫面照影片先照這個順序排，補花後再滑到理好的位置）
+      const order = p.hand.slice();
       p.hand.sort(compareTiles);
-      this.emit('deal', p.seat, undefined, { tiles: p.hand.slice() });
+      this.emit('deal', p.seat, undefined, { tiles: p.hand.slice(), order });
     }
     if (!this.replaceOpeningFlowers(dealt)) return this;
     this.beginTurnWithDraw(this.dealer, false);
