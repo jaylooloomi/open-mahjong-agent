@@ -75,3 +75,18 @@ test('別家的倒數圓盤從摸牌起算，你的回合不畫（你的是 ui.t
   fx.apply(mine, 2.5, { viewer: 0, observation: obs() });
   assert.equal(mine.turnTimer, undefined);
 });
+
+test('你的提示列：新的一次請求從右邊滑進來，到位後不再位移', () => {
+  const fx = new LiveEffects();
+  /** @type {any} */
+  const o = { phase: 'play', request: { seat: 0, kind: 'claim', tile: 40 }, wall: { remaining: 80 } };
+  const first = /** @type {any} */ ({ promptMode: 'main' });
+  fx.apply(first, 5, { viewer: 0, observation: o });
+  assert.ok(first.promptOffset > 0.7);
+  const mid = /** @type {any} */ ({ promptMode: 'main' });
+  fx.apply(mid, 5.07, { viewer: 0, observation: o });
+  assert.ok(mid.promptOffset > 0 && mid.promptOffset < first.promptOffset);
+  const done = /** @type {any} */ ({ promptMode: 'main' });
+  fx.apply(done, 5.5, { viewer: 0, observation: o });
+  assert.equal(done.promptOffset, undefined);
+});
