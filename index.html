@@ -4905,6 +4905,7 @@ const CHAT_STICKERS = Object.freeze([
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {Array<Record<string, unknown>>} [statusPlayers]  一般牌局（影片特效）戰況面板的四家資料（名字、幣、分、胡牌次數）
  * @property {{age:number}|null} [drawSequence]  流局（影片特效）：桌面變暗、浪花與「流局」大字，age 是流局後幾秒
+ * @property {Record<string, any>} [introSpec]  一般牌局（影片特效）開場的時間與位置覆寫（擲骰開場）
  * @property {boolean} [fx]  一般牌局照影片畫打牌特效（runtime/live-fx.js 給；跟重播一樣不標牌河的「聽」、畫聽牌圓章）
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
@@ -12233,6 +12234,7 @@ Object.defineProperties(exports, {
 const { CHAT_PHRASES, CHAT_STICKERS } = __require("src/core/contracts.js");
 const { idleHumanUi } = __require("src/runtime/human.js");
 const { LiveEffects } = __require("src/runtime/live-fx.js");
+const { VIDEO_HAND2 } = __require("src/core/scripts/video-hand2.js");
 const { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } = __require("src/runtime/replay.js");
 const { Gate, sleep } = __require("src/runtime/scheduler.js");
 
@@ -12749,12 +12751,18 @@ class Session {
    * @private @param {import('../core/contracts.js').Observation} observation @param {UiState} ui @returns {Frame}
    */
   introFrame(observation, ui) {
-    const T = INTRO_TIMING;
-    const rel = T.infoAt + (this.fxNow() - /** @type {{at:number}} */ (this.introFx).at);
-    const dealt = T.dealRounds.filter((at) => rel >= at).length;
+    const T = this.introTiming();
+    const rel = T.start + (this.fxNow() - /** @type {{at:number}} */ (this.introFx).at);
+    const dealt = T.dealRounds.filter((/** @type {number} */ at) => rel >= at).length;
     const counter = rel >= T.counterAt ? Math.min(1, (rel - T.counterAt) / T.counterSeconds) : null;
     ui.fx = true;
-    ui.intro = { kind: 'seatDraw', stage: rel < T.infoEnd ? 'info' : 'deal', rel, dealt, counter, status: 'current' };
+    if (T.kind === 'dice') {
+      // 第二局起照影片：空桌、玩家資訊、骰盤與三顆骰子落下、牌牆從骰盤那一端長出來、四輪配牌
+      ui.introSpec = { ...T, panelDealer: observation.dealer };
+      ui.intro = { kind: 'dice', stage: rel < T.infoIn ? 'empty' : rel < T.infoGone ? 'info' : dealt === 0 ? 'dice' : 'deal', rel, dealt, counter, status: 'current' };
+    } else {
+      ui.intro = { kind: 'seatDraw', stage: rel < T.infoEnd ? 'info' : 'deal', rel, dealt, counter, status: 'current' };
+    }
     ui.statusPlayers = this.statusPlayersOf(observation);
     const n = 4 * dealt;
     const obs = {
@@ -12780,6 +12788,18 @@ class Session {
       if (left <= 0) return;
       await sleep(this.clock, Math.max(5, Math.min(50, (left * 1000) / this.speed)), signal);
     }
+  }
+
+  /**
+   * 這一局開場的時間：一將的第一局照影片第一局（玩家資訊、四輪配牌），之後照影片第二局的擲骰開場
+   * （骰子落點與時間沿用第二局量的，點數是這一局真的開門骰子）。start 是開場從哪一秒起播（rel）。
+   * @private @returns {Record<string, any>}
+   */
+  introTiming() {
+    const first = !this.match || this.match.handNumber <= 1;
+    if (first) return { ...INTRO_TIMING, start: INTRO_TIMING.infoAt };
+    const T = { ...INTRO_TIMING, ...VIDEO_HAND2.intro };
+    return { ...T, start: T.infoIn - 0.1 };
   }
 
   /**
@@ -12975,7 +12995,8 @@ class Session {
         this.introFx = { at: this.fxNow() };
         try {
           this.refresh();
-          await this.fxWait(this.introFx.at, INTRO_TIMING.sortAt - INTRO_TIMING.infoAt, signal);
+          const T = this.introTiming();
+          await this.fxWait(this.introFx.at, T.sortAt - T.start, signal);
         } finally {
           this.introFx = null;
         }
@@ -15253,7 +15274,8 @@ function introOf(ui) {
  * @returns {typeof INTRO & Record<string, any>}
  */
 function introSpec(ui) {
-  const own = /** @type {Record<string, any>|null|undefined} */ (ui.replay?.intro);
+  // 一般牌局（影片特效）用 ui.introSpec（session 給的擲骰開場時間）
+  const own = /** @type {Record<string, any>|null|undefined} */ (ui.replay?.intro ?? ui.introSpec);
   return own ? { ...INTRO, ...own } : INTRO;
 }
 
@@ -15583,7 +15605,7 @@ function diceRoll(b, rel, I) {
   tray(b);
   const roll = /** @type {{at:number[], dice:Array<Array<[number, number]>>}|undefined} */ (I.roll);
   if (roll && rel >= roll.at[0]) {
-    const values = /** @type {number[]} */ (b.ui.replay?.dice ?? [1, 2, 3]);
+    const values = /** @type {number[]} */ (b.ui.replay?.dice ?? b.obs.wall?.dice ?? [1, 2, 3]);
     const last = roll.at.length - 1;
     const settled = rel >= roll.at[last];
     let j = 0;

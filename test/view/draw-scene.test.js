@@ -29,3 +29,13 @@ test('流局字樣 0.15 秒內淡入；沒有流局時不畫', () => {
   assert.ok(early && (early.alpha ?? 1) < 0.5);
   assert.equal(sceneWith(null).items.some((i) => i.gt?.area === 'draw'), false);
 });
+
+test('一般牌局第二局起的擲骰開場：沒有劇本時用 ui.introSpec 的時間畫骰盤', () => {
+  const frame = model.frameAt(60);
+  const spec = { kind: 'dice', trayAt: -1.9, trayOut: -0.9, trayGone: -0.7, infoIn: -2, infoGone: -1.5, roll: null };
+  const ui = { ...frame.ui, replay: undefined, introSpec: spec, intro: { kind: 'dice', stage: 'dice', rel: -1.2, dealt: 0, counter: null, status: 'current' } };
+  const items = buildScene({ ...frame, ui }).items;
+  assert.ok(items.some((i) => i.gt?.type === 'diceTray'));
+  const late = buildScene({ ...frame, ui: { ...ui, intro: { ...ui.intro, rel: -0.5 } } }).items;
+  assert.equal(late.some((i) => i.gt?.type === 'diceTray'), false);
+});

@@ -85,7 +85,8 @@ export function introOf(ui) {
  * @returns {typeof INTRO & Record<string, any>}
  */
 export function introSpec(ui) {
-  const own = /** @type {Record<string, any>|null|undefined} */ (ui.replay?.intro);
+  // 一般牌局（影片特效）用 ui.introSpec（session 給的擲骰開場時間）
+  const own = /** @type {Record<string, any>|null|undefined} */ (ui.replay?.intro ?? ui.introSpec);
   return own ? { ...INTRO, ...own } : INTRO;
 }
 
@@ -415,7 +416,7 @@ function diceRoll(b, rel, I) {
   tray(b);
   const roll = /** @type {{at:number[], dice:Array<Array<[number, number]>>}|undefined} */ (I.roll);
   if (roll && rel >= roll.at[0]) {
-    const values = /** @type {number[]} */ (b.ui.replay?.dice ?? [1, 2, 3]);
+    const values = /** @type {number[]} */ (b.ui.replay?.dice ?? b.obs.wall?.dice ?? [1, 2, 3]);
     const last = roll.at.length - 1;
     const settled = rel >= roll.at[last];
     let j = 0;

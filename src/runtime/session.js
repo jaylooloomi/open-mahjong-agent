@@ -11,6 +11,7 @@
 import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
 import { LiveEffects } from './live-fx.js';
+import { VIDEO_HAND2 } from '../core/scripts/video-hand2.js';
 import { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
 import { Gate, sleep } from './scheduler.js';
 
@@ -527,12 +528,18 @@ export class Session {
    * @private @param {import('../core/contracts.js').Observation} observation @param {UiState} ui @returns {Frame}
    */
   introFrame(observation, ui) {
-    const T = INTRO_TIMING;
-    const rel = T.infoAt + (this.fxNow() - /** @type {{at:number}} */ (this.introFx).at);
-    const dealt = T.dealRounds.filter((at) => rel >= at).length;
+    const T = this.introTiming();
+    const rel = T.start + (this.fxNow() - /** @type {{at:number}} */ (this.introFx).at);
+    const dealt = T.dealRounds.filter((/** @type {number} */ at) => rel >= at).length;
     const counter = rel >= T.counterAt ? Math.min(1, (rel - T.counterAt) / T.counterSeconds) : null;
     ui.fx = true;
-    ui.intro = { kind: 'seatDraw', stage: rel < T.infoEnd ? 'info' : 'deal', rel, dealt, counter, status: 'current' };
+    if (T.kind === 'dice') {
+      // 第二局起照影片：空桌、玩家資訊、骰盤與三顆骰子落下、牌牆從骰盤那一端長出來、四輪配牌
+      ui.introSpec = { ...T, panelDealer: observation.dealer };
+      ui.intro = { kind: 'dice', stage: rel < T.infoIn ? 'empty' : rel < T.infoGone ? 'info' : dealt === 0 ? 'dice' : 'deal', rel, dealt, counter, status: 'current' };
+    } else {
+      ui.intro = { kind: 'seatDraw', stage: rel < T.infoEnd ? 'info' : 'deal', rel, dealt, counter, status: 'current' };
+    }
     ui.statusPlayers = this.statusPlayersOf(observation);
     const n = 4 * dealt;
     const obs = {
@@ -558,6 +565,18 @@ export class Session {
       if (left <= 0) return;
       await sleep(this.clock, Math.max(5, Math.min(50, (left * 1000) / this.speed)), signal);
     }
+  }
+
+  /**
+   * 這一局開場的時間：一將的第一局照影片第一局（玩家資訊、四輪配牌），之後照影片第二局的擲骰開場
+   * （骰子落點與時間沿用第二局量的，點數是這一局真的開門骰子）。start 是開場從哪一秒起播（rel）。
+   * @private @returns {Record<string, any>}
+   */
+  introTiming() {
+    const first = !this.match || this.match.handNumber <= 1;
+    if (first) return { ...INTRO_TIMING, start: INTRO_TIMING.infoAt };
+    const T = { ...INTRO_TIMING, ...VIDEO_HAND2.intro };
+    return { ...T, start: T.infoIn - 0.1 };
   }
 
   /**
@@ -753,7 +772,8 @@ export class Session {
         this.introFx = { at: this.fxNow() };
         try {
           this.refresh();
-          await this.fxWait(this.introFx.at, INTRO_TIMING.sortAt - INTRO_TIMING.infoAt, signal);
+          const T = this.introTiming();
+          await this.fxWait(this.introFx.at, T.sortAt - T.start, signal);
         } finally {
           this.introFx = null;
         }
