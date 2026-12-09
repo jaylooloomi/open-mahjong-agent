@@ -404,6 +404,24 @@ export function bandInOffset(age, turn, frames) {
   const end = frames !== undefined ? frames / 59.711 : turn ? T.bandInTurn : T.bandIn;
   return T.bandInFrom * (1 - clamp01((age - T.bandInHold) / (end - T.bandInHold)));
 }
+/**
+ * 全開看牌時剩下的牌牆：依座位、每家 18 墩的 [上層, 下層] 牌 id（摸掉的是 null）；牌牆資料不齊時回傳 null。
+ * 牌牆第 i 張偶數在上層。兩頭只剩一張的那墩都是下層（從哪一頭拿都先拿上面那張）：
+ * 牌頭那墩剩的本來就是奇數號；牌尾補牌在引擎裡先拿奇數號，剩下的偶數號照影片（第五局下家牌牆外側那一欄）畫成下層。
+ * @param {import('../core/contracts.js').WallView & {breakSeat?:number|null, breakStack?:number|null}} w
+ * @param {ArrayLike<number>} tiles 牌牆上每個位置的牌 id
+ * @returns {Array<Array<[number|null, number|null]>>|null}
+ */
+export function revealWallOf(w, tiles) {
+  if (!w || w.head == null || w.tail == null || w.breakSeat == null || w.breakStack == null) return null;
+  return wallStacks(/** @type {any} */ (w)).map((side) => side.map((st) => {
+    /** @type {[number|null, number|null]} */
+    const pair = [null, null];
+    for (const x of st.tiles) pair[st.tiles.length === 1 && x.wallIndex + 1 >= w.tail ? 1 : x.wallIndex % 2] = tiles[x.wallIndex];
+    return pair;
+  }));
+}
+
 /** 會出大字的事件：吃碰槓聽是金字（聽是藍字），補花是粉紅字 */
 const CALLOUT_EVENTS = new Set(['pong', 'chow', 'kong', 'concealedKong', 'addedKong', 'ready', 'flower']);
 /**
@@ -558,15 +576,7 @@ export class ReplayModel {
     }
     const w = this.snapshots[this.snapshots.length - 1].obs.wall;
     if (w && w.head != null && w.tail != null && w.breakSeat != null && w.breakStack != null) {
-      const tiles = hand.wall.tiles;
-      // 牌牆第 i 張偶數在上層。兩頭只剩一張的那墩都是下層（從哪一頭拿都先拿上面那張）：
-      // 牌頭那墩剩的本來就是奇數號；牌尾補牌在引擎裡先拿奇數號，剩下的偶數號照影片（第五局下家牌牆外側那一欄）畫成下層
-      this.revealWall = wallStacks(/** @type {Required<typeof w>} */ (w)).map((side) => side.map((st) => {
-        /** @type {[number|null, number|null]} */
-        const pair = [null, null];
-        for (const x of st.tiles) pair[st.tiles.length === 1 && x.wallIndex + 1 >= w.tail ? 1 : x.wallIndex % 2] = tiles[x.wallIndex];
-        return pair;
-      }));
+      this.revealWall = revealWallOf(w, hand.wall.tiles);
     }
   }
 

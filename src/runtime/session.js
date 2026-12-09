@@ -11,7 +11,7 @@
 import { CHAT_PHRASES } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
 import { LiveEffects } from './live-fx.js';
-import { WIN_STAGES, winPhase, winStageStart } from './replay.js';
+import { WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
 import { Gate, sleep } from './scheduler.js';
 
 /** 別家吃碰槓聽時在頭像旁冒出的喊聲 */
@@ -19,6 +19,8 @@ const CALLOUTS = Object.freeze({ chow: '吃！', pong: '碰！', kong: '槓！',
 /** 對話框停留時間（毫秒） */
 const CHAT_BUBBLE_MS = 2600;
 const CALLOUT_MS = 1500;
+/** 影片特效開著時，結算面板收起後全開看牌停留的秒數 */
+const REVEAL_SECONDS = 4;
 
 /** @typedef {import('../core/contracts.js').Action} Action */
 /** @typedef {import('../core/contracts.js').DecisionRequest} DecisionRequest */
@@ -204,6 +206,8 @@ export class Session {
      * @type {{kind:'tsumo'|'ron', at:number, stages:import('./replay.js').WinStages, starts:Record<string, number>}|null}
      */
     this.winFx = null;
+    /** @type {{at:number, wall:Array<Array<[number|null, number|null]>>|null}|null} 結算後的全開看牌 */
+    this.revealFx = null;
 
     /** @type {Mode} */
     this.mode = config.mode;
@@ -516,7 +520,9 @@ export class Session {
       const age = this.fxNow() - w.at;
       let phase = winPhase(age, w.stages);
       // 結算面板等你按（或倒數）的時候一直停在結算這一段
-      if (phase.stage === 'reveal' || (this.settlement && phase.stage !== 'settlement')) phase = { stage: 'settlement', stageAge: Math.max(0, age - w.starts.settlement) };
+      if (this.revealFx) phase = { stage: 'reveal', stageAge: this.fxNow() - this.revealFx.at };
+      else if (phase.stage === 'reveal' || (this.settlement && phase.stage !== 'settlement')) phase = { stage: 'settlement', stageAge: Math.max(0, age - w.starts.settlement) };
+      if (this.revealFx?.wall) ui.revealWall = this.revealFx.wall;
       ui.winSequence = { kind: w.kind, age, stage: phase.stage, stageAge: phase.stageAge, starts: w.starts };
     }
     return { observation, ui };
@@ -674,11 +680,20 @@ export class Session {
     // 跟影片一樣打完：結尾照影片播（胡牌過場、結算、全開看牌），不再跳一般的結算面板
     const followed = this.guide?.done === true && this.guideHand === hand;
     if (followed && (await this.guideScene('ending', signal))) return;
-    if (result.type === 'win' && this.videoFxOn() && this.scheduler.realtime) await this.winScene(result, signal);
+    const scene = result.type === 'win' && this.videoFxOn() && this.scheduler.realtime;
+    if (scene) await this.winScene(result, signal);
     try {
       await this.settle(result, signal);
+      // 結算面板收起後照影片全開看牌一會兒（四家的牌、剩下的牌牆）
+      if (scene && this.winFx && this.videoFxOn()) {
+        this.revealFx = { at: this.fxNow(), wall: revealWallOf(match.observe(this.config.viewer).wall, hand.wall.tiles) };
+        await this.flush(match, signal);
+        await this.pace('claim', signal, REVEAL_SECONDS * 1000);
+        await this.gate.wait(signal); // 暫停時停在全開看牌
+      }
     } finally {
       this.winFx = null;
+      this.revealFx = null;
     }
   }
 
@@ -695,6 +710,7 @@ export class Session {
     this.winFx = { kind, at: this.fxNow(), stages, starts };
     this.refresh();
     await this.pace('claim', signal, starts.settlement * 1000);
+    await this.gate.wait(signal); // 暫停時停在過場
   }
 
   /**
