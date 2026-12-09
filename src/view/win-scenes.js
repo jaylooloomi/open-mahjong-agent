@@ -1429,3 +1429,55 @@ export function revealOverlay(b) {
     b.text(spot.x + 15, spot.y + 16, '莊', { size: 21, weight: 'bold', align: 'center', family: 'ui', color: '#ffe14a' });
   }
 }
+
+/**
+ * 流局字樣的位置與時間（量自參考影片第十局 1149.78–1153.2 秒）：桌面 0.1 秒內變暗，
+ * 正中偏左一團藍色浪花托著金色「流局」大字（字的中心約 (524, 362)、字高約 80），
+ * 浪花 1 秒內往外捲開，3.4 秒後換成全開看牌。浪花的形狀是本沙盒自己畫的（幾道弧線與漩渦），只對齊位置與大小。
+ */
+export const DRAW_LAYOUT = Object.freeze({
+  cx: 524, cy: 362, size: 78, dim: 0.5, dimIn: 0.1, textIn: 0.15, waveOpen: 1.0, seconds: 3.4,
+  /** 浪花的範圍（左緣、右緣、上緣、下緣） */
+  wave: Object.freeze({ left: 320, right: 760, top: 236, bottom: 452 }),
+});
+
+/**
+ * 流局：桌面變暗、浪花與金色「流局」大字（b.ui.drawSequence.age：流局後幾秒）；左上三顆看牌鈕同結算畫面。
+ * @param {Builder} b
+ */
+export function drawOverlay(b) {
+  const seq = /** @type {{age:number}|null|undefined} */ (b.ui.drawSequence);
+  if (!seq) return;
+  const D = DRAW_LAYOUT;
+  const age = Math.max(0, seq.age);
+  dim(b, D.dim * clamp01(age / D.dimIn));
+  ['清單看牌', '牌桌看牌', '全開看牌'].forEach((label, i) => {
+    const x = 14 + i * 106;
+    b.push({ type: 'roundRect', x, y: 12, w: 96, h: 38, r: 6, fill: goldButton(12, 50), stroke: '#fff3c4', lineWidth: 1.2, gt: { type: 'button', label, area: 'draw', seat: null, index: i, enabled: false } });
+    b.text(x + 48, 32, label, { size: 19, weight: 'bold', align: 'center', color: '#5a3200' });
+  });
+  // 浪花：從字的中心往外捲開（幾道藍色弧線，外圈淡、內圈亮，右上一個漩渦）
+  const open = 1 - (1 - clamp01(age / D.waveOpen)) ** 3;
+  const W = D.wave;
+  const rx = ((W.right - W.left) / 2) * (0.55 + 0.45 * open);
+  const ry = ((W.bottom - W.top) / 2) * (0.55 + 0.45 * open);
+  const wcx = (W.left + W.right) / 2;
+  const wcy = (W.top + W.bottom) / 2;
+  b.push({ type: 'ellipse', cx: wcx, cy: wcy + 18, rx: rx * 0.92, ry: ry * 0.42, fill: 'rgba(40,120,210,0.55)', gt: { type: 'draw', label: '流局', area: 'draw', seat: null, index: 0 } });
+  b.push({ type: 'ellipse', cx: wcx - 10, cy: wcy + 10, rx: rx * 0.72, ry: ry * 0.34, fill: 'rgba(70,160,235,0.75)' });
+  for (let k = 0; k < 4; k++) {
+    const r = ry * (0.35 + 0.16 * k);
+    b.push({ type: 'arc', cx: wcx + rx * 0.42, cy: wcy - ry * 0.18, r, start: Math.PI * (1.05 + 0.1 * k), end: Math.PI * (1.05 + 0.1 * k) + Math.PI * 1.2 * open, stroke: k % 2 ? 'rgba(235,248,255,0.9)' : 'rgba(30,110,200,0.95)', lineWidth: 9 - k });
+  }
+  // 漩渦
+  const sx = wcx + rx * 0.62;
+  const sy = wcy - ry * 0.55;
+  for (let k = 0; k < 3; k++) {
+    b.push({ type: 'arc', cx: sx, cy: sy, r: 10 + 9 * k, start: 0, end: Math.PI * (1.2 + 0.4 * k) * open, stroke: k === 1 ? 'rgba(240,250,255,0.95)' : 'rgba(40,130,215,0.95)', lineWidth: 6 });
+  }
+  // 金色大字：0.15 秒內從 1.3 倍縮到原大並淡入
+  const u = clamp01(age / D.textIn);
+  const size = D.size * (1.3 - 0.3 * u);
+  const gold = { kind: 'linear', x0: 0, y0: D.cy - size / 2, x1: 0, y1: D.cy + size / 2, stops: [[0, '#fff6b0'], [0.5, '#ffd23a'], [1, '#e08a00']] };
+  b.text(D.cx, D.cy, '流局', { size, weight: 900, align: 'center', family: 'tile', color: /** @type {any} */ (gold), stroke: '#1b4f9a', strokeWidth: 7, alpha: u });
+}

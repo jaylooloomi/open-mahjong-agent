@@ -4904,6 +4904,7 @@ const CHAT_STICKERS = Object.freeze([
  * @property {{alpha:number}|null} [statusPanel]  牌局中途按「戰況」打開的四家資料面板（alpha：淡入淡出的不透明度）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {Array<Record<string, unknown>>} [statusPlayers]  一般牌局（影片特效）戰況面板的四家資料（名字、幣、分、胡牌次數）
+ * @property {{age:number}|null} [drawSequence]  流局（影片特效）：桌面變暗、浪花與「流局」大字，age 是流局後幾秒
  * @property {boolean} [fx]  一般牌局照影片畫打牌特效（runtime/live-fx.js 給；跟重播一樣不標牌河的「聽」、畫聽牌圓章）
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
@@ -12199,6 +12200,8 @@ const CHAT_BUBBLE_MS = 2600;
 const CALLOUT_MS = 1500;
 /** 影片特效開著時，結算面板收起後全開看牌停留的秒數 */
 const REVEAL_SECONDS = 4;
+/** 流局字樣停留的秒數（影片 1149.78–1153.2） */
+const DRAW_SECONDS = 3.4;
 /** 全開看牌最後淡成空桌的秒數 */
 const CLEAR_SECONDS = 0.8;
 
@@ -12388,6 +12391,8 @@ class Session {
     this.winFx = null;
     /** @type {{tile:number, x:number, y:number}|null} 你正用滑鼠拖著的牌（邏輯座標） */
     this.dragging = null;
+    /** @type {{at:number}|null} 流局（影片特效）：「流局」字樣出現的時間 */
+    this.drawFx = null;
     /** @type {{at:number}|null} 開場（影片特效）：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入 */
     this.introFx = null;
     /** @type {{at:number, wall:Array<Array<[number|null, number|null]>>|null}|null} 結算後的全開看牌 */
@@ -12763,7 +12768,7 @@ class Session {
    */
   fxMoving() {
     if (!this.videoFxOn() || this.gate.paused || !this.match?.hand) return false;
-    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null;
+    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null || this.drawFx != null;
   }
 
   /** 目前這一格畫面資料；尚未開局時為 null @returns {Frame|null} */
@@ -12781,6 +12786,7 @@ class Session {
       ui.handMotion = { lifted: d.tile, spread: 1 };
       ui.drag = { tile: d.tile, move: 1, to: [d.x, d.y], lift: d.y, liftX: d.x };
     } else this.dragging = null;
+    if (this.drawFx && this.videoFxOn()) ui.drawSequence = { age: this.fxNow() - this.drawFx.at };
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
     if (this.videoFxOn() && this.panels.scoreboard) {
       ui.statusPanel = { alpha: 1 };
@@ -12965,6 +12971,25 @@ class Session {
     // 跟影片一樣打完：結尾照影片播（胡牌過場、結算、全開看牌），不再跳一般的結算面板
     const followed = this.guide?.done === true && this.guideHand === hand;
     if (followed && (await this.guideScene('ending', signal))) return;
+    // 流局（影片特效）：桌面變暗、浪花與「流局」大字，之後全開看牌，不跳一般的流局面板
+    if (result.type !== 'win' && this.videoFxOn() && this.scheduler.realtime) {
+      try {
+        this.drawFx = { at: this.fxNow() };
+        this.refresh();
+        await this.fxWait(this.drawFx.at, DRAW_SECONDS, signal);
+        this.drawFx = null;
+        const stages = WIN_STAGES.ron;
+        this.winFx = { kind: 'ron', at: this.fxNow(), stages, starts: { reveal: 0 } };
+        this.revealFx = { at: this.fxNow(), wall: revealWallOf(match.observe(this.config.viewer).wall, hand.wall.tiles) };
+        this.refresh();
+        await this.fxWait(this.revealFx.at, REVEAL_SECONDS, signal);
+      } finally {
+        this.drawFx = null;
+        this.winFx = null;
+        this.revealFx = null;
+      }
+      return;
+    }
     const scene = result.type === 'win' && this.videoFxOn() && this.scheduler.realtime;
     if (scene) await this.winScene(result, signal);
     try {
@@ -17023,7 +17048,7 @@ const L = __require("src/view/layout.js");
 const { SEAT_LOOKS, THEME } = __require("src/view/theme.js");
 const { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, statusPanel, wallStacksShown } = __require("src/view/intro-scenes.js");
 const { stickerColumn } = __require("src/view/stickers.js");
-const { redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } = __require("src/view/win-scenes.js");
+const { drawOverlay, redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } = __require("src/view/win-scenes.js");
 
 /** @typedef {import('../core/contracts.js').Frame} Frame */
 /** @typedef {import('../core/contracts.js').Observation} Observation */
@@ -17321,6 +17346,7 @@ class SceneBuilder {
     const scale = (/** @type {number} */ from, /** @type {number} */ k) => {
       for (const it of this.items.slice(from)) it.alpha = Math.round((it.alpha ?? 1) * k * 1000) / 1000;
     };
+    drawOverlay(this);
     if (this.ui.winSequence?.stage === 'reveal') {
       const from = this.items.length;
       revealOverlay(this);
@@ -20622,6 +20648,8 @@ Object.defineProperties(exports, {
   "redSettlement": { enumerable: true, get: () => redSettlement },
   "REVEAL_LAYOUT": { enumerable: true, get: () => REVEAL_LAYOUT },
   "revealOverlay": { enumerable: true, get: () => revealOverlay },
+  "DRAW_LAYOUT": { enumerable: true, get: () => DRAW_LAYOUT },
+  "drawOverlay": { enumerable: true, get: () => drawOverlay },
 });
 // @ts-check
 /**
@@ -22053,6 +22081,58 @@ function revealOverlay(b) {
     // 粗黑體（第一、三局影片），不是牌面的楷書
     b.text(spot.x + 15, spot.y + 16, '莊', { size: 21, weight: 'bold', align: 'center', family: 'ui', color: '#ffe14a' });
   }
+}
+
+/**
+ * 流局字樣的位置與時間（量自參考影片第十局 1149.78–1153.2 秒）：桌面 0.1 秒內變暗，
+ * 正中偏左一團藍色浪花托著金色「流局」大字（字的中心約 (524, 362)、字高約 80），
+ * 浪花 1 秒內往外捲開，3.4 秒後換成全開看牌。浪花的形狀是本沙盒自己畫的（幾道弧線與漩渦），只對齊位置與大小。
+ */
+const DRAW_LAYOUT = Object.freeze({
+  cx: 524, cy: 362, size: 78, dim: 0.5, dimIn: 0.1, textIn: 0.15, waveOpen: 1.0, seconds: 3.4,
+  /** 浪花的範圍（左緣、右緣、上緣、下緣） */
+  wave: Object.freeze({ left: 320, right: 760, top: 236, bottom: 452 }),
+});
+
+/**
+ * 流局：桌面變暗、浪花與金色「流局」大字（b.ui.drawSequence.age：流局後幾秒）；左上三顆看牌鈕同結算畫面。
+ * @param {Builder} b
+ */
+function drawOverlay(b) {
+  const seq = /** @type {{age:number}|null|undefined} */ (b.ui.drawSequence);
+  if (!seq) return;
+  const D = DRAW_LAYOUT;
+  const age = Math.max(0, seq.age);
+  dim(b, D.dim * clamp01(age / D.dimIn));
+  ['清單看牌', '牌桌看牌', '全開看牌'].forEach((label, i) => {
+    const x = 14 + i * 106;
+    b.push({ type: 'roundRect', x, y: 12, w: 96, h: 38, r: 6, fill: goldButton(12, 50), stroke: '#fff3c4', lineWidth: 1.2, gt: { type: 'button', label, area: 'draw', seat: null, index: i, enabled: false } });
+    b.text(x + 48, 32, label, { size: 19, weight: 'bold', align: 'center', color: '#5a3200' });
+  });
+  // 浪花：從字的中心往外捲開（幾道藍色弧線，外圈淡、內圈亮，右上一個漩渦）
+  const open = 1 - (1 - clamp01(age / D.waveOpen)) ** 3;
+  const W = D.wave;
+  const rx = ((W.right - W.left) / 2) * (0.55 + 0.45 * open);
+  const ry = ((W.bottom - W.top) / 2) * (0.55 + 0.45 * open);
+  const wcx = (W.left + W.right) / 2;
+  const wcy = (W.top + W.bottom) / 2;
+  b.push({ type: 'ellipse', cx: wcx, cy: wcy + 18, rx: rx * 0.92, ry: ry * 0.42, fill: 'rgba(40,120,210,0.55)', gt: { type: 'draw', label: '流局', area: 'draw', seat: null, index: 0 } });
+  b.push({ type: 'ellipse', cx: wcx - 10, cy: wcy + 10, rx: rx * 0.72, ry: ry * 0.34, fill: 'rgba(70,160,235,0.75)' });
+  for (let k = 0; k < 4; k++) {
+    const r = ry * (0.35 + 0.16 * k);
+    b.push({ type: 'arc', cx: wcx + rx * 0.42, cy: wcy - ry * 0.18, r, start: Math.PI * (1.05 + 0.1 * k), end: Math.PI * (1.05 + 0.1 * k) + Math.PI * 1.2 * open, stroke: k % 2 ? 'rgba(235,248,255,0.9)' : 'rgba(30,110,200,0.95)', lineWidth: 9 - k });
+  }
+  // 漩渦
+  const sx = wcx + rx * 0.62;
+  const sy = wcy - ry * 0.55;
+  for (let k = 0; k < 3; k++) {
+    b.push({ type: 'arc', cx: sx, cy: sy, r: 10 + 9 * k, start: 0, end: Math.PI * (1.2 + 0.4 * k) * open, stroke: k === 1 ? 'rgba(240,250,255,0.95)' : 'rgba(40,130,215,0.95)', lineWidth: 6 });
+  }
+  // 金色大字：0.15 秒內從 1.3 倍縮到原大並淡入
+  const u = clamp01(age / D.textIn);
+  const size = D.size * (1.3 - 0.3 * u);
+  const gold = { kind: 'linear', x0: 0, y0: D.cy - size / 2, x1: 0, y1: D.cy + size / 2, stops: [[0, '#fff6b0'], [0.5, '#ffd23a'], [1, '#e08a00']] };
+  b.text(D.cx, D.cy, '流局', { size, weight: 900, align: 'center', family: 'tile', color: /** @type {any} */ (gold), stroke: '#1b4f9a', strokeWidth: 7, alpha: u });
 }
 
 });

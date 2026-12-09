@@ -1,0 +1,31 @@
+// @ts-check
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ReplayModel } from '../../src/runtime/replay.js';
+import { VIDEO_HAND1 } from '../../src/core/scripts/video-hand1.js';
+import { buildScene } from '../../src/view/scene.js';
+import { DRAW_LAYOUT } from '../../src/view/win-scenes.js';
+
+const model = new ReplayModel(VIDEO_HAND1);
+/** @param {number|null} age */
+const sceneWith = (age) => {
+  const frame = model.frameAt(60);
+  return buildScene({ ...frame, ui: { ...frame.ui, drawSequence: age == null ? null : { age } } });
+};
+
+test('流局：桌面變暗、浪花與金色「流局」大字在量到的位置，左上三顆看牌鈕', () => {
+  const items = sceneWith(1.5).items;
+  const word = items.find((i) => i.type === 'text' && i.text === '流局');
+  assert.ok(word);
+  assert.equal(word.x, DRAW_LAYOUT.cx);
+  assert.equal(word.y, DRAW_LAYOUT.cy);
+  assert.equal(word.alpha ?? 1, 1);
+  assert.ok(items.some((i) => i.gt?.area === 'draw' && i.gt.type === 'draw'));
+  assert.deepEqual(items.filter((i) => i.gt?.area === 'draw' && i.gt.type === 'button').map((i) => i.gt.label), ['清單看牌', '牌桌看牌', '全開看牌']);
+});
+
+test('流局字樣 0.15 秒內淡入；沒有流局時不畫', () => {
+  const early = sceneWith(0.05).items.find((i) => i.type === 'text' && i.text === '流局');
+  assert.ok(early && (early.alpha ?? 1) < 0.5);
+  assert.equal(sceneWith(null).items.some((i) => i.gt?.area === 'draw'), false);
+});

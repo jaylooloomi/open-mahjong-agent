@@ -15,7 +15,7 @@ import * as L from './layout.js';
 import { SEAT_LOOKS, THEME } from './theme.js';
 import { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, statusPanel, wallStacksShown } from './intro-scenes.js';
 import { stickerColumn } from './stickers.js';
-import { redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } from './win-scenes.js';
+import { drawOverlay, redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } from './win-scenes.js';
 
 /** @typedef {import('../core/contracts.js').Frame} Frame */
 /** @typedef {import('../core/contracts.js').Observation} Observation */
@@ -313,6 +313,7 @@ class SceneBuilder {
     const scale = (/** @type {number} */ from, /** @type {number} */ k) => {
       for (const it of this.items.slice(from)) it.alpha = Math.round((it.alpha ?? 1) * k * 1000) / 1000;
     };
+    drawOverlay(this);
     if (this.ui.winSequence?.stage === 'reveal') {
       const from = this.items.length;
       revealOverlay(this);
