@@ -517,6 +517,16 @@ export class Session {
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();
     if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
+    // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
+    if (this.videoFxOn() && this.panels.scoreboard) {
+      const m = /** @type {any} */ (observation.match ?? {});
+      ui.statusPanel = { alpha: 1 };
+      ui.statusPlayers = [0, 1, 2, 3].map((seat) => ({
+        name: observation.seats[seat]?.name ?? `座位${seat}`, level: 1,
+        coins: Number(m.startingChips ?? 0) + Number(m.scores?.[seat] ?? 0), score: Number(m.scores?.[seat] ?? 0), rating: 0,
+        wins: this.stats.wins[seat],
+      }));
+    }
     if (this.winFx && this.videoFxOn()) {
       const w = this.winFx;
       const age = this.fxNow() - w.at;
