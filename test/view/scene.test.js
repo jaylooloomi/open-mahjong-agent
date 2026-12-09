@@ -192,7 +192,8 @@ test('吃的組合取代五顆按鈕放在動作列，不蓋到自己的倒數',
     assert.deepEqual(hitTest(scene, x + w / 2, y + h / 2)?.kind, 'variant');
     assert.ok(x + w <= L.ACTION_BAR.cancel.cx - L.ACTION_BAR.cancel.w / 2, '組合蓋到取消');
   }
-  const claimKind = frame.observation.request?.tile != null ? scene.items.filter((it) => it.gt?.area === 'variant' && it.outline === 'latest') : [];
+  // 參考影片第七局：被吃的那張在每一框裡都是暗灰的
+  const claimKind = frame.observation.request?.tile != null ? scene.items.filter((it) => it.gt?.area === 'variant' && it.tint) : [];
   assert.equal(claimKind.length, 3);
 });
 

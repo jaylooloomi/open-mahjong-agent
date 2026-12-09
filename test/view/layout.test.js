@@ -279,3 +279,10 @@ test('上方那家的所在地標籤在右上剩餘張數正下方（量自影�
     assert.ok(spot.plate.y >= L.TOP_BAR.height || spot.plate.x + spot.plate.w <= counter.x, '名牌不進頂列');
   }
 });
+
+test('對家牌河一排 10 張：第 11 張換到第二排最右（影片第七局 724.6 秒的北風在 x 721、y 277）', () => {
+  const pos = L.riverPositions(L.POSITION.TOP, 12);
+  assert.deepEqual([pos[9].x, pos[9].y, pos[9].row], [397, 237, 0]);
+  assert.deepEqual([pos[10].x, pos[10].y, pos[10].row], [721, 277, 1]);
+  assert.deepEqual([pos[11].x, pos[11].y], [685, 277]);
+});

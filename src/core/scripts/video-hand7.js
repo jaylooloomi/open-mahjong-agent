@@ -178,7 +178,7 @@ export const VIDEO_HAND7 = Object.freeze({
     [657.132, 2, 'discard', '5m'],
     [657.567, 3, 'draw', '3m'],
     [658.890, 3, 'discard', '3m'],
-    [661.587, 0, 'chow', '1m', { press: 661.352 }],
+    [661.587, 0, 'chow', '1m', { press: 39409 / 59.711, choose: 39412 / 59.711, chosen: 39443 / 59.711 }],
     [664.601, 0, 'discard', '8p'],
     [664.970, 1, 'draw', 'E'],
     [666.058, 1, 'discard', 'E'],

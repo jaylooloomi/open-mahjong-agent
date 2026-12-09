@@ -60,3 +60,19 @@ test('你放槍：結算面板上你的戰力從 558 數到 549（-9）；全開
   assert.ok(at(44440).ui.revealWall, '第 44430 格起全開看牌');
   assert.equal(model.end, 751.486);
 });
+
+test('選吃法：第 39409 格按吃，第 39412 格三個吃法框取代圓鈕（被吃的三萬暗灰），第 39443 格點一二三那框先暗、5 格後三框都暗，第 39504 格吃進來', () => {
+  assert.equal(at(39411).ui.promptMode, 'main');
+  assert.equal(at(39411).ui.pressed, 'chow');
+  const open = at(39412).ui;
+  assert.equal(open.promptMode, 'variants');
+  assert.deepEqual(open.variants.map((v) => v.kinds.length), [3, 3, 3]);
+  assert.equal(open.variantChosen, undefined);
+  const gt = truth(39430);
+  const boxes = gt.filter((g) => g.type === 'button' && g.area === 'variants');
+  assert.deepEqual(boxes.map((g) => g.bounds.map(Math.round)), [[235, 452, 181, 76], [485, 452, 181, 76], [735, 452, 181, 76]]);
+  assert.deepEqual(gt.filter((g) => g.type === 'button' && g.area === 'actionBar').map((g) => g.label), ['取消']);
+  assert.deepEqual(at(39443).ui.variantChosen?.index, 0);
+  assert.equal(at(39503).ui.promptMode, 'variants');
+  assert.notEqual(at(39504).ui.promptMode, 'variants');
+});
