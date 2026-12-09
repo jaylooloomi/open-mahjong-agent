@@ -262,6 +262,7 @@ export const CHAT_STICKERS = Object.freeze([
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {Array<Record<string, unknown>>} [statusPlayers]  一般牌局（影片特效）戰況面板的四家資料（名字、幣、分、胡牌次數）
  * @property {{age:number}|null} [drawSequence]  流局（影片特效）：桌面變暗、浪花與「流局」大字，age 是流局後幾秒
+ * @property {Record<string, any>} [introSpec]  一般牌局（影片特效）開場的時間與位置覆寫（擲骰開場）
  * @property {boolean} [fx]  一般牌局照影片畫打牌特效（runtime/live-fx.js 給；跟重播一樣不標牌河的「聽」、畫聽牌圓章）
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
