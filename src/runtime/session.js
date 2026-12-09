@@ -8,7 +8,7 @@
  *   headless：不繪製 + 全速 + 人類座位由電腦代打
  * 牌局本身（Match、HandEngine）在切換前後是同一個物件，不會重開。
  */
-import { CHAT_PHRASES } from '../core/contracts.js';
+import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
 import { LiveEffects } from './live-fx.js';
 import { WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
@@ -376,6 +376,14 @@ export class Session {
         this.chatOpen = !this.chatOpen;
         this.refresh();
         return;
+      case 'chatSticker': {
+        this.chatOpen = false;
+        const st = CHAT_STICKERS[hit.index];
+        const seat = this.config.humanSeat ?? this.config.viewer;
+        if (st && seat != null && seat >= 0) this.fx.send(seat, st.kinds.slice(), this.fxNow());
+        this.refresh();
+        return;
+      }
       case 'chatPhrase': {
         this.chatOpen = false;
         const text = CHAT_PHRASES[hit.index];
