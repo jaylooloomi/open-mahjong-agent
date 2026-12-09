@@ -12,10 +12,10 @@ import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { LABELS, NAMES, WIND_NAMES, kindOf } from '../core/tiles.js';
 import { wallStacks } from '../core/wall.js';
 import * as L from './layout.js';
-import { SEAT_LOOKS, THEME } from './theme.js';
+import { THEME, lookOf } from './theme.js';
 import { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, statusPanel, wallStacksShown } from './intro-scenes.js';
 import { stickerColumn } from './stickers.js';
-import { matchEndOverlay } from './match-end-scenes.js';
+import { matchEndOverlay, opponentCardOverlay } from './match-end-scenes.js';
 import { drawOverlay, redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } from './win-scenes.js';
 
 /** @typedef {import('../core/contracts.js').Frame} Frame */
@@ -333,6 +333,7 @@ class SceneBuilder {
     if (this.ui.showSettings) this.settingsPanel();
     // 一將結束（影片特效）：總結算、等待配桌、配桌，蓋在最上面
     matchEndOverlay(this);
+    opponentCardOverlay(this);
   }
 
   // ── 基本工具 ──────────────────────────────────────────────────────
@@ -588,7 +589,7 @@ class SceneBuilder {
       const seat = draw ? this.obs.seats[draw[position]] : this.seatAt(position);
       const spot = L.SEAT_SPOTS[position];
       if (!seat || !spot) continue;
-      const look = SEAT_LOOKS[seat.seat] ?? SEAT_LOOKS[0];
+      const look = lookOf(this.ui, seat.seat);
       const a = spot.avatar;
       const result = this.obs.result;
       const mood = result?.type === 'win' && (this.ui.clear ?? 0) < 1 ? (result.winner === seat.seat ? 'happy' : result.loser === seat.seat ? 'sad' : 'normal') : 'normal';
@@ -629,7 +630,7 @@ class SceneBuilder {
       const seat = this.seatAt(position);
       const spot = L.SEAT_SPOTS[position];
       if (!seat || !spot) continue;
-      const look = SEAT_LOOKS[seat.seat] ?? SEAT_LOOKS[0];
+      const look = lookOf(this.ui, seat.seat);
       const active = this.active === seat.seat;
       // 所在地（右邊那家 978..1073 × 330..355；上方那家在剩餘張數下 745..840 × 56..81）；重播照劇本玩家的所在地，沒寫就不顯示
       const video = videoLookOf(this.ui);

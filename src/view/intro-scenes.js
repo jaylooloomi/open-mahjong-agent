@@ -12,7 +12,7 @@
  */
 import { WIND_NAMES } from '../core/tiles.js';
 import * as L from './layout.js';
-import { SEAT_LOOKS } from './theme.js';
+import { lookOf } from './theme.js';
 
 /** @typedef {import('./win-scenes.js').Builder} Builder */
 
@@ -362,7 +362,7 @@ function playerPanel(b, alpha, players, gt, rowTags) {
       gt: { type: 'infoRow', label: String(p.name ?? ''), area: gt.area, seat, index: row },
     });
     // 頭像（粉紅框）、等級、相對位置
-    const look = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
+    const look = lookOf(b.ui, seat);
     b.push({ type: 'roundRect', x: 155, y: y + 14, w: 88, h: 88, r: 9, fill: '#fff3f8' });
     b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: 199, cy: y + 56, r: 36, mood: 'normal', active: false, facing: 0 });
     b.push({ type: 'roundRect', x: 155, y: y + 14, w: 88, h: 88, r: 9, fill: 'rgba(0,0,0,0)', stroke: '#ff8cc0', lineWidth: 4 });
