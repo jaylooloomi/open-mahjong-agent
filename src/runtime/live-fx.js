@@ -8,6 +8,7 @@
  *   - 聽牌圓章：各家宣告後的彈出與跳動
  *   - 別家的出牌倒數圓盤（從摸牌或吃碰那一刻起算）與每秒收放的箭頭
  *   - 你的提示列（吃碰槓聽胡）從右邊滑進來
+ *   - 聽牌之後你摸到的牌由一隻手拿著（摸到胡牌帶金光）
  * 時間常數全部沿用 REPLAY_TIMING，畫法在 view/scene.js（跟重播同一套）。
  */
 import { REPLAY_TIMING, arrowBobAt, bandInOffset, flyInAt, flyOutAt } from './replay.js';
@@ -143,6 +144,12 @@ export class LiveEffects {
       if (offset > 0) ui.promptOffset = offset;
     } else {
       this.prompt = null;
+    }
+
+    // 聽牌之後你摸牌：一隻手拿著摸到的那張（自動打出或你按自摸之前）
+    const me = observation.seats?.[viewer];
+    if (playing && req && req.seat === viewer && req.kind === 'turn' && me?.ready?.declared && me.drawn != null && this.turn?.seat === viewer) {
+      ui.autoDraw = { tile: me.drawn, age: t - this.turn.at, win: req.options.some((o) => o.type === 'tsumo') };
     }
 
     // 聽牌圓章

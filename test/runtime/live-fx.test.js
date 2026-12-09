@@ -90,3 +90,19 @@ test('你的提示列：新的一次請求從右邊滑進來，到位後不再�
   fx.apply(done, 5.5, { viewer: 0, observation: o });
   assert.equal(done.promptOffset, undefined);
 });
+
+test('聽牌之後你摸到的牌由一隻手拿著，摸到胡牌標 win', () => {
+  const fx = new LiveEffects();
+  fx.observe([{ seq: 1, type: 'draw', seat: 0 }], 3, 'play');
+  /** @type {any} */
+  const o = { phase: 'play', wall: { remaining: 50 }, request: { seat: 0, kind: 'turn', tile: null, options: [{ type: 'tsumo' }] }, seats: [{ ready: { declared: true }, drawn: 77 }] };
+  const u = /** @type {any} */ ({ promptMode: 'main' });
+  fx.apply(u, 3.2, { viewer: 0, observation: o });
+  assert.equal(u.autoDraw.tile, 77);
+  assert.equal(u.autoDraw.win, true);
+  assert.ok(Math.abs(u.autoDraw.age - 0.2) < 1e-9);
+  o.seats[0].ready.declared = false;
+  const plain = /** @type {any} */ ({ promptMode: 'main' });
+  fx.apply(plain, 3.3, { viewer: 0, observation: o });
+  assert.equal(plain.autoDraw, undefined);
+});
