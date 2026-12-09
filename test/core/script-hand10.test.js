@@ -1,0 +1,120 @@
+// @ts-check
+/**
+ * 劇本：影片第十局（又配桌換了一桌之後新一將的第一局：下家當莊，你碰四萬後喊聽，牌摸完流局）
+ * 照抄錄的牌牆與時間軸走完，每一步、每個讀數、最後的牌都要跟影片一樣；也驗第三桌的對手、下家當莊時的門風與開門骰子、
+ * 別家的七次吃碰，以及最後一張打出去沒人要就直接流局。
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Match } from '../../src/core/match.js';
+import { createRules } from '../../src/core/rules.js';
+import { ScriptCursor, scriptMatchOptions, scriptSteps } from '../../src/core/script.js';
+import { VIDEO_HAND10 } from '../../src/core/scripts/video-hand10.js';
+import { OPPONENT_TABLES } from '../../src/core/opponents.js';
+import { SCRIPTS } from '../../src/core/scripts/index.js';
+import { TILE_COUNT, kindOf, labelOf, parseKinds } from '../../src/core/tiles.js';
+import { roundLabel } from '../../src/view/scene.js';
+
+const FPS = 59.711;
+const labels = (/** @type {number[]} */ ids) => ids.map((id) => labelOf(kindOf(id))).join(' ');
+const sortLabels = (/** @type {string} */ text) => parseKinds(text).sort((a, b) => a - b).map(labelOf).join(' ');
+const onFrame = (/** @type {number} */ t) => Math.abs(t * FPS - Math.round(t * FPS)) < 1e-6;
+
+/** 照劇本跑一局，記下每一批動作的時間、當下剩餘張數、摸到的牌與你被問到吃碰的時間 @param {any} script */
+function runScript(script) {
+  const match = new Match({ rules: createRules(script.rules), seed: script.id, ...scriptMatchOptions(script) });
+  const hand = match.startHand();
+  const cursor = new ScriptCursor(script);
+  /** @type {Array<{at:number, drawable:number}>} */
+  const timeline = [{ at: script.dealAt, drawable: hand.drawable }];
+  /** @type {Map<number, string>} */
+  const drawn = new Map();
+  /** @type {Array<[number, string]>} */
+  const myClaims = [];
+  hand.drainEvents();
+  let guard = 0;
+  while (hand.phase !== 'end') {
+    if (++guard > 500) throw new Error('劇本跑不完');
+    const requests = hand.pending();
+    const resolved = cursor.resolve(requests, (seat) => hand.players[seat].drawn);
+    for (const r of resolved) hand.submit(r.seat, r.action);
+    const events = hand.drainEvents();
+    timeline.push({ at: Math.max(...resolved.map((r) => r.at)), drawable: hand.drawable });
+    const mine = requests[0]?.kind === 'claim' ? resolved.find((r) => r.seat === 0) : undefined;
+    if (mine) myClaims.push([Math.round(mine.at * FPS), mine.action.type]);
+    for (const r of resolved) {
+      if (r.step?.verb !== 'draw') continue;
+      drawn.set(r.step.index, events.filter((e) => e.type === 'draw' && e.seat === r.seat).map((e) => labelOf(kindOf(/** @type {number} */ (e.tile)))).join(' '));
+    }
+  }
+  return { match, hand, cursor, timeline, drawn, myClaims };
+}
+
+test('影片第十局：牌牆剛好 144 張，配牌、牌頭 72 張（莊家第 17 張起 56 張＋流局時的 16 張）、牌尾 8 張', () => {
+  const { wallOrders } = scriptMatchOptions(VIDEO_HAND10);
+  assert.equal(wallOrders[0].length, TILE_COUNT);
+  assert.equal(new Set(wallOrders[0]).size, TILE_COUNT);
+  assert.equal(parseKinds(VIDEO_HAND10.draws).length, 72);
+  assert.equal(parseKinds(VIDEO_HAND10.back).length, 8);
+  assert.equal(SCRIPTS['video-hand10'], VIDEO_HAND10, '可以依 id 重播');
+});
+
+test('影片第十局：下家當莊，門風你北、下家東、對家南、上家西，開門點數 13 從下家的牌牆切；第 3 桌對手', () => {
+  const { hand } = runScript(VIDEO_HAND10);
+  assert.equal(hand.dealer, 1);
+  assert.deepEqual(hand.players.map((p) => p.wind), [3, 0, 1, 2]);
+  const wall = hand.observe(-1).wall;
+  assert.deepEqual(wall.dice, [4, 4, 5]);
+  assert.equal(wall.breakSeat, 1);
+  assert.equal(VIDEO_HAND10.table, 3);
+  assert.deepEqual(VIDEO_HAND10.players.slice(1).map((p) => p.name), OPPONENT_TABLES[2].map((o) => o.name));
+  assert.equal(VIDEO_HAND10.turnSeconds, 5);
+});
+
+test('影片第十局：時間軸對齊影片的格子，每次摸到的牌都跟抄錄的一樣，劇本剛好走完', () => {
+  const steps = scriptSteps(VIDEO_HAND10);
+  assert.ok(steps.every((s) => onFrame(s.t)));
+  assert.equal(steps[0].t, 57862 / FPS, '莊家（下家）打北風：第 57862 格');
+  assert.equal(steps[steps.length - 1].t, 68567 / FPS, '上家打最後一張四萬：第 68567 格');
+  const { drawn, cursor } = runScript(VIDEO_HAND10);
+  assert.ok(cursor.done, '劇本要剛好走完');
+  for (const step of steps) {
+    if (step.verb !== 'draw') continue;
+    assert.equal(drawn.get(step.index), step.arg, `${step.t}s 座位${step.seat} 摸到的牌`);
+  }
+});
+
+test('影片第十局：上家打六條你按取消、對家打四萬你碰；碰完打三萬喊聽（第 64225 格按下聽、第 64234 格換「取消聽」）', () => {
+  const { myClaims } = runScript(VIDEO_HAND10);
+  assert.deepEqual(myClaims, [[58992, 'pass'], [64126, 'pong']]);
+  const steps = scriptSteps(VIDEO_HAND10);
+  const mine = steps.find((s) => s.seat === 0 && s.verb === 'discardReady');
+  assert.equal(mine?.arg, '3m');
+  assert.deepEqual(['press', 'toggle'].map((k) => Math.round(/** @type {any} */ (mine?.motion)[k] * FPS)), [64225, 64234]);
+});
+
+test('影片第十局：上方剩餘張數在每個讀數時間都對（下家摸到冬那次一次少 2 張）', () => {
+  const { timeline } = runScript(VIDEO_HAND10);
+  for (const [t, value] of VIDEO_HAND10.counterAt) {
+    const state = timeline.filter((s) => s.at <= t).pop();
+    assert.equal(state?.drawable, value, `${t}s 的剩餘張數`);
+  }
+});
+
+test('影片第十局：最後一張打出去沒人要就流局，沒有輸贏；四家的牌、副露、花牌、牌河與牌牆都跟全開看牌一樣', () => {
+  const { hand } = runScript(VIDEO_HAND10);
+  const e = VIDEO_HAND10.expect;
+  const result = /** @type {import('../../src/core/contracts.js').HandResult} */ (hand.result);
+  assert.equal(result.type, 'draw');
+  assert.deepEqual(result.netDeltas, [0, 0, 0, 0]);
+  for (let seat = 0; seat < 4; seat++) {
+    const r = result.revealed[seat];
+    assert.equal(sortLabels(labels(r.hand)), sortLabels(e.hands[seat]), `座位${seat} 手牌`);
+    assert.deepEqual(r.melds.map((m) => `${m.type} ${labelOf(kindOf(m.tiles[0]))}`), e.melds[seat], `座位${seat} 副露`);
+    assert.equal(labels(r.flowers.slice().sort((a, b) => a - b)), e.flowers[seat], `座位${seat} 花牌`);
+    assert.equal(labels(hand.players[seat].discards.filter((d) => !d.claimed).map((d) => d.tile)), e.rivers[seat], `座位${seat} 牌河`);
+    assert.equal(hand.players[seat].ready.declared, e.ready[seat], `座位${seat} 聽牌`);
+  }
+  assert.equal(hand.remaining, e.wall.remaining);
+  assert.equal(hand.drawable, e.wall.drawable);
+});

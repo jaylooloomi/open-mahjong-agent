@@ -5528,7 +5528,8 @@ class HandEngine {
    * @private @param {number} seat
    */
   nextDraw(seat) {
-    if (!this.drawStep) {
+    // 牌摸完了：不用等誰摸牌，直接流局（影片第十局：最後一張打出去沒人要就流局）
+    if (!this.drawStep || this.drawable <= 0) {
       this.beginTurnWithDraw(seat, false);
       return;
     }
@@ -7133,13 +7134,14 @@ const { VIDEO_HAND6 } = __require("src/core/scripts/video-hand6.js");
 const { VIDEO_HAND7 } = __require("src/core/scripts/video-hand7.js");
 const { VIDEO_HAND8 } = __require("src/core/scripts/video-hand8.js");
 const { VIDEO_HAND9 } = __require("src/core/scripts/video-hand9.js");
+const { VIDEO_HAND10 } = __require("src/core/scripts/video-hand10.js");
 
 /** @typedef {import('../script.js').HandScript & Record<string, any>} AnyScript */
 
 /** @type {Readonly<Record<string, AnyScript>>} */
 const SCRIPTS = Object.freeze({
   [VIDEO_HAND1.id]: VIDEO_HAND1, [VIDEO_HAND2.id]: VIDEO_HAND2, [VIDEO_HAND3.id]: VIDEO_HAND3, [VIDEO_HAND4.id]: VIDEO_HAND4,
-  [VIDEO_HAND5.id]: VIDEO_HAND5, [VIDEO_HAND6.id]: VIDEO_HAND6, [VIDEO_HAND7.id]: VIDEO_HAND7, [VIDEO_HAND8.id]: VIDEO_HAND8, [VIDEO_HAND9.id]: VIDEO_HAND9,
+  [VIDEO_HAND5.id]: VIDEO_HAND5, [VIDEO_HAND6.id]: VIDEO_HAND6, [VIDEO_HAND7.id]: VIDEO_HAND7, [VIDEO_HAND8.id]: VIDEO_HAND8, [VIDEO_HAND9.id]: VIDEO_HAND9, [VIDEO_HAND10.id]: VIDEO_HAND10,
 });
 
 /** @param {string} id @returns {AnyScript} */
@@ -7378,6 +7380,288 @@ const VIDEO_HAND1 = Object.freeze({
     rivers: ['1s 4s 6s', 'F 9p 5s 5s 5p 5m', 'W 1p F 7s 3m W 9p', 'W 2m 7s 1m 2m 3p'],
     ready: [false, true, false, false],
     wall: { remaining: 50, drawable: 33, head: 87, tail: 137 },
+  },
+});
+
+});
+// ── src/core/scripts/video-hand10.js
+define("src/core/scripts/video-hand10.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "VIDEO_HAND10": { enumerable: true, get: () => VIDEO_HAND10 },
+});
+// @ts-check
+/**
+ * 參考影片第十局（影片 16:00.9–19:09.6）逐格抄錄成的劇本：第九局之後一將結束、配桌換了一桌，新一將的第一局，最後流局。
+ *
+ * 東風東局，底 500 每台 200，每手 5 秒。開場一樣先抓位；這一將下家當莊，門風：你北、下家東、對家南、上家西。
+ * 下家碰對家的九萬、吃你的六筒與六條，上家碰下家的八萬、吃對家的三筒，對家吃下家的九條；
+ * 你碰對家的四萬，打三萬時喊聽（聽五、八筒），之後摸什麼打什麼，牌摸完沒人胡：流局，沒有輸贏。
+ *
+ * 抄錄方式與每個數字的出處見 docs/video-hand10.md。三家對手是本沙盒第三次配桌的那一桌（core/opponents.js 第 3 桌），
+ * 名字、稱號、公會、地區都是自己取的（不用影片裡的帳號）。
+ *
+ * 牌的寫法同 tiles.js：1m..9m 萬、1p..9p 筒、1s..9s 條、E S W N 東南西北、C F P 中發白，
+ * 花牌 f1..f4 春夏秋冬、f5..f8 梅蘭菊竹。
+ */
+
+/** @type {import('../script.js').HandScript & Record<string, any>} */
+const VIDEO_HAND10 = Object.freeze({
+  id: 'video-hand10',
+  /** 頂列「場次」後面的編號：換了一桌，本沙盒自編的 14 字編號 */
+  room: 'pHtRwQbNsK7315',
+  title: '影片第十局：又換一桌，你碰四萬後喊聽，牌摸完流局',
+  /** 從配桌的黑畫面亮起來（第 57270 格）到全開看牌結束（第 69387 格切到下一局的空桌） */
+  source: { start: 959.103, end: 1162.047 },
+  fps: 59.711,
+  rules: { base: 500, perTai: 200, feePercent: 15, rounds: 1 },
+  turnSeconds: 5,
+  roundWind: 0,
+  roundHand: 0,
+  dealerStreak: 0,
+  handNumber: 1,
+  dealer: 1,
+  /** 座位 0 你（下）、1 下家（右）、2 對家（上）、3 上家（左）的門風：北、東、南、西（戰況面板） */
+  seatWinds: [3, 0, 1, 2],
+  /** 第三次配桌換來的對手（core/opponents.js 第 3 桌） */
+  table: 3,
+  /**
+   * 開門骰子（影片沒有拍到這一擲）：照全開看牌的牌牆倒推，點數 13，從莊家（下家）數到第 13 家還是下家，
+   * 下家的牌牆上端 13 墩留給牌尾（最上面那墩被牌頭摸走，補花摸走 4 墩，剩 8 墩）。
+   */
+  dice: [4, 4, 5],
+  /** 開場抓位：骰盤裡的骰子（左 5、右上 3、前 3）、四個位置擺的風牌、抓位時坐在上／左／右的是誰，以及上、右兩家旁邊的標籤 */
+  seatDraw: {
+    dice: [5, 3, 3],
+    winds: { bottom: '西', right: '北', top: '東', left: '南' },
+    seats: { top: 3, left: 2, right: 1 },
+    pins: { top: { text: '苗栗縣', icon: true }, right: { text: '基隆市', icon: true } },
+  },
+  /** 玩家資料：戰況面板上的幣、分、戰力、勝場（你的跟上一將結束時一樣） */
+  players: [
+    { name: '阿明', title: '牌桌新秀', level: 5, coins: 436932, score: 0, rating: 531, wins: 10354, winRate: 44, guild: '沙盒研究會', region: '', tag: '海外 菁英' },
+    { name: '阿杰', title: '槓上開花', level: 5, coins: 16649, score: 0, rating: 455, wins: 3410, winRate: 41, guild: '目前沒有公會', region: '基隆市' },
+    { name: '小雨', title: '門清派', level: 5, coins: 7428, score: 0, rating: 586, wins: 5113, winRate: 35, guild: '目前沒有公會', region: '花蓮縣' },
+    { name: '浩浩', title: '新手上路', level: 8, coins: 5359, score: 0, rating: 22, wins: 1533, winRate: 38, guild: '目前沒有公會', region: '苗栗縣' },
+  ],
+  /**
+   * 開場（時間從配牌完成 dealAt 起算）：第 57270 格黑畫面、第 57425 格骰盤、第 57440 格人物（抓位）；
+   * 第 57575–57591 格玩家資訊面板淡入、第 57663–57674 格淡出；配牌第 57633、57655、57672、57690 格四輪；
+   * 第 57679–57691 格剩餘張數框滑下來（64），第 57708 格補花理牌（64 → 58：下家夏、對家梅蘭竹、上家春菊），
+   * 第 57723 格莊家（下家）摸第 17 張是秋，補一張（58 → 56）。
+   */
+  intro: {
+    infoAt: -1.9259,
+    infoEnd: -0.2680,
+    dealRounds: [-0.9546, -0.5862, -0.3015, 0],
+    counterAt: -0.1842,
+    counterSeconds: 0.2010,
+    sortAt: 0.3015,
+  },
+  /**
+   * 配牌（依發牌順序）。你的那份照影片配牌當下由左到右的順序（第 57700 格）；
+   * 別家的牌背看不到，順序自訂，內容照全開看牌與牌河倒推（別家摸到的牌都當格打出去）。
+   */
+  hands: [
+    '6s 1m S 4m 8m 9m 1p 5s 6p 7p 9s 3m 7s E W 2m',
+    '3m 5p 7p 3s 4s 5s 9m 9m 5p 7p 4s 5s 8m C 9p f2',
+    '2m 5m 6m 7m 6p 6p 7p 8p 2s 3s 7s 8s 3p f5 f6 f8',
+    '5m 7m 1p 4p 8p 8p 4s 8s 8m 8m 4p 5p 3s 4p f7 f1',
+  ],
+  /**
+   * 牌頭依序摸到的牌：莊家（下家）第 17 張起共 56 張，接著是流局時還在牌牆上的 16 張（全開看牌逐張抄錄，
+   * 右方上端 8 墩；排法見 docs/video-hand10.md）。
+   */
+  draws: [
+    'f3 N 1p S P W 9s 7m F P 6s 6p 1s P F W P 9m 1s 9s 3m 8s E 4p 4m 1m C E f4 2s 9p 1p 3p 9s F 1s C 4m 1m 5m 2m 6s 6m 6s S 9p 2p S 7s 6m W 6m 2s 9p 3p 4m',
+    '8s 7s 3p 1m F 3s N 2s 5m E 8p 2p 5s N 2p 2p',
+  ].join(' '),
+  /** 牌尾依序補到的牌：開局下家補夏、對家補梅蘭竹、上家補春菊、下家第 17 張的秋（推定），打牌中下家摸到冬補中 */
+  back: '3m 2m 5p 1s 7m 4s N C',
+  reward: 0,
+  /** 第四輪配牌（四家 16 張配完）那一格：第 57690 格 */
+  dealAt: 57690 / 59.711,
+  /** 莊家（下家）摸第 17 張（第 57723 格，剩餘張數 58 → 56） */
+  playAt: 57723 / 59.711,
+  firstTurnAt: 57723 / 59.711,
+  /**
+   * 流局：上家打最後一張四萬（第 68567 格）沒人要，第 68654 格桌面變暗、出「流局」字樣，
+   * 第 68858 格起全開看牌（四家攤牌、剩下的 16 張牌牆），第 69380 格換下一局。
+   */
+  draw: { at: 68654 / 59.711, reveal: 68858 / 59.711 },
+  /**
+   * 牌局中途你按「戰況」打開的四家資料面板：[開始淡入, 全亮, 開始淡出, 消失]
+   * （第 58242–58253 格淡入、第 58377–58391 格淡出；第 62457–62468 格淡入、第 62521–62532 格淡出）。
+   */
+  statusPanels: [[975.3982, 975.5824, 977.6591, 977.8935], [1045.9882, 1046.1724, 1047.0600, 1047.2442]],
+  /**
+   * 時間軸（影片秒數，逐格量到；量法同第八局）：
+   *   - 摸牌 = 剩餘張數變的那一格（戰況面板底下的三次照面板底下變暗的字推定）；吃碰 = 那家喊聲出現的那一格。
+   *   - 別家打牌 = 那家出牌放大圈出現的那一格往前 4 格；你打牌 = 放大圈出現的那一格往前 6 格。
+   *   - 你按取消（pass）= 提示列收起的那一格；你碰的 press 是碰鈕變暗那一格，喊聽的 press／toggle 是聽鈕變暗、換成「取消聽」那兩格。
+   */
+  steps: [
+    [969.0342, 1, 'discard', 'N'], // 57862
+    [969.3691, 2, 'draw', 'N'], // 57882
+    [970.2400, 2, 'discard', 'N'], // 57934
+    [970.7089, 3, 'draw', '1p'], // 57962
+    [971.9985, 3, 'discard', '1p'], // 58039
+    [972.4506, 0, 'draw', 'S'], // 58066
+    [973.9077, 0, 'discard', '1p'], // 58153
+    [974.2928, 1, 'draw', 'P'], // 58176
+    [975.5824, 1, 'discard', 'P'], // 58253
+    [975.9843, 2, 'draw', 'W'], // 58277
+    [977.1901, 2, 'discard', 'W'], // 58349
+    [977.6256, 3, 'draw', '9s'], // 58375
+    [978.6137, 3, 'discard', '9s'], // 58434
+    [979.1161, 0, 'draw', '7m'], // 58464
+    [980.9415, 0, 'discard', 'W'], // 58573
+    [981.3602, 1, 'draw', 'F'], // 58598
+    [982.6330, 1, 'discard', 'F'], // 58674
+    [983.0182, 2, 'draw', 'P'], // 58697
+    [985.2623, 2, 'discard', 'P'], // 58831
+    [985.7648, 3, 'draw', '6s'], // 58861
+    [986.5686, 3, 'discard', '6s'], // 58909
+    [987.9587, 0, 'pass'], // 58992
+    [988.0089, 0, 'draw', '6p'], // 58995
+    [989.9851, 0, 'discard', 'E'], // 59113
+    [990.3703, 1, 'draw', '1s'], // 59136
+    [993.6863, 1, 'discard', '1s'], // 59334
+    [995.1768, 2, 'draw', 'P'], // 59423
+    [996.0476, 2, 'discard', 'P'], // 59475
+    [996.5166, 3, 'draw', 'F'], // 59503
+    [997.9736, 3, 'discard', 'F'], // 59590
+    [998.4760, 0, 'draw', 'W'], // 59620
+    [999.8828, 0, 'discard', 'W'], // 59704
+    [1000.2847, 1, 'draw', 'P'], // 59728
+    [1001.5742, 1, 'discard', 'P'], // 59805
+    [1001.9929, 2, 'draw', '9m'], // 59830
+    [1003.8686, 2, 'discard', '9m'], // 59942
+    [1005.8616, 1, 'pong', ''], // 60061
+    [1006.7827, 1, 'discard', '8m'], // 60116
+    [1007.6870, 3, 'pong', ''], // 60170
+    [1008.3737, 3, 'discard', '3s'], // 60211
+    [1008.9096, 0, 'draw', '1s'], // 60243
+    [1009.9144, 0, 'discard', '1s'], // 60303
+    [1010.3499, 1, 'draw', '9s'], // 60329
+    [1015.7927, 1, 'discard', '9s'], // 60654
+    [1017.3502, 2, 'chow', '7s'], // 60747
+    [1018.4723, 2, 'discard', '3p'], // 60814
+    [1019.8791, 3, 'chow', '3p'], // 60898
+    [1020.8337, 3, 'discard', '4p'], // 60955
+    [1021.3194, 0, 'draw', '3m'], // 60984
+    [1023.5802, 0, 'discard', '9s'], // 61119
+    [1023.9654, 1, 'draw', '8s'], // 61142
+    [1025.8244, 1, 'discard', '8s'], // 61253
+    [1026.2766, 2, 'draw', 'E'], // 61280
+    [1027.9848, 2, 'discard', 'E'], // 61382
+    [1028.3532, 3, 'draw', '4p'], // 61404
+    [1029.6428, 3, 'discard', '4p'], // 61481
+    [1030.0280, 0, 'draw', '4m'], // 61504
+    [1033.6454, 0, 'discard', '6p'], // 61720
+    [1035.7556, 1, 'chow', '5p'], // 61846
+    [1038.6193, 1, 'discard', 'C'], // 62017
+    [1039.0380, 2, 'draw', '1m'], // 62042
+    [1041.0980, 2, 'discardReady', '1m'], // 62165
+    [1041.5501, 3, 'draw', 'C'], // 62192
+    [1042.9402, 3, 'discard', 'C'], // 62275
+    [1043.4091, 0, 'draw', 'E'], // 62303
+    [1044.3972, 0, 'discard', 'E'], // 62362
+    [1044.8494, 1, 'draw', 'f4 C'], // 62389
+    [1046.3064, 1, 'discard', 'C'], // 62476
+    [1046.7920, 2, 'draw', '2s'], // 62505
+    [1049.9071, 2, 'discard', '2s'], // 62691
+    [1050.3760, 3, 'draw', '9p'], // 62719
+    [1051.6655, 3, 'discard', '9p'], // 62796
+    [1052.0340, 0, 'draw', '1p'], // 62818
+    [1054.1609, 0, 'discard', '1p'], // 62945
+    [1054.5461, 1, 'draw', '3p'], // 62968
+    [1058.9339, 1, 'discard', '3p'], // 63230
+    [1059.2856, 2, 'draw', '9s'], // 63251
+    [1062.6183, 2, 'discard', '9s'], // 63450
+    [1062.9867, 3, 'draw', 'F'], // 63472
+    [1064.0418, 3, 'discard', 'F'], // 63535
+    [1064.5107, 0, 'draw', '1s'], // 63563
+    [1066.0180, 0, 'discard', '1s'], // 63653
+    [1066.5204, 1, 'draw', 'C'], // 63683
+    [1068.1784, 1, 'discard', 'C'], // 63782
+    [1068.6138, 2, 'draw', '4m'], // 63808
+    [1071.9298, 2, 'discard', '4m'], // 64006
+    [1073.9395, 0, 'pong', '', { press: 64111 / 59.711 }], // 64126
+    [1076.8535, 0, 'discardReady', '3m', { press: 64225 / 59.711, toggle: 64234 / 59.711 }], // 64300
+    [1082.8491, 1, 'draw', '1m'], // 64658
+    [1085.9808, 1, 'discard', '1m'], // 64845
+    [1086.3325, 2, 'draw', '5m'], // 64866
+    [1089.7490, 2, 'discard', '5m'], // 65070
+    [1093.8855, 3, 'draw', '2m'], // 65317
+    [1095.8952, 3, 'discard', '2m'], // 65437
+    [1096.3307, 0, 'draw', '6s'], // 65463
+    [1099.5294, 0, 'discard', '6s'], // 65654
+    [1102.5272, 1, 'chow', '4s'], // 65833
+    [1105.0393, 1, 'discard', '9p'], // 65983
+    [1105.4580, 2, 'draw', '6m'], // 66008
+    [1108.7907, 2, 'discard', '6m'], // 66207
+    [1110.1305, 3, 'draw', '6s'], // 66287
+    [1111.3530, 3, 'discard', '6s'], // 66360
+    [1111.8052, 0, 'draw', 'S'], // 66387
+    [1115.0039, 0, 'discard', 'S'], // 66578
+    [1115.3891, 1, 'draw', '9p'], // 66601
+    [1117.9515, 1, 'discard', '9p'], // 66754
+    [1118.3534, 2, 'draw', '2p'], // 66778
+    [1121.6861, 2, 'discard', '2p'], // 66977
+    [1122.1216, 3, 'draw', 'S'], // 67003
+    [1123.5283, 3, 'discard', 'S'], // 67087
+    [1123.9470, 0, 'draw', '7s'], // 67112
+    [1127.1290, 0, 'discard', '7s'], // 67302
+    [1127.5812, 1, 'draw', '6m'], // 67329
+    [1130.5957, 1, 'discard', '6m'], // 67509
+    [1130.9641, 2, 'draw', 'W'], // 67531
+    [1134.1796, 2, 'discard', 'W'], // 67723
+    [1134.6653, 3, 'draw', '6m'], // 67752
+    [1136.0721, 3, 'discard', '6m'], // 67836
+    [1136.5912, 0, 'draw', '2s'], // 67867
+    [1139.7732, 0, 'discard', '2s'], // 68057
+    [1140.1752, 1, 'draw', '9p'], // 68081
+    [1142.6873, 1, 'discard', '9p'], // 68231
+    [1143.0390, 2, 'draw', '3p'], // 68252
+    [1146.3382, 2, 'discard', '3p'], // 68449
+    [1146.7234, 3, 'draw', '4m'], // 68472
+    [1148.3144, 3, 'discard', '4m'], // 68567
+  ],
+  /** 影片上方「剩餘張數」在這些時間的讀數（戰況面板蓋住的不列） */
+  counterAt: [
+    [969.5, 55], [970.8, 54], [972.6, 53], [974.4, 52], [979.2, 49], [981.5, 48], [983.1, 47], [985.9, 46], [988.1, 45], [990.5, 44],
+    [995.3, 43], [996.6, 42], [998.6, 41], [1000.4, 40], [1002.1, 39], [1009.0, 38], [1010.5, 37], [1021.4, 36], [1024.1, 35], [1026.4, 34],
+    [1028.5, 33], [1030.1, 32], [1039.1, 31], [1041.7, 30], [1043.5, 29], [1044.9, 27], [1050.5, 25], [1052.1, 24], [1054.6, 23], [1059.4, 22],
+    [1063.1, 21], [1064.6, 20], [1066.6, 19], [1068.7, 18], [1082.9, 17], [1086.4, 16], [1094.0, 15], [1096.4, 14], [1105.6, 13], [1110.2, 12],
+    [1111.9, 11], [1115.5, 10], [1118.5, 9], [1122.2, 8], [1124.0, 7], [1127.7, 6], [1131.1, 5], [1134.8, 4], [1136.7, 3], [1140.3, 2],
+    [1143.1, 1], [1146.8, 0],
+  ],
+  /** 你的提示列：上家打六條（可吃，取消）、對家打四萬（可碰，碰） */
+  prompts: [
+    [986.7026, 'claim', 'chow'], // 第 58917 格
+    [1072.0805, 'claim', 'pong'], // 第 64015 格
+  ],
+  expect: {
+    type: 'draw',
+    hands: [
+      '1m 2m 3m 7m 8m 9m 6p 7p 5s 6s 7s S S',
+      '3m 3m 5p 7p 3s 4s 5s',
+      '2m 2m 5m 6m 7m 5p 6p 6p 7p 8p 1s 2s 3s',
+      '5m 7m 7m 1p 4p 8p 8p 4s 4s 8s',
+    ],
+    melds: [['pong 4m'], ['pong 9m', 'chow 5p', 'chow 4s'], ['chow 7s'], ['pong 8m', 'chow 3p']],
+    flowers: ['', 'f2 f3 f4', 'f5 f6 f8', 'f1 f7'],
+    /** 牌河（被吃、被碰走的不在牌河） */
+    rivers: [
+      '1p W E W 1s 9s E 1p 1s 3m S 7s 2s',
+      'N P F 1s P 8s C C 3p C 1m 9p 9p 6m 9p',
+      'N W P P E 1m 2s 9s 5m 6m 2p W 3p',
+      '1p 9s 6s F 3s 4p 4p C 9p F 2m 6s S 6m 4m',
+    ],
+    ready: [true, false, true, false],
+    /** 牌頭摸了 56 張、牌尾補掉 8 張：剩 16 張，可摸 0 張 */
+    wall: { remaining: 16, drawable: 0 },
   },
 });
 
@@ -11630,6 +11914,9 @@ const REPLAY_TIMING = Object.freeze({
   settlementSeconds: 2.546,// 結算面板（102.72–105.27，152 格，之後全開看牌）
   /** 別家的手牌在自摸後還蓋著，按下後第 56 格（0.938 秒，影片 98.66）三家一起翻開 */
   winRevealHands: 0.938,
+  /** 流局：最後一張打出去到「流局」字樣（影片第十局第 68567 → 68654 格）、字樣到全開看牌（第 68654 → 68858 格） */
+  drawDelay: 1.457,
+  drawSeconds: 3.416,
   /** 全開看牌一開始，結算面板 0.23 秒內淡掉（兩局一樣：第 6286–6300 格、第 11496–11509 格） */
   settlementFade: 0.23,
 });
@@ -12060,6 +12347,13 @@ class ReplayModel {
     for (const s of this.snapshots) {
       for (const e of s.events) if (e.type === 'ready' && e.seat != null && !this.readyAt.has(e.seat)) this.readyAt.set(e.seat, s.at);
     }
+    // 流局（影片第十局）：最後一張打出去沒人要，過一下桌面變暗出「流局」字樣，3.4 秒後全開看牌（劇本 draw 可以覆寫時間）
+    const last = this.snapshots[this.snapshots.length - 1];
+    const drawSpec = /** @type {{at?:number, reveal?:number}|undefined} */ (script.draw);
+    /** @type {number|null} */
+    this.drawAt = result?.type === 'draw' ? (drawSpec?.at ?? last.at + REPLAY_TIMING.drawDelay) : null;
+    /** @type {number|null} */
+    this.drawRevealAt = this.drawAt === null ? null : (drawSpec?.reveal ?? this.drawAt + REPLAY_TIMING.drawSeconds);
     const w = this.snapshots[this.snapshots.length - 1].obs.wall;
     if (w && w.head != null && w.tail != null && w.breakSeat != null && w.breakStack != null) {
       this.revealWall = revealWallOf(w, hand.wall.tiles);
@@ -12093,7 +12387,10 @@ class ReplayModel {
     const late = lateDrawOf(snap);
     const obs = late !== null && t < late ? this.beforeLateDraw(i) : snap.obs;
     const phase = this.winAt !== null && t >= this.winAt ? winPhase(t - this.winAt, this.winStages) : null;
-    const ui = this.baseUi(t, { stage: phase ? phase.stage : 'play' });
+    const drawFx = this.drawAt !== null && t >= this.drawAt
+      ? (t < /** @type {number} */ (this.drawRevealAt) ? { stage: 'draw', age: t - this.drawAt, stageAge: t - this.drawAt } : { stage: 'reveal', age: t - this.drawAt, stageAge: t - /** @type {number} */ (this.drawRevealAt) })
+      : null;
+    const ui = this.baseUi(t, { stage: phase ? phase.stage : drawFx ? drawFx.stage : 'play' });
     const playing = ui.stage === 'play';
     if (i === 0) this.sortMotion(ui, t);
 
@@ -12271,11 +12568,19 @@ class ReplayModel {
         if (phase.stageAge < T.settlementFade) ui.settlement = { result: obs.result, countdown: null, fade: 1 - phase.stageAge / T.settlementFade };
       }
     }
+    // 流局：先是變暗與「流局」字樣（四家的牌還蓋著），之後全開看牌（同胡牌的全開看牌，沒有贏家）
+    if (drawFx && obs.result) {
+      if (drawFx.stage === 'draw') ui.drawSequence = { age: drawFx.age };
+      else {
+        ui.winSequence = { kind: 'ron', age: drawFx.age, stage: 'reveal', stageAge: drawFx.stageAge, starts: {} };
+        ui.revealWall = this.revealWall;
+      }
+    }
     // 全開看牌之後整桌淡成空桌（劇本 outro：clearAt 起 clearSeconds 秒交叉淡化，之後只剩桌子、人物與狀態列）
     const outro = /** @type {{clearAt:number, clearSeconds:number}|undefined} */ (this.script.outro);
     if (outro && t >= outro.clearAt) ui.clear = clamp01((t - outro.clearAt) / outro.clearSeconds);
     // 別家的手牌到翻開那一刻之前維持背面（別家胡是當格四家一起攤牌）
-    const covered = phase && obs.result && t - /** @type {number} */ (this.winAt) < this.revealHandsAt;
+    const covered = (phase && obs.result && t - /** @type {number} */ (this.winAt) < this.revealHandsAt) || drawFx?.stage === 'draw';
     // 別家自摸：攤牌之前你的手牌照常立著（影片第九局第 56082–56132 格），攤牌那一格才換成整排
     if (covered && this.winKind === 'ron') ui.winHandsCovered = true;
     const shown = asked && !human ? { ...obs, request: null } : obs;
@@ -17130,7 +17435,7 @@ const RIVER_GRIDS = Object.freeze([
 ]);
 
 /**
- * 牌河每張牌的左上角。兩排放得下時完全照格線；超過兩排時壓縮間距，維持在原區域內。
+ * 牌河每張牌的左上角。兩排放得下時完全照格線；超過兩排時，左右兩家接第三排，你和對家壓縮間距、維持在原區域內。
  * 下方第二排從花牌之後開始，兩者不重疊。
  * @param {number} position
  * @param {number} count
@@ -17148,6 +17453,15 @@ function riverPositions(position, count, bottomFlowerCount = 0) {
     for (let i = 0; i < count; i++) {
       if (i < cap0) out.push({ x: g.x + i * g.dx, y: g.y, row: 0 });
       else out.push({ x: g.x + (i - cap0 + row1Start) * g.dx, y: g.y + g.dy, row: 1 });
+    }
+    return out;
+  }
+  // 左右兩家：兩排放滿（7 + 7）之後接第三排，從第一格起（影片第十局上家、下家第 15 張都在第三排最前面）
+  if (position === POSITION.LEFT || position === POSITION.RIGHT) {
+    for (let i = 0; i < count; i++) {
+      const row = i < cap0 ? 0 : 1 + Math.floor((i - cap0) / cap1);
+      const col = row === 0 ? i : (i - cap0) % cap1;
+      out.push({ x: g.x + col * g.dx, y: g.y + row * g.dy, row });
     }
     return out;
   }
@@ -19982,6 +20296,8 @@ class SceneBuilder {
    */
   handLocked(seat) {
     if (!seat.ready?.declared) return false;
+    // 流局字樣那段手牌照樣暗著（影片第十局第 68654 格起，桌面變暗之前跟之後手牌一樣灰）
+    if (this.ui.stage === 'draw' && this.ui.drawSequence) return true;
     if (introOf(this.ui) || (this.ui.stage != null && this.ui.stage !== 'play')) return false;
     return this.obs.phase !== 'deal' && this.obs.phase !== 'end';
   }
@@ -22260,7 +22576,8 @@ function revealedSet(result, seat) {
  * @returns {Set<number>}
  */
 function revealGoldKinds(result, viewer) {
-  if (result.winner !== viewer) return new Set();
+  // 你胡牌，或流局時你聽著牌（影片第十局：你聽五、八筒，別家手裡與牌牆上的五、八筒都是金底）
+  if (result.winner !== viewer && result.type !== 'draw') return new Set();
   const set = revealedSet(result, viewer);
   if (!set) return new Set();
   return new Set(waitingKinds(countsOfIds(set.concealed), 5 - set.melds.length));
@@ -23611,7 +23928,7 @@ function revealOverlay(b) {
  * 浪花 1 秒內往外捲開，3.4 秒後換成全開看牌。浪花的形狀是本沙盒自己畫的（幾道弧線與漩渦），只對齊位置與大小。
  */
 const DRAW_LAYOUT = Object.freeze({
-  cx: 524, cy: 362, size: 78, dim: 0.5, dimIn: 0.1, textIn: 0.15, waveOpen: 1.0, seconds: 3.4,
+  cx: 524, cy: 362, size: 78, dim: 0.72, dimIn: 0.4, textIn: 0.15, waveOpen: 1.0, seconds: 3.4,
   /** 浪花的範圍（左緣、右緣、上緣、下緣） */
   wave: Object.freeze({ left: 320, right: 760, top: 236, bottom: 452 }),
 });

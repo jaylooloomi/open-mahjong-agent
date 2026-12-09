@@ -548,7 +548,8 @@ export class HandEngine {
    * @private @param {number} seat
    */
   nextDraw(seat) {
-    if (!this.drawStep) {
+    // 牌摸完了：不用等誰摸牌，直接流局（影片第十局：最後一張打出去沒人要就流局）
+    if (!this.drawStep || this.drawable <= 0) {
       this.beginTurnWithDraw(seat, false);
       return;
     }

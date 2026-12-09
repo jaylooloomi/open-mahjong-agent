@@ -306,7 +306,7 @@ export const RIVER_GRIDS = Object.freeze([
 ]);
 
 /**
- * 牌河每張牌的左上角。兩排放得下時完全照格線；超過兩排時壓縮間距，維持在原區域內。
+ * 牌河每張牌的左上角。兩排放得下時完全照格線；超過兩排時，左右兩家接第三排，你和對家壓縮間距、維持在原區域內。
  * 下方第二排從花牌之後開始，兩者不重疊。
  * @param {number} position
  * @param {number} count
@@ -324,6 +324,15 @@ export function riverPositions(position, count, bottomFlowerCount = 0) {
     for (let i = 0; i < count; i++) {
       if (i < cap0) out.push({ x: g.x + i * g.dx, y: g.y, row: 0 });
       else out.push({ x: g.x + (i - cap0 + row1Start) * g.dx, y: g.y + g.dy, row: 1 });
+    }
+    return out;
+  }
+  // 左右兩家：兩排放滿（7 + 7）之後接第三排，從第一格起（影片第十局上家、下家第 15 張都在第三排最前面）
+  if (position === POSITION.LEFT || position === POSITION.RIGHT) {
+    for (let i = 0; i < count; i++) {
+      const row = i < cap0 ? 0 : 1 + Math.floor((i - cap0) / cap1);
+      const col = row === 0 ? i : (i - cap0) % cap1;
+      out.push({ x: g.x + col * g.dx, y: g.y + row * g.dy, row });
     }
     return out;
   }
