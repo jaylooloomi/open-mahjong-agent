@@ -7,7 +7,7 @@
  * ui.matchEnd：{stage:'summary'|'loading'|'matching', age, countdown, players:[{name, coins, score}], winners:number[], waiting, table}
  */
 import * as L from './layout.js';
-import { SEAT_LOOKS } from './theme.js';
+import { lookOf } from './theme.js';
 
 /** @typedef {import('./win-scenes.js').Builder} Builder */
 
@@ -106,7 +106,7 @@ function card(b, r, seat, p, word, winner, self) {
     stroke: winner ? '#ffd24a' : '#ffffff', lineWidth: winner ? 4 : 2,
     gt: { type: 'matchEndCard', label: String(p.name ?? ''), area: 'matchEnd', seat, index: self ? 0 : 1 },
   });
-  const look = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
+  const look = lookOf(b.ui, seat);
   b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: r.x + r.w / 2, cy: r.y + ph * 0.4, r: Math.min(r.w, ph) * 0.26, mood: winner ? 'happy' : 'normal', active: false, facing: 0 });
   // 頭像的身體超出照片框的部分用面板底色蓋掉（影片的卡片是照片在上、文字在下的紅底）
   b.push({ type: 'rect', x: r.x - 4, y: r.y + ph, w: r.w + 8, h: r.h - ph + 40, fill: '#a80c12' });
@@ -167,4 +167,68 @@ function matching(b, me) {
   b.text(575, lv.y + 40, '離開配桌', { size: 26, weight: 'bold', align: 'center', color: '#ffffff', alpha: 0.8 });
   const k = clamp01(Number(me.age ?? 0) / 0.2);
   if (k < 1) b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(0,0,0,${Math.round((1 - k) * 1000) / 1000})` });
+}
+
+/**
+ * 新對手出場字卡（量自參考影片 760.1–762.35 秒）：桌面全黑，右上大字，左邊站著那家的人物，
+ * 下面一條深色橫幅寫名字（紅色緞帶）、地區與稱號，右邊幾道閃電。大字與閃電、緞帶都是本沙盒自己畫的，
+ * 大字用「新對手登場」，不用影片的字。0.05 秒淡入，最後 0.1 秒淡出。
+ */
+export const OPPONENT_CARD_LAYOUT = Object.freeze({
+  band: Object.freeze({ x: 0, y: 400, w: 1020, h: 270 }),
+  person: Object.freeze({ cx: 210, cy: 250, r: 70 }),
+  ribbon: Object.freeze({ x: 0, y: 512, w: 300, h: 50 }),
+  where: Object.freeze({ x: 530, y: 500 }),
+  title: Object.freeze({ x: 530, y: 585 }),
+  headline: Object.freeze({ x: 760, y: 200, size: 78 }),
+  seconds: 2.25,
+});
+
+/** @param {Builder} b */
+export function opponentCardOverlay(b) {
+  const card = /** @type {Record<string, any>|null|undefined} */ (b.ui.opponentCard);
+  if (!card) return;
+  const C = OPPONENT_CARD_LAYOUT;
+  const age = Number(card.age ?? 0);
+  const alpha = Math.min(clamp01(age / 0.05), clamp01((C.seconds - age) / 0.1));
+  const start = b.items.length;
+  b.push({
+    type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT,
+    fill: { kind: 'linear', x0: 0, y0: 0, x1: L.WIDTH, y1: L.HEIGHT, stops: [[0, '#0b1a3a'], [0.6, '#12325a'], [1, '#081022']] },
+    gt: { type: 'opponentCard', label: String(card.name ?? ''), area: 'matchEnd', seat: card.seat ?? null, index: 0 },
+  });
+  // 閃電：右邊幾道折線（自己畫的）
+  const bolts = [[[1150, 120], [1040, 230], [1080, 250], [960, 400]], [[1150, 330], [1070, 390], [1100, 410], [1010, 500]], [[860, 40], [820, 130], [850, 140], [790, 240]]];
+  const flicker = 0.6 + 0.4 * Math.abs(Math.sin(age * 23));
+  for (const pts of bolts) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      b.push({ type: 'line', x1: pts[i][0], y1: pts[i][1], x2: pts[i + 1][0], y2: pts[i + 1][1], stroke: `rgba(190,255,140,${Math.round(flicker * 1000) / 1000})`, lineWidth: 4 });
+    }
+  }
+  // 大字
+  const H = C.headline;
+  b.push({ type: 'roundRect', x: H.x - 230, y: H.y - 62, w: 460, h: 110, r: 16, fill: 'rgba(255,255,255,0.92)', stroke: '#ffd24a', lineWidth: 4 });
+  b.text(H.x, H.y + 24, '新對手登場', {
+    size: H.size, weight: 900, align: 'center', family: 'tile',
+    color: { kind: 'linear', x0: 0, y0: H.y - 40, x1: 0, y1: H.y + 30, stops: [[0, '#ff5a3a'], [1, '#b0060c']] }, stroke: '#5a0000', strokeWidth: 4,
+  });
+  // 下面的橫幅
+  const B = C.band;
+  b.push({ type: 'polygon', points: [[B.x, B.y], [B.x + B.w, B.y], [B.x + B.w - 40, B.y + B.h], [B.x, B.y + B.h]], fill: 'rgba(20,20,24,0.92)', stroke: '#c8c8d0', lineWidth: 3 });
+  // 人物（站在橫幅前面）
+  const look = lookOf(b.ui, Number(card.seat ?? 0));
+  const P = C.person;
+  b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: P.cx, cy: P.cy, r: P.r, mood: 'happy', active: false, facing: 0 });
+  // 名字緞帶
+  const R = C.ribbon;
+  b.push({ type: 'polygon', points: [[R.x, R.y], [R.x + R.w, R.y + 6], [R.x + R.w - 18, R.y + R.h / 2], [R.x + R.w, R.y + R.h - 4], [R.x, R.y + R.h]], fill: '#b8101a', stroke: '#ffe0a0', lineWidth: 2 });
+  b.text(R.x + R.w / 2, R.y + 35, String(card.name ?? ''), { size: 26, weight: 'bold', align: 'center', color: '#ffffff' });
+  b.text(C.where.x, C.where.y, String(card.location ?? ''), { size: 40, weight: 'bold', align: 'center', color: '#ffffff' });
+  b.text(C.title.x, C.title.y, String(card.title ?? ''), { size: 40, weight: 'bold', align: 'center', color: '#c8f03a' });
+  if (alpha < 1) {
+    for (let i = start; i < b.items.length; i++) {
+      const it = b.items[i];
+      it.alpha = Math.round((it.alpha ?? 1) * alpha * 1000) / 1000;
+    }
+  }
 }

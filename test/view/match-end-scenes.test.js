@@ -34,3 +34,15 @@ test('等待配桌的讀取字與配桌畫面：等的人數、按鈕不能按',
   assert.ok(matching.items.some((i) => i.type === 'text' && i.text === '500底/200台'));
   assert.equal(matching.items.some((i) => i.gt?.type === 'matchEndCard'), false);
 });
+
+test('新對手出場字卡：大字、名字、地區、稱號，人物照 ui.looks；最後 0.1 秒淡出', () => {
+  const frame = model.frameAt(60);
+  const card = { age: 1, seat: 2, name: '小葵', location: '新營', title: '獵人' };
+  const looks = [null, null, { avatar: 'tiger', outfit: '#123456' }, null];
+  const items = buildScene({ ...frame, ui: { ...frame.ui, opponentCard: card, looks } }).items;
+  assert.ok(items.some((i) => i.gt?.type === 'opponentCard'));
+  for (const text of ['新對手登場', '小葵', '新營', '獵人']) assert.ok(items.some((i) => i.type === 'text' && i.text === text), text);
+  assert.ok(items.some((i) => i.type === 'avatar' && i.kind === 'tiger' && i.outfit === '#123456'));
+  const late = buildScene({ ...frame, ui: { ...frame.ui, opponentCard: { ...card, age: 2.2 } } }).items.find((i) => i.gt?.type === 'opponentCard');
+  assert.ok(late && late.alpha < 1);
+});

@@ -12,6 +12,7 @@ import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
 import { LiveEffects } from './live-fx.js';
 import { VIDEO_HAND2 } from '../core/scripts/video-hand2.js';
+import { opponentsOf } from '../core/opponents.js';
 import { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
 import { Gate, sleep } from './scheduler.js';
 
@@ -25,6 +26,8 @@ const REVEAL_SECONDS = 4;
 /** 一將結束後等待配桌的讀取字、配桌畫面停留的秒數（影片 756 秒讀取、757–759 秒配桌） */
 const MATCH_LOADING_SECONDS = 1.2;
 const MATCH_MATCHING_SECONDS = 2.4;
+/** 新對手出場字卡停留的秒數（影片 760.1–762.35） */
+const OPPONENT_CARD_SECONDS = 2.25;
 /** 一將第一局的開場從抓位的骰盤出現前一點起播（view/intro-scenes.js INTRO.trayAt = −4.4） */
 const SEAT_DRAW_FROM = -4.5;
 /** 流局字樣停留的秒數（影片 1149.78–1153.2） */
@@ -220,6 +223,14 @@ export class Session {
     this.dragging = null;
     /** @type {Record<string, any>|null} 一將結束（影片特效）：總結算、等待配桌、配桌 */
     this.matchEndFx = null;
+    /** 配過幾次桌（影片特效：一將結束後配桌，下一將換一批對手；0 = 一開始那桌） */
+    this.tableNumber = 0;
+    /** @type {string[]|null} 一開始那桌四家的名字（配桌後你的名字照這個） */
+    this.baseNames = null;
+    /** 這一桌第一局開場前要不要播新對手的出場字卡 */
+    this.newTable = false;
+    /** @type {{at:number, seat:number}|null} 新對手出場字卡（影片 760.1–762.35 秒） */
+    this.cardFx = null;
     /** @type {{at:number}|null} 流局（影片特效）：「流局」字樣出現的時間 */
     this.drawFx = null;
     /** @type {{at:number, order?:number[]|null, from?:Record<number, number>}|null} 開場（影片特效）：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入、補花理牌 */
@@ -275,6 +286,9 @@ export class Session {
     this.pendingGuide = guide;
     this.match = null;
     this.matchSerial = 0;
+    this.tableNumber = 0;
+    this.newTable = false;
+    this.baseNames = null;
     this.settlement = null;
     this.panels = { scoreboard: false, settings: false };
     this.error = null;
@@ -664,7 +678,7 @@ export class Session {
    */
   fxMoving() {
     if (!this.videoFxOn() || this.gate.paused || !this.match?.hand) return false;
-    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null || this.drawFx != null || (this.matchEndFx != null && this.matchEndFx.stage !== 'summary');
+    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null || this.drawFx != null || (this.matchEndFx != null && this.matchEndFx.stage !== 'summary') || this.cardFx != null;
   }
 
   /** 目前這一格畫面資料；尚未開局時為 null @returns {Frame|null} */
@@ -674,6 +688,8 @@ export class Session {
     const seat = this.config.humanSeat;
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();
+    const looks = this.videoFxOn() ? this.tableLooks() : null;
+    if (looks) ui.looks = looks;
     if (this.introFx && this.videoFxOn()) return this.introFrame(observation, ui);
     if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
     // 你正拖著要打的牌：跟著滑鼠，手牌留空位、兩邊讓開
@@ -683,6 +699,11 @@ export class Session {
       ui.drag = { tile: d.tile, move: 1, to: [d.x, d.y], lift: d.y, liftX: d.x };
     } else this.dragging = null;
     if (this.drawFx && this.videoFxOn()) ui.drawSequence = { age: this.fxNow() - this.drawFx.at };
+    if (this.cardFx) {
+      const seat = this.cardFx.seat;
+      const o = looks?.[seat] ?? {};
+      ui.opponentCard = { age: this.fxNow() - this.cardFx.at, seat, name: observation.seats[seat]?.name ?? '', location: o.location ?? '', title: o.title ?? '' };
+    }
     if (this.matchEndFx) {
       const me = this.matchEndFx;
       const age = this.fxNow() - me.at;
@@ -760,7 +781,8 @@ export class Session {
           const seed = this.matchSerial === 1 ? this.config.seed : `${this.config.seed}#${this.matchSerial}`;
           const scenario = this.pendingScenario;
           this.pendingScenario = null;
-          this.match = this.createMatch({ seed, rules: this.config.rules, ...(scenario ?? {}) });
+          const names = !scenario?.names ? this.tableNames() : null;
+          this.match = this.createMatch({ seed, rules: this.config.rules, ...(names ? { names } : {}), ...(scenario ?? {}) });
           this.endGuide();
           if (this.pendingGuide) this.beginGuide(this.pendingGuide);
           this.pendingGuide = null;
@@ -816,6 +838,18 @@ export class Session {
       if (this.guide) {
         if (!(await this.guideScene('opening', signal))) await this.pace('deal', signal);
       } else if (this.videoFxOn() && this.scheduler.realtime) {
+        // 新的一桌：先播新對手的出場字卡（對家），再開場
+        if (this.newTable && this.tableNumber > 0) {
+          this.newTable = false;
+          const v = this.config.viewer < 0 ? 0 : this.config.viewer;
+          this.cardFx = { at: this.fxNow(), seat: (v + 2) % 4 };
+          try {
+            this.refresh();
+            await this.fxWait(this.cardFx.at, OPPONENT_CARD_SECONDS, signal);
+          } finally {
+            this.cardFx = null;
+          }
+        }
         // 照影片開場：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入，之後才開打
         this.introFx = { at: this.fxNow(), ...this.sortPlanOf(opening, hand) };
         try {
@@ -1167,6 +1201,33 @@ export class Session {
   }
 
   /**
+   * 這一桌四家的名字：配過桌就換成新對手（你的名字不變），一開始那桌用設定的名字（null）。
+   * @private @returns {string[]|null}
+   */
+  tableNames() {
+    const table = opponentsOf(this.tableNumber);
+    if (!table) return null;
+    const v = this.config.viewer < 0 ? 0 : this.config.viewer;
+    const names = (this.baseNames ?? ['你', '下家', '對家', '上家']).slice();
+    table.forEach((o, k) => { names[(v + 1 + k) % 4] = o.name; });
+    return names;
+  }
+
+  /**
+   * 這一桌各座位的人物（ui.looks）：配過桌才有，你的座位維持預設。
+   * @private @returns {Array<Record<string, any>|null>|null}
+   */
+  tableLooks() {
+    const table = opponentsOf(this.tableNumber);
+    if (!table) return null;
+    const v = this.config.viewer < 0 ? 0 : this.config.viewer;
+    /** @type {Array<Record<string, any>|null>} */
+    const looks = [null, null, null, null];
+    table.forEach((o, k) => { looks[(v + 1 + k) % 4] = { avatar: o.avatar, outfit: o.outfit, location: o.location, title: o.title }; });
+    return looks;
+  }
+
+  /**
    * 一將結束（影片特效）：紅底總結算面板（倒數，按「再玩一局」或時間到就走）→ 等待配桌的讀取字 →
    * 配桌畫面（等的人數一個個減到 0）→ 下一將。時間量自參考影片 756–760 秒。
    * @private @param {Match} match @param {AbortSignal} signal
@@ -1193,6 +1254,10 @@ export class Session {
       this.matchEndFx = { ...this.matchEndFx, stage: 'matching', at: this.fxNow() };
       this.refresh();
       await this.fxWait(this.matchEndFx.at, MATCH_MATCHING_SECONDS, signal);
+      // 配到新的一桌：下一將換一批對手，開場前播出場字卡（你的名字照舊）
+      if (this.tableNumber === 0) this.baseNames = match.names.slice();
+      this.tableNumber++;
+      this.newTable = true;
     } finally {
       this.matchEndFx = null;
     }

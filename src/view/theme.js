@@ -93,6 +93,16 @@ export const SEAT_LOOKS = Object.freeze([
   Object.freeze({ avatar: 'panda', location: '高雄市', outfit: '#2e8b6e', gloom: Object.freeze({ style: 'flash', dy: 0, k: 1, w: 1 }) }),
 ]);
 
+/**
+ * 這個座位的人物：一般牌局配桌換了對手時用 ui.looks（動物、衣服、地區），否則用預設的 SEAT_LOOKS。
+ * @param {Record<string, any>} ui @param {number} seat
+ */
+export function lookOf(ui, seat) {
+  const base = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
+  const own = /** @type {Array<Record<string, any>|null>|undefined} */ (ui?.looks)?.[seat];
+  return own ? { ...base, ...own } : base;
+}
+
 /** 組 canvas font 字串。 */
 export function font(/** @type {number} */ size, /** @type {'ui'|'tile'|'num'} */ family = 'ui', /** @type {string|number} */ weight = 'normal') {
   return `${weight} ${Math.round(size * 100) / 100}px ${FONTS[family]}`;

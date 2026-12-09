@@ -4906,6 +4906,8 @@ const CHAT_STICKERS = Object.freeze([
  * @property {Array<Record<string, unknown>>} [statusPlayers]  一般牌局（影片特效）戰況面板的四家資料（名字、幣、分、胡牌次數）
  * @property {{age:number}|null} [drawSequence]  流局（影片特效）：桌面變暗、浪花與「流局」大字，age 是流局後幾秒
  * @property {{dice?:number[], winds?:Record<string, string>}} [seatDrawSpec]  一般牌局第一局抓位：開門骰子與各位置的門風
+ * @property {Array<Record<string, any>|null>} [looks]  一般牌局配桌換了對手：各座位的人物（動物、衣服、地區、稱號），null 用預設
+ * @property {{age:number, seat:number, name:string, location:string, title:string}|null} [opponentCard]  新對手出場字卡
  * @property {Record<string, any>|null} [matchEnd]  一將結束（影片特效）：stage summary／loading／matching、age、countdown、players、winners、waiting、table
  * @property {Record<string, any>} [introSpec]  一般牌局（影片特效）開場的時間與位置覆寫（擲骰開場）
  * @property {boolean} [fx]  一般牌局照影片畫打牌特效（runtime/live-fx.js 給；跟重播一樣不標牌河的「聽」、畫聽牌圓章）
@@ -6128,6 +6130,44 @@ class Match {
     const seats = base.seats.map((s) => ({ ...s, name: this.names[s.seat] ?? `座位${s.seat}`, score: this.scores[s.seat] }));
     return { ...base, seats, match };
   }
+}
+
+});
+// ── src/core/opponents.js
+define("src/core/opponents.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "OPPONENT_TABLES": { enumerable: true, get: () => OPPONENT_TABLES },
+  "opponentsOf": { enumerable: true, get: () => opponentsOf },
+});
+// @ts-check
+/**
+ * 配桌後換的對手（本沙盒自己取的名字、稱號、地區；頭像用牌桌上的動物、換衣服顏色）。
+ * 參考影片一將結束、配桌之後多半換一批對手，新桌開場前有一張新對手的出場字卡（影片 760.1–762.35 秒）。
+ * 每桌三家，依你的下家、對家、上家排。
+ */
+const OPPONENT_TABLES = Object.freeze([
+  Object.freeze([
+    Object.freeze({ name: '阿哲', title: '牌桌常客', location: '桃園市', avatar: 'rabbit', outfit: '#b0473c' }),
+    Object.freeze({ name: '小葵', title: '清一色獵人', location: '台南市新營區', avatar: 'tiger', outfit: '#5c7a2e' }),
+    Object.freeze({ name: '大衛', title: '連莊達人', location: '新竹市', avatar: 'panda', outfit: '#6a4c9c' }),
+  ]),
+  Object.freeze([
+    Object.freeze({ name: '米亞', title: '聽牌高手', location: '嘉義市', avatar: 'panda', outfit: '#c07a2a' }),
+    Object.freeze({ name: '老周', title: '自摸王', location: '宜蘭縣', avatar: 'rabbit', outfit: '#2e6f8b' }),
+    Object.freeze({ name: '琪琪', title: '花牌收藏家', location: '屏東縣', avatar: 'tiger', outfit: '#8b2e5a' }),
+  ]),
+  Object.freeze([
+    Object.freeze({ name: '阿杰', title: '槓上開花', location: '基隆市', avatar: 'tiger', outfit: '#3c5a8b' }),
+    Object.freeze({ name: '小雨', title: '門清派', location: '花蓮縣', avatar: 'panda', outfit: '#9c6a2e' }),
+    Object.freeze({ name: '浩浩', title: '新手上路', location: '苗栗縣', avatar: 'rabbit', outfit: '#2e8b4c' }),
+  ]),
+]);
+
+/** 第 n 次配桌（1 起）的對手；0 是一開始的那桌（用預設的名字與頭像，回傳 null） @param {number} n */
+function opponentsOf(n) {
+  if (n <= 0) return null;
+  return OPPONENT_TABLES[(n - 1) % OPPONENT_TABLES.length];
 }
 
 });
@@ -12240,6 +12280,7 @@ const { CHAT_PHRASES, CHAT_STICKERS } = __require("src/core/contracts.js");
 const { idleHumanUi } = __require("src/runtime/human.js");
 const { LiveEffects } = __require("src/runtime/live-fx.js");
 const { VIDEO_HAND2 } = __require("src/core/scripts/video-hand2.js");
+const { opponentsOf } = __require("src/core/opponents.js");
 const { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } = __require("src/runtime/replay.js");
 const { Gate, sleep } = __require("src/runtime/scheduler.js");
 
@@ -12253,6 +12294,8 @@ const REVEAL_SECONDS = 4;
 /** 一將結束後等待配桌的讀取字、配桌畫面停留的秒數（影片 756 秒讀取、757–759 秒配桌） */
 const MATCH_LOADING_SECONDS = 1.2;
 const MATCH_MATCHING_SECONDS = 2.4;
+/** 新對手出場字卡停留的秒數（影片 760.1–762.35） */
+const OPPONENT_CARD_SECONDS = 2.25;
 /** 一將第一局的開場從抓位的骰盤出現前一點起播（view/intro-scenes.js INTRO.trayAt = −4.4） */
 const SEAT_DRAW_FROM = -4.5;
 /** 流局字樣停留的秒數（影片 1149.78–1153.2） */
@@ -12448,6 +12491,14 @@ class Session {
     this.dragging = null;
     /** @type {Record<string, any>|null} 一將結束（影片特效）：總結算、等待配桌、配桌 */
     this.matchEndFx = null;
+    /** 配過幾次桌（影片特效：一將結束後配桌，下一將換一批對手；0 = 一開始那桌） */
+    this.tableNumber = 0;
+    /** @type {string[]|null} 一開始那桌四家的名字（配桌後你的名字照這個） */
+    this.baseNames = null;
+    /** 這一桌第一局開場前要不要播新對手的出場字卡 */
+    this.newTable = false;
+    /** @type {{at:number, seat:number}|null} 新對手出場字卡（影片 760.1–762.35 秒） */
+    this.cardFx = null;
     /** @type {{at:number}|null} 流局（影片特效）：「流局」字樣出現的時間 */
     this.drawFx = null;
     /** @type {{at:number, order?:number[]|null, from?:Record<number, number>}|null} 開場（影片特效）：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入、補花理牌 */
@@ -12503,6 +12554,9 @@ class Session {
     this.pendingGuide = guide;
     this.match = null;
     this.matchSerial = 0;
+    this.tableNumber = 0;
+    this.newTable = false;
+    this.baseNames = null;
     this.settlement = null;
     this.panels = { scoreboard: false, settings: false };
     this.error = null;
@@ -12892,7 +12946,7 @@ class Session {
    */
   fxMoving() {
     if (!this.videoFxOn() || this.gate.paused || !this.match?.hand) return false;
-    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null || this.drawFx != null || (this.matchEndFx != null && this.matchEndFx.stage !== 'summary');
+    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null || this.drawFx != null || (this.matchEndFx != null && this.matchEndFx.stage !== 'summary') || this.cardFx != null;
   }
 
   /** 目前這一格畫面資料；尚未開局時為 null @returns {Frame|null} */
@@ -12902,6 +12956,8 @@ class Session {
     const seat = this.config.humanSeat;
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();
+    const looks = this.videoFxOn() ? this.tableLooks() : null;
+    if (looks) ui.looks = looks;
     if (this.introFx && this.videoFxOn()) return this.introFrame(observation, ui);
     if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
     // 你正拖著要打的牌：跟著滑鼠，手牌留空位、兩邊讓開
@@ -12911,6 +12967,11 @@ class Session {
       ui.drag = { tile: d.tile, move: 1, to: [d.x, d.y], lift: d.y, liftX: d.x };
     } else this.dragging = null;
     if (this.drawFx && this.videoFxOn()) ui.drawSequence = { age: this.fxNow() - this.drawFx.at };
+    if (this.cardFx) {
+      const seat = this.cardFx.seat;
+      const o = looks?.[seat] ?? {};
+      ui.opponentCard = { age: this.fxNow() - this.cardFx.at, seat, name: observation.seats[seat]?.name ?? '', location: o.location ?? '', title: o.title ?? '' };
+    }
     if (this.matchEndFx) {
       const me = this.matchEndFx;
       const age = this.fxNow() - me.at;
@@ -12988,7 +13049,8 @@ class Session {
           const seed = this.matchSerial === 1 ? this.config.seed : `${this.config.seed}#${this.matchSerial}`;
           const scenario = this.pendingScenario;
           this.pendingScenario = null;
-          this.match = this.createMatch({ seed, rules: this.config.rules, ...(scenario ?? {}) });
+          const names = !scenario?.names ? this.tableNames() : null;
+          this.match = this.createMatch({ seed, rules: this.config.rules, ...(names ? { names } : {}), ...(scenario ?? {}) });
           this.endGuide();
           if (this.pendingGuide) this.beginGuide(this.pendingGuide);
           this.pendingGuide = null;
@@ -13044,6 +13106,18 @@ class Session {
       if (this.guide) {
         if (!(await this.guideScene('opening', signal))) await this.pace('deal', signal);
       } else if (this.videoFxOn() && this.scheduler.realtime) {
+        // 新的一桌：先播新對手的出場字卡（對家），再開場
+        if (this.newTable && this.tableNumber > 0) {
+          this.newTable = false;
+          const v = this.config.viewer < 0 ? 0 : this.config.viewer;
+          this.cardFx = { at: this.fxNow(), seat: (v + 2) % 4 };
+          try {
+            this.refresh();
+            await this.fxWait(this.cardFx.at, OPPONENT_CARD_SECONDS, signal);
+          } finally {
+            this.cardFx = null;
+          }
+        }
         // 照影片開場：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入，之後才開打
         this.introFx = { at: this.fxNow(), ...this.sortPlanOf(opening, hand) };
         try {
@@ -13395,6 +13469,33 @@ class Session {
   }
 
   /**
+   * 這一桌四家的名字：配過桌就換成新對手（你的名字不變），一開始那桌用設定的名字（null）。
+   * @private @returns {string[]|null}
+   */
+  tableNames() {
+    const table = opponentsOf(this.tableNumber);
+    if (!table) return null;
+    const v = this.config.viewer < 0 ? 0 : this.config.viewer;
+    const names = (this.baseNames ?? ['你', '下家', '對家', '上家']).slice();
+    table.forEach((o, k) => { names[(v + 1 + k) % 4] = o.name; });
+    return names;
+  }
+
+  /**
+   * 這一桌各座位的人物（ui.looks）：配過桌才有，你的座位維持預設。
+   * @private @returns {Array<Record<string, any>|null>|null}
+   */
+  tableLooks() {
+    const table = opponentsOf(this.tableNumber);
+    if (!table) return null;
+    const v = this.config.viewer < 0 ? 0 : this.config.viewer;
+    /** @type {Array<Record<string, any>|null>} */
+    const looks = [null, null, null, null];
+    table.forEach((o, k) => { looks[(v + 1 + k) % 4] = { avatar: o.avatar, outfit: o.outfit, location: o.location, title: o.title }; });
+    return looks;
+  }
+
+  /**
    * 一將結束（影片特效）：紅底總結算面板（倒數，按「再玩一局」或時間到就走）→ 等待配桌的讀取字 →
    * 配桌畫面（等的人數一個個減到 0）→ 下一將。時間量自參考影片 756–760 秒。
    * @private @param {Match} match @param {AbortSignal} signal
@@ -13421,6 +13522,10 @@ class Session {
       this.matchEndFx = { ...this.matchEndFx, stage: 'matching', at: this.fxNow() };
       this.refresh();
       await this.fxWait(this.matchEndFx.at, MATCH_MATCHING_SECONDS, signal);
+      // 配到新的一桌：下一將換一批對手，開場前播出場字卡（你的名字照舊）
+      if (this.tableNumber === 0) this.baseNames = match.names.slice();
+      this.tableNumber++;
+      this.newTable = true;
     } finally {
       this.matchEndFx = null;
     }
@@ -15291,7 +15396,7 @@ Object.defineProperties(exports, {
  */
 const { WIND_NAMES } = __require("src/core/tiles.js");
 const L = __require("src/view/layout.js");
-const { SEAT_LOOKS } = __require("src/view/theme.js");
+const { lookOf } = __require("src/view/theme.js");
 
 /** @typedef {import('./win-scenes.js').Builder} Builder */
 
@@ -15641,7 +15746,7 @@ function playerPanel(b, alpha, players, gt, rowTags) {
       gt: { type: 'infoRow', label: String(p.name ?? ''), area: gt.area, seat, index: row },
     });
     // 頭像（粉紅框）、等級、相對位置
-    const look = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
+    const look = lookOf(b.ui, seat);
     b.push({ type: 'roundRect', x: 155, y: y + 14, w: 88, h: 88, r: 9, fill: '#fff3f8' });
     b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: 199, cy: y + 56, r: 36, mood: 'normal', active: false, facing: 0 });
     b.push({ type: 'roundRect', x: 155, y: y + 14, w: 88, h: 88, r: 9, fill: 'rgba(0,0,0,0)', stroke: '#ff8cc0', lineWidth: 4 });
@@ -17160,6 +17265,8 @@ define("src/view/match-end-scenes.js", function (exports, __require) {
 Object.defineProperties(exports, {
   "MATCH_END_LAYOUT": { enumerable: true, get: () => MATCH_END_LAYOUT },
   "matchEndOverlay": { enumerable: true, get: () => matchEndOverlay },
+  "OPPONENT_CARD_LAYOUT": { enumerable: true, get: () => OPPONENT_CARD_LAYOUT },
+  "opponentCardOverlay": { enumerable: true, get: () => opponentCardOverlay },
 });
 // @ts-check
 /**
@@ -17170,7 +17277,7 @@ Object.defineProperties(exports, {
  * ui.matchEnd：{stage:'summary'|'loading'|'matching', age, countdown, players:[{name, coins, score}], winners:number[], waiting, table}
  */
 const L = __require("src/view/layout.js");
-const { SEAT_LOOKS } = __require("src/view/theme.js");
+const { lookOf } = __require("src/view/theme.js");
 
 /** @typedef {import('./win-scenes.js').Builder} Builder */
 
@@ -17269,7 +17376,7 @@ function card(b, r, seat, p, word, winner, self) {
     stroke: winner ? '#ffd24a' : '#ffffff', lineWidth: winner ? 4 : 2,
     gt: { type: 'matchEndCard', label: String(p.name ?? ''), area: 'matchEnd', seat, index: self ? 0 : 1 },
   });
-  const look = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
+  const look = lookOf(b.ui, seat);
   b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: r.x + r.w / 2, cy: r.y + ph * 0.4, r: Math.min(r.w, ph) * 0.26, mood: winner ? 'happy' : 'normal', active: false, facing: 0 });
   // 頭像的身體超出照片框的部分用面板底色蓋掉（影片的卡片是照片在上、文字在下的紅底）
   b.push({ type: 'rect', x: r.x - 4, y: r.y + ph, w: r.w + 8, h: r.h - ph + 40, fill: '#a80c12' });
@@ -17330,6 +17437,70 @@ function matching(b, me) {
   b.text(575, lv.y + 40, '離開配桌', { size: 26, weight: 'bold', align: 'center', color: '#ffffff', alpha: 0.8 });
   const k = clamp01(Number(me.age ?? 0) / 0.2);
   if (k < 1) b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(0,0,0,${Math.round((1 - k) * 1000) / 1000})` });
+}
+
+/**
+ * 新對手出場字卡（量自參考影片 760.1–762.35 秒）：桌面全黑，右上大字，左邊站著那家的人物，
+ * 下面一條深色橫幅寫名字（紅色緞帶）、地區與稱號，右邊幾道閃電。大字與閃電、緞帶都是本沙盒自己畫的，
+ * 大字用「新對手登場」，不用影片的字。0.05 秒淡入，最後 0.1 秒淡出。
+ */
+const OPPONENT_CARD_LAYOUT = Object.freeze({
+  band: Object.freeze({ x: 0, y: 400, w: 1020, h: 270 }),
+  person: Object.freeze({ cx: 210, cy: 250, r: 70 }),
+  ribbon: Object.freeze({ x: 0, y: 512, w: 300, h: 50 }),
+  where: Object.freeze({ x: 530, y: 500 }),
+  title: Object.freeze({ x: 530, y: 585 }),
+  headline: Object.freeze({ x: 760, y: 200, size: 78 }),
+  seconds: 2.25,
+});
+
+/** @param {Builder} b */
+function opponentCardOverlay(b) {
+  const card = /** @type {Record<string, any>|null|undefined} */ (b.ui.opponentCard);
+  if (!card) return;
+  const C = OPPONENT_CARD_LAYOUT;
+  const age = Number(card.age ?? 0);
+  const alpha = Math.min(clamp01(age / 0.05), clamp01((C.seconds - age) / 0.1));
+  const start = b.items.length;
+  b.push({
+    type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT,
+    fill: { kind: 'linear', x0: 0, y0: 0, x1: L.WIDTH, y1: L.HEIGHT, stops: [[0, '#0b1a3a'], [0.6, '#12325a'], [1, '#081022']] },
+    gt: { type: 'opponentCard', label: String(card.name ?? ''), area: 'matchEnd', seat: card.seat ?? null, index: 0 },
+  });
+  // 閃電：右邊幾道折線（自己畫的）
+  const bolts = [[[1150, 120], [1040, 230], [1080, 250], [960, 400]], [[1150, 330], [1070, 390], [1100, 410], [1010, 500]], [[860, 40], [820, 130], [850, 140], [790, 240]]];
+  const flicker = 0.6 + 0.4 * Math.abs(Math.sin(age * 23));
+  for (const pts of bolts) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      b.push({ type: 'line', x1: pts[i][0], y1: pts[i][1], x2: pts[i + 1][0], y2: pts[i + 1][1], stroke: `rgba(190,255,140,${Math.round(flicker * 1000) / 1000})`, lineWidth: 4 });
+    }
+  }
+  // 大字
+  const H = C.headline;
+  b.push({ type: 'roundRect', x: H.x - 230, y: H.y - 62, w: 460, h: 110, r: 16, fill: 'rgba(255,255,255,0.92)', stroke: '#ffd24a', lineWidth: 4 });
+  b.text(H.x, H.y + 24, '新對手登場', {
+    size: H.size, weight: 900, align: 'center', family: 'tile',
+    color: { kind: 'linear', x0: 0, y0: H.y - 40, x1: 0, y1: H.y + 30, stops: [[0, '#ff5a3a'], [1, '#b0060c']] }, stroke: '#5a0000', strokeWidth: 4,
+  });
+  // 下面的橫幅
+  const B = C.band;
+  b.push({ type: 'polygon', points: [[B.x, B.y], [B.x + B.w, B.y], [B.x + B.w - 40, B.y + B.h], [B.x, B.y + B.h]], fill: 'rgba(20,20,24,0.92)', stroke: '#c8c8d0', lineWidth: 3 });
+  // 人物（站在橫幅前面）
+  const look = lookOf(b.ui, Number(card.seat ?? 0));
+  const P = C.person;
+  b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: P.cx, cy: P.cy, r: P.r, mood: 'happy', active: false, facing: 0 });
+  // 名字緞帶
+  const R = C.ribbon;
+  b.push({ type: 'polygon', points: [[R.x, R.y], [R.x + R.w, R.y + 6], [R.x + R.w - 18, R.y + R.h / 2], [R.x + R.w, R.y + R.h - 4], [R.x, R.y + R.h]], fill: '#b8101a', stroke: '#ffe0a0', lineWidth: 2 });
+  b.text(R.x + R.w / 2, R.y + 35, String(card.name ?? ''), { size: 26, weight: 'bold', align: 'center', color: '#ffffff' });
+  b.text(C.where.x, C.where.y, String(card.location ?? ''), { size: 40, weight: 'bold', align: 'center', color: '#ffffff' });
+  b.text(C.title.x, C.title.y, String(card.title ?? ''), { size: 40, weight: 'bold', align: 'center', color: '#c8f03a' });
+  if (alpha < 1) {
+    for (let i = start; i < b.items.length; i++) {
+      const it = b.items[i];
+      it.alpha = Math.round((it.alpha ?? 1) * alpha * 1000) / 1000;
+    }
+  }
 }
 
 });
@@ -17393,10 +17564,10 @@ const { CHAT_PHRASES, CHAT_STICKERS } = __require("src/core/contracts.js");
 const { LABELS, NAMES, WIND_NAMES, kindOf } = __require("src/core/tiles.js");
 const { wallStacks } = __require("src/core/wall.js");
 const L = __require("src/view/layout.js");
-const { SEAT_LOOKS, THEME } = __require("src/view/theme.js");
+const { THEME, lookOf } = __require("src/view/theme.js");
 const { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, statusPanel, wallStacksShown } = __require("src/view/intro-scenes.js");
 const { stickerColumn } = __require("src/view/stickers.js");
-const { matchEndOverlay } = __require("src/view/match-end-scenes.js");
+const { matchEndOverlay, opponentCardOverlay } = __require("src/view/match-end-scenes.js");
 const { drawOverlay, redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } = __require("src/view/win-scenes.js");
 
 /** @typedef {import('../core/contracts.js').Frame} Frame */
@@ -17714,6 +17885,7 @@ class SceneBuilder {
     if (this.ui.showSettings) this.settingsPanel();
     // 一將結束（影片特效）：總結算、等待配桌、配桌，蓋在最上面
     matchEndOverlay(this);
+    opponentCardOverlay(this);
   }
 
   // ── 基本工具 ──────────────────────────────────────────────────────
@@ -17969,7 +18141,7 @@ class SceneBuilder {
       const seat = draw ? this.obs.seats[draw[position]] : this.seatAt(position);
       const spot = L.SEAT_SPOTS[position];
       if (!seat || !spot) continue;
-      const look = SEAT_LOOKS[seat.seat] ?? SEAT_LOOKS[0];
+      const look = lookOf(this.ui, seat.seat);
       const a = spot.avatar;
       const result = this.obs.result;
       const mood = result?.type === 'win' && (this.ui.clear ?? 0) < 1 ? (result.winner === seat.seat ? 'happy' : result.loser === seat.seat ? 'sad' : 'normal') : 'normal';
@@ -18010,7 +18182,7 @@ class SceneBuilder {
       const seat = this.seatAt(position);
       const spot = L.SEAT_SPOTS[position];
       if (!seat || !spot) continue;
-      const look = SEAT_LOOKS[seat.seat] ?? SEAT_LOOKS[0];
+      const look = lookOf(this.ui, seat.seat);
       const active = this.active === seat.seat;
       // 所在地（右邊那家 978..1073 × 330..355；上方那家在剩餘張數下 745..840 × 56..81）；重播照劇本玩家的所在地，沒寫就不顯示
       const video = videoLookOf(this.ui);
@@ -19883,6 +20055,7 @@ Object.defineProperties(exports, {
   "FONTS": { enumerable: true, get: () => FONTS },
   "THEME": { enumerable: true, get: () => THEME },
   "SEAT_LOOKS": { enumerable: true, get: () => SEAT_LOOKS },
+  "lookOf": { enumerable: true, get: () => lookOf },
   "font": { enumerable: true, get: () => font },
 });
 // @ts-check
@@ -19979,6 +20152,16 @@ const SEAT_LOOKS = Object.freeze([
   Object.freeze({ avatar: 'rabbit', location: '台中市', outfit: '#7b5cc0', gloom: Object.freeze({ style: 'flash', dy: 12, k: 0.9, w: 0.85 }) }),
   Object.freeze({ avatar: 'panda', location: '高雄市', outfit: '#2e8b6e', gloom: Object.freeze({ style: 'flash', dy: 0, k: 1, w: 1 }) }),
 ]);
+
+/**
+ * 這個座位的人物：一般牌局配桌換了對手時用 ui.looks（動物、衣服、地區），否則用預設的 SEAT_LOOKS。
+ * @param {Record<string, any>} ui @param {number} seat
+ */
+function lookOf(ui, seat) {
+  const base = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
+  const own = /** @type {Array<Record<string, any>|null>|undefined} */ (ui?.looks)?.[seat];
+  return own ? { ...base, ...own } : base;
+}
 
 /** 組 canvas font 字串。 */
 function font(/** @type {number} */ size, /** @type {'ui'|'tile'|'num'} */ family = 'ui', /** @type {string|number} */ weight = 'normal') {
@@ -21020,7 +21203,7 @@ Object.defineProperties(exports, {
 const { waitingKinds } = __require("src/core/analysis.js");
 const { countsOfIds, kindOf } = __require("src/core/tiles.js");
 const L = __require("src/view/layout.js");
-const { SEAT_LOOKS, THEME } = __require("src/view/theme.js");
+const { THEME, lookOf } = __require("src/view/theme.js");
 
 /** @typedef {import('../core/contracts.js').HandResult} HandResult */
 
@@ -21803,7 +21986,7 @@ function winOverlay(b) {
       const burst = G.burst && t >= G.burst[0] && t < G.burst[1] ? 1 - Math.abs((t - (G.burst[0] + G.burst[1]) / 2) / ((G.burst[1] - G.burst[0]) / 2)) : 0;
       const glow = Math.max(t >= G.from ? 0.55 : 0, burst * 0.85);
       if (glow > 0) b.push({ type: 'circle', cx: 215, cy: 195, r: 155, fill: { kind: 'radial', x0: 215, y0: 195, r0: 20, x1: 215, y1: 195, r1: 155, stops: [[0, `rgba(${G.color},${Math.round(glow * 100) / 100})`], [1, `rgba(${G.color},0)`]] } });
-      const look = SEAT_LOOKS[winner] ?? SEAT_LOOKS[0];
+      const look = lookOf(b.ui, winner);
       const art = b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: 215, cy: 205, r: 105, mood: 'happy', active: false, facing: 0, gt: { type: 'winnerArt', label: p.name, area: 'win', seat: winner, index: 0 } });
       const fade = C.avatarFade > 0 ? clamp01((t - C.avatarAt) / C.avatarFade) : 1;
       if (fade < 1) art.alpha = Math.round(fade * 1000) / 1000;
@@ -22114,7 +22297,7 @@ function redSettlement(b, result, countdown, options = {}) {
       gt: { type: 'card', label: profileOf(b, seat).name, area: 'settlement', seat, index: big ? 0 : 1 },
     });
     // 輸家頭頂的烏雲、別家胡時贏家的黃光（都畫在人物後面）
-    const look = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
+    const look = lookOf(b.ui, seat);
     if (lost) gloom(b, r, sa - GLOOM.at[kind], look.gloom);
     if (winner && kind === 'ron') winnerGlow(b, r, sa);
     const mood = winner ? 'happy' : lost ? 'sad' : 'normal';

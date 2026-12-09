@@ -16,7 +16,7 @@
 import { waitingKinds } from '../core/analysis.js';
 import { countsOfIds, kindOf } from '../core/tiles.js';
 import * as L from './layout.js';
-import { SEAT_LOOKS, THEME } from './theme.js';
+import { THEME, lookOf } from './theme.js';
 
 /** @typedef {import('../core/contracts.js').HandResult} HandResult */
 
@@ -799,7 +799,7 @@ export function winOverlay(b) {
       const burst = G.burst && t >= G.burst[0] && t < G.burst[1] ? 1 - Math.abs((t - (G.burst[0] + G.burst[1]) / 2) / ((G.burst[1] - G.burst[0]) / 2)) : 0;
       const glow = Math.max(t >= G.from ? 0.55 : 0, burst * 0.85);
       if (glow > 0) b.push({ type: 'circle', cx: 215, cy: 195, r: 155, fill: { kind: 'radial', x0: 215, y0: 195, r0: 20, x1: 215, y1: 195, r1: 155, stops: [[0, `rgba(${G.color},${Math.round(glow * 100) / 100})`], [1, `rgba(${G.color},0)`]] } });
-      const look = SEAT_LOOKS[winner] ?? SEAT_LOOKS[0];
+      const look = lookOf(b.ui, winner);
       const art = b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: 215, cy: 205, r: 105, mood: 'happy', active: false, facing: 0, gt: { type: 'winnerArt', label: p.name, area: 'win', seat: winner, index: 0 } });
       const fade = C.avatarFade > 0 ? clamp01((t - C.avatarAt) / C.avatarFade) : 1;
       if (fade < 1) art.alpha = Math.round(fade * 1000) / 1000;
@@ -1110,7 +1110,7 @@ export function redSettlement(b, result, countdown, options = {}) {
       gt: { type: 'card', label: profileOf(b, seat).name, area: 'settlement', seat, index: big ? 0 : 1 },
     });
     // 輸家頭頂的烏雲、別家胡時贏家的黃光（都畫在人物後面）
-    const look = SEAT_LOOKS[seat] ?? SEAT_LOOKS[0];
+    const look = lookOf(b.ui, seat);
     if (lost) gloom(b, r, sa - GLOOM.at[kind], look.gloom);
     if (winner && kind === 'ron') winnerGlow(b, r, sa);
     const mood = winner ? 'happy' : lost ? 'sad' : 'normal';
