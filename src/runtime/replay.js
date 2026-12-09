@@ -157,6 +157,9 @@ export const REPLAY_TIMING = Object.freeze({
   settlementSeconds: 2.546,// 結算面板（102.72–105.27，152 格，之後全開看牌）
   /** 別家的手牌在自摸後還蓋著，按下後第 56 格（0.938 秒，影片 98.66）三家一起翻開 */
   winRevealHands: 0.938,
+  /** 流局：最後一張打出去到「流局」字樣（影片第十局第 68567 → 68654 格）、字樣到全開看牌（第 68654 → 68858 格） */
+  drawDelay: 1.457,
+  drawSeconds: 3.416,
   /** 全開看牌一開始，結算面板 0.23 秒內淡掉（兩局一樣：第 6286–6300 格、第 11496–11509 格） */
   settlementFade: 0.23,
 });
@@ -587,6 +590,13 @@ export class ReplayModel {
     for (const s of this.snapshots) {
       for (const e of s.events) if (e.type === 'ready' && e.seat != null && !this.readyAt.has(e.seat)) this.readyAt.set(e.seat, s.at);
     }
+    // 流局（影片第十局）：最後一張打出去沒人要，過一下桌面變暗出「流局」字樣，3.4 秒後全開看牌（劇本 draw 可以覆寫時間）
+    const last = this.snapshots[this.snapshots.length - 1];
+    const drawSpec = /** @type {{at?:number, reveal?:number}|undefined} */ (script.draw);
+    /** @type {number|null} */
+    this.drawAt = result?.type === 'draw' ? (drawSpec?.at ?? last.at + REPLAY_TIMING.drawDelay) : null;
+    /** @type {number|null} */
+    this.drawRevealAt = this.drawAt === null ? null : (drawSpec?.reveal ?? this.drawAt + REPLAY_TIMING.drawSeconds);
     const w = this.snapshots[this.snapshots.length - 1].obs.wall;
     if (w && w.head != null && w.tail != null && w.breakSeat != null && w.breakStack != null) {
       this.revealWall = revealWallOf(w, hand.wall.tiles);
@@ -620,7 +630,10 @@ export class ReplayModel {
     const late = lateDrawOf(snap);
     const obs = late !== null && t < late ? this.beforeLateDraw(i) : snap.obs;
     const phase = this.winAt !== null && t >= this.winAt ? winPhase(t - this.winAt, this.winStages) : null;
-    const ui = this.baseUi(t, { stage: phase ? phase.stage : 'play' });
+    const drawFx = this.drawAt !== null && t >= this.drawAt
+      ? (t < /** @type {number} */ (this.drawRevealAt) ? { stage: 'draw', age: t - this.drawAt, stageAge: t - this.drawAt } : { stage: 'reveal', age: t - this.drawAt, stageAge: t - /** @type {number} */ (this.drawRevealAt) })
+      : null;
+    const ui = this.baseUi(t, { stage: phase ? phase.stage : drawFx ? drawFx.stage : 'play' });
     const playing = ui.stage === 'play';
     if (i === 0) this.sortMotion(ui, t);
 
@@ -798,11 +811,19 @@ export class ReplayModel {
         if (phase.stageAge < T.settlementFade) ui.settlement = { result: obs.result, countdown: null, fade: 1 - phase.stageAge / T.settlementFade };
       }
     }
+    // 流局：先是變暗與「流局」字樣（四家的牌還蓋著），之後全開看牌（同胡牌的全開看牌，沒有贏家）
+    if (drawFx && obs.result) {
+      if (drawFx.stage === 'draw') ui.drawSequence = { age: drawFx.age };
+      else {
+        ui.winSequence = { kind: 'ron', age: drawFx.age, stage: 'reveal', stageAge: drawFx.stageAge, starts: {} };
+        ui.revealWall = this.revealWall;
+      }
+    }
     // 全開看牌之後整桌淡成空桌（劇本 outro：clearAt 起 clearSeconds 秒交叉淡化，之後只剩桌子、人物與狀態列）
     const outro = /** @type {{clearAt:number, clearSeconds:number}|undefined} */ (this.script.outro);
     if (outro && t >= outro.clearAt) ui.clear = clamp01((t - outro.clearAt) / outro.clearSeconds);
     // 別家的手牌到翻開那一刻之前維持背面（別家胡是當格四家一起攤牌）
-    const covered = phase && obs.result && t - /** @type {number} */ (this.winAt) < this.revealHandsAt;
+    const covered = (phase && obs.result && t - /** @type {number} */ (this.winAt) < this.revealHandsAt) || drawFx?.stage === 'draw';
     // 別家自摸：攤牌之前你的手牌照常立著（影片第九局第 56082–56132 格），攤牌那一格才換成整排
     if (covered && this.winKind === 'ron') ui.winHandsCovered = true;
     const shown = asked && !human ? { ...obs, request: null } : obs;

@@ -88,7 +88,8 @@ export function revealedSet(result, seat) {
  * @returns {Set<number>}
  */
 export function revealGoldKinds(result, viewer) {
-  if (result.winner !== viewer) return new Set();
+  // 你胡牌，或流局時你聽著牌（影片第十局：你聽五、八筒，別家手裡與牌牆上的五、八筒都是金底）
+  if (result.winner !== viewer && result.type !== 'draw') return new Set();
   const set = revealedSet(result, viewer);
   if (!set) return new Set();
   return new Set(waitingKinds(countsOfIds(set.concealed), 5 - set.melds.length));
@@ -1439,7 +1440,7 @@ export function revealOverlay(b) {
  * 浪花 1 秒內往外捲開，3.4 秒後換成全開看牌。浪花的形狀是本沙盒自己畫的（幾道弧線與漩渦），只對齊位置與大小。
  */
 export const DRAW_LAYOUT = Object.freeze({
-  cx: 524, cy: 362, size: 78, dim: 0.5, dimIn: 0.1, textIn: 0.15, waveOpen: 1.0, seconds: 3.4,
+  cx: 524, cy: 362, size: 78, dim: 0.72, dimIn: 0.4, textIn: 0.15, waveOpen: 1.0, seconds: 3.4,
   /** 浪花的範圍（左緣、右緣、上緣、下緣） */
   wave: Object.freeze({ left: 320, right: 760, top: 236, bottom: 452 }),
 });

@@ -82,8 +82,17 @@ test('牌河：位置照參考影片（每張 35×51、間距 36），下方第�
   assert.ok(L.RIVER_GRIDS.every((g) => g.w === 35 && g.h === 51));
 });
 
-test('牌河超過兩排時壓縮間距，仍留在原本的區域', () => {
-  for (let position = 0; position < 4; position++) {
+test('左右兩家的牌河兩排（7 + 7）放滿之後接第三排，從第一格起（影片第十局第 15 張）', () => {
+  for (const position of [L.POSITION.LEFT, L.POSITION.RIGHT]) {
+    const g = L.RIVER_GRIDS[position];
+    const spots = L.riverPositions(position, 15);
+    assert.deepEqual(spots.map((p) => p.row), [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2]);
+    assert.deepEqual([spots[14].x, spots[14].y], [g.x, g.y + 2 * g.dy]);
+  }
+});
+
+test('你和對家的牌河超過兩排時壓縮間距，仍留在原本的區域', () => {
+  for (const position of [L.POSITION.BOTTOM, L.POSITION.TOP]) {
     const g = L.RIVER_GRIDS[position];
     const lo = Math.min(g.x, g.x + (g.cols - 1) * g.dx);
     const hi = Math.max(g.x, g.x + (g.cols - 1) * g.dx);
