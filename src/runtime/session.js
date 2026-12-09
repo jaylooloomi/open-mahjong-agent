@@ -11,7 +11,7 @@
 import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
 import { LiveEffects } from './live-fx.js';
-import { INTRO_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
+import { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
 import { Gate, sleep } from './scheduler.js';
 
 /** 別家吃碰槓聽時在頭像旁冒出的喊聲 */
@@ -416,6 +416,19 @@ export class Session {
         return;
       }
       default:
+        if (hit.kind === 'button' && this.videoFxOn()) {
+          this.fx.press(hit.button, this.fxNow());
+          // 照影片：放棄吃碰前「取消」先暗下來幾格才收起（同一次請求還在才放棄）
+          if (hit.button === 'cancel' && this.scheduler.realtime) {
+            const key = JSON.stringify(this.frame()?.observation?.request ?? null);
+            this.refresh();
+            const ms = (REPLAY_TIMING.cancelPress * 1000) / this.speed;
+            setTimeout(() => {
+              if (JSON.stringify(this.frame()?.observation?.request ?? null) === key) this.human?.handleHit(hit);
+            }, ms);
+            return;
+          }
+        }
         this.human?.handleHit(hit);
     }
   }

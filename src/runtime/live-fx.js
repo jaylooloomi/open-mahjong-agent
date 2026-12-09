@@ -7,7 +7,7 @@
  *   - 吃碰槓聽的金字、打牌中摸到花的「補花」字（取代一般牌局的「碰！」對話框）
  *   - 聽牌圓章：各家宣告後的彈出與跳動
  *   - 別家的出牌倒數圓盤（從摸牌或吃碰那一刻起算）與每秒收放的箭頭
- *   - 你的提示列（吃碰槓聽胡）從右邊滑進來
+ *   - 你的提示列（吃碰槓聽胡）從右邊滑進來、打牌或按完往右滑出；按下的聽、吃、碰、槓一直暗著到滑出
  *   - 聽牌之後你摸到的牌由一隻手拿著（摸到胡牌帶金光）
  *   - 別家傳貼圖（三張一組，約 3 秒）：吃碰槓得手偶爾傳、胡牌時傳；你想太久時上家傳「好久喔」
  *   - 你選起要打的牌：照影片把那張拿起到原位上方，手牌留空位、兩邊讓開
@@ -70,6 +70,12 @@ export class LiveEffects {
     this.sticker = null;
     /** 這一回合已經催過你了（同一回合只傳一次） */
     this.nagged = -1;
+    /** @type {{button:string, at:number}|null} 你在提示列按下的鈕 */
+    this.pressed = null;
+    /** @type {Record<string, any>|null} 上一格畫著的提示列（滑出時照原樣畫） */
+    this.shown = null;
+    /** @type {{at:number, ui:Record<string, any>, pressed:string|null, delay:number}|null} 提示列往右滑出 */
+    this.leaving = null;
   }
 
   /** 新的一局：全部清掉 */
@@ -85,6 +91,17 @@ export class LiveEffects {
     this.lift = null;
     this.sticker = null;
     this.nagged = -1;
+    this.pressed = null;
+    this.shown = null;
+    this.leaving = null;
+  }
+
+  /**
+   * 你按下提示列的鈕（取消、聽、吃、碰、槓、胡）。
+   * @param {string} button @param {number} t
+   */
+  press(button, t) {
+    this.pressed = { button, at: t };
   }
 
   /**
@@ -187,8 +204,32 @@ export class LiveEffects {
       if (this.prompt?.key !== key) this.prompt = { key, at: t };
       const offset = bandInOffset(t - this.prompt.at, req.kind === 'turn');
       if (offset > 0) ui.promptOffset = offset;
+      this.leaving = null;
+      this.shown = { promptMode: ui.promptMode, buttons: { ...ui.buttons }, readyStyle: ui.readyStyle, promptKind: req.kind, variants: ui.variants };
+      // 按下聽、吃、碰、槓之後那顆鈕一直暗著（選吃法、選聽哪張時也是），直到提示列滑出
+      const p = this.pressed;
+      if (p && p.button !== 'cancel' && p.button !== 'win' && p.at >= this.prompt.at) ui.pressed = /** @type {any} */ (p.button);
+      // 放棄前「取消」暗下來的那幾格（影片 7 格）
+      if (p && p.button === 'cancel' && p.at >= this.prompt.at && t - p.at < T.cancelPress) ui.pressed = 'cancel';
     } else {
+      // 提示列收起：照原樣往右滑出（放棄是當格就滑，吃碰 0.024 秒、打牌 0.03 秒後才滑；影片 0.12 秒滑完）
+      if (this.shown && playing && !this.leaving) {
+        const p = this.pressed && this.prompt && this.pressed.at >= this.prompt.at ? this.pressed.button : null;
+        const delay = p === 'cancel' ? T.passBandDelay : p && OWN_CLAIMS.has(p) ? T.claimBandOutDelay : T.bandOutDelay;
+        this.leaving = { at: t, ui: this.shown, pressed: p, delay };
+      }
+      this.shown = null;
       this.prompt = null;
+      const out = this.leaving;
+      if (out) {
+        const age = t - out.at - out.delay;
+        if (age < T.bandOut && playing) {
+          Object.assign(ui, { ...out.ui, buttons: { ...out.ui.buttons } });
+          ui.promptOffset = Math.max(0, Math.min(1, age / T.bandOut));
+          if (out.pressed !== 'cancel') ui.promptLeaving = true;
+          if (out.pressed && out.pressed !== 'win' && out.pressed !== 'cancel') ui.pressed = /** @type {any} */ (out.pressed);
+        } else this.leaving = null;
+      }
     }
 
     // 你打出之後：手牌從打出前的樣子合攏、摸到的那張滑進去（打出後第 1 格起動、第 7 格到位）
@@ -266,6 +307,8 @@ export class LiveEffects {
     if (this.sticker && t - this.sticker.at < STICKER_SECONDS) return true; // 貼圖淡入淡出
     if (this.lift && t - this.lift.at < REPLAY_TIMING.gapSpread + 0.05) return true; // 手牌讓開 // 手牌合攏、吃碰後滑動
     if (this.prompt && t - this.prompt.at < REPLAY_TIMING.bandInTurn + 0.05) return true; // 提示列滑進來
+    if (this.leaving) return true; // 提示列滑出
+    if (this.pressed?.button === 'cancel' && t - this.pressed.at < REPLAY_TIMING.cancelPress + 0.05) return true; // 取消暗下來
     if (this.pop && (t < this.pop.endAt || !this.pop.claimed)) return true; // 放大圈、指標上下跳
     const T = REPLAY_TIMING;
     const longest = Math.max(T.calloutSeconds + T.calloutDelay, T.flowerCalloutSeconds, T.readyCalloutSeconds);

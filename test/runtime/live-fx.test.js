@@ -191,3 +191,36 @@ test('你從快速聊天傳的貼圖照樣三張一組顯示', () => {
   assert.deepEqual(u.stickers.kinds, ['play', 'come', 'tile']);
   assert.equal(u.stickers.seat, 0);
 });
+
+test('提示列：按下碰之後鈕一直暗著，收起時照原樣往右滑出；放棄是當格就滑、取消不算按著的鈕', () => {
+  const fx = new LiveEffects();
+  const claim = obs({ seat: 0, kind: 'claim', tile: 40 });
+  const shown = () => ({ promptMode: 'main', buttons: { pong: true, cancel: true }, variants: [] });
+  fx.apply(shown(), 1, { viewer: 0, observation: claim });
+  fx.press('pong', 1.5);
+  const held = /** @type {any} */ (shown());
+  fx.apply(held, 1.6, { viewer: 0, observation: claim });
+  assert.equal(held.pressed, 'pong');
+  const start = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(start, 1.7, { viewer: 0, observation: obs() });
+  assert.equal(start.promptMode, 'main');
+  assert.equal(start.promptOffset ?? 0, 0);
+  assert.equal(start.pressed, 'pong');
+  assert.equal(start.promptLeaving, true);
+  const mid = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(mid, 1.7 + T.claimBandOutDelay + T.bandOut / 2, { viewer: 0, observation: obs() });
+  assert.ok(Math.abs(mid.promptOffset - 0.5) < 1e-6);
+  const gone = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(gone, 1.7 + T.claimBandOutDelay + T.bandOut + 0.01, { viewer: 0, observation: obs() });
+  assert.equal(gone.promptMode, 'none');
+  assert.equal(fx.moving(3), false);
+
+  // 放棄：取消鈕按下後當格起滑、不帶 promptLeaving
+  fx.apply(shown(), 5, { viewer: 0, observation: obs({ seat: 0, kind: 'claim', tile: 41 }) });
+  fx.press('cancel', 5.5);
+  const pass = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(pass, 5.5, { viewer: 0, observation: obs() });
+  assert.equal(pass.promptMode, 'main');
+  assert.equal(pass.promptLeaving, undefined);
+  assert.equal(pass.pressed, undefined);
+});
