@@ -1428,6 +1428,8 @@ class SceneBuilder {
     this.tile({ x: cx - D.tileW / 2, y: cy - D.tileH / 2, w: D.tileW, h: D.tileH }, d.tile, 'stand', {
       edge: D.edge, faceAs: { w: H.tileW, h: H.tileH, edge: H.edge }, area: 'drag', seat: seat.seat, index: 0,
     });
+    // 一般牌局（影片特效）：拿起的那張再點一次就打出
+    if (this.selectable.has(d.tile)) this.hit({ shape: 'rect', x: cx - D.tileW / 2, y: cy - D.tileH / 2, w: D.tileW, h: D.tileH }, { kind: 'handTile', tile: d.tile });
   }
 
   /**

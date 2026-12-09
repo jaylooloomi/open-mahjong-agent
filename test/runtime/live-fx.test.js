@@ -143,3 +143,20 @@ test('你碰之後手牌從喊之前的樣子逐格滑到新的位置', () => {
   fx.apply(done, 3, { viewer: 0, observation: after });
   assert.equal(done.meldIn, undefined);
 });
+
+test('你選起要打的牌：拿起到原位上方，手牌留空位、兩邊讓開', () => {
+  const fx = new LiveEffects();
+  /** @type {any} */
+  const o = { phase: 'play', wall: { remaining: 60 }, request: { seat: 0, kind: 'turn', tile: null, options: [] }, seats: [{ hand: [1, 2, 3], drawn: 9, melds: [] }] };
+  const first = /** @type {any} */ ({ promptMode: 'none', selectedTile: 2 });
+  fx.apply(first, 2, { viewer: 0, observation: o });
+  assert.equal(first.handMotion.lifted, 2);
+  assert.equal(first.handMotion.spread, 0);
+  assert.equal(first.drag.tile, 2);
+  const later = /** @type {any} */ ({ promptMode: 'none', selectedTile: 2 });
+  fx.apply(later, 2.05, { viewer: 0, observation: o });
+  assert.ok(later.handMotion.spread > 0.4 && later.handMotion.spread < 0.6);
+  const none = /** @type {any} */ ({ promptMode: 'none', selectedTile: null });
+  fx.apply(none, 2.2, { viewer: 0, observation: o });
+  assert.equal(none.handMotion, undefined);
+});
