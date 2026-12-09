@@ -106,3 +106,22 @@ test('聽牌之後你摸到的牌由一隻手拿著，摸到胡牌標 win', () =
   fx.apply(plain, 3.3, { viewer: 0, observation: o });
   assert.equal(plain.autoDraw, undefined);
 });
+
+test('你打出之後手牌從打出前的樣子合攏，摸到的那張滑進去', () => {
+  const fx = new LiveEffects();
+  /** @type {any} */
+  const before = { phase: 'play', request: null, seats: [{ hand: [1, 2, 3], drawn: 9 }] };
+  fx.apply(/** @type {any} */ ({ promptMode: 'none' }), 1, { viewer: 0, observation: before });
+  fx.observe([{ seq: 1, type: 'discard', seat: 0, tile: 2 }], 1.1, 'play');
+  /** @type {any} */
+  const after = { phase: 'play', request: null, seats: [{ hand: [1, 3, 9], drawn: null }] };
+  const u = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(u, 1.1 + 4 / 59.711, { viewer: 0, observation: after });
+  assert.deepEqual(u.handMotion.prevMain, [1, 2, 3]);
+  assert.equal(u.handMotion.prevExtra, 9);
+  assert.equal(u.handMotion.removed, 2);
+  assert.ok(u.handMotion.closing > 0 && u.handMotion.closing < 1);
+  const done = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(done, 1.5, { viewer: 0, observation: after });
+  assert.equal(done.handMotion, undefined);
+});

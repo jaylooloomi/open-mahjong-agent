@@ -21,6 +21,8 @@ const CHAT_BUBBLE_MS = 2600;
 const CALLOUT_MS = 1500;
 /** 影片特效開著時，結算面板收起後全開看牌停留的秒數 */
 const REVEAL_SECONDS = 4;
+/** 全開看牌最後淡成空桌的秒數 */
+const CLEAR_SECONDS = 0.8;
 
 /** @typedef {import('../core/contracts.js').Action} Action */
 /** @typedef {import('../core/contracts.js').DecisionRequest} DecisionRequest */
@@ -523,6 +525,8 @@ export class Session {
       if (this.revealFx) phase = { stage: 'reveal', stageAge: this.fxNow() - this.revealFx.at };
       else if (phase.stage === 'reveal' || (this.settlement && phase.stage !== 'settlement')) phase = { stage: 'settlement', stageAge: Math.max(0, age - w.starts.settlement) };
       if (this.revealFx?.wall) ui.revealWall = this.revealFx.wall;
+      // 全開看牌最後一秒淡成空桌（影片全開看牌之後整桌淡掉，只剩桌子、人物與狀態列）
+      if (this.revealFx) ui.clear = Math.min(1, Math.max(0, phase.stageAge - (REVEAL_SECONDS - CLEAR_SECONDS)) / CLEAR_SECONDS);
       ui.winSequence = { kind: w.kind, age, stage: phase.stage, stageAge: phase.stageAge, starts: w.starts };
     }
     return { observation, ui };
