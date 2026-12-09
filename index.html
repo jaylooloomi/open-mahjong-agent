@@ -101,6 +101,7 @@
       <label class="check"><input type="checkbox" id="auto-play"> 代打</label>
       <label class="check"><input type="checkbox" id="timer" checked> 計時</label>
       <label class="check"><input type="checkbox" id="one-click"> 單擊出牌</label>
+      <label class="check" title="打牌特效照影片：出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤（關掉是一般的飛牌與對話框）"><input type="checkbox" id="video-fx" checked> 影片特效</label>
       <label class="check" title="畫布固定 1150×720，不隨視窗縮放"><input type="checkbox" id="one-to-one"> 1:1</label>
     </div>
 
@@ -2435,6 +2436,7 @@ const STORAGE_KEY = 'omg-sandbox:settings';
  * @property {boolean} timer
  * @property {boolean} oneClick
  * @property {boolean} oneToOne
+ * @property {boolean} videoFx    打牌特效照影片（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）
  * @property {string} seed
  * @property {number} rounds
  * @property {number} overlayOpacity
@@ -2445,7 +2447,7 @@ const STORAGE_KEY = 'omg-sandbox:settings';
 function loadSettings() {
   /** @type {Settings} */
   const defaults = {
-    mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: false, oneToOne: false,
+    mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: false, oneToOne: false, videoFx: true,
     seed: randomSeed(), rounds: 4, overlayOpacity: 40, sound: { ...DEFAULT_SOUND_SETTINGS },
   };
   try {
@@ -2541,6 +2543,7 @@ registerRendered(container, {
 
 /** @type {Session} */
 const session = container.resolve(TOKENS.session);
+session.setVideoFx(settings.videoFx);
 /** @type {HumanController} */
 const human = container.resolve(TOKENS.human);
 /** @type {MemoryEventLog} */
@@ -2561,6 +2564,7 @@ const autoPlayBox = /** @type {HTMLInputElement} */ ($('auto-play'));
 const timerBox = /** @type {HTMLInputElement} */ ($('timer'));
 const oneClickBox = /** @type {HTMLInputElement} */ ($('one-click'));
 const oneToOneBox = /** @type {HTMLInputElement} */ ($('one-to-one'));
+const videoFxBox = /** @type {HTMLInputElement} */ ($('video-fx'));
 const seedInput = /** @type {HTMLInputElement} */ ($('seed'));
 const roundsSelect = /** @type {HTMLSelectElement} */ ($('rounds'));
 const overlayFile = /** @type {HTMLInputElement} */ ($('overlay-file'));
@@ -2578,6 +2582,7 @@ autoPlayBox.checked = settings.autoPlay;
 timerBox.checked = settings.timer;
 oneClickBox.checked = settings.oneClick;
 oneToOneBox.checked = settings.oneToOne;
+videoFxBox.checked = settings.videoFx;
 seedInput.value = settings.seed;
 roundsSelect.value = String(settings.rounds);
 overlayOpacity.value = String(settings.overlayOpacity);
@@ -2639,6 +2644,11 @@ timerBox.addEventListener('change', () => {
 oneClickBox.addEventListener('change', () => {
   settings.oneClick = oneClickBox.checked;
   human.oneClickDiscard = settings.oneClick;
+  saveSettings(settings);
+});
+videoFxBox.addEventListener('change', () => {
+  settings.videoFx = videoFxBox.checked;
+  session.setVideoFx(settings.videoFx);
   saveSettings(settings);
 });
 oneToOneBox.addEventListener('change', () => {
@@ -2955,6 +2965,13 @@ function guideScene(kind) {
 }
 session.setGuideScenes({ opening: guideScene('opening'), ending: guideScene('ending') });
 setInterval(renderPlayState, 250);
+
+/** 影片特效在動時逐格重畫（放大圈、金字、聽牌圓章、倒數圓盤的箭頭）；重播時由重播自己畫 */
+function fxTick() {
+  if (!replay && session.fxMoving()) session.refresh();
+  requestAnimationFrame(fxTick);
+}
+requestAnimationFrame(fxTick);
 
 replaySelect.addEventListener('change', () => {
   if (replaySelect.value) void startReplay(replaySelect.value);
@@ -4878,6 +4895,7 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  * @property {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number, ghost?:boolean}|null} [stickers]  某家傳的貼圖（三張一組直排；淡入、淡出的秒數；ghost：收起後留下的半透明殘影）
  * @property {{alpha:number}|null} [statusPanel]  牌局中途按「戰況」打開的四家資料面板（alpha：淡入淡出的不透明度）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
+ * @property {boolean} [fx]  一般牌局照影片畫打牌特效（runtime/live-fx.js 給；跟重播一樣不標牌河的「聽」、畫聽牌圓章）
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
  * @property {{id:string, players:Array<Record<string, unknown>>, seatDraw:Record<string, unknown>|null, reward?:number, intro?:Record<string, unknown>|null, previous?:Record<string, unknown>|null, dice?:number[]|null}} [replay]
@@ -10164,6 +10182,175 @@ class HumanSeatAgent {
 }
 
 });
+// ── src/runtime/live-fx.js
+define("src/runtime/live-fx.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "LiveEffects": { enumerable: true, get: () => LiveEffects },
+});
+// @ts-check
+/**
+ * 一般牌局的影片特效：把重播（runtime/replay.js）照影片做的打牌特效搬到真的牌局裡。
+ * 重播是影片時間的純函式；這裡改用牌局進行中的時間（秒，跟著速度走、暫停時不動）：
+ *   - 出牌放大圈：打出那一刻在出牌那家旁邊放大，停 0.335 秒再飛回牌河；輪到你決定吃碰時一直停著
+ *   - 最新那張捨牌的指標：落進牌河後一上一下地跳
+ *   - 吃碰槓聽的金字、打牌中摸到花的「補花」字（取代一般牌局的「碰！」對話框）
+ *   - 聽牌圓章：各家宣告後的彈出與跳動
+ *   - 別家的出牌倒數圓盤（從摸牌或吃碰那一刻起算）與每秒收放的箭頭
+ * 時間常數全部沿用 REPLAY_TIMING，畫法在 view/scene.js（跟重播同一套）。
+ */
+const { REPLAY_TIMING, arrowBobAt, flyInAt, flyOutAt } = __require("src/runtime/replay.js");
+
+/** @typedef {import('../core/contracts.js').GameEvent} GameEvent */
+/** @typedef {import('../core/contracts.js').UiState} UiState */
+/** @typedef {import('../core/contracts.js').Observation} Observation */
+
+/** 會出大字的事件 */
+const CALLOUT_EVENTS = new Set(['pong', 'chow', 'kong', 'concealedKong', 'addedKong', 'ready', 'flower']);
+/** 打出的牌被拿走（放大圈當場收起） */
+const CLAIM_EVENTS = new Set(['pong', 'chow', 'kong', 'win']);
+/** 一家的回合從這些事件開始（倒數起算） */
+const TURN_EVENTS = new Set(['draw', 'pong', 'chow', 'kong']);
+/** 聽牌圓章動完之後就不用再一直重畫（秒） */
+const READY_SETTLE = 3;
+
+/**
+ * @typedef {Object} Pop
+ * @property {number} seat
+ * @property {number} tile
+ * @property {number} at      打出的時間
+ * @property {number} outAt   開始飛回牌河
+ * @property {number} endAt   落進牌河
+ * @property {boolean} claimed 被吃碰槓胡拿走
+ */
+
+class LiveEffects {
+  constructor() {
+    /** @type {Pop|null} */
+    this.pop = null;
+    /** @type {Map<number, {kind:string, at:number}>} */
+    this.calls = new Map();
+    /** @type {Map<number, number>} */
+    this.readyAt = new Map();
+    /** @type {{seat:number, at:number}|null} */
+    this.turn = null;
+  }
+
+  /** 新的一局：全部清掉 */
+  reset() {
+    this.pop = null;
+    this.calls.clear();
+    this.readyAt.clear();
+    this.turn = null;
+  }
+
+  /**
+   * 記下這一批事件發生的時間。
+   * @param {GameEvent[]} events @param {number} t 牌局時間（秒） @param {string} phase 牌局階段（配牌時的補花不出字）
+   */
+  observe(events, t, phase) {
+    const T = REPLAY_TIMING;
+    for (const e of events) {
+      const seat = e.seat;
+      if (e.type === 'handStart') this.reset();
+      if (seat == null) continue;
+      if (e.type === 'discard' && e.tile != null) {
+        this.pop = { seat, tile: e.tile, at: t, outAt: t + T.popHold, endAt: t + T.popHold + T.popLand, claimed: false };
+        this.turn = null;
+      }
+      if (CLAIM_EVENTS.has(e.type) && this.pop && !this.pop.claimed && t < this.pop.endAt) {
+        this.pop.claimed = true;
+        this.pop.endAt = t;
+      }
+      if (TURN_EVENTS.has(e.type)) this.turn = { seat, at: t };
+      if (e.type === 'win') this.turn = null;
+      if (CALLOUT_EVENTS.has(e.type) && !(e.type === 'flower' && phase === 'deal')) this.calls.set(seat, { kind: e.type, at: t });
+      if (e.type === 'ready' && !this.readyAt.has(seat)) this.readyAt.set(seat, t);
+    }
+  }
+
+  /**
+   * 把第 t 秒的特效加進畫面狀態。
+   * @param {UiState} ui
+   * @param {number} t
+   * @param {{viewer:number, observation:Observation, botTimer?:{seat:number, seconds:number}|null}} context
+   *   botTimer：照影片打時別家的倒數（照影片的想牌秒數，優先用它）
+   */
+  apply(ui, t, { viewer, observation, botTimer = null }) {
+    const T = REPLAY_TIMING;
+    const playing = observation.phase !== 'deal' && observation.phase !== 'end';
+    ui.fx = true;
+    ui.arrowBob = arrowBobAt(t);
+
+    // 出牌放大圈：輪到你決定要不要吃碰（或搶槓）那張時一直停著
+    const pop = this.pop;
+    if (pop && playing) {
+      const req = observation.request;
+      const holding = req != null && req.seat === viewer && (req.kind === 'claim' || req.kind === 'robKong') && req.tile === pop.tile;
+      if (holding && !pop.claimed) {
+        pop.outAt = Math.max(pop.outAt, t + 1e-6); // 放開（不吃碰）之後立刻飛回牌河
+        pop.endAt = pop.outAt + T.popLand;
+      }
+      if (t < pop.endAt) {
+        const age = t - pop.at;
+        const life = { inPath: null, outPath: null };
+        ui.discardPop = {
+          seat: pop.seat, tile: pop.tile, age, from: null,
+          flyIn: flyInAt(life, age),
+          flyOut: !pop.claimed && t >= pop.outAt ? flyOutAt(life, t - pop.outAt) : null,
+        };
+      } else if (!pop.claimed) {
+        ui.pointerAge = t - pop.endAt;
+      }
+    }
+
+    // 吃碰槓聽的金字（最新的一個在上面，別家還沒收的壓在下面）
+    if (playing) {
+      /** @type {Array<{seat:number, kind:string, age:number}>} */
+      const live = [];
+      for (const [seat, c] of this.calls) {
+        const own = c.kind === 'flower' || c.kind === 'ready';
+        const age = t - c.at - (own ? 0 : T.calloutDelay);
+        const seconds = c.kind === 'flower' ? T.flowerCalloutSeconds : c.kind === 'ready' ? T.readyCalloutSeconds : T.calloutSeconds;
+        if (age >= 0 && age < seconds) live.push({ seat, kind: c.kind, age });
+      }
+      live.sort((a, b) => a.age - b.age);
+      const [latest, ...others] = live;
+      if (latest) ui.callout = latest;
+      if (others.length) ui.otherCallouts = others.reverse();
+    }
+
+    // 聽牌圓章
+    /** @type {Record<number, number>} */
+    const readyAges = {};
+    for (const [seat, at] of this.readyAt) if (t >= at) readyAges[seat] = t - at;
+    if (Object.keys(readyAges).length) ui.readyAges = readyAges;
+
+    // 別家的出牌倒數（你自己的是 ui.timer，由人類控制器給）
+    if (botTimer) ui.turnTimer = { ...botTimer };
+    else if (playing && this.turn && this.turn.seat !== viewer) {
+      const age = t - this.turn.at;
+      const seconds = age < T.firstTick ? T.turnSeconds : Math.max(1, T.turnSeconds - 1 - Math.floor(age - T.firstTick));
+      ui.turnTimer = { seat: this.turn.seat, seconds };
+    }
+  }
+
+  /**
+   * 第 t 秒還有沒有在動的特效（沒有就不用逐格重畫）。
+   * @param {number} t
+   */
+  moving(t) {
+    if (this.turn) return true; // 別家倒數的箭頭每秒收放
+    if (this.pop && (t < this.pop.endAt || !this.pop.claimed)) return true; // 放大圈、指標上下跳
+    const T = REPLAY_TIMING;
+    const longest = Math.max(T.calloutSeconds + T.calloutDelay, T.flowerCalloutSeconds, T.readyCalloutSeconds);
+    for (const c of this.calls.values()) if (t - c.at < longest) return true;
+    for (const at of this.readyAt.values()) if (t - at < READY_SETTLE) return true;
+    return false;
+  }
+}
+
+});
 // ── src/runtime/replay.js
 define("src/runtime/replay.js", function (exports, __require) {
 'use strict';
@@ -11845,6 +12032,7 @@ Object.defineProperties(exports, {
  */
 const { CHAT_PHRASES } = __require("src/core/contracts.js");
 const { idleHumanUi } = __require("src/runtime/human.js");
+const { LiveEffects } = __require("src/runtime/live-fx.js");
 const { Gate, sleep } = __require("src/runtime/scheduler.js");
 
 /** 別家吃碰槓聽時在頭像旁冒出的喊聲 */
@@ -11888,6 +12076,7 @@ const CALLOUT_MS = 1500;
  * @property {boolean} autoPlay            人類座位是否由電腦代打
  * @property {number} speed                有畫面時的速度倍率
  * @property {Record<string, unknown>} [rules]  規則覆寫（例如 {rounds: 1}）
+ * @property {boolean} [videoFx]           有畫面時照影片畫打牌特效（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）；預設關（瀏覽器預設開）
  */
 
 /**
@@ -12023,6 +12212,14 @@ class Session {
     this.guideScenes = {};
     /** @type {Promise<void>|null} */
     this.loopPromise = null;
+    /**
+     * 影片特效（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）：有畫面時照影片畫，取代「碰！」對話框。
+     * fxTime 是特效用的牌局時間（秒）：跟著速度走、暫停時不動。
+     */
+    this.videoFx = config.videoFx ?? false;
+    this.fx = new LiveEffects();
+    this.fxTime = 0;
+    this.fxWall = clock.now();
 
     /** @type {Mode} */
     this.mode = config.mode;
@@ -12120,6 +12317,7 @@ class Session {
   /** @param {number} speed */
   setSpeed(speed) {
     if (!(speed > 0)) throw new RangeError('速度必須大於 0');
+    this.fxNow();
     this.speed = speed;
     this.scheduler.setSpeed?.(speed);
     this.notify('speed');
@@ -12127,6 +12325,7 @@ class Session {
   }
 
   pause() {
+    this.fxNow();
     this.gate.pause();
     this.human?.setTimerPaused(true);
     this.notify('pause');
@@ -12134,6 +12333,7 @@ class Session {
   }
 
   resume() {
+    this.fxNow();
     this.gate.resume();
     this.human?.setTimerPaused(false);
     this.notify('pause');
@@ -12287,13 +12487,47 @@ class Session {
     };
   }
 
+  /**
+   * 特效用的牌局時間（秒）：從上次呼叫起經過的時間乘上速度，暫停時不動。
+   * @returns {number}
+   */
+  fxNow() {
+    const now = this.clock.now();
+    if (!this.gate.paused) this.fxTime += ((now - this.fxWall) / 1000) * this.speed;
+    this.fxWall = now;
+    return this.fxTime;
+  }
+
+  /** 這一格要不要照影片畫特效（有畫面、開著影片特效） */
+  videoFxOn() {
+    return this.videoFx && this.mode === 'rendered';
+  }
+
+  /** 開關影片特效 @param {boolean} on */
+  setVideoFx(on) {
+    this.videoFx = Boolean(on);
+    this.notify('videoFx');
+    this.refresh();
+  }
+
+  /**
+   * 現在有沒有在動的特效（瀏覽器端據此逐格重畫；暫停、無畫面、沒開特效時不用）。
+   * @returns {boolean}
+   */
+  fxMoving() {
+    if (!this.videoFxOn() || this.gate.paused || !this.match?.hand) return false;
+    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null;
+  }
+
   /** 目前這一格畫面資料；尚未開局時為 null @returns {Frame|null} */
   frame() {
     if (!this.match?.hand) return null;
     const observation = this.match.observe(this.config.viewer);
     const seat = this.config.humanSeat;
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
-    return { observation, ui: this.ui() };
+    const ui = this.ui();
+    if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
+    return { observation, ui };
   }
 
   /** 不帶事件重畫目前狀態（操作回饋、模式切換） */
@@ -12620,8 +12854,9 @@ class Session {
       this.eventLog.write({ t: 'event', match: this.matchSerial, hand: match.handNumber, ...event });
     }
     this.lastEvents = events;
+    this.fx.observe(events, this.fxNow(), hand.phase);
     if (this.view.needsFrames !== false) {
-      this.callouts(events);
+      if (!this.videoFxOn()) this.callouts(events);
       const frame = /** @type {Frame} */ (this.frame());
       await this.view.present(frame, events);
     }
@@ -14404,6 +14639,8 @@ class CanvasView {
    * @param {GameEvent[]} events
    */
   findDiscardAnimation(prev, next, frame, events) {
+    // 照影片畫特效時，打出的牌由出牌放大圈（ui.discardPop）處理
+    if (frame.ui?.fx) return null;
     /** @type {GameEvent|null} */
     let ev = null;
     for (let i = events.length - 1; i >= 0; i--) {
@@ -16459,6 +16696,12 @@ const totalRemaining = (/** @type {{waits:Array<{remaining:number}>}} */ c) => c
  * @returns {{id:string, room?:string|null, players?:Array<Record<string, unknown>>, reward?:number}|null}
  */
 const videoLookOf = (ui) => ui.replay ?? ui.video ?? null;
+/**
+ * 照影片畫打牌特效：重播、照劇本自己打，或一般牌局開著影片特效（ui.fx）。
+ * 跟 videoLookOf 不同：只管特效（不標牌河的「聽」、畫聽牌圓章、頭像不發光、副露不標來源），場次與四家資料照牌局。
+ * @param {UiState} ui
+ */
+const videoFxOf = (ui) => Boolean(videoLookOf(ui) || ui.fx);
 
 /** 補聽、補槓能按時的橘色 */
 const B_ORANGE = Object.freeze(['#ffb36a', '#f55100']);
@@ -16999,7 +17242,7 @@ class SceneBuilder {
       this.push({
         type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: a.cx, cy: a.cy, r: a.r, mood,
         // 輪到誰的光暈：一般牌局只有你的倒數，別家靠這個看；重播照影片，輪到誰看牌河前的倒數圓盤，頭像不發光
-        active: !videoLookOf(this.ui) && this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
+        active: !videoFxOf(this.ui) && this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
         x: a.cx - a.r, y: a.cy - a.r, w: a.r * 2, h: a.r * 2,
         gt: { type: 'avatar', label: look.avatar, area: 'avatar', seat: seat.seat, index: position },
       });
@@ -17185,7 +17428,7 @@ class SceneBuilder {
       const tint = same != null && kindOf(d.tile) === same ? THEME.tile.sameKind : undefined;
       this.tile({ x: spot.x, y: spot.y, w: g.w, h: g.h }, d.tile, 'flat', { edge: g.edge, area: 'river', seat, index: i, tint });
       // 宣告聽牌打出的那張標一個小「聽」；重播照影片不標（影片的聽牌標在人物旁的圓章）
-      if (d.readyDeclared && !videoLookOf(this.ui)) {
+      if (d.readyDeclared && !videoFxOf(this.ui)) {
         marks.push({ type: 'circle', cx: spot.x + g.w - 5, cy: spot.y + 5, r: 8, fill: THEME.accent.amber, stroke: '#3b2300', lineWidth: 1, forTileId: d.tile });
         marks.push({ type: 'text', x: spot.x + g.w - 5, y: spot.y + 5.5, text: '聽', size: 10, color: '#2a1600', align: 'center', baseline: 'middle', weight: 'bold', family: 'ui', forTileId: d.tile });
       }
@@ -17568,7 +17811,7 @@ class SceneBuilder {
       this.tile(r, meld.tiles[3] ?? null, 'flat', { edge: M.raisedEdge, glyph: M.raisedGlyph, area: 'meld', seat: seat.seat, index: k * 4 + 3 });
     }
     // 吃碰來的那張標一個小三角指向出牌那家；重播照影片不標
-    if (meld.claimedTile != null && meld.fromSeat != null && !videoLookOf(this.ui)) {
+    if (meld.claimedTile != null && meld.fromSeat != null && !videoFxOf(this.ui)) {
       const at = meld.tiles.indexOf(meld.claimedTile);
       const r = rects[at];
       if (r) {
@@ -18219,7 +18462,7 @@ class SceneBuilder {
   /** 聽牌之後人物旁的青綠色「聽」圓章（照影片的樣子才有：重播、照劇本自己打） */
   readyBadges() {
     // 自摸後手牌換成整排時，聽牌標記跟著收起（影片 98.6 秒）
-    if (!videoLookOf(this.ui) || winRowActive(this.ui)) return;
+    if (!videoFxOf(this.ui) || winRowActive(this.ui)) return;
     const B = L.READY_BADGE;
     for (const position of [L.POSITION.BOTTOM, L.POSITION.RIGHT, L.POSITION.TOP, L.POSITION.LEFT]) {
       const seat = this.seatAt(position);

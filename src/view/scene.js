@@ -44,6 +44,12 @@ const totalRemaining = (/** @type {{waits:Array<{remaining:number}>}} */ c) => c
  * @returns {{id:string, room?:string|null, players?:Array<Record<string, unknown>>, reward?:number}|null}
  */
 const videoLookOf = (ui) => ui.replay ?? ui.video ?? null;
+/**
+ * 照影片畫打牌特效：重播、照劇本自己打，或一般牌局開著影片特效（ui.fx）。
+ * 跟 videoLookOf 不同：只管特效（不標牌河的「聽」、畫聽牌圓章、頭像不發光、副露不標來源），場次與四家資料照牌局。
+ * @param {UiState} ui
+ */
+const videoFxOf = (ui) => Boolean(videoLookOf(ui) || ui.fx);
 
 /** 補聽、補槓能按時的橘色 */
 const B_ORANGE = Object.freeze(['#ffb36a', '#f55100']);
@@ -584,7 +590,7 @@ class SceneBuilder {
       this.push({
         type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: a.cx, cy: a.cy, r: a.r, mood,
         // 輪到誰的光暈：一般牌局只有你的倒數，別家靠這個看；重播照影片，輪到誰看牌河前的倒數圓盤，頭像不發光
-        active: !videoLookOf(this.ui) && this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
+        active: !videoFxOf(this.ui) && this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
         x: a.cx - a.r, y: a.cy - a.r, w: a.r * 2, h: a.r * 2,
         gt: { type: 'avatar', label: look.avatar, area: 'avatar', seat: seat.seat, index: position },
       });
@@ -770,7 +776,7 @@ class SceneBuilder {
       const tint = same != null && kindOf(d.tile) === same ? THEME.tile.sameKind : undefined;
       this.tile({ x: spot.x, y: spot.y, w: g.w, h: g.h }, d.tile, 'flat', { edge: g.edge, area: 'river', seat, index: i, tint });
       // 宣告聽牌打出的那張標一個小「聽」；重播照影片不標（影片的聽牌標在人物旁的圓章）
-      if (d.readyDeclared && !videoLookOf(this.ui)) {
+      if (d.readyDeclared && !videoFxOf(this.ui)) {
         marks.push({ type: 'circle', cx: spot.x + g.w - 5, cy: spot.y + 5, r: 8, fill: THEME.accent.amber, stroke: '#3b2300', lineWidth: 1, forTileId: d.tile });
         marks.push({ type: 'text', x: spot.x + g.w - 5, y: spot.y + 5.5, text: '聽', size: 10, color: '#2a1600', align: 'center', baseline: 'middle', weight: 'bold', family: 'ui', forTileId: d.tile });
       }
@@ -1153,7 +1159,7 @@ class SceneBuilder {
       this.tile(r, meld.tiles[3] ?? null, 'flat', { edge: M.raisedEdge, glyph: M.raisedGlyph, area: 'meld', seat: seat.seat, index: k * 4 + 3 });
     }
     // 吃碰來的那張標一個小三角指向出牌那家；重播照影片不標
-    if (meld.claimedTile != null && meld.fromSeat != null && !videoLookOf(this.ui)) {
+    if (meld.claimedTile != null && meld.fromSeat != null && !videoFxOf(this.ui)) {
       const at = meld.tiles.indexOf(meld.claimedTile);
       const r = rects[at];
       if (r) {
@@ -1804,7 +1810,7 @@ class SceneBuilder {
   /** 聽牌之後人物旁的青綠色「聽」圓章（照影片的樣子才有：重播、照劇本自己打） */
   readyBadges() {
     // 自摸後手牌換成整排時，聽牌標記跟著收起（影片 98.6 秒）
-    if (!videoLookOf(this.ui) || winRowActive(this.ui)) return;
+    if (!videoFxOf(this.ui) || winRowActive(this.ui)) return;
     const B = L.READY_BADGE;
     for (const position of [L.POSITION.BOTTOM, L.POSITION.RIGHT, L.POSITION.TOP, L.POSITION.LEFT]) {
       const seat = this.seatAt(position);
