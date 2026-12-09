@@ -317,7 +317,8 @@ function infoPanel(b, rel, I = INTRO) {
 export function statusPanel(b) {
   const panel = /** @type {{alpha:number}|null|undefined} */ (b.ui.statusPanel);
   if (!panel || !(panel.alpha > 0)) return;
-  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? []);
+  // 一般牌局（影片特效）沒有劇本的四家資料，用牌局的名字與幣數（ui.statusPlayers）
+  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? b.ui.statusPlayers ?? []);
   playerPanel(b, panel.alpha, players, { type: 'statusPanel', label: '戰況', area: 'status' }, (seat, y) => {
     const sv = b.obs.seats[seat];
     if (!sv) return;
@@ -325,6 +326,8 @@ export function statusPanel(b) {
     if (sv.isDealer) dealerTag(b, y, seat);
     sv.flowers.forEach((id, i) => b.tile({ x: 868.5 + 40 * i, y: y + 42.5, w: 37, h: 48 }, id, 'flat', { edge: 0, front: 0, area: 'statusFlower', seat, index: i }));
   });
+  // 一般牌局：點一下面板就收起
+  if (!b.ui.replay) b.hit({ shape: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT }, { kind: 'closePanel' });
 }
 
 /**

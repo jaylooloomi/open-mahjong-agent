@@ -4895,6 +4895,7 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  * @property {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number, ghost?:boolean}|null} [stickers]  某家傳的貼圖（三張一組直排；淡入、淡出的秒數；ghost：收起後留下的半透明殘影）
  * @property {{alpha:number}|null} [statusPanel]  牌局中途按「戰況」打開的四家資料面板（alpha：淡入淡出的不透明度）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
+ * @property {Array<Record<string, unknown>>} [statusPlayers]  一般牌局（影片特效）戰況面板的四家資料（名字、幣、分、胡牌次數）
  * @property {boolean} [fx]  一般牌局照影片畫打牌特效（runtime/live-fx.js 給；跟重播一樣不標牌河的「聽」、畫聽牌圓章）
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
@@ -12631,6 +12632,16 @@ class Session {
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();
     if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
+    // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
+    if (this.videoFxOn() && this.panels.scoreboard) {
+      const m = /** @type {any} */ (observation.match ?? {});
+      ui.statusPanel = { alpha: 1 };
+      ui.statusPlayers = [0, 1, 2, 3].map((seat) => ({
+        name: observation.seats[seat]?.name ?? `座位${seat}`, level: 1,
+        coins: Number(m.startingChips ?? 0) + Number(m.scores?.[seat] ?? 0), score: Number(m.scores?.[seat] ?? 0), rating: 0,
+        wins: this.stats.wins[seat],
+      }));
+    }
     if (this.winFx && this.videoFxOn()) {
       const w = this.winFx;
       const age = this.fxNow() - w.at;
@@ -15198,7 +15209,8 @@ function infoPanel(b, rel, I = INTRO) {
 function statusPanel(b) {
   const panel = /** @type {{alpha:number}|null|undefined} */ (b.ui.statusPanel);
   if (!panel || !(panel.alpha > 0)) return;
-  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? []);
+  // 一般牌局（影片特效）沒有劇本的四家資料，用牌局的名字與幣數（ui.statusPlayers）
+  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? b.ui.statusPlayers ?? []);
   playerPanel(b, panel.alpha, players, { type: 'statusPanel', label: '戰況', area: 'status' }, (seat, y) => {
     const sv = b.obs.seats[seat];
     if (!sv) return;
@@ -15206,6 +15218,8 @@ function statusPanel(b) {
     if (sv.isDealer) dealerTag(b, y, seat);
     sv.flowers.forEach((id, i) => b.tile({ x: 868.5 + 40 * i, y: y + 42.5, w: 37, h: 48 }, id, 'flat', { edge: 0, front: 0, area: 'statusFlower', seat, index: i }));
   });
+  // 一般牌局：點一下面板就收起
+  if (!b.ui.replay) b.hit({ shape: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT }, { kind: 'closePanel' });
 }
 
 /**
@@ -17124,7 +17138,8 @@ class SceneBuilder {
       else this.settlementPanel(result, countdown);
       if (fade != null && fade < 1) scale(from, fade);
     }
-    if (this.ui.showScoreboard) this.scoreboardPanel();
+    // 影片特效開著時戰況改成影片的四家資料面板（ui.statusPanel）
+    if (this.ui.showScoreboard && this.ui.statusPanel == null) this.scoreboardPanel();
     if (this.ui.showSettings) this.settingsPanel();
   }
 

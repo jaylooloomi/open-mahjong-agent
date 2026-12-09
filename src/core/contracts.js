@@ -253,6 +253,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {{seat:number, kinds:string[], age:number, left:number, fadeIn?:number, fadeOut?:number, ghost?:boolean}|null} [stickers]  某家傳的貼圖（三張一組直排；淡入、淡出的秒數；ghost：收起後留下的半透明殘影）
  * @property {{alpha:number}|null} [statusPanel]  牌局中途按「戰況」打開的四家資料面板（alpha：淡入淡出的不透明度）
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
+ * @property {Array<Record<string, unknown>>} [statusPlayers]  一般牌局（影片特效）戰況面板的四家資料（名字、幣、分、胡牌次數）
  * @property {boolean} [fx]  一般牌局照影片畫打牌特效（runtime/live-fx.js 給；跟重播一樣不標牌河的「聽」、畫聽牌圓章）
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）

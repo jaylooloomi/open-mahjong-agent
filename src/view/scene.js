@@ -326,7 +326,8 @@ class SceneBuilder {
       else this.settlementPanel(result, countdown);
       if (fade != null && fade < 1) scale(from, fade);
     }
-    if (this.ui.showScoreboard) this.scoreboardPanel();
+    // 影片特效開著時戰況改成影片的四家資料面板（ui.statusPanel）
+    if (this.ui.showScoreboard && this.ui.statusPanel == null) this.scoreboardPanel();
     if (this.ui.showSettings) this.settingsPanel();
   }
 
