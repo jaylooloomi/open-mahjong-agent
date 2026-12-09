@@ -13,6 +13,7 @@
  */
 import { HandEngine } from '../core/engine.js';
 import { Match } from '../core/match.js';
+import { opponentsOf } from '../core/opponents.js';
 import { createRules } from '../core/rules.js';
 import { ScriptCursor, cancelTimes, passTimes, scriptMatchOptions, scriptSteps, snapToFrame } from '../core/script.js';
 import { kindFromLabel, kindOf } from '../core/tiles.js';
@@ -491,11 +492,15 @@ export class ReplayModel {
     this.passes = passTimes(script, viewer);
     /**
      * 你按下提示列鈕的時間、那一步生效的時間（打出、吃碰、槓）與那顆鈕；claim：之後提示列照吃碰的節奏滑出
-     * @type {Array<{button:'ready'|'chow'|'pong'|'kong', press:number, at:number, claim:boolean}>}
+     * toggle：按下聽之後那顆鈕換成「取消聽」的時間（影片第八局；沒寫就一直暗著，同第三局的補聽）
+     * @type {Array<{button:'ready'|'chow'|'pong'|'kong', press:number, at:number, claim:boolean, toggle?:number}>}
      */
     this.presses = scriptSteps(script)
       .filter((s) => s.seat === viewer && s.motion?.press !== undefined && PRESS_BUTTONS[s.verb] !== undefined)
-      .map((s) => ({ button: PRESS_BUTTONS[s.verb], press: /** @type {number} */ (s.motion?.press), at: s.t, claim: OWN_CLAIMS.has(s.verb) }));
+      .map((s) => ({ button: PRESS_BUTTONS[s.verb], press: /** @type {number} */ (s.motion?.press), at: s.t, claim: OWN_CLAIMS.has(s.verb), toggle: s.motion?.toggle }));
+    /** @type {Array<{avatar:string, outfit:string, location:string, title:string}|null>|null} 配過桌的新一桌：三家的人物（劇本 table） */
+    const table = opponentsOf(Number(script.table ?? 0));
+    this.looks = table ? [null, ...table.map((o) => ({ avatar: o.avatar, outfit: o.outfit, location: o.location, title: o.title }))] : null;
     /**
      * 你選吃法：跳出吃法框、點下吃法的時間、吃進來的時間與吃的是哪一組（最小那張）
      * @type {Array<{choose:number, chosen:number, at:number, base:number}>}
@@ -564,10 +569,11 @@ export class ReplayModel {
       this.snapshots.push({ at, obs: match.observe(this.viewer), events, steps });
     }
     this.match = match;
-    // 胡牌之後的分段：自摸一套、別家胡一套（劇本 win.stages 可以覆寫）；別家的手牌何時翻開
+    // 胡牌之後的分段：你自摸一套、別家胡一套（劇本 win.stages 可以覆寫）；別家的手牌何時翻開。
+    // 別家自摸（影片第八局下家）跟別家胡同一套：贏家位置的綠圈與「自摸」字、你的整排躺平、過場
     const result = this.snapshots[this.snapshots.length - 1].obs.result;
     /** @type {'tsumo'|'ron'} */
-    this.winKind = result?.winType === 'tsumo' ? 'tsumo' : 'ron';
+    this.winKind = result?.winType === 'tsumo' && result.winner === this.viewer ? 'tsumo' : 'ron';
     const win = /** @type {{stages?: WinStages, revealHands?: number}|undefined} */ (script.win);
     /** @type {WinStages} */
     this.winStages = win?.stages ?? WIN_STAGES[this.winKind];
@@ -711,6 +717,12 @@ export class ReplayModel {
       ? this.presses.find((r) => t >= r.press && t < r.at + (r.claim ? T.claimBandOutDelay : T.bandOutDelay) + T.bandOut)
       : undefined;
     if (press) ui.pressed = press.button;
+    // 喊聽之後那顆鈕換成「取消聽」（又亮起來），同一格手牌裡打了不能聽的牌暗下來，到打出（影片第八局第 49761 格按下、第 49766 格換字）
+    if (press?.toggle !== undefined && t >= press.toggle) {
+      ui.pressed = null;
+      ui.readyToggle = true;
+      if (asked?.kind === 'turn') ui.selectableTiles = asked.options.filter((o) => o.type === 'discard' && o.ready).map((o) => /** @type {number} */ (o.tile));
+    }
     // 有好幾種吃法：按下吃之後吃法框取代整排圓鈕（取消留著），點下的那框先暗、之後三框都暗，到吃進來為止（影片第七局第 39412–39504 格）
     const choice = prompted && asked?.kind === 'claim' ? this.chooses.find((c) => t >= c.choose && t < c.at) : undefined;
     if (choice && asked) {
@@ -1287,6 +1299,8 @@ export class ReplayModel {
       callout: null,
       winSequence: null,
       readyStyle: 'ready',
+      // 配過桌的新一桌（劇本 table）：三家換成那一桌的人物、衣服與地區
+      ...(this.looks ? { looks: this.looks } : {}),
       replay: {
         id: this.script.id, room: this.script.room ?? null, players: this.script.players, seatDraw: this.script.seatDraw ?? null, reward: Number(this.script.reward ?? 0),
         turnSeconds: this.turnSeconds,

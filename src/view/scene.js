@@ -1940,11 +1940,17 @@ class SceneBuilder {
       shadow: enabled ? { color: 'rgba(0,0,0,0.35)', blur: 8, x: 0, y: 3 } : { color: 'rgba(0,0,0,0.4)', blur: 6, x: 0, y: 2 },
       gt: { type: 'button', label, area: 'actionBar', seat: null, index: A.order.indexOf(name), enabled },
     });
-    // 字的大小與高度量自影片：一個字 49×48、中心 y 490；兩個字 80×38、中心 y 489
-    this.text(cx, cy + (label.length > 1 ? 0 : 0.5), label, {
-      size: label.length > 1 ? 43 : 59, weight: 900, align: 'center', family: 'ui',
-      color: enabled ? '#ffffff' : B.disabledText, stroke: enabled ? 'rgba(0,0,0,0.3)' : undefined, strokeWidth: 3,
-    });
+    if (name === 'ready' && this.ui.readyToggle) {
+      // 喊聽之後換成「取消聽」：上面淡黃小字「取消」（約 46×21、中心 y 471），下面白字「聽」（約 32×32、中心 y 505.5）（影片第八局第 49766 格起）
+      this.text(cx, cy - 19, '取消', { size: 26, weight: 900, align: 'center', family: 'ui', color: '#fff3a0', stroke: 'rgba(0,0,0,0.3)', strokeWidth: 3 });
+      this.text(cx, cy + 15.5, '聽', { size: 37, weight: 900, align: 'center', family: 'ui', color: '#ffffff', stroke: 'rgba(0,0,0,0.3)', strokeWidth: 3 });
+    } else {
+      // 字的大小與高度量自影片：一個字 49×48、中心 y 490；兩個字 80×38、中心 y 489
+      this.text(cx, cy + (label.length > 1 ? 0 : 0.5), label, {
+        size: label.length > 1 ? 43 : 59, weight: 900, align: 'center', family: 'ui',
+        color: enabled ? '#ffffff' : B.disabledText, stroke: enabled ? 'rgba(0,0,0,0.3)' : undefined, strokeWidth: 3,
+      });
+    }
     // 重播：按下聽（補聽）之後整顆暗到 0.62（影片第三局第 16553 格起，上緣 (249,186,118) → (159,122,80)、白字變灰）；
     // 按下吃、補槓暗到 0.59（第四局第 20937、23115 格起，鈕中央 60×60 的亮度 169.5 → 99.5、169.0 → 100.1）
     if (this.ui.pressed === name && name !== 'cancel') {
