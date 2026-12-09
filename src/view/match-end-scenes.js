@@ -145,6 +145,11 @@ function card(b, r, seat, p, word, winner, self) {
   b.text(r.x + 6, ty + 32, `得分：${signed(score)}`, { size: 20, color: '#ffffff' });
   b.text(r.x + 6, ty + 62, `幣：${fmt(Number(p.coins ?? 0))}`, { size: 20, color: '#ffffff' });
   if (self) b.text(r.x + 6, ty + 92, `胡牌：${Number(p.wins ?? 0)} 次`, { size: 20, color: '#ffffff' });
+  // 幣不夠下一將：卡片正下方一行暗金色「金額不足」（影片第九局之後 952–956 秒，字的中心 y 598）
+  if (p.short) {
+    const item = b.text(r.x + r.w / 2, 606, '金額不足', { size: 22, weight: 'bold', align: 'center', color: '#d9a441' });
+    item.gt = { type: 'matchShort', label: '金額不足', area: 'matchEnd', seat, index: 0 };
+  }
 }
 
 /** 等待配桌中：桌面變暗、金幣堆、讀取字 @param {Builder} b @param {Record<string, any>} me */
