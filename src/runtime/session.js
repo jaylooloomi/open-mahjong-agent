@@ -23,9 +23,9 @@ const CHAT_BUBBLE_MS = 2600;
 const CALLOUT_MS = 1500;
 /** 影片特效開著時，結算面板收起後全開看牌停留的秒數 */
 const REVEAL_SECONDS = 4;
-/** 一將結束後等待配桌的讀取字、配桌畫面停留的秒數（影片 756 秒讀取、757–759 秒配桌） */
+/** 一將結束後等待配桌的讀取字、配桌畫面停留的秒數（影片 756 秒讀取、756.963–760.0 秒配桌，見 MATCH_END_LAYOUT.matching） */
 const MATCH_LOADING_SECONDS = 1.2;
-const MATCH_MATCHING_SECONDS = 2.4;
+const MATCH_MATCHING_SECONDS = 3.04;
 /** 新對手出場字卡停留的秒數（影片 760.1–762.35） */
 const OPPONENT_CARD_SECONDS = 2.25;
 /** 一將第一局的開場從抓位的骰盤出現前一點起播（view/intro-scenes.js INTRO.trayAt = −4.4） */
@@ -719,7 +719,7 @@ export class Session {
     if (this.matchEndFx) {
       const me = this.matchEndFx;
       const age = this.fxNow() - me.at;
-      ui.matchEnd = { ...me, age, waiting: me.stage === 'matching' ? Math.max(0, 3 - Math.floor(age / 0.6)) : 3 };
+      ui.matchEnd = { ...me, age };
     }
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
     if (this.videoFxOn() && this.panels.scoreboard) {
@@ -1250,7 +1250,7 @@ export class Session {
     const best = Math.max(...match.scores);
     const winners = [0, 1, 2, 3].filter((s) => match.scores[s] === best && best > 0);
     const rules = /** @type {any} */ (match.rules ?? {});
-    const table = `${rules.base ?? 100}底/${rules.perTai ?? 20}台 ${rules.rounds ?? 1}圈/5秒 一般局`;
+    const table = `${rules.base ?? 100}底/${rules.perTai ?? 20}台 ${rules.rounds ?? 1}圈/${this.human?.turnSeconds ?? 5}秒 一般局`;
     const seconds = this.config.matchEndSeconds;
     this.matchEndFx = { stage: 'summary', at: this.fxNow(), players, winners, table, countdown: seconds > 0 ? seconds : null };
     try {
