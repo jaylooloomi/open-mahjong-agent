@@ -125,3 +125,21 @@ test('你打出之後手牌從打出前的樣子合攏，摸到的那張滑進�
   fx.apply(done, 1.5, { viewer: 0, observation: after });
   assert.equal(done.handMotion, undefined);
 });
+
+test('你碰之後手牌從喊之前的樣子逐格滑到新的位置', () => {
+  const fx = new LiveEffects();
+  /** @type {any} */
+  const before = { phase: 'play', request: null, seats: [{ hand: [1, 2, 3, 4], drawn: null, melds: [] }] };
+  fx.apply(/** @type {any} */ ({ promptMode: 'none' }), 1, { viewer: 0, observation: before });
+  fx.observe([{ seq: 1, type: 'pong', seat: 0 }], 1.1, 'play');
+  /** @type {any} */
+  const after = { phase: 'play', request: null, seats: [{ hand: [3, 4], drawn: null, melds: [{}] }] };
+  const u = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(u, 1.1 + 2 / 59.711, { viewer: 0, observation: after });
+  assert.deepEqual(u.meldIn.prevMain, [1, 2, 3, 4]);
+  assert.equal(u.meldIn.prevMelds, 0);
+  assert.ok(u.meldIn.slide >= 0 && u.meldIn.slide <= 1);
+  const done = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(done, 3, { viewer: 0, observation: after });
+  assert.equal(done.meldIn, undefined);
+});

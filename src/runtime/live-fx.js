@@ -9,7 +9,7 @@
  *   - 別家的出牌倒數圓盤（從摸牌或吃碰那一刻起算）與每秒收放的箭頭
  *   - 你的提示列（吃碰槓聽胡）從右邊滑進來
  *   - 聽牌之後你摸到的牌由一隻手拿著（摸到胡牌帶金光）
- *   - 你打出之後手牌合攏、摸到的那張從另放的位置滑進去
+ *   - 你打出之後手牌合攏、摸到的那張從另放的位置滑進去；你吃碰（明槓）之後手牌逐格滑到新的位置
  * 時間常數全部沿用 REPLAY_TIMING，畫法在 view/scene.js（跟重播同一套）。
  */
 import { REPLAY_TIMING, arrowBobAt, bandInOffset, flyInAt, flyOutAt } from './replay.js';
@@ -24,6 +24,8 @@ const CALLOUT_EVENTS = new Set(['pong', 'chow', 'kong', 'concealedKong', 'addedK
 const CLAIM_EVENTS = new Set(['pong', 'chow', 'kong', 'win']);
 /** 一家的回合從這些事件開始（倒數起算） */
 const TURN_EVENTS = new Set(['draw', 'pong', 'chow', 'kong']);
+/** 你吃碰（明槓）之後手牌要滑到新的位置 */
+const OWN_CLAIMS = new Set(['pong', 'chow', 'kong']);
 /** 聽牌圓章動完之後就不用再一直重畫（秒） */
 const READY_SETTLE = 3;
 
@@ -49,11 +51,13 @@ export class LiveEffects {
     this.turn = null;
     /** @type {{key:string, at:number}|null} 目前的提示列是哪一次請求、什麼時候出現的 */
     this.prompt = null;
-    /** @type {{main:number[], extra:number|null}|null} 上一格你的手牌（打出時拿來做合攏動畫） */
+    /** @type {{main:number[], extra:number|null, melds:number}|null} 上一格你的手牌（打出、吃碰時拿來做動畫） */
     this.mine = null;
     /** @type {{at:number, prevMain:number[], prevExtra:number|null, removed:number}|null} */
     this.closing = null;
     this.viewer = 0;
+    /** @type {{at:number, prevMain:number[], prevExtra:number|null, prevMelds:number}|null} 你吃碰之後手牌滑動 */
+    this.meldIn = null;
   }
 
   /** 新的一局：全部清掉 */
@@ -65,6 +69,7 @@ export class LiveEffects {
     this.prompt = null;
     this.mine = null;
     this.closing = null;
+    this.meldIn = null;
   }
 
   /**
@@ -87,6 +92,9 @@ export class LiveEffects {
         this.pop.endAt = t;
       }
       if (TURN_EVENTS.has(e.type)) this.turn = { seat, at: t };
+      if (OWN_CLAIMS.has(e.type) && seat === this.viewer && this.mine) {
+        this.meldIn = { at: t, prevMain: this.mine.main, prevExtra: this.mine.extra, prevMelds: this.mine.melds };
+      }
       if (e.type === 'win') this.turn = null;
       if (CALLOUT_EVENTS.has(e.type) && !(e.type === 'flower' && phase === 'deal')) this.calls.set(seat, { kind: e.type, at: t });
       if (e.type === 'ready' && !this.readyAt.has(seat)) this.readyAt.set(seat, t);
@@ -168,8 +176,17 @@ export class LiveEffects {
         };
       } else this.closing = null;
     }
+    // 你吃碰（明槓）之後手牌逐格滑到新的位置（影片量的進度表，見 REPLAY_TIMING.claimSlide）
+    const slideIn = this.meldIn;
+    if (slideIn && playing) {
+      const path = T.claimSlide;
+      const j = Math.floor((t - slideIn.at) * 59.711 + 1e-6);
+      if (j < path.length - 1) {
+        ui.meldIn = { prevMain: slideIn.prevMain.slice(), prevExtra: slideIn.prevExtra, prevMelds: slideIn.prevMelds, slide: Math.min(1, Math.max(0, path[Math.max(0, j)])) };
+      } else this.meldIn = null;
+    }
     const mineNow = observation.seats?.[viewer];
-    if (mineNow && Array.isArray(mineNow.hand)) this.mine = { main: mineNow.hand.slice(), extra: mineNow.drawn ?? null };
+    if (mineNow && Array.isArray(mineNow.hand)) this.mine = { main: mineNow.hand.slice(), extra: mineNow.drawn ?? null, melds: mineNow.melds?.length ?? 0 };
 
     // 聽牌之後你摸牌：一隻手拿著摸到的那張（自動打出或你按自摸之前）
     const me = observation.seats?.[viewer];
@@ -198,7 +215,7 @@ export class LiveEffects {
    */
   moving(t) {
     if (this.turn) return true; // 別家倒數的箭頭每秒收放
-    if (this.closing) return true; // 手牌合攏
+    if (this.closing || this.meldIn) return true; // 手牌合攏、吃碰後滑動
     if (this.prompt && t - this.prompt.at < REPLAY_TIMING.bandInTurn + 0.05) return true; // 提示列滑進來
     if (this.pop && (t < this.pop.endAt || !this.pop.claimed)) return true; // 放大圈、指標上下跳
     const T = REPLAY_TIMING;
