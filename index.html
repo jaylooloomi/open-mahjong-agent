@@ -4905,7 +4905,7 @@ const CHAT_STICKERS = Object.freeze([
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {Array<Record<string, unknown>>} [statusPlayers]  一般牌局（影片特效）戰況面板的四家資料（名字、幣、分、胡牌次數）
  * @property {{age:number}|null} [drawSequence]  流局（影片特效）：桌面變暗、浪花與「流局」大字，age 是流局後幾秒
- * @property {{dice?:number[], winds?:Record<string, string>}} [seatDrawSpec]  一般牌局第一局抓位：開門骰子與各位置的門風
+ * @property {{dice?:number[], winds?:Record<string, string>, seats?:Record<string, number>, pins?:Record<string, {text:string, icon:boolean}>}} [seatDrawSpec]  一般牌局第一局抓位：開門骰子、各位置的門風、抓位前誰坐哪、所在地標籤
  * @property {Array<Record<string, any>|null>} [looks]  一般牌局配桌換了對手：各座位的人物（動物、衣服、地區、稱號），null 用預設
  * @property {{age:number, seat:number, name:string, location:string, title:string}|null} [opponentCard]  新對手出場字卡
  * @property {Record<string, any>|null} [matchEnd]  一將結束（影片特效）：stage summary／loading／matching、age、countdown、players、winners、waiting、table
@@ -12833,7 +12833,19 @@ class Session {
       // 一將的第一局照影片：骰盤、三顆骰子落下、東南西北風牌飛向各家（這一局真的門風），之後玩家資訊與配牌
       const v = this.config.viewer < 0 ? 0 : this.config.viewer;
       const windOf = (/** @type {number} */ k) => '東南西北'[observation.seats[(v + k) % 4]?.wind ?? k];
-      ui.seatDrawSpec = { dice: observation.wall?.dice, winds: { bottom: windOf(0), right: windOf(1), top: windOf(2), left: windOf(3) } };
+      // 抓位前三家坐的位置跟牌局不一樣（照開門骰子輪一輪），骰子落進骰盤那一格才換到牌局的座位；旁邊標著各自的所在地
+      const turn = 1 + ((observation.wall?.dice ?? [1]).reduce((a, d) => a + d, 0) % 2);
+      const others = [1, 2, 3].map((k) => (v + k) % 4);
+      const at = (/** @type {number} */ k) => others[(k + turn) % 3];
+      const seats = { right: at(0), top: at(1), left: at(2) };
+      const pinOf = (/** @type {number} */ seat) => {
+        const where = String(ui.looks?.[seat]?.location ?? ['台北市', '新北市', '台中市', '高雄市'][seat] ?? '');
+        return { text: where, icon: true };
+      };
+      ui.seatDrawSpec = {
+        dice: observation.wall?.dice, winds: { bottom: windOf(0), right: windOf(1), top: windOf(2), left: windOf(3) },
+        seats, pins: { top: pinOf(seats.top), right: pinOf(seats.right), left: pinOf(seats.left) },
+      };
       ui.intro = { kind: 'seatDraw', stage: rel < T.infoAt ? 'seatDraw' : rel < T.infoEnd ? 'info' : 'deal', rel, dealt, counter, status: 'current' };
     }
     ui.statusPlayers = this.statusPlayersOf(observation);
@@ -15483,7 +15495,7 @@ function diceIntro(ui) {
 function seatDrawSeats(ui) {
   const intro = introOf(ui);
   if (!intro || diceIntro(ui) || intro.rel >= INTRO.swapAt) return null;
-  const seats = /** @type {Record<string, number>|undefined} */ (ui.replay?.seatDraw?.seats);
+  const seats = /** @type {Record<string, number>|undefined} */ ((ui.replay?.seatDraw ?? ui.seatDrawSpec)?.seats);
   if (!seats) return null;
   return { [L.POSITION.TOP]: seats.top, [L.POSITION.LEFT]: seats.left, [L.POSITION.RIGHT]: seats.right };
 }
@@ -15503,7 +15515,7 @@ function seatDrawPins(ui) {
   const intro = introOf(ui);
   if (!intro || diceIntro(ui) || intro.rel >= INTRO.swapAt) return null;
   if (intro.rel < INTRO.trayAt) return [];
-  const pins = /** @type {Record<string, {text:string, icon:boolean}>|undefined} */ (ui.replay?.seatDraw?.pins) ?? {};
+  const pins = /** @type {Record<string, {text:string, icon:boolean}>|undefined} */ ((ui.replay?.seatDraw ?? ui.seatDrawSpec)?.pins) ?? {};
   return Object.entries(pins).flatMap(([key, p]) => {
     const spot = INTRO.pinSpots[/** @type {'top'|'right'|'left'} */ (key)];
     return spot && p?.text ? [{ ...spot, text: p.text, icon: p.icon !== false }] : [];

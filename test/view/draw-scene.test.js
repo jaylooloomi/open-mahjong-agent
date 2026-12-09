@@ -39,3 +39,16 @@ test('一般牌局第二局起的擲骰開場：沒有劇本時用 ui.introSpec 
   const late = buildScene({ ...frame, ui: { ...ui, intro: { ...ui.intro, rel: -0.5 } } }).items;
   assert.equal(late.some((i) => i.gt?.type === 'diceTray'), false);
 });
+
+test('一般牌局的抓位：沒有劇本時照 ui.seatDrawSpec 換座位、標所在地，換位那一格之後照牌局的座位', async () => {
+  const { seatDrawSeats, seatDrawPins, INTRO } = await import('../../src/view/intro-scenes.js');
+  const spec = { seats: { top: 3, left: 1, right: 2 }, pins: { top: { text: '甲市', icon: true }, right: { text: '乙市', icon: true }, left: { text: '丙市', icon: true } } };
+  const ui = { seatDrawSpec: spec, intro: { kind: 'seatDraw', stage: 'seatDraw', rel: -3, dealt: 0, counter: null } };
+  const seats = seatDrawSeats(ui);
+  assert.ok(seats);
+  assert.deepEqual(Object.values(seats).sort(), [1, 2, 3]);
+  assert.deepEqual((seatDrawPins(ui) ?? []).map((p) => p.text).sort(), ['丙市', '乙市', '甲市']);
+  const after = { ...ui, intro: { ...ui.intro, rel: INTRO.swapAt + 0.01 } };
+  assert.equal(seatDrawSeats(after), null);
+  assert.equal(seatDrawPins(after), null);
+});

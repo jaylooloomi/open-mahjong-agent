@@ -262,7 +262,7 @@ export const CHAT_STICKERS = Object.freeze([
  * @property {'ready'|'lateReady'} [readyStyle]  聽的提示列：ready = 整列附說明，lateReady = 補聽／補槓
  * @property {Array<Record<string, unknown>>} [statusPlayers]  一般牌局（影片特效）戰況面板的四家資料（名字、幣、分、胡牌次數）
  * @property {{age:number}|null} [drawSequence]  流局（影片特效）：桌面變暗、浪花與「流局」大字，age 是流局後幾秒
- * @property {{dice?:number[], winds?:Record<string, string>}} [seatDrawSpec]  一般牌局第一局抓位：開門骰子與各位置的門風
+ * @property {{dice?:number[], winds?:Record<string, string>, seats?:Record<string, number>, pins?:Record<string, {text:string, icon:boolean}>}} [seatDrawSpec]  一般牌局第一局抓位：開門骰子、各位置的門風、抓位前誰坐哪、所在地標籤
  * @property {Array<Record<string, any>|null>} [looks]  一般牌局配桌換了對手：各座位的人物（動物、衣服、地區、稱號），null 用預設
  * @property {{age:number, seat:number, name:string, location:string, title:string}|null} [opponentCard]  新對手出場字卡
  * @property {Record<string, any>|null} [matchEnd]  一將結束（影片特效）：stage summary／loading／matching、age、countdown、players、winners、waiting、table

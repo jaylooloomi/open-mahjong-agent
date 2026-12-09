@@ -99,7 +99,7 @@ function diceIntro(ui) {
 export function seatDrawSeats(ui) {
   const intro = introOf(ui);
   if (!intro || diceIntro(ui) || intro.rel >= INTRO.swapAt) return null;
-  const seats = /** @type {Record<string, number>|undefined} */ (ui.replay?.seatDraw?.seats);
+  const seats = /** @type {Record<string, number>|undefined} */ ((ui.replay?.seatDraw ?? ui.seatDrawSpec)?.seats);
   if (!seats) return null;
   return { [L.POSITION.TOP]: seats.top, [L.POSITION.LEFT]: seats.left, [L.POSITION.RIGHT]: seats.right };
 }
@@ -119,7 +119,7 @@ export function seatDrawPins(ui) {
   const intro = introOf(ui);
   if (!intro || diceIntro(ui) || intro.rel >= INTRO.swapAt) return null;
   if (intro.rel < INTRO.trayAt) return [];
-  const pins = /** @type {Record<string, {text:string, icon:boolean}>|undefined} */ (ui.replay?.seatDraw?.pins) ?? {};
+  const pins = /** @type {Record<string, {text:string, icon:boolean}>|undefined} */ ((ui.replay?.seatDraw ?? ui.seatDrawSpec)?.pins) ?? {};
   return Object.entries(pins).flatMap(([key, p]) => {
     const spot = INTRO.pinSpots[/** @type {'top'|'right'|'left'} */ (key)];
     return spot && p?.text ? [{ ...spot, text: p.text, icon: p.icon !== false }] : [];
