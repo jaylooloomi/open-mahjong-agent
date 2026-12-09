@@ -565,7 +565,19 @@ export class Session {
       // 一將的第一局照影片：骰盤、三顆骰子落下、東南西北風牌飛向各家（這一局真的門風），之後玩家資訊與配牌
       const v = this.config.viewer < 0 ? 0 : this.config.viewer;
       const windOf = (/** @type {number} */ k) => '東南西北'[observation.seats[(v + k) % 4]?.wind ?? k];
-      ui.seatDrawSpec = { dice: observation.wall?.dice, winds: { bottom: windOf(0), right: windOf(1), top: windOf(2), left: windOf(3) } };
+      // 抓位前三家坐的位置跟牌局不一樣（照開門骰子輪一輪），骰子落進骰盤那一格才換到牌局的座位；旁邊標著各自的所在地
+      const turn = 1 + ((observation.wall?.dice ?? [1]).reduce((a, d) => a + d, 0) % 2);
+      const others = [1, 2, 3].map((k) => (v + k) % 4);
+      const at = (/** @type {number} */ k) => others[(k + turn) % 3];
+      const seats = { right: at(0), top: at(1), left: at(2) };
+      const pinOf = (/** @type {number} */ seat) => {
+        const where = String(ui.looks?.[seat]?.location ?? ['台北市', '新北市', '台中市', '高雄市'][seat] ?? '');
+        return { text: where, icon: true };
+      };
+      ui.seatDrawSpec = {
+        dice: observation.wall?.dice, winds: { bottom: windOf(0), right: windOf(1), top: windOf(2), left: windOf(3) },
+        seats, pins: { top: pinOf(seats.top), right: pinOf(seats.right), left: pinOf(seats.left) },
+      };
       ui.intro = { kind: 'seatDraw', stage: rel < T.infoAt ? 'seatDraw' : rel < T.infoEnd ? 'info' : 'deal', rel, dealt, counter, status: 'current' };
     }
     ui.statusPlayers = this.statusPlayersOf(observation);
