@@ -963,6 +963,9 @@ export class ReplayModel {
     const sorting = rel >= T.sortAt && this.sorted != null;
     ui.intro = { kind: T.kind, stage, rel, dealt, counter, status: T.statusAt != null && rel < T.statusAt ? 'previous' : 'current' };
     this.sortMotion(ui, t);
+    // 理好牌、莊家還沒摸第 17 張時也能按「戰況」（影片第七局 612.8–617.8 秒）
+    const panel = this.statusPanelAt(t);
+    if (panel !== null) ui.statusPanel = { alpha: panel };
     const observation = sorting ? /** @type {Observation} */ (this.sorted) : this.dealtObservation(dealt);
     return { observation, ui };
   }
