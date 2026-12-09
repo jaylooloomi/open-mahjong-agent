@@ -1957,28 +1957,33 @@ class SceneBuilder {
     if (this.ui.promptMode !== 'variants' || !this.ui.variants?.length) return;
     const V = L.ACTION_BAR.variants;
     const claimKind = this.obs.request?.tile != null ? kindOf(this.obs.request.tile) : null;
-    this.text(L.WIDTH / 2, L.ACTION_BAR.hintY, '選擇組合', { size: 15, weight: 'bold', align: 'center', color: '#d8e3ea' });
-    const tw = 28;
-    const th = 38;
-    const widths = this.ui.variants.map((v) => 16 + v.kinds.length * (tw + 2));
+    // 參考影片第七局：橘框裡白色的牌，被吃的那張是暗灰的；點下吃法之後那框先暗，5 格後三框都暗
+    const chosen = this.ui.variantChosen;
+    const widths = this.ui.variants.map((v) => V.pad * 2 + V.tileW + (v.kinds.length - 1) * V.step);
     const total = widths.reduce((a, b) => a + b, 0) + V.gap * (widths.length - 1);
-    let x = (L.WIDTH - total) / 2;
+    let x = Math.min(V.cx - total / 2, V.right - total);
     this.ui.variants.forEach((v, i) => {
       const w = widths[i];
+      this.push({ type: 'roundRect', x: x - 1, y: V.top - 1, w: w + 2, h: V.h + 3, r: 9, fill: 'rgba(60,40,0,0.55)' });
       this.push({
-        type: 'roundRect', x, y: V.top, w, h: V.h, r: 10, fill: 'rgba(12,20,28,0.92)', stroke: THEME.panel.border, lineWidth: 1.5,
+        type: 'roundRect', x, y: V.top, w, h: V.h, r: 8,
+        fill: { kind: 'linear', x0: 0, y0: V.top, x1: 0, y1: V.top + V.h, stops: [[0, '#ffb048'], [0.04, '#e86c00'], [0.15, '#d86e10'], [0.5, '#c25f11'], [0.85, '#bb530f'], [0.9, '#cc4302'], [1, '#be5a00']] },
         gt: { type: 'button', label: v.label, area: 'variants', seat: null, index: i, enabled: true },
       });
-      let tx = x + 8;
+      let tx = x + V.pad;
       v.kinds.forEach((kind, j) => {
         this.push({
-          type: 'tile', x: tx, y: V.top + 6, w: tw, h: th, kind, style: 'flat', edge: 4,
-          ...(claimKind === kind ? { outline: 'latest' } : {}),
+          type: 'tile', x: tx, y: V.tileTop, w: V.tileW, h: V.tileH, kind, style: 'face',
+          ...(claimKind === kind ? { tint: 'rgba(50,25,35,0.66)' } : {}),
           gt: { type: 'tile', label: LABELS[kind], area: 'variant', seat: null, index: i * 4 + j },
         });
-        tx += tw + 2;
+        tx += V.step;
       });
-      this.hit({ shape: 'rect', x, y: V.top, w, h: V.h }, { kind: 'variant', id: v.id });
+      if (chosen) {
+        const shade = chosen.age >= 5 / 59.711 ? 0.62 : chosen.index === i ? 0.42 : 0;
+        if (shade > 0) this.push({ type: 'roundRect', x: x - 1, y: V.top - 1, w: w + 2, h: V.h + 3, r: 9, fill: `rgba(0,0,0,${shade})` });
+      }
+      if (!chosen) this.hit({ shape: 'rect', x, y: V.top, w, h: V.h }, { kind: 'variant', id: v.id });
       x += w + V.gap;
     });
   }

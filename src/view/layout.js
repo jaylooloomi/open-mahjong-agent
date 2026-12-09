@@ -290,7 +290,8 @@ export function autoDrawPose(age, win) {
  *   下 y440 從 x252 往右、右 y318 從 x805 往左、上 y237 從 x721 往左、左 y318 從 x313 往右。
  * 影片第一局最多到對家 7 張、左右 6 張，都還在同一排；第二局下家第 7 張（南）也還在同一排（x 589）。
  * 左右兩家同一排 y318、相向排，第 8 張就會跟對面那家的第 7 張疊在一起，所以左右一排 7 張。
- * 對家：第六局第 8 張（八萬，588.752）還在同一排（x 469），一排跟你一樣 12 張（第 12 張到 x 325，碰不到上家的牌河與牌牆）。
+ * 對家：第六局第 8 張（八萬，588.752）還在同一排（x 469）；第七局第 10 張（西風）在同一排最左（x 397），
+ *   第 11 張（北風，724.6 秒）換到第二排最右（x 721、y 277），所以一排 10 張。
  * 換排後的位置是本沙盒的設計。
  * 下方第一排 12 張：影片第三局你打到第 10 張還在同一排（第 9、10 張在你出牌時被正中的鬧鐘蓋住；
  * 第 10 張起牌底蓋到下方牌牆左段牌墩的頂面 13 px）；第 13 張會碰到下方牌牆右段（x 705 起），所以換排點定在 12 張。
@@ -300,7 +301,7 @@ export function autoDrawPose(age, win) {
 export const RIVER_GRIDS = Object.freeze([
   Object.freeze({ x: 252, y: 440, dx: 36, dy: 40, cols: 12, cols2: 8, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 805, y: 318, dx: -36, dy: 40, cols: 7, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
-  Object.freeze({ x: 721, y: 237, dx: -36, dy: 40, cols: 12, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
+  Object.freeze({ x: 721, y: 237, dx: -36, dy: 40, cols: 10, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 313, y: 318, dx: 36, dy: 40, cols: 7, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
 ]);
 
@@ -734,8 +735,12 @@ export const ACTION_BAR = Object.freeze({
     x: Object.freeze({ ready: 707, kong: 887 }),
     labels: Object.freeze({ ready: '補聽', kong: '補槓' }),
   }),
-  /** 選吃／槓組合時取代五顆按鈕，放在動作列中間（不蓋到倒數）。 */
-  variants: Object.freeze({ top: 465, h: 50, gap: 14 }),
+  /**
+   * 選吃／槓組合時取代五顆按鈕（取消留著）。量自影片第七局第 39430 格（吃三萬的三種吃法）：
+   * 每框 181×76（y 452–528），框與框隔 69、整排以 x 575 置中；框裡的牌 47×63、間距 56、左右留 11、上緣 458。
+   * 太寬（槓的四張）就往左移，不蓋到取消。
+   */
+  variants: Object.freeze({ top: 452, h: 76, gap: 69, cx: 575, tileW: 47, tileH: 63, step: 56, pad: 11, tileTop: 458, right: 975 }),
   hintY: 447,
   /** 聽牌預覽：沒有按鈕時放在動作列；有按鈕時放在動作列上方、倒數右側。 */
   preview: Object.freeze({ top: 463, h: 54 }),

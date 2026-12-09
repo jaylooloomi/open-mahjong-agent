@@ -46,6 +46,8 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {number} [copy]            手上同種牌有好幾張時打第幾張（由左數、從 0 起；預設摸到的那張，沒有就最左邊那張）
  * @property {number} [press]           你按下提示列那顆鈕的時間（之後到提示列滑出，那顆鈕暗著）：
  *                                      discardReady 按「聽」（補聽）、chow／pong／kong 按吃碰槓、concealedKong／addedKong 按「補槓」
+ * @property {number} [choose]          chow：有好幾種吃法時跳出吃法框的時間（按下吃之後；影片第七局第 39409 格按吃、第 39412 格三個橘框）
+ * @property {number} [chosen]          chow：在吃法框裡點下吃法的時間（點的那框先暗、5 格後三框都暗，到吃進來為止）
  * @property {number} [draw]            concealedKong／addedKong：槓完過一下才從牌尾補到牌的時間（影片暗槓七筒晚 6 格；
  *                                      這段時間剩餘張數只少 1、手上沒有摸進來的牌、倒數還沒開始；沒寫就是槓的那一格補到）
  * @property {[number, number]} [calloutFrom]  吃碰槓：喊聲大字從這裡飛到定位（見 CALLOUT.fly；沒寫就在定位放大）
@@ -128,6 +130,8 @@ export function scriptSteps(script) {
       ...(rawMotion.pick !== undefined ? { pick: snap(rawMotion.pick) } : {}),
       ...(rawMotion.press !== undefined ? { press: snap(rawMotion.press) } : {}),
       ...(rawMotion.draw !== undefined ? { draw: snap(rawMotion.draw) } : {}),
+      ...(rawMotion.choose !== undefined ? { choose: snap(rawMotion.choose) } : {}),
+      ...(rawMotion.chosen !== undefined ? { chosen: snap(rawMotion.chosen) } : {}),
       ...(Array.isArray(rawMotion.dragPath)
         ? { dragPath: rawMotion.dragPath.map((/** @type {any} */ p) => (Array.isArray(p) ? [snap(p[0]), p[1], p[2]] : p)) }
         : {}),
@@ -163,6 +167,11 @@ export function scriptSteps(script) {
     }
     if (motion && (motion.pick !== undefined && !(motion.pick < t))) throw new RangeError(`劇本第 ${index} 步拖牌時間要在打出之前`);
     if (motion && (motion.press !== undefined && !(motion.press < t))) throw new RangeError(`劇本第 ${index} 步按聽的時間要在打出之前`);
+    if (motion && (motion.choose !== undefined || motion.chosen !== undefined)) {
+      const ok = verb === 'chow' && motion.choose !== undefined && motion.chosen !== undefined
+        && (motion.press === undefined || motion.press < motion.choose) && motion.choose < motion.chosen && motion.chosen < t;
+      if (!ok) throw new RangeError(`劇本第 ${index} 步選吃法要寫 choose 與 chosen，順序是按吃、跳出吃法框、點吃法、吃進來`);
+    }
     if (motion && (motion.out !== undefined && !(motion.out > t))) throw new RangeError(`劇本第 ${index} 步放大圈飛回的時間要在打出之後`);
     if (motion?.outPath !== undefined && (motion.out === undefined || !Array.isArray(motion.outPath) || !motion.outPath.every((v) => v >= 0 && v <= 1))) {
       throw new RangeError(`劇本第 ${index} 步飛回牌河的逐格進度要寫 out，而且每格在 0..1 之間`);

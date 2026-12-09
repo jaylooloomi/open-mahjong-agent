@@ -108,14 +108,15 @@ test('影片第七局：時間軸對齊影片的格子，每次摸到的牌都�
   }
 });
 
-test('影片第七局：你只有上家打七萬、六萬、三萬、六萬、三萬那五次可以吃，第三次吃了，其餘四次按取消', () => {
+test('影片第七局：你只有上家打七萬、六萬、三萬、六萬、三萬那五次可以吃，第三次選了一二三萬吃，其餘四次按取消', () => {
   const { myClaims } = runScript(VIDEO_HAND7);
   assert.deepEqual(myClaims.map(([, type]) => type), ['pass', 'pass', 'chow', 'pass', 'pass']);
   assert.deepEqual(myClaims.map(([k]) => k), [37924, 38810, 39504, 41687, 42341]);
   assert.equal(VIDEO_HAND7.prompts.length, 5);
   const chow = scriptSteps(VIDEO_HAND7).find((s) => s.seat === 0 && s.verb === 'chow');
   assert.equal(chow?.arg, '1m');
-  assert.equal(Math.round(/** @type {number} */ (chow?.motion?.press) * FPS), 39504 - 14, '按下吃之後 14 格吃進來');
+  // 三種吃法（一二三、二三四、三四五）：第 39409 格按吃、第 39412 格跳出吃法框、第 39443 格點一二三，第 39504 格吃進來
+  assert.deepEqual(['press', 'choose', 'chosen'].map((k) => Math.round(/** @type {any} */ (chow?.motion)[k] * FPS)), [39409, 39412, 39443]);
 });
 
 test('影片第七局：上方剩餘張數在每個讀數時間都對（上家、對家補花那一格一次少 2）', () => {

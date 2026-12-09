@@ -496,6 +496,13 @@ export class ReplayModel {
     this.presses = scriptSteps(script)
       .filter((s) => s.seat === viewer && s.motion?.press !== undefined && PRESS_BUTTONS[s.verb] !== undefined)
       .map((s) => ({ button: PRESS_BUTTONS[s.verb], press: /** @type {number} */ (s.motion?.press), at: s.t, claim: OWN_CLAIMS.has(s.verb) }));
+    /**
+     * 你選吃法：跳出吃法框、點下吃法的時間、吃進來的時間與吃的是哪一組（最小那張）
+     * @type {Array<{choose:number, chosen:number, at:number, base:number}>}
+     */
+    this.chooses = scriptSteps(script)
+      .filter((s) => s.seat === viewer && s.verb === 'chow' && s.motion?.choose !== undefined)
+      .map((s) => ({ choose: /** @type {number} */ (s.motion?.choose), chosen: /** @type {number} */ (s.motion?.chosen), at: s.t, base: kindFromLabel(s.arg.trim()) }));
     /** @type {Map<number, Observation>} 槓完還沒補到牌的桌面（依快照序號） */
     this.beforeLate = new Map();
     /** @type {Observation|null} 配牌前（抓位、玩家資訊）的桌面 */
@@ -704,6 +711,14 @@ export class ReplayModel {
       ? this.presses.find((r) => t >= r.press && t < r.at + (r.claim ? T.claimBandOutDelay : T.bandOutDelay) + T.bandOut)
       : undefined;
     if (press) ui.pressed = press.button;
+    // 有好幾種吃法：按下吃之後吃法框取代整排圓鈕（取消留著），點下的那框先暗、之後三框都暗，到吃進來為止（影片第七局第 39412–39504 格）
+    const choice = prompted && asked?.kind === 'claim' ? this.chooses.find((c) => t >= c.choose && t < c.at) : undefined;
+    if (choice && asked) {
+      const chows = /** @type {Array<{type:'chow', base:number}>} */ (asked.options.filter((o) => o.type === 'chow'));
+      ui.promptMode = 'variants';
+      ui.variants = chows.map((o) => ({ id: `chow-${o.base}`, label: '吃', kinds: [o.base, o.base + 1, o.base + 2], action: o }));
+      if (t >= choice.chosen) ui.variantChosen = { index: chows.findIndex((o) => o.base === choice.base), age: t - choice.chosen };
+    }
 
     // 你放棄吃碰之後、摸牌之前，手牌維持亮的（影片 96.5、第三局 267.070）
     if (passedAt !== null) ui.handIdle = false;

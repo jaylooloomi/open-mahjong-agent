@@ -4853,6 +4853,7 @@ const CHAT_STICKERS = Object.freeze([
  *   none：沒有動作列；main：顯示 吃碰槓聽胡＋取消；variants：顯示吃或槓的選項；ready：正在選要打哪張來宣告聽牌
  * @property {{chow:boolean, pong:boolean, kong:boolean, ready:boolean, win:boolean, winLabel:'胡'|'自摸', cancel:boolean}} buttons
  * @property {Array<{id:string, label:string, kinds:number[], action:Action}>} variants  吃／槓的可選組合
+ * @property {{index:number, age:number}} [variantChosen]  重播：在吃法框裡點下第幾個、點下之後幾秒（那框先暗、之後三框都暗）
  * @property {Array<{tile:number, waits:Array<{kind:number, remaining:number}>}>} readyCandidates  打出後可聽牌的牌與聽張
  * @property {number[]} selectableTiles   目前可點選打出的手牌 id
  * @property {{seat:number, seconds:number, fade?:number, shake?:number|null, appear?:number}|null} timer  fade：放棄吃碰後、倒數走完（seconds 0）鬧鐘淡掉的進度（0..1，留在桌面正中）；shake：你的倒數翻成 2 之後幾秒（鬧鐘左右搖）；appear：鬧鐘淡入時的不透明度（0..1）
@@ -6661,6 +6662,8 @@ const TURN_VERBS = new Set(['discard', 'discardReady', 'tsumo', 'concealedKong',
  * @property {number} [copy]            手上同種牌有好幾張時打第幾張（由左數、從 0 起；預設摸到的那張，沒有就最左邊那張）
  * @property {number} [press]           你按下提示列那顆鈕的時間（之後到提示列滑出，那顆鈕暗著）：
  *                                      discardReady 按「聽」（補聽）、chow／pong／kong 按吃碰槓、concealedKong／addedKong 按「補槓」
+ * @property {number} [choose]          chow：有好幾種吃法時跳出吃法框的時間（按下吃之後；影片第七局第 39409 格按吃、第 39412 格三個橘框）
+ * @property {number} [chosen]          chow：在吃法框裡點下吃法的時間（點的那框先暗、5 格後三框都暗，到吃進來為止）
  * @property {number} [draw]            concealedKong／addedKong：槓完過一下才從牌尾補到牌的時間（影片暗槓七筒晚 6 格；
  *                                      這段時間剩餘張數只少 1、手上沒有摸進來的牌、倒數還沒開始；沒寫就是槓的那一格補到）
  * @property {[number, number]} [calloutFrom]  吃碰槓：喊聲大字從這裡飛到定位（見 CALLOUT.fly；沒寫就在定位放大）
@@ -6743,6 +6746,8 @@ function scriptSteps(script) {
       ...(rawMotion.pick !== undefined ? { pick: snap(rawMotion.pick) } : {}),
       ...(rawMotion.press !== undefined ? { press: snap(rawMotion.press) } : {}),
       ...(rawMotion.draw !== undefined ? { draw: snap(rawMotion.draw) } : {}),
+      ...(rawMotion.choose !== undefined ? { choose: snap(rawMotion.choose) } : {}),
+      ...(rawMotion.chosen !== undefined ? { chosen: snap(rawMotion.chosen) } : {}),
       ...(Array.isArray(rawMotion.dragPath)
         ? { dragPath: rawMotion.dragPath.map((/** @type {any} */ p) => (Array.isArray(p) ? [snap(p[0]), p[1], p[2]] : p)) }
         : {}),
@@ -6778,6 +6783,11 @@ function scriptSteps(script) {
     }
     if (motion && (motion.pick !== undefined && !(motion.pick < t))) throw new RangeError(`劇本第 ${index} 步拖牌時間要在打出之前`);
     if (motion && (motion.press !== undefined && !(motion.press < t))) throw new RangeError(`劇本第 ${index} 步按聽的時間要在打出之前`);
+    if (motion && (motion.choose !== undefined || motion.chosen !== undefined)) {
+      const ok = verb === 'chow' && motion.choose !== undefined && motion.chosen !== undefined
+        && (motion.press === undefined || motion.press < motion.choose) && motion.choose < motion.chosen && motion.chosen < t;
+      if (!ok) throw new RangeError(`劇本第 ${index} 步選吃法要寫 choose 與 chosen，順序是按吃、跳出吃法框、點吃法、吃進來`);
+    }
     if (motion && (motion.out !== undefined && !(motion.out > t))) throw new RangeError(`劇本第 ${index} 步放大圈飛回的時間要在打出之後`);
     if (motion?.outPath !== undefined && (motion.out === undefined || !Array.isArray(motion.outPath) || !motion.outPath.every((v) => v >= 0 && v <= 1))) {
       throw new RangeError(`劇本第 ${index} 步飛回牌河的逐格進度要寫 out，而且每格在 0..1 之間`);
@@ -9115,7 +9125,7 @@ const VIDEO_HAND7 = Object.freeze({
     [657.132, 2, 'discard', '5m'],
     [657.567, 3, 'draw', '3m'],
     [658.890, 3, 'discard', '3m'],
-    [661.587, 0, 'chow', '1m', { press: 661.352 }],
+    [661.587, 0, 'chow', '1m', { press: 39409 / 59.711, choose: 39412 / 59.711, chosen: 39443 / 59.711 }],
     [664.601, 0, 'discard', '8p'],
     [664.970, 1, 'draw', 'E'],
     [666.058, 1, 'discard', 'E'],
@@ -11430,6 +11440,13 @@ class ReplayModel {
     this.presses = scriptSteps(script)
       .filter((s) => s.seat === viewer && s.motion?.press !== undefined && PRESS_BUTTONS[s.verb] !== undefined)
       .map((s) => ({ button: PRESS_BUTTONS[s.verb], press: /** @type {number} */ (s.motion?.press), at: s.t, claim: OWN_CLAIMS.has(s.verb) }));
+    /**
+     * 你選吃法：跳出吃法框、點下吃法的時間、吃進來的時間與吃的是哪一組（最小那張）
+     * @type {Array<{choose:number, chosen:number, at:number, base:number}>}
+     */
+    this.chooses = scriptSteps(script)
+      .filter((s) => s.seat === viewer && s.verb === 'chow' && s.motion?.choose !== undefined)
+      .map((s) => ({ choose: /** @type {number} */ (s.motion?.choose), chosen: /** @type {number} */ (s.motion?.chosen), at: s.t, base: kindFromLabel(s.arg.trim()) }));
     /** @type {Map<number, Observation>} 槓完還沒補到牌的桌面（依快照序號） */
     this.beforeLate = new Map();
     /** @type {Observation|null} 配牌前（抓位、玩家資訊）的桌面 */
@@ -11638,6 +11655,14 @@ class ReplayModel {
       ? this.presses.find((r) => t >= r.press && t < r.at + (r.claim ? T.claimBandOutDelay : T.bandOutDelay) + T.bandOut)
       : undefined;
     if (press) ui.pressed = press.button;
+    // 有好幾種吃法：按下吃之後吃法框取代整排圓鈕（取消留著），點下的那框先暗、之後三框都暗，到吃進來為止（影片第七局第 39412–39504 格）
+    const choice = prompted && asked?.kind === 'claim' ? this.chooses.find((c) => t >= c.choose && t < c.at) : undefined;
+    if (choice && asked) {
+      const chows = /** @type {Array<{type:'chow', base:number}>} */ (asked.options.filter((o) => o.type === 'chow'));
+      ui.promptMode = 'variants';
+      ui.variants = chows.map((o) => ({ id: `chow-${o.base}`, label: '吃', kinds: [o.base, o.base + 1, o.base + 2], action: o }));
+      if (t >= choice.chosen) ui.variantChosen = { index: chows.findIndex((o) => o.base === choice.base), age: t - choice.chosen };
+    }
 
     // 你放棄吃碰之後、摸牌之前，手牌維持亮的（影片 96.5、第三局 267.070）
     if (passedAt !== null) ui.handIdle = false;
@@ -16542,7 +16567,8 @@ function autoDrawPose(age, win) {
  *   下 y440 從 x252 往右、右 y318 從 x805 往左、上 y237 從 x721 往左、左 y318 從 x313 往右。
  * 影片第一局最多到對家 7 張、左右 6 張，都還在同一排；第二局下家第 7 張（南）也還在同一排（x 589）。
  * 左右兩家同一排 y318、相向排，第 8 張就會跟對面那家的第 7 張疊在一起，所以左右一排 7 張。
- * 對家：第六局第 8 張（八萬，588.752）還在同一排（x 469），一排跟你一樣 12 張（第 12 張到 x 325，碰不到上家的牌河與牌牆）。
+ * 對家：第六局第 8 張（八萬，588.752）還在同一排（x 469）；第七局第 10 張（西風）在同一排最左（x 397），
+ *   第 11 張（北風，724.6 秒）換到第二排最右（x 721、y 277），所以一排 10 張。
  * 換排後的位置是本沙盒的設計。
  * 下方第一排 12 張：影片第三局你打到第 10 張還在同一排（第 9、10 張在你出牌時被正中的鬧鐘蓋住；
  * 第 10 張起牌底蓋到下方牌牆左段牌墩的頂面 13 px）；第 13 張會碰到下方牌牆右段（x 705 起），所以換排點定在 12 張。
@@ -16552,7 +16578,7 @@ function autoDrawPose(age, win) {
 const RIVER_GRIDS = Object.freeze([
   Object.freeze({ x: 252, y: 440, dx: 36, dy: 40, cols: 12, cols2: 8, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 805, y: 318, dx: -36, dy: 40, cols: 7, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
-  Object.freeze({ x: 721, y: 237, dx: -36, dy: 40, cols: 12, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
+  Object.freeze({ x: 721, y: 237, dx: -36, dy: 40, cols: 10, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 313, y: 318, dx: 36, dy: 40, cols: 7, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
 ]);
 
@@ -16986,8 +17012,12 @@ const ACTION_BAR = Object.freeze({
     x: Object.freeze({ ready: 707, kong: 887 }),
     labels: Object.freeze({ ready: '補聽', kong: '補槓' }),
   }),
-  /** 選吃／槓組合時取代五顆按鈕，放在動作列中間（不蓋到倒數）。 */
-  variants: Object.freeze({ top: 465, h: 50, gap: 14 }),
+  /**
+   * 選吃／槓組合時取代五顆按鈕（取消留著）。量自影片第七局第 39430 格（吃三萬的三種吃法）：
+   * 每框 181×76（y 452–528），框與框隔 69、整排以 x 575 置中；框裡的牌 47×63、間距 56、左右留 11、上緣 458。
+   * 太寬（槓的四張）就往左移，不蓋到取消。
+   */
+  variants: Object.freeze({ top: 452, h: 76, gap: 69, cx: 575, tileW: 47, tileH: 63, step: 56, pad: 11, tileTop: 458, right: 975 }),
   hintY: 447,
   /** 聽牌預覽：沒有按鈕時放在動作列；有按鈕時放在動作列上方、倒數右側。 */
   preview: Object.freeze({ top: 463, h: 54 }),
@@ -19848,28 +19878,33 @@ class SceneBuilder {
     if (this.ui.promptMode !== 'variants' || !this.ui.variants?.length) return;
     const V = L.ACTION_BAR.variants;
     const claimKind = this.obs.request?.tile != null ? kindOf(this.obs.request.tile) : null;
-    this.text(L.WIDTH / 2, L.ACTION_BAR.hintY, '選擇組合', { size: 15, weight: 'bold', align: 'center', color: '#d8e3ea' });
-    const tw = 28;
-    const th = 38;
-    const widths = this.ui.variants.map((v) => 16 + v.kinds.length * (tw + 2));
+    // 參考影片第七局：橘框裡白色的牌，被吃的那張是暗灰的；點下吃法之後那框先暗，5 格後三框都暗
+    const chosen = this.ui.variantChosen;
+    const widths = this.ui.variants.map((v) => V.pad * 2 + V.tileW + (v.kinds.length - 1) * V.step);
     const total = widths.reduce((a, b) => a + b, 0) + V.gap * (widths.length - 1);
-    let x = (L.WIDTH - total) / 2;
+    let x = Math.min(V.cx - total / 2, V.right - total);
     this.ui.variants.forEach((v, i) => {
       const w = widths[i];
+      this.push({ type: 'roundRect', x: x - 1, y: V.top - 1, w: w + 2, h: V.h + 3, r: 9, fill: 'rgba(60,40,0,0.55)' });
       this.push({
-        type: 'roundRect', x, y: V.top, w, h: V.h, r: 10, fill: 'rgba(12,20,28,0.92)', stroke: THEME.panel.border, lineWidth: 1.5,
+        type: 'roundRect', x, y: V.top, w, h: V.h, r: 8,
+        fill: { kind: 'linear', x0: 0, y0: V.top, x1: 0, y1: V.top + V.h, stops: [[0, '#ffb048'], [0.04, '#e86c00'], [0.15, '#d86e10'], [0.5, '#c25f11'], [0.85, '#bb530f'], [0.9, '#cc4302'], [1, '#be5a00']] },
         gt: { type: 'button', label: v.label, area: 'variants', seat: null, index: i, enabled: true },
       });
-      let tx = x + 8;
+      let tx = x + V.pad;
       v.kinds.forEach((kind, j) => {
         this.push({
-          type: 'tile', x: tx, y: V.top + 6, w: tw, h: th, kind, style: 'flat', edge: 4,
-          ...(claimKind === kind ? { outline: 'latest' } : {}),
+          type: 'tile', x: tx, y: V.tileTop, w: V.tileW, h: V.tileH, kind, style: 'face',
+          ...(claimKind === kind ? { tint: 'rgba(50,25,35,0.66)' } : {}),
           gt: { type: 'tile', label: LABELS[kind], area: 'variant', seat: null, index: i * 4 + j },
         });
-        tx += tw + 2;
+        tx += V.step;
       });
-      this.hit({ shape: 'rect', x, y: V.top, w, h: V.h }, { kind: 'variant', id: v.id });
+      if (chosen) {
+        const shade = chosen.age >= 5 / 59.711 ? 0.62 : chosen.index === i ? 0.42 : 0;
+        if (shade > 0) this.push({ type: 'roundRect', x: x - 1, y: V.top - 1, w: w + 2, h: V.h + 3, r: 9, fill: `rgba(0,0,0,${shade})` });
+      }
+      if (!chosen) this.hit({ shape: 'rect', x, y: V.top, w, h: V.h }, { kind: 'variant', id: v.id });
       x += w + V.gap;
     });
   }
