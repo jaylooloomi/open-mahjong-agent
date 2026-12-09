@@ -160,3 +160,25 @@ test('你選起要打的牌：拿起到原位上方，手牌留空位、兩邊�
   fx.apply(none, 2.2, { viewer: 0, observation: o });
   assert.equal(none.handMotion, undefined);
 });
+
+test('貼圖：別家胡牌時傳，你想太久時上家傳「好久喔」，3 秒後收起', () => {
+  const fx = new LiveEffects();
+  /** @type {any} */
+  const idle = { phase: 'play', request: null, seats: [] };
+  fx.apply(/** @type {any} */ ({ promptMode: 'none' }), 0, { viewer: 0, observation: idle });
+  fx.observe([{ seq: 7, type: 'win', seat: 2 }], 1, 'play');
+  const won = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(won, 1.5, { viewer: 0, observation: idle });
+  assert.equal(won.stickers.seat, 2);
+  assert.equal(won.stickers.kinds.length, 3);
+  const gone = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(gone, 4.5, { viewer: 0, observation: idle });
+  assert.equal(gone.stickers, undefined);
+  fx.observe([{ seq: 8, type: 'draw', seat: 0 }], 10, 'play');
+  /** @type {any} */
+  const mine = { phase: 'play', wall: { remaining: 40 }, request: { seat: 0, kind: 'turn', tile: null, options: [] }, seats: [] };
+  const slow = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(slow, 19, { viewer: 0, observation: mine });
+  assert.equal(slow.stickers.seat, 3);
+  assert.equal(slow.stickers.kinds[0], 'long');
+});
