@@ -29,10 +29,32 @@ test('等待配桌的讀取字與配桌畫面：等的人數、按鈕不能按',
   const loading = sceneWith({ stage: 'loading', countdown: null });
   assert.ok(loading.items.some((i) => i.gt?.type === 'matchLoading'));
   assert.equal(loading.hits.some((h) => h.target.kind === 'matchEndNext'), false);
-  const matching = sceneWith({ stage: 'matching', waiting: 2 });
-  assert.ok(matching.items.some((i) => i.type === 'text' && i.text === '等待 2 人'));
+  const matching = sceneWith({ stage: 'matching', age: 0.3 });
   assert.ok(matching.items.some((i) => i.type === 'text' && i.text === '500底/200台'));
   assert.equal(matching.items.some((i) => i.gt?.type === 'matchEndCard'), false);
+  assert.equal(matching.hits.some((h) => h.target.kind === 'matchEndNext'), false);
+});
+
+test('配桌照影片 756.963–760.0 秒：上、左、右依序坐下，等的人數 3→2→1→開桌 1 秒，說明淡入，最後暗下來寫讀取中', () => {
+  const at = (/** @type {number} */ age) => sceneWith({ stage: 'matching', age }).items;
+  const texts = (/** @type {number} */ age) => at(age).filter((i) => i.type === 'text').map((i) => i.text);
+  const seats = (/** @type {number} */ age) => at(age).filter((i) => i.gt?.type === 'matchSeat').map((i) => i.gt.label);
+  assert.deepEqual(seats(0.5), ['等待玩家入桌', '等待玩家入桌', '等待玩家入桌']);
+  assert.deepEqual(seats(0.55), ['已入桌', '等待玩家入桌', '等待玩家入桌']);
+  assert.deepEqual(seats(0.6), ['已入桌', '已入桌', '等待玩家入桌']);
+  assert.deepEqual(seats(1.2), ['已入桌', '已入桌', '已入桌']);
+  for (const [age, label, n] of [[0.5, '等待', '3'], [0.55, '等待', '2'], [0.6, '等待', '1'], [1.2, '開桌', '1'], [2.2, '開桌', '0']]) {
+    const t = texts(/** @type {number} */ (age));
+    assert.ok(t.includes(/** @type {string} */ (label)) && t.includes(/** @type {string} */ (n)), `${age}`);
+  }
+  const box = at(1).find((i) => i.gt?.type === 'matchSeat');
+  assert.deepEqual([box?.x, box?.y, box?.w, box?.h], [430, 200, 290, 98]);
+  assert.equal(texts(1.5).some((t) => t.includes('底台')), false);
+  assert.equal(texts(1.8).some((t) => t.includes('底台')), true);
+  assert.equal(texts(2.0).includes('讀取中…'), false);
+  assert.equal(texts(2.2).includes('讀取中…'), true);
+  assert.equal(texts(3.0).includes('讀取中…'), false);
+  assert.equal(MATCH_END_LAYOUT.matching.seconds, 3.04);
 });
 
 test('新對手出場字卡：大字、名字、地區、稱號，人物照 ui.looks；最後 0.1 秒淡出', () => {

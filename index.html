@@ -12650,9 +12650,9 @@ const CHAT_BUBBLE_MS = 2600;
 const CALLOUT_MS = 1500;
 /** 影片特效開著時，結算面板收起後全開看牌停留的秒數 */
 const REVEAL_SECONDS = 4;
-/** 一將結束後等待配桌的讀取字、配桌畫面停留的秒數（影片 756 秒讀取、757–759 秒配桌） */
+/** 一將結束後等待配桌的讀取字、配桌畫面停留的秒數（影片 756 秒讀取、756.963–760.0 秒配桌，見 MATCH_END_LAYOUT.matching） */
 const MATCH_LOADING_SECONDS = 1.2;
-const MATCH_MATCHING_SECONDS = 2.4;
+const MATCH_MATCHING_SECONDS = 3.04;
 /** 新對手出場字卡停留的秒數（影片 760.1–762.35） */
 const OPPONENT_CARD_SECONDS = 2.25;
 /** 一將第一局的開場從抓位的骰盤出現前一點起播（view/intro-scenes.js INTRO.trayAt = −4.4） */
@@ -13346,7 +13346,7 @@ class Session {
     if (this.matchEndFx) {
       const me = this.matchEndFx;
       const age = this.fxNow() - me.at;
-      ui.matchEnd = { ...me, age, waiting: me.stage === 'matching' ? Math.max(0, 3 - Math.floor(age / 0.6)) : 3 };
+      ui.matchEnd = { ...me, age };
     }
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
     if (this.videoFxOn() && this.panels.scoreboard) {
@@ -13877,7 +13877,7 @@ class Session {
     const best = Math.max(...match.scores);
     const winners = [0, 1, 2, 3].filter((s) => match.scores[s] === best && best > 0);
     const rules = /** @type {any} */ (match.rules ?? {});
-    const table = `${rules.base ?? 100}底/${rules.perTai ?? 20}台 ${rules.rounds ?? 1}圈/5秒 一般局`;
+    const table = `${rules.base ?? 100}底/${rules.perTai ?? 20}台 ${rules.rounds ?? 1}圈/${this.human?.turnSeconds ?? 5}秒 一般局`;
     const seconds = this.config.matchEndSeconds;
     this.matchEndFx = { stage: 'summary', at: this.fxNow(), players, winners, table, countdown: seconds > 0 ? seconds : null };
     try {
@@ -17677,8 +17677,29 @@ const MATCH_END_LAYOUT = Object.freeze({
   countdown: Object.freeze({ cx: 1096, cy: 686, r: 24 }),
   /** 等待配桌：桌面變暗，正中金幣堆與兩行字（影片 756 秒） */
   loading: Object.freeze({ dim: 0.6, coinY: 330, textY: 420, subY: 500 }),
-  /** 配桌：桌況一行、「等待 N 人」、空座位圓圈、綠色「離開配桌」鈕（影片 757 秒） */
-  matching: Object.freeze({ infoY: 350, waitY: 410, seatCy: 490, seatR: 46, leave: Object.freeze({ x: 480, y: 562, w: 190, h: 60 }) }),
+  /**
+   * 配桌（量自影片 756.963–760.0 秒，第 45199 格出現）：梯形的牌桌，上、左、右三個座位框（人坐下來從「等待玩家入桌」換成「已入桌」），
+   * 正中桌況一行與「等待 N 人…」，人到齊換「開桌 N 秒…」，下面你的頭像、綠色「離開配桌」鈕與一行說明。
+   *   - 座位框：上 430–720 × 200–298，左 17–306 × 335–433，右 843–1133 × 335–433；頭像半徑 43，中心在框上緣下 13（上框 (575, 213)）；
+   *     「已入桌」在框上緣下 77。你的頭像 (575, 482)。
+   *   - 桌況 y 351、等的人數 y 406（數字粉紅大字）；離開配桌 488–662 × 537–600；說明 y 624。
+   *   - 時間（出現後幾秒）：上家框 0.536、左 0.569、右 1.139 坐下（之後「開桌 1 秒」）；說明 1.607 起 0.13 秒淡入；
+   *     2.144 整個暗下來（剩約 1/4 亮度），換「開桌 0 秒」、正中「讀取中…」；2.98 全黑，3.04 換新對手出場字卡。
+   * 背景、頭像與字都是自己畫的，只對齊位置、大小與時間；說明那一行用自己的話。
+   */
+  matching: Object.freeze({
+    infoY: 351, waitY: 406,
+    seats: Object.freeze([
+      Object.freeze({ x: 430, y: 200, w: 290, h: 98, at: 0.536 }),
+      Object.freeze({ x: 17, y: 335, w: 289, h: 98, at: 0.569 }),
+      Object.freeze({ x: 843, y: 335, w: 290, h: 98, at: 1.139 }),
+    ]),
+    avatarR: 43, avatarDy: 13, labelDy: 77, me: Object.freeze([575, 482]),
+    leave: Object.freeze({ x: 488, y: 537, w: 174, h: 63 }),
+    hintY: 624, hintAt: 1.607, hintFade: 0.13,
+    dimAt: 2.144, dim: 0.75, loadingY: 512, blackAt: 2.98,
+    seconds: 3.04,
+  }),
 });
 
 /** @param {Builder} b */
@@ -17784,35 +17805,67 @@ function loading(b, me) {
   b.text(575, G.subY, '等待配桌中，請稍後…', { size: 30, align: 'center', color: '#ffffff' });
 }
 
-/** 配桌：桌況、還差幾人、空座位、離開配桌 @param {Builder} b @param {Record<string, any>} me */
+/** 配桌：桌況、還差幾人、三個座位框、你的頭像、離開配桌 @param {Builder} b @param {Record<string, any>} me */
 function matching(b, me) {
   const M = MATCH_END_LAYOUT.matching;
+  const age = Math.max(0, Number(me.age ?? 0));
+  b.push({ type: 'background', gt: { type: 'matching', label: '配桌', area: 'matchEnd', seat: null, index: 0 } });
+  // 梯形的牌桌：木框＋綠色桌布（影片外框上緣 y 182、左右兩邊斜到畫面下緣）
+  b.push({ type: 'polygon', points: [[245, 182], [905, 182], [1150, 580], [1150, 720], [0, 720], [0, 565]], radius: 26, fill: '#5a2c12' });
   b.push({
-    type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT,
-    fill: { kind: 'linear', x0: 0, y0: 0, x1: 0, y1: L.HEIGHT, stops: [[0, '#173b2c'], [1, '#07140f']] },
-    gt: { type: 'matching', label: '配桌', area: 'matchEnd', seat: null, index: 0 },
+    type: 'polygon', points: [[258, 199], [892, 199], [1150, 612], [1150, 720], [0, 720], [0, 597]], radius: 20,
+    fill: { kind: 'radial', x0: 575, y0: 400, r0: 40, x1: 575, y1: 420, r1: 620, stops: [[0, '#2f5223'], [0.45, '#173a14'], [1, '#07200a']] },
   });
-  b.push({ type: 'roundRect', x: 330, y: 290, w: 490, h: 350, r: 18, fill: 'rgba(0,0,0,0.55)' });
-  b.text(575, M.infoY, String(me.table ?? ''), { size: 24, align: 'center', color: '#ffe27a' });
-  const waiting = Math.max(0, Number(me.waiting ?? 0));
-  if (waiting > 0) {
-    b.text(575, M.waitY, `等待 ${waiting} 人`, { size: 28, align: 'center', color: '#ffffff' });
-  } else {
-    b.text(575, M.waitY, '人到齊了，開桌中…', { size: 28, align: 'center', color: '#ffffff' });
-  }
-  b.push({ type: 'circle', cx: 575, cy: M.seatCy, r: M.seatR, fill: '#2f7fd8', stroke: '#ffffff', lineWidth: 3 });
-  b.push({ type: 'circle', cx: 575, cy: M.seatCy - 12, r: 16, fill: '#ffffff' });
-  b.push({ type: 'ellipse', cx: 575, cy: M.seatCy + 24, rx: 28, ry: 16, fill: '#ffffff' });
+  M.seats.forEach((seat, i) => {
+    const seated = age >= seat.at;
+    b.push({
+      type: 'roundRect', x: seat.x, y: seat.y, w: seat.w, h: seat.h, r: 7,
+      fill: seated
+        ? { kind: 'linear', x0: 0, y0: seat.y, x1: 0, y1: seat.y + seat.h, stops: [[0, '#14343a'], [1, '#050f12']] }
+        : 'rgba(70,70,70,0.55)',
+      stroke: seated ? 'rgba(150,200,200,0.55)' : 'rgba(170,170,170,0.45)', lineWidth: 1.5,
+      gt: { type: 'matchSeat', label: seated ? '已入桌' : '等待玩家入桌', area: 'matchEnd', seat: null, index: i },
+    });
+    blankAvatar(b, seat.x + seat.w / 2, seat.y + M.avatarDy, M.avatarR, seated);
+    b.text(seat.x + seat.w / 2, seat.y + M.labelDy, seated ? '已入桌' : '等待玩家入桌', { size: seated ? 20 : 18, weight: 'bold', align: 'center', color: seated ? '#5fe3c0' : '#a9a9a9' });
+  });
+  b.text(575, M.infoY, String(me.table ?? ''), { size: 21, align: 'center', color: '#ffd23a' });
+  const dark = age >= M.dimAt;
+  const waiting = M.seats.filter((s) => age < s.at).length;
+  const [label, count, unit] = waiting > 0 ? ['等待', waiting, '人…'] : ['開桌', dark ? 0 : 1, '秒…'];
+  b.text(560, M.waitY, label, { size: 19, align: 'right', color: '#ffffff' });
+  b.text(577, M.waitY - 1, String(count), { size: 40, weight: 'bold', align: 'center', color: '#ff86e0' });
+  b.text(596, M.waitY, unit, { size: 19, align: 'left', color: '#ffffff' });
+  blankAvatar(b, M.me[0], M.me[1], M.avatarR, true);
   const lv = M.leave;
   b.push({
-    type: 'roundRect', x: lv.x, y: lv.y, w: lv.w, h: lv.h, r: 30,
-    fill: { kind: 'linear', x0: 0, y0: lv.y, x1: 0, y1: lv.y + lv.h, stops: [[0, '#8ff06a'], [1, '#2a9a1c']] },
-    stroke: '#ffffff', lineWidth: 2, alpha: 0.55,
+    type: 'roundRect', x: lv.x, y: lv.y, w: lv.w, h: lv.h, r: lv.h / 2,
+    fill: { kind: 'linear', x0: 0, y0: lv.y, x1: 0, y1: lv.y + lv.h, stops: [[0, '#5ad82e'], [0.5, '#3cc22a'], [1, '#55d222']] },
+    stroke: '#e6e02a', lineWidth: 3,
     gt: { type: 'button', label: '離開配桌', area: 'matchEnd', seat: null, index: 1, enabled: false },
   });
-  b.text(575, lv.y + 40, '離開配桌', { size: 26, weight: 'bold', align: 'center', color: '#ffffff', alpha: 0.8 });
-  const k = clamp01(Number(me.age ?? 0) / 0.2);
+  b.text(575, lv.y + lv.h / 2 + 1, '離開配桌', { size: 25, weight: 'bold', align: 'center', color: '#ffffff' });
+  const hint = clamp01((age - M.hintAt) / M.hintFade);
+  if (hint > 0) b.text(575, M.hintY, '配桌有時要等比較久，也可以換其他底台試試', { size: 19, align: 'center', color: '#ffffff', alpha: Math.round(hint * 1000) / 1000 });
+  // 一出現從上一個畫面淡進來；開桌前整個暗下來寫「讀取中…」，之後全黑
+  const k = clamp01(age / 0.2);
   if (k < 1) b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(0,0,0,${Math.round((1 - k) * 1000) / 1000})` });
+  if (dark) {
+    b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(0,0,0,${age >= M.blackAt ? 1 : M.dim})` });
+    if (age < M.blackAt) b.text(575, M.loadingY, '讀取中…', { size: 32, weight: 'bold', align: 'center', color: '#ffffff' });
+  }
+}
+
+/** 沒有照片的頭像：藍色圓盤、白邊、淺色人形（空位是灰的） @param {Builder} b @param {number} cx @param {number} cy @param {number} r @param {boolean} seated */
+function blankAvatar(b, cx, cy, r, seated) {
+  b.push({
+    type: 'circle', cx, cy, r,
+    fill: seated ? { kind: 'linear', x0: 0, y0: cy - r, x1: 0, y1: cy + r, stops: [[0, '#3d78b8'], [1, '#1d4a86']] } : { kind: 'linear', x0: 0, y0: cy - r, x1: 0, y1: cy + r, stops: [[0, '#6a6a6a'], [1, '#3e3e3e']] },
+    stroke: seated ? '#ffffff' : '#9a9a9a', lineWidth: 3,
+  });
+  const body = seated ? '#c8f4ff' : '#a8a8a8';
+  b.push({ type: 'circle', cx, cy: cy - r * 0.22, r: r * 0.33, fill: body });
+  b.push({ type: 'ellipse', cx, cy: cy + r * 0.55, rx: r * 0.58, ry: r * 0.42, fill: body });
 }
 
 /**
