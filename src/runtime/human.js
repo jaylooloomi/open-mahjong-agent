@@ -56,7 +56,7 @@ export class HumanController {
     this.autoDiscardMs = autoDiscardMs;
     /** @type {HumanUi} */
     this.ui = idleHumanUi();
-    /** @type {{obs: Observation, req: DecisionRequest, done: (action: Action) => void}|null} */
+    /** @type {{obs: Observation, req: DecisionRequest, done: (action: Action) => void, hint?: Action|null}|null} */
     this.active = null;
     /** @type {unknown} */
     this.tick = null;
@@ -82,12 +82,12 @@ export class HumanController {
   get waiting() { return this.active !== null; }
 
   /**
-   * 開始等待玩家決定。
-   * @param {Observation} obs @param {DecisionRequest} req @param {(action: Action) => void} done
+   * 開始等待玩家決定。hint：照劇本打時這一步劇本怎麼做（逾時就照它）。
+   * @param {Observation} obs @param {DecisionRequest} req @param {(action: Action) => void} done @param {Action|null} [hint]
    */
-  begin(obs, req, done) {
+  begin(obs, req, done, hint = null) {
     this.end();
-    this.active = { obs, req, done };
+    this.active = { obs, req, done, hint };
     const ui = idleHumanUi();
     ui.hoverTile = this.ui.hoverTile;
     const options = req.options;
@@ -337,10 +337,15 @@ export class HumanController {
     this.tick = null;
   }
 
-  /** 逾時：不做判斷，出牌回合打剛摸的牌，吃碰回合放棄。 @private */
+  /** 逾時：照劇本打時照劇本（影片）那一步；不然不做判斷，出牌回合打剛摸的牌，吃碰回合放棄。 @private */
   timeout() {
     const active = this.active;
     if (!active) return;
+    if (active.hint) {
+      this.toast('逾時，照影片那一步');
+      this.finish(active.hint);
+      return;
+    }
     if (active.req.kind !== 'turn') {
       this.toast('逾時，自動放棄');
       this.finish({ type: 'pass' });
@@ -399,29 +404,32 @@ export class HumanSeatAgent {
     this.controller = controller;
     this.fallback = fallback;
     this.isManual = isManual;
-    /** @type {{obs: Observation, req: DecisionRequest, resolve: (a: Action) => void}|null} */
+    /** @type {{obs: Observation, req: DecisionRequest, resolve: (a: Action) => void, hint?: Action|null}|null} */
     this.pending = null;
   }
 
-  /** @param {Observation} obs @param {DecisionRequest} req @returns {Promise<Action>|Action} */
-  decide(obs, req) {
-    if (!this.isManual()) return this.fallback.decide(obs, req);
+  /**
+   * hint：照劇本打時這一步劇本怎麼做（逾時、改成代打時照它）。
+   * @param {Observation} obs @param {DecisionRequest} req @param {Action|null} [hint] @returns {Promise<Action>|Action}
+   */
+  decide(obs, req, hint = null) {
+    if (!this.isManual()) return hint ?? this.fallback.decide(obs, req);
     return new Promise((resolve) => {
-      this.pending = { obs, req, resolve };
+      this.pending = { obs, req, resolve, hint };
       this.controller.begin(obs, req, (action) => {
         this.pending = null;
         resolve(action);
-      });
+      }, hint);
     });
   }
 
-  /** 正在等玩家時，改由電腦決定這一步 */
+  /** 正在等玩家時，改由電腦決定這一步（照劇本打時照劇本） */
   async takeover() {
     const pending = this.pending;
     if (!pending) return;
     this.pending = null;
     this.controller.end();
-    pending.resolve(await this.fallback.decide(pending.obs, pending.req));
+    pending.resolve(pending.hint ?? await this.fallback.decide(pending.obs, pending.req));
   }
 
   /** 放棄等待（重新開局時用），送出 pass 或第一個合法動作，呼叫端會丟棄結果 */

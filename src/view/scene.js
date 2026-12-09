@@ -37,6 +37,13 @@ import { redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } fr
 const fmt = (/** @type {number} */ n) => Math.round(n).toLocaleString('en-US');
 const signed = (/** @type {number} */ n) => (n > 0 ? '+' : n < 0 ? '-' : '') + fmt(Math.abs(n));
 const totalRemaining = (/** @type {{waits:Array<{remaining:number}>}} */ c) => c.waits.reduce((s, w) => s + w.remaining, 0);
+/**
+ * 照影片的樣子：重播（ui.replay），或照劇本自己打（ui.video）。場次、四家資料、所在地、聽牌圓章照影片，
+ * 沒有沙盒的名牌、頭像光暈、牌河的聽字與吃碰三角。開場動畫、換局前讀數等時間軸只有重播才有。
+ * @param {import('../core/contracts.js').UiState} ui
+ * @returns {{id:string, room?:string|null, players?:Array<Record<string, unknown>>, reward?:number}|null}
+ */
+const videoLookOf = (ui) => ui.replay ?? ui.video ?? null;
 
 /** 補聽、補槓能按時的橘色 */
 const B_ORANGE = Object.freeze(['#ffb36a', '#f55100']);
@@ -415,7 +422,7 @@ class SceneBuilder {
 
   topBar() {
     const T = L.TOP_BAR;
-    const replay = Boolean(this.ui.replay);
+    const replay = Boolean(videoLookOf(this.ui));
     const red = (/** @type {{x:number,y:number,w:number,h:number}} */ r, /** @type {boolean} */ on) => ({
       type: 'roundRect', x: r.x, y: r.y, w: r.w, h: r.h, r: 7,
       fill: { kind: 'linear', x0: 0, y0: r.y, x1: 0, y1: r.y + r.h, stops: on ? [[0, '#ffe08a'], [1, '#f08c00']] : [[0, '#ff7a4d'], [0.5, '#f0391c'], [1, '#c81e12']] },
@@ -449,7 +456,7 @@ class SceneBuilder {
     }
     // 場次
     // 重播顯示劇本的場次編號（14 字，與影片那一行一樣寬），沒有就用劇本 id；字級 26（影片「場」字 23 px 高）
-    const info = /** @type {{id:string, room?:string|null}} */ (this.ui.replay ?? { id: '' });
+    const info = /** @type {{id:string, room?:string|null}} */ (videoLookOf(this.ui) ?? { id: '' });
     const id = replay ? String(info.room ?? info.id) : String(this.obs.match.seed ?? '');
     this.text(L.WIDTH / 2, T.titleY, `場次 ${id.length > 20 ? `${id.slice(0, 20)}…` : id}`, {
       size: 26, align: 'center', color: '#ffffff', stroke: 'rgba(40,30,60,0.75)', strokeWidth: 4,
@@ -521,7 +528,7 @@ class SceneBuilder {
     this.text(24, cy, `${roundLabel(previousRound ?? match)}${fmt(match.base)}底${fmt(match.perTai)}台`, { size: 24.5, color: '#ececec' });
     const seat = me?.seat ?? 0;
     const previous = previousRound?.players?.[seat] ?? null;
-    const profile = /** @type {{coins?:number, score?:number, rating?:number}|undefined} */ (this.ui.replay?.players?.[seat]);
+    const profile = /** @type {{coins?:number, score?:number, rating?:number}|undefined} */ (videoLookOf(this.ui)?.players?.[seat]);
     const net = stale ? 0 : match.netScores?.[seat] ?? 0;
     const score = stale ? 0 : match.scores[seat] ?? 0;
     const coins = previous ? previous.coins : profile ? (profile.coins ?? 0) + net : match.startingChips + score;
@@ -577,7 +584,7 @@ class SceneBuilder {
       this.push({
         type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: a.cx, cy: a.cy, r: a.r, mood,
         // 輪到誰的光暈：一般牌局只有你的倒數，別家靠這個看；重播照影片，輪到誰看牌河前的倒數圓盤，頭像不發光
-        active: !this.ui.replay && this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
+        active: !videoLookOf(this.ui) && this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
         x: a.cx - a.r, y: a.cy - a.r, w: a.r * 2, h: a.r * 2,
         gt: { type: 'avatar', label: look.avatar, area: 'avatar', seat: seat.seat, index: position },
       });
@@ -614,10 +621,11 @@ class SceneBuilder {
       const look = SEAT_LOOKS[seat.seat] ?? SEAT_LOOKS[0];
       const active = this.active === seat.seat;
       // 所在地（右邊那家 978..1073 × 330..355；上方那家在剩餘張數下 745..840 × 56..81）；重播照劇本玩家的所在地，沒寫就不顯示
-      const where = this.ui.replay ? String(/** @type {Record<string, unknown>|undefined} */ (this.ui.replay.players?.[seat.seat])?.region ?? '') : look.location;
+      const video = videoLookOf(this.ui);
+      const where = video ? String(/** @type {Record<string, unknown>|undefined} */ (video.players?.[seat.seat])?.region ?? '') : look.location;
       if (where) this.pin(spot.location, where, true, seat.seat);
-      // 名牌（本沙盒加的；參考影片打牌時沒有名牌，重播時不畫）
-      if (this.ui.replay) continue;
+      // 名牌（本沙盒加的；參考影片打牌時沒有名牌，照影片的樣子時不畫）
+      if (video) continue;
       const p = spot.plate;
       this.push({
         type: 'roundRect', x: p.x, y: p.y, w: p.w, h: p.h, r: 12,
@@ -762,7 +770,7 @@ class SceneBuilder {
       const tint = same != null && kindOf(d.tile) === same ? THEME.tile.sameKind : undefined;
       this.tile({ x: spot.x, y: spot.y, w: g.w, h: g.h }, d.tile, 'flat', { edge: g.edge, area: 'river', seat, index: i, tint });
       // 宣告聽牌打出的那張標一個小「聽」；重播照影片不標（影片的聽牌標在人物旁的圓章）
-      if (d.readyDeclared && !this.ui.replay) {
+      if (d.readyDeclared && !videoLookOf(this.ui)) {
         marks.push({ type: 'circle', cx: spot.x + g.w - 5, cy: spot.y + 5, r: 8, fill: THEME.accent.amber, stroke: '#3b2300', lineWidth: 1, forTileId: d.tile });
         marks.push({ type: 'text', x: spot.x + g.w - 5, y: spot.y + 5.5, text: '聽', size: 10, color: '#2a1600', align: 'center', baseline: 'middle', weight: 'bold', family: 'ui', forTileId: d.tile });
       }
@@ -1145,7 +1153,7 @@ class SceneBuilder {
       this.tile(r, meld.tiles[3] ?? null, 'flat', { edge: M.raisedEdge, glyph: M.raisedGlyph, area: 'meld', seat: seat.seat, index: k * 4 + 3 });
     }
     // 吃碰來的那張標一個小三角指向出牌那家；重播照影片不標
-    if (meld.claimedTile != null && meld.fromSeat != null && !this.ui.replay) {
+    if (meld.claimedTile != null && meld.fromSeat != null && !videoLookOf(this.ui)) {
       const at = meld.tiles.indexOf(meld.claimedTile);
       const r = rects[at];
       if (r) {
@@ -1793,10 +1801,10 @@ class SceneBuilder {
     if (last) last.gt = { type: 'callout', label: '補花', area: 'callout', seat: c.seat, index: 0 };
   }
 
-  /** 聽牌之後人物旁的青綠色「聽」圓章（重播才有） */
+  /** 聽牌之後人物旁的青綠色「聽」圓章（照影片的樣子才有：重播、照劇本自己打） */
   readyBadges() {
     // 自摸後手牌換成整排時，聽牌標記跟著收起（影片 98.6 秒）
-    if (!this.ui.replay || winRowActive(this.ui)) return;
+    if (!videoLookOf(this.ui) || winRowActive(this.ui)) return;
     const B = L.READY_BADGE;
     for (const position of [L.POSITION.BOTTOM, L.POSITION.RIGHT, L.POSITION.TOP, L.POSITION.LEFT]) {
       const seat = this.seatAt(position);

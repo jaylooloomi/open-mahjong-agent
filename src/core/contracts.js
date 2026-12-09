@@ -256,6 +256,8 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
  * @property {{id:string, players:Array<Record<string, unknown>>, seatDraw:Record<string, unknown>|null, reward?:number, intro?:Record<string, unknown>|null, previous?:Record<string, unknown>|null, dice?:number[]|null}} [replay]
+ * @property {{id:string, room?:string|null, players:Array<Record<string, unknown>>, reward?:number}|null} [video]  照劇本「自己打」時畫面照影片顯示的資料
+ *   （場次、四家資料、所在地；沒有沙盒的名牌與頭像光暈）。一般牌局的流程照常，不帶重播的時間軸
  *   劇本的玩家資料（reward：結算面板的牌局獎勵張數；intro：開場畫面時間的覆寫；previous：換局前狀態列的讀數；dice：開門骰子）
  */
 

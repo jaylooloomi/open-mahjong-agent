@@ -25,7 +25,7 @@
  * @typedef {Object} Scheduler
  * @property {string} name
  * @property {boolean} realtime                 是否真的停頓（人類計時、結算倒數只在 realtime 時啟用）
- * @property {(kind: PaceKind, signal?: AbortSignal) => Promise<void>} pace
+ * @property {(kind: PaceKind, signal?: AbortSignal, ms?: number|null) => Promise<void>} pace  ms：這一次停多久（1 倍速毫秒，照劇本打時用劇本的間隔），沒給照種類
  * @property {(speed: number) => void} [setSpeed]
  * @property {() => number} [getSpeed]
  */
@@ -83,8 +83,8 @@ export class ImmediateScheduler {
     this.sliceStart = clock.now();
   }
 
-  /** @param {PaceKind} _kind @param {AbortSignal} [_signal] */
-  async pace(_kind, _signal) {
+  /** @param {PaceKind} _kind @param {AbortSignal} [_signal] @param {number|null} [_ms] */
+  async pace(_kind, _signal, _ms) {
     const now = this.clock.now();
     if (now - this.sliceStart < this.sliceMs) return;
     await yieldToEventLoop();
@@ -114,9 +114,9 @@ export class RealtimeScheduler {
 
   getSpeed() { return this.speed; }
 
-  /** @param {PaceKind} kind @param {AbortSignal} [signal] */
-  pace(kind, signal) {
-    return sleep(this.clock, Math.round((this.paceMs[kind] ?? 0) / this.speed), signal);
+  /** @param {PaceKind} kind @param {AbortSignal} [signal] @param {number|null} [ms] */
+  pace(kind, signal, ms = null) {
+    return sleep(this.clock, Math.round((ms ?? this.paceMs[kind] ?? 0) / this.speed), signal);
   }
 }
 

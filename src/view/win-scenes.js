@@ -116,9 +116,10 @@ export function rowSlots(set, g) {
   return out;
 }
 
-/** 誰的資料：重播用劇本的玩家，一般牌局用名字與籌碼 @param {Builder} b @param {number} seat */
+/** 誰的資料：重播與照劇本自己打用劇本的玩家，一般牌局用名字與籌碼 @param {Builder} b @param {number} seat */
 function profileOf(b, seat) {
-  const p = /** @type {Record<string, any>|undefined} */ (b.ui.replay?.players?.[seat]);
+  // 照劇本自己打（ui.video）也用劇本的玩家：幣是這一局開打前的，結算加上輸贏
+  const p = /** @type {Record<string, any>|undefined} */ ((b.ui.replay ?? b.ui.video)?.players?.[seat]);
   const match = b.obs.match;
   if (p) return { name: String(p.name), title: String(p.title ?? ''), level: Number(p.level ?? 1), coins: Number(p.coins ?? 0), rating: Number(p.rating ?? 0), live: false };
   // 一般牌局：結算時這一局已經記進累計
@@ -1228,7 +1229,7 @@ export function redSettlement(b, result, countdown, options = {}) {
   b.text(918, 522, '牌局獎勵', { size: 21, weight: 'bold', color: '#ffd84a' });
   b.push({ type: 'circle', cx: 1048, cy: 522, r: 13, fill: '#ffffff' });
   b.text(1048, 523, '?', { size: 19, weight: 'bold', align: 'center', color: '#5a0a0a' });
-  const reward = Number(b.ui.replay?.reward ?? 0);
+  const reward = Number((b.ui.replay ?? b.ui.video)?.reward ?? 0);
   if (reward > 0) {
     b.push({ type: 'polygon', points: [[926, 557], [954, 550], [965, 590], [937, 597]], fill: { kind: 'linear', x0: 926, y0: 550, x1: 965, y1: 597, stops: [[0, '#f0b8ff'], [1, '#9a44cc']] }, stroke: '#ffffff', lineWidth: 1.5, gt: { type: 'reward', label: String(reward), area: 'settlement', seat: null, index: 0 } });
     b.text(973, 572, `x${reward}`, { size: 21, weight: 'bold', color: '#ffffff' });
