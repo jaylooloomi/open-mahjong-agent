@@ -22,6 +22,9 @@ const CHAT_BUBBLE_MS = 2600;
 const CALLOUT_MS = 1500;
 /** 影片特效開著時，結算面板收起後全開看牌停留的秒數 */
 const REVEAL_SECONDS = 4;
+/** 一將結束後等待配桌的讀取字、配桌畫面停留的秒數（影片 756 秒讀取、757–759 秒配桌） */
+const MATCH_LOADING_SECONDS = 1.2;
+const MATCH_MATCHING_SECONDS = 2.4;
 /** 一將第一局的開場從抓位的骰盤出現前一點起播（view/intro-scenes.js INTRO.trayAt = −4.4） */
 const SEAT_DRAW_FROM = -4.5;
 /** 流局字樣停留的秒數（影片 1149.78–1153.2） */
@@ -215,6 +218,8 @@ export class Session {
     this.winFx = null;
     /** @type {{tile:number, x:number, y:number}|null} 你正用滑鼠拖著的牌（邏輯座標） */
     this.dragging = null;
+    /** @type {Record<string, any>|null} 一將結束（影片特效）：總結算、等待配桌、配桌 */
+    this.matchEndFx = null;
     /** @type {{at:number}|null} 流局（影片特效）：「流局」字樣出現的時間 */
     this.drawFx = null;
     /** @type {{at:number, order?:number[]|null, from?:Record<number, number>}|null} 開場（影片特效）：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入、補花理牌 */
@@ -377,6 +382,9 @@ export class Session {
         return;
       case 'settlementNext':
         this.continueWaiter?.();
+        return;
+      case 'matchEndNext':
+        if (this.waitingFor === 'matchEnd') this.continueWaiter?.();
         return;
       case 'dragMove':
         // 拖牌中：那張跟著滑鼠，手牌留空位（畫法照影片的拖牌，見 frame）
@@ -656,7 +664,7 @@ export class Session {
    */
   fxMoving() {
     if (!this.videoFxOn() || this.gate.paused || !this.match?.hand) return false;
-    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null || this.drawFx != null;
+    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null || this.drawFx != null || (this.matchEndFx != null && this.matchEndFx.stage !== 'summary');
   }
 
   /** 目前這一格畫面資料；尚未開局時為 null @returns {Frame|null} */
@@ -675,6 +683,11 @@ export class Session {
       ui.drag = { tile: d.tile, move: 1, to: [d.x, d.y], lift: d.y, liftX: d.x };
     } else this.dragging = null;
     if (this.drawFx && this.videoFxOn()) ui.drawSequence = { age: this.fxNow() - this.drawFx.at };
+    if (this.matchEndFx) {
+      const me = this.matchEndFx;
+      const age = this.fxNow() - me.at;
+      ui.matchEnd = { ...me, age, waiting: me.stage === 'matching' ? Math.max(0, 3 - Math.floor(age / 0.6)) : 3 };
+    }
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
     if (this.videoFxOn() && this.panels.scoreboard) {
       ui.statusPanel = { alpha: 1 };
@@ -1141,12 +1154,49 @@ export class Session {
     this.eventLog.write({ t: 'matchEnd', match: this.matchSerial, seed: match.seed, scores: match.scores.slice(), hands: match.handNumber });
     this.notify('matchEnd');
     if (!this.scheduler.realtime) return;
+    if (this.videoFxOn()) {
+      await this.matchEndScene(match, signal);
+      return;
+    }
     this.panels = { scoreboard: true, settings: false };
     this.toast('這一將結束，點畫面繼續下一將', 4000);
     this.refresh();
     this.waitingFor = 'matchEnd';
     await this.waitForContinue(this.config.matchEndSeconds, () => {}, signal).finally(() => { this.waitingFor = null; });
     this.panels = { scoreboard: false, settings: false };
+  }
+
+  /**
+   * 一將結束（影片特效）：紅底總結算面板（倒數，按「再玩一局」或時間到就走）→ 等待配桌的讀取字 →
+   * 配桌畫面（等的人數一個個減到 0）→ 下一將。時間量自參考影片 756–760 秒。
+   * @private @param {Match} match @param {AbortSignal} signal
+   */
+  async matchEndScene(match, signal) {
+    const observation = match.observe(this.config.viewer);
+    const players = this.statusPlayersOf(observation);
+    const best = Math.max(...match.scores);
+    const winners = [0, 1, 2, 3].filter((s) => match.scores[s] === best && best > 0);
+    const rules = /** @type {any} */ (match.rules ?? {});
+    const table = `${rules.base ?? 100}底/${rules.perTai ?? 20}台 ${rules.rounds ?? 1}圈/5秒 一般局`;
+    const seconds = this.config.matchEndSeconds;
+    this.matchEndFx = { stage: 'summary', at: this.fxNow(), players, winners, table, countdown: seconds > 0 ? seconds : null };
+    try {
+      this.refresh();
+      this.waitingFor = 'matchEnd';
+      await this.waitForContinue(seconds, (left) => {
+        if (this.matchEndFx) this.matchEndFx.countdown = left;
+        this.refresh();
+      }, signal).finally(() => { this.waitingFor = null; });
+      this.matchEndFx = { ...this.matchEndFx, stage: 'loading', at: this.fxNow(), countdown: null };
+      this.refresh();
+      await this.fxWait(this.matchEndFx.at, MATCH_LOADING_SECONDS, signal);
+      this.matchEndFx = { ...this.matchEndFx, stage: 'matching', at: this.fxNow() };
+      this.refresh();
+      await this.fxWait(this.matchEndFx.at, MATCH_MATCHING_SECONDS, signal);
+    } finally {
+      this.matchEndFx = null;
+    }
+    this.refresh();
   }
 
   /**
