@@ -1,0 +1,77 @@
+// @ts-check
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LiveEffects } from '../../src/runtime/live-fx.js';
+import { REPLAY_TIMING as T } from '../../src/runtime/replay.js';
+
+/** @returns {any} */
+const ui = () => ({});
+/** @param {any} [request] @param {string} [phase] @returns {any} */
+const obs = (request = null, phase = 'play') => ({ phase, request });
+
+test('出牌放大圈：打出後停一下飛回牌河，落下後指標開始跳', () => {
+  const fx = new LiveEffects();
+  fx.observe([{ seq: 1, type: 'discard', seat: 2, tile: 40 }], 10, 'play');
+  const a = ui();
+  fx.apply(a, 10.2, { viewer: 0, observation: obs() });
+  assert.equal(a.fx, true);
+  assert.equal(a.discardPop.seat, 2);
+  assert.equal(a.discardPop.flyIn, 1);
+  assert.equal(a.discardPop.flyOut, null);
+  const b = ui();
+  fx.apply(b, 10 + T.popHold + 0.05, { viewer: 0, observation: obs() });
+  assert.ok(b.discardPop.flyOut > 0 && b.discardPop.flyOut < 1);
+  const c = ui();
+  fx.apply(c, 10 + T.popHold + T.popLand + 0.5, { viewer: 0, observation: obs() });
+  assert.equal(c.discardPop, undefined);
+  assert.ok(c.pointerAge > 0.4);
+});
+
+test('輪到你決定吃碰時放大圈一直停著；被碰走就當場收起、沒有指標', () => {
+  const fx = new LiveEffects();
+  fx.observe([{ seq: 1, type: 'discard', seat: 3, tile: 40 }], 0, 'play');
+  const claim = obs({ seat: 0, kind: 'claim', tile: 40 });
+  const held = ui();
+  fx.apply(held, 4, { viewer: 0, observation: claim });
+  assert.equal(held.discardPop.flyOut, null);
+  fx.observe([{ seq: 2, type: 'pong', seat: 0 }], 4.1, 'play');
+  const after = ui();
+  fx.apply(after, 4.2, { viewer: 0, observation: obs() });
+  assert.equal(after.discardPop, undefined);
+  assert.equal(after.pointerAge, undefined);
+  assert.equal(after.callout.kind, 'pong');
+});
+
+test('吃碰槓聽與補花的大字：照影片的秒數收起，配牌時的補花不出字', () => {
+  const fx = new LiveEffects();
+  fx.observe([{ seq: 1, type: 'flower', seat: 1, tile: 140 }], 0, 'deal');
+  const dealt = ui();
+  fx.apply(dealt, 0.1, { viewer: 0, observation: obs() });
+  assert.equal(dealt.callout, undefined);
+  fx.observe([{ seq: 2, type: 'pong', seat: 1 }], 1, 'play');
+  fx.observe([{ seq: 3, type: 'ready', seat: 2 }], 1.2, 'play');
+  const both = ui();
+  fx.apply(both, 1.3, { viewer: 0, observation: obs() });
+  assert.equal(both.callout.kind, 'ready');
+  assert.equal(both.otherCallouts[0].kind, 'pong');
+  assert.ok(both.readyAges[2] > 0);
+  const gone = ui();
+  fx.apply(gone, 1 + T.calloutDelay + T.calloutSeconds + 0.01, { viewer: 0, observation: obs() });
+  assert.equal(gone.otherCallouts, undefined);
+});
+
+test('別家的倒數圓盤從摸牌起算，你的回合不畫（你的是 ui.timer）', () => {
+  const fx = new LiveEffects();
+  fx.observe([{ seq: 1, type: 'draw', seat: 1 }], 0, 'play');
+  const early = ui();
+  fx.apply(early, 0.5, { viewer: 0, observation: obs() });
+  assert.deepEqual(early.turnTimer, { seat: 1, seconds: 5 });
+  const later = ui();
+  fx.apply(later, T.firstTick + 1.5, { viewer: 0, observation: obs() });
+  assert.equal(later.turnTimer.seconds, 3);
+  assert.ok(fx.moving(1));
+  fx.observe([{ seq: 2, type: 'draw', seat: 0 }], 2, 'play');
+  const mine = ui();
+  fx.apply(mine, 2.5, { viewer: 0, observation: obs() });
+  assert.equal(mine.turnTimer, undefined);
+});

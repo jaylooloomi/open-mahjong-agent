@@ -411,6 +411,8 @@ export class CanvasView {
    * @param {GameEvent[]} events
    */
   findDiscardAnimation(prev, next, frame, events) {
+    // 照影片畫特效時，打出的牌由出牌放大圈（ui.discardPop）處理
+    if (frame.ui?.fx) return null;
     /** @type {GameEvent|null} */
     let ev = null;
     for (let i = events.length - 1; i >= 0; i--) {

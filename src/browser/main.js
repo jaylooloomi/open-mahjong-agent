@@ -31,6 +31,7 @@ const STORAGE_KEY = 'omg-sandbox:settings';
  * @property {boolean} timer
  * @property {boolean} oneClick
  * @property {boolean} oneToOne
+ * @property {boolean} videoFx    打牌特效照影片（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）
  * @property {string} seed
  * @property {number} rounds
  * @property {number} overlayOpacity
@@ -41,7 +42,7 @@ const STORAGE_KEY = 'omg-sandbox:settings';
 function loadSettings() {
   /** @type {Settings} */
   const defaults = {
-    mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: false, oneToOne: false,
+    mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: false, oneToOne: false, videoFx: true,
     seed: randomSeed(), rounds: 4, overlayOpacity: 40, sound: { ...DEFAULT_SOUND_SETTINGS },
   };
   try {
@@ -137,6 +138,7 @@ registerRendered(container, {
 
 /** @type {Session} */
 const session = container.resolve(TOKENS.session);
+session.setVideoFx(settings.videoFx);
 /** @type {HumanController} */
 const human = container.resolve(TOKENS.human);
 /** @type {MemoryEventLog} */
@@ -157,6 +159,7 @@ const autoPlayBox = /** @type {HTMLInputElement} */ ($('auto-play'));
 const timerBox = /** @type {HTMLInputElement} */ ($('timer'));
 const oneClickBox = /** @type {HTMLInputElement} */ ($('one-click'));
 const oneToOneBox = /** @type {HTMLInputElement} */ ($('one-to-one'));
+const videoFxBox = /** @type {HTMLInputElement} */ ($('video-fx'));
 const seedInput = /** @type {HTMLInputElement} */ ($('seed'));
 const roundsSelect = /** @type {HTMLSelectElement} */ ($('rounds'));
 const overlayFile = /** @type {HTMLInputElement} */ ($('overlay-file'));
@@ -174,6 +177,7 @@ autoPlayBox.checked = settings.autoPlay;
 timerBox.checked = settings.timer;
 oneClickBox.checked = settings.oneClick;
 oneToOneBox.checked = settings.oneToOne;
+videoFxBox.checked = settings.videoFx;
 seedInput.value = settings.seed;
 roundsSelect.value = String(settings.rounds);
 overlayOpacity.value = String(settings.overlayOpacity);
@@ -235,6 +239,11 @@ timerBox.addEventListener('change', () => {
 oneClickBox.addEventListener('change', () => {
   settings.oneClick = oneClickBox.checked;
   human.oneClickDiscard = settings.oneClick;
+  saveSettings(settings);
+});
+videoFxBox.addEventListener('change', () => {
+  settings.videoFx = videoFxBox.checked;
+  session.setVideoFx(settings.videoFx);
   saveSettings(settings);
 });
 oneToOneBox.addEventListener('change', () => {
@@ -551,6 +560,13 @@ function guideScene(kind) {
 }
 session.setGuideScenes({ opening: guideScene('opening'), ending: guideScene('ending') });
 setInterval(renderPlayState, 250);
+
+/** 影片特效在動時逐格重畫（放大圈、金字、聽牌圓章、倒數圓盤的箭頭）；重播時由重播自己畫 */
+function fxTick() {
+  if (!replay && session.fxMoving()) session.refresh();
+  requestAnimationFrame(fxTick);
+}
+requestAnimationFrame(fxTick);
 
 replaySelect.addEventListener('change', () => {
   if (replaySelect.value) void startReplay(replaySelect.value);

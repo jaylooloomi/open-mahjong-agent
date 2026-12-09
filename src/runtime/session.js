@@ -10,6 +10,7 @@
  */
 import { CHAT_PHRASES } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
+import { LiveEffects } from './live-fx.js';
 import { Gate, sleep } from './scheduler.js';
 
 /** 別家吃碰槓聽時在頭像旁冒出的喊聲 */
@@ -53,6 +54,7 @@ const CALLOUT_MS = 1500;
  * @property {boolean} autoPlay            人類座位是否由電腦代打
  * @property {number} speed                有畫面時的速度倍率
  * @property {Record<string, unknown>} [rules]  規則覆寫（例如 {rounds: 1}）
+ * @property {boolean} [videoFx]           有畫面時照影片畫打牌特效（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）；預設關（瀏覽器預設開）
  */
 
 /**
@@ -188,6 +190,14 @@ export class Session {
     this.guideScenes = {};
     /** @type {Promise<void>|null} */
     this.loopPromise = null;
+    /**
+     * 影片特效（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）：有畫面時照影片畫，取代「碰！」對話框。
+     * fxTime 是特效用的牌局時間（秒）：跟著速度走、暫停時不動。
+     */
+    this.videoFx = config.videoFx ?? false;
+    this.fx = new LiveEffects();
+    this.fxTime = 0;
+    this.fxWall = clock.now();
 
     /** @type {Mode} */
     this.mode = config.mode;
@@ -285,6 +295,7 @@ export class Session {
   /** @param {number} speed */
   setSpeed(speed) {
     if (!(speed > 0)) throw new RangeError('速度必須大於 0');
+    this.fxNow();
     this.speed = speed;
     this.scheduler.setSpeed?.(speed);
     this.notify('speed');
@@ -292,6 +303,7 @@ export class Session {
   }
 
   pause() {
+    this.fxNow();
     this.gate.pause();
     this.human?.setTimerPaused(true);
     this.notify('pause');
@@ -299,6 +311,7 @@ export class Session {
   }
 
   resume() {
+    this.fxNow();
     this.gate.resume();
     this.human?.setTimerPaused(false);
     this.notify('pause');
@@ -452,13 +465,47 @@ export class Session {
     };
   }
 
+  /**
+   * 特效用的牌局時間（秒）：從上次呼叫起經過的時間乘上速度，暫停時不動。
+   * @returns {number}
+   */
+  fxNow() {
+    const now = this.clock.now();
+    if (!this.gate.paused) this.fxTime += ((now - this.fxWall) / 1000) * this.speed;
+    this.fxWall = now;
+    return this.fxTime;
+  }
+
+  /** 這一格要不要照影片畫特效（有畫面、開著影片特效） */
+  videoFxOn() {
+    return this.videoFx && this.mode === 'rendered';
+  }
+
+  /** 開關影片特效 @param {boolean} on */
+  setVideoFx(on) {
+    this.videoFx = Boolean(on);
+    this.notify('videoFx');
+    this.refresh();
+  }
+
+  /**
+   * 現在有沒有在動的特效（瀏覽器端據此逐格重畫；暫停、無畫面、沒開特效時不用）。
+   * @returns {boolean}
+   */
+  fxMoving() {
+    if (!this.videoFxOn() || this.gate.paused || !this.match?.hand) return false;
+    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null;
+  }
+
   /** 目前這一格畫面資料；尚未開局時為 null @returns {Frame|null} */
   frame() {
     if (!this.match?.hand) return null;
     const observation = this.match.observe(this.config.viewer);
     const seat = this.config.humanSeat;
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
-    return { observation, ui: this.ui() };
+    const ui = this.ui();
+    if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
+    return { observation, ui };
   }
 
   /** 不帶事件重畫目前狀態（操作回饋、模式切換） */
@@ -785,8 +832,9 @@ export class Session {
       this.eventLog.write({ t: 'event', match: this.matchSerial, hand: match.handNumber, ...event });
     }
     this.lastEvents = events;
+    this.fx.observe(events, this.fxNow(), hand.phase);
     if (this.view.needsFrames !== false) {
-      this.callouts(events);
+      if (!this.videoFxOn()) this.callouts(events);
       const frame = /** @type {Frame} */ (this.frame());
       await this.view.present(frame, events);
     }
