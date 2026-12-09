@@ -4855,6 +4855,7 @@ const CHAT_STICKERS = Object.freeze([
  * @property {Array<{id:string, label:string, kinds:number[], action:Action}>} variants  吃／槓的可選組合
  * @property {{index:number, age:number}} [variantChosen]  重播：在吃法框裡點下第幾個、點下之後幾秒（那框先暗、之後三框都暗）
  * @property {boolean} [readyToggle]  重播：喊聽之後聽鈕換成「取消聽」（又亮起來，到提示列滑出）
+ * @property {boolean} [winHandsCovered]  重播：別家自摸、還沒攤牌（你的手牌照常立著）
  * @property {Array<{tile:number, waits:Array<{kind:number, remaining:number}>}>} readyCandidates  打出後可聽牌的牌與聽張
  * @property {number[]} selectableTiles   目前可點選打出的手牌 id
  * @property {{seat:number, seconds:number, fade?:number, shake?:number|null, appear?:number}|null} timer  fade：放棄吃碰後、倒數走完（seconds 0）鬧鐘淡掉的進度（0..1，留在桌面正中）；shake：你的倒數翻成 2 之後幾秒（鬧鐘左右搖）；appear：鬧鐘淡入時的不透明度（0..1）
@@ -5091,9 +5092,12 @@ class HandEngine {
    * @param {number[]|null} [options.dice]       指定開門的三顆骰子；省略時依種子擲
    * @param {number[]|null} [options.seatWinds]  固定門風（依座位 0..3）；省略時莊家為東、逆時針南西北
    * @param {boolean} [options.drawStep]         打牌後沒人吃碰時先停在「等摸牌」，由執行環境決定何時摸（重播、動畫節奏用）
+   * @param {number[]|null} [options.bankrolls]  四家開局時手上的幣；給了的話輸家最多付到 0（影片第九局對家只剩 1,304 幣，付完變 0）
    */
-  constructor({ rules, dealer = 0, roundWind = 0, dealerStreak = 0, seed = 'hand', wallOrder = null, dice = null, seatWinds = null, drawStep = false }) {
+  constructor({ rules, dealer = 0, roundWind = 0, dealerStreak = 0, seed = 'hand', wallOrder = null, dice = null, seatWinds = null, drawStep = false, bankrolls = null }) {
     this.rules = rules;
+    /** 四家開局時手上的幣（null：不設上限） */
+    this.bankrolls = bankrolls ? bankrolls.slice(0, 4) : null;
     this.dealer = dealer;
     this.roundWind = roundWind;
     this.dealerStreak = dealerStreak;
@@ -5848,8 +5852,17 @@ class HandEngine {
       deltas[pay.from] -= pay.amount;
       deltas[pay.to] += pay.amount;
     }
-    const fee = Math.round((Math.max(0, deltas[winner]) * this.rules.feePercent) / 100);
-    const netDeltas = deltas.slice();
+    // 幣不夠付：分數照算，實際付的幣最多付到 0（依付款的順序扣），抽成照實付的算（影片第九局：得分 -1,700、幣 -1,304）
+    const paid = [0, 0, 0, 0];
+    const left = this.bankrolls ? this.bankrolls.map((b) => Math.max(0, b)) : null;
+    for (const pay of payments) {
+      const amount = left ? Math.min(pay.amount, left[pay.from]) : pay.amount;
+      if (left) left[pay.from] -= amount;
+      paid[pay.from] -= amount;
+      paid[pay.to] += amount;
+    }
+    const fee = Math.round((Math.max(0, paid[winner]) * this.rules.feePercent) / 100);
+    const netDeltas = paid.slice();
     netDeltas[winner] -= fee;
     this.result = {
       type: 'win', winner, winType, loser, tile, items: score.items, tai: score.tai, dealerTai, payments, deltas, fee, netDeltas,
@@ -5990,11 +6003,12 @@ class Match {
    * @param {number[][]} [options.wallOrders]  指定這個 Match 開的前幾局的牌牆順序（固定牌序重現局面用，見 wall.js；從中途開始時第 0 個就是接著打的那一局）
    * @param {number[][]} [options.diceOrders]  指定這個 Match 開的前幾局開門的骰子
    * @param {number[]|null} [options.seatWinds]  固定門風（抓位決定，整將不變）；省略時莊家為東
+   * @param {number[]|null} [options.bankrolls]  四家開將時的幣；給了的話每局輸家最多付到 0（加上這一將的累計）
    * @param {boolean} [options.drawStep]  打牌後先停在「等摸牌」，由執行環境決定何時摸
    * @param {{roundWind?: number, roundHand?: number, dealerStreak?: number, handsPlayed?: number, scores?: number[], netScores?: number[]}} [options.resume]
    *   從一將的中途開始（重播影片的第二局起）：圈風、局序、連莊數、已經打完幾局、到目前為止的輸贏；莊家用 startingDealer
    */
-  constructor({ rules = createRules(), seed = 'sandbox', names = [...DEFAULT_NAMES], startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false, resume = undefined } = {}) {
+  constructor({ rules = createRules(), seed = 'sandbox', names = [...DEFAULT_NAMES], startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false, resume = undefined, bankrolls = null } = {}) {
     this.rules = rules;
     this.seed = String(seed);
     this.names = names.slice(0, 4);
@@ -6006,6 +6020,7 @@ class Match {
     this.diceOrders = diceOrders.map((dice) => dice.slice());
     this.seatWinds = seatWinds ? seatWinds.slice() : null;
     this.drawStep = !!drawStep;
+    this.bankrolls = bankrolls ? bankrolls.slice(0, 4) : null;
     this.dealer = this.initialDealer;
     this.dealerStreak = resume?.dealerStreak ?? 0;
     this.roundWind = resume?.roundWind ?? 0;
@@ -6047,6 +6062,7 @@ class Match {
       dice: options.dice ?? this.diceOrders[scripted] ?? null,
       seatWinds: this.seatWinds,
       drawStep: this.drawStep,
+      bankrolls: this.bankrolls ? this.bankrolls.map((b, s) => b + this.netScores[s]) : null,
     });
     this.hand.start();
     return this.hand;
@@ -6836,6 +6852,8 @@ function scriptMatchOptions(script) {
     seatWinds: script.seatWinds.slice(),
     drawStep: true,
     names: script.players.map((p) => p.name),
+    // 輸家最多付到 0（劇本玩家資料上的幣）
+    bankrolls: script.players.map((p) => Number(p.coins ?? 0)),
     // 一將中途的局（影片第二局起）：局序、連莊照劇本；分數不帶進來（重播的幣、分照劇本的玩家資料）
     resume: { roundWind: script.roundWind ?? 0, roundHand: script.roundHand ?? 0, dealerStreak: script.dealerStreak ?? 0, handsPlayed: (script.handNumber ?? 1) - 1 },
   };
@@ -7114,13 +7132,14 @@ const { VIDEO_HAND5 } = __require("src/core/scripts/video-hand5.js");
 const { VIDEO_HAND6 } = __require("src/core/scripts/video-hand6.js");
 const { VIDEO_HAND7 } = __require("src/core/scripts/video-hand7.js");
 const { VIDEO_HAND8 } = __require("src/core/scripts/video-hand8.js");
+const { VIDEO_HAND9 } = __require("src/core/scripts/video-hand9.js");
 
 /** @typedef {import('../script.js').HandScript & Record<string, any>} AnyScript */
 
 /** @type {Readonly<Record<string, AnyScript>>} */
 const SCRIPTS = Object.freeze({
   [VIDEO_HAND1.id]: VIDEO_HAND1, [VIDEO_HAND2.id]: VIDEO_HAND2, [VIDEO_HAND3.id]: VIDEO_HAND3, [VIDEO_HAND4.id]: VIDEO_HAND4,
-  [VIDEO_HAND5.id]: VIDEO_HAND5, [VIDEO_HAND6.id]: VIDEO_HAND6, [VIDEO_HAND7.id]: VIDEO_HAND7, [VIDEO_HAND8.id]: VIDEO_HAND8,
+  [VIDEO_HAND5.id]: VIDEO_HAND5, [VIDEO_HAND6.id]: VIDEO_HAND6, [VIDEO_HAND7.id]: VIDEO_HAND7, [VIDEO_HAND8.id]: VIDEO_HAND8, [VIDEO_HAND9.id]: VIDEO_HAND9,
 });
 
 /** @param {string} id @returns {AnyScript} */
@@ -9530,6 +9549,244 @@ const VIDEO_HAND8 = Object.freeze({
     ready: [true, true, false, false],
     /** 牌頭摸到第 95 張、牌尾補掉 4 張：剩 45 張，扣掉留牌 16 張可摸 29 張（影片最後的讀數） */
     wall: { remaining: 45, drawable: 29, head: 95, tail: 140 },
+  },
+});
+
+});
+// ── src/core/scripts/video-hand9.js
+define("src/core/scripts/video-hand9.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "VIDEO_HAND9": { enumerable: true, get: () => VIDEO_HAND9 },
+});
+// @ts-check
+/**
+ * 參考影片第九局（影片 14:38.0–15:52.2）逐格抄錄成的劇本：第八局之後一將結束、回大廳、配桌換了一桌，新一將的第一局。
+ *
+ * 東風東局，底 500 每台 200，每手 3 秒。開場跟第八局一樣先抓位；這一將對家當莊，門風：你北、下家東、對家南、上家西。
+ * 你吃上家的二條（一二三條），上家碰你的東風、對家的九筒，下家碰你的八筒；上家打八萬時聽牌（聽四、七筒），
+ * 最後自摸四筒：花牌（秋、菊）2 台、東風牌、聽牌、自摸各 1 台，再加莊家 1 台。
+ * 你、下家各付 1,500；對家是莊家要付 1,700，但手上只剩 1,304 幣，付完變 0（分數照算 -1,700）；
+ * 上家贏 4,304 幣，抽成 15% 後實得 3,658。你的戰力 540 數到 531（-9）。
+ *
+ * 抄錄方式與每個數字的出處見 docs/video-hand9.md。三家對手是本沙盒第二次配桌的那一桌（core/opponents.js 第 2 桌），
+ * 名字、稱號、公會、地區都是自己取的（不用影片裡的帳號）。
+ *
+ * 牌的寫法同 tiles.js：1m..9m 萬、1p..9p 筒、1s..9s 條、E S W N 東南西北、C F P 中發白，
+ * 花牌 f1..f4 春夏秋冬、f5..f8 梅蘭菊竹。
+ */
+
+/** @type {import('../script.js').HandScript & Record<string, any>} */
+const VIDEO_HAND9 = Object.freeze({
+  id: 'video-hand9',
+  /** 頂列「場次」後面的編號：換了一桌，本沙盒自編的 14 字編號 */
+  room: 'kRtWpLaNzQ2894',
+  title: '影片第九局：又換一桌，你吃二條，上家碰東風、九筒後自摸四筒',
+  /** 從配桌的黑畫面亮起來（第 52426 格）到全開看牌結束（第 56860 格起換成這一將的結算） */
+  source: { start: 877.979, end: 952.253 },
+  fps: 59.711,
+  rules: { base: 500, perTai: 200, feePercent: 15, rounds: 1 },
+  turnSeconds: 3,
+  roundWind: 0,
+  roundHand: 0,
+  dealerStreak: 0,
+  handNumber: 1,
+  dealer: 2,
+  /** 座位 0 你（下）、1 下家（右）、2 對家（上）、3 上家（左）的門風：北、東、南、西（開場玩家資訊面板） */
+  seatWinds: [3, 0, 1, 2],
+  /** 第二次配桌換來的對手（core/opponents.js 第 2 桌）：人物、衣服、地區照那一桌 */
+  table: 2,
+  /**
+   * 開門骰子（影片沒有拍到這一擲）：照全開看牌的牌牆倒推，點數 12，從莊家（對家）數到第 12 家是下家，
+   * 下家的牌牆上端 12 墩留給牌尾（補花摸走 2 墩，剩 10 墩）。
+   */
+  dice: [3, 4, 5],
+  /**
+   * 開場抓位：骰盤裡的骰子（左 5、右上 4、前 1）、四個位置擺的風牌、抓位時坐在上／左／右的是誰
+   * （第 52700 格前後換到牌局的座位），以及那時上方那家旁邊的標籤。
+   */
+  seatDraw: {
+    dice: [5, 4, 1],
+    winds: { bottom: '南', right: '西', top: '北', left: '東' },
+    seats: { top: 1, left: 3, right: 2 },
+    pins: { top: { text: '海外地區', icon: false } },
+  },
+  /** 玩家資料：開場資訊面板上的幣、分、戰力、勝場（你的跟上一將結束時一樣） */
+  players: [
+    { name: '阿明', title: '牌桌新秀', level: 5, coins: 438432, score: 0, rating: 540, wins: 10354, winRate: 44, guild: '沙盒研究會', region: '', tag: '海外 菁英' },
+    { name: '米亞', title: '聽牌高手', level: 5, coins: 2474, score: 0, rating: 283, wins: 892, winRate: 39, guild: '目前沒有公會', region: '嘉義市' },
+    { name: '老周', title: '自摸王', level: 8, coins: 1304, score: 0, rating: 21, wins: 195, winRate: 39, guild: '目前沒有公會', region: '宜蘭縣' },
+    { name: '琪琪', title: '花牌收藏家', level: 6, coins: 1559, score: 0, rating: 145, wins: 11070, winRate: 42, guild: '目前沒有公會', region: '屏東縣' },
+  ],
+  /**
+   * 開場（影片 878.0–885.6 秒逐格量；時間從配牌完成 dealAt 起算）：
+   *   第 52426 格桌面從黑畫面亮起來，第 52577 格骰盤出現（抓位，同第一局）；
+   *   第 52728–52743 格玩家資訊面板淡入，第 52817–52828 格淡出；面板後面配牌，第 52786、52807、52825、52842 格四輪；
+   *   第 52832–52846 格剩餘張數框滑下來（64），第 52861 格補花理牌（上家的夏、秋、菊，64 → 61），
+   *   第 52875 格莊家（對家）摸第 17 張（61 → 60）。
+   */
+  intro: {
+    infoAt: -1.9092,
+    infoEnd: -0.2345,
+    dealRounds: [-0.9379, -0.5862, -0.2847, 0],
+    counterAt: -0.1675,
+    counterSeconds: 0.2345,
+    sortAt: 0.3182,
+  },
+  /**
+   * 配牌（依發牌順序）。你的那份照影片配牌當下由左到右的順序（第 52858 格）；
+   * 別家的牌背看不到，順序自訂，內容照全開看牌與牌河倒推（別家摸到的牌都當格打出去）。
+   */
+  hands: [
+    '8m 4m 2p 5m 9m 9m 3p 3s 4m E 8p 6m 5p C 1s 8s',
+    '8s 6s 4s 3s 6p 5p 5p 2p 2p 1p 1p 8m 7m 8p 8p 5m',
+    '1m 2m 3m 5m 6m 1p 2p 3p 4p 6p 7p 4s 7s 7s 8s 9s',
+    '9m 5p 6p 5s 7s S S E E 9p 9p 1m 4m f2 f3 f7',
+  ],
+  /**
+   * 牌頭依序摸到的牌：莊家（對家）第 17 張起共 20 張，接著是牌局結束時還在牌牆上的 56 張（全開看牌逐張抄錄，
+   * 上方 18 墩、右方 10 墩；排法見 docs/video-hand9.md「全開看牌的牌牆」）。
+   */
+  draws: [
+    'N 2s 3p 1s W 2m 5m N 9p P F f4 9s 3s W 8m 2m 1m W 4p',
+    '2s 3s E C 8s 9p W F P 1s f8 6s 4s 8m 7p N 3m 3m 7m C f6 F 6s 6m 9s 6m 9s 7p F P 5s 6p f5 7s f1 C 8p 2m N 4s 1p 2s 3m 4p 7m 1m 5s P 5s 7p 1s 4p 4m S 7m 3p',
+  ].join(' '),
+  /** 牌尾依序補到的牌：開局上家補夏、秋、菊（三張推定），打牌中對家摸到冬補二條 */
+  back: 'S 6s 9m 2s',
+  /** 結算面板右下的牌局獎勵（票券張數） */
+  reward: 2,
+  /** 第四輪配牌（四家 16 張配完）那一格：第 52842 格 */
+  dealAt: 52842 / 59.711,
+  /** 莊家（對家）摸第 17 張（第 52875 格，剩餘張數 61 → 60） */
+  playAt: 52875 / 59.711,
+  firstTurnAt: 52875 / 59.711,
+  /**
+   * 上家自摸之後各段（第 56082 格上家的倒數消失、綠圈開始繞，之後圈裡出「自摸」字，同別家胡）：
+   * 第 56133 格四家一起攤牌（revealHands），推倒第 56189 格、過場第 56227 格、結算面板第 56377 格、全開看牌第 56700 格起。
+   */
+  win: { stages: [['winShow', 1.7920], ['winPush', 0.6364], ['winCutIn', 2.5121], ['settlement', 5.4094]], revealHands: 0.8541 },
+  /**
+   * 牌局中途你按「戰況」打開的四家資料面板：[開始淡入, 全亮, 開始淡出, 消失]
+   * （第 53281–53292 格淡入、第 53452–53463 格淡出；第 53573–53584 格淡入、第 53733–53744 格淡出）。
+   * 第一次打開時上家碰了你的東風（喊聲被面板蓋住，時間照另外兩次碰推定）、你摸到三筒。
+   */
+  statusPanels: [[892.3146, 892.4989, 895.1784, 895.3627], [897.2049, 897.3891, 899.8844, 900.0687]],
+  /**
+   * 時間軸（影片秒數，逐格量到；量法同第八局）：
+   *   - 摸牌 = 剩餘張數變的那一格；吃碰 = 那家喊聲出現的那一格（你吃的 press 是按下吃的那一格）。
+   *   - 別家打牌 = 那家出牌放大圈出現的那一格往前 4 格；你打牌 = 放大圈出現的那一格往前 6 格。
+   *   - 你按取消（pass）= 提示列收起的那一格（之前「取消」先暗 6 格）。
+   *   - 上家打八萬時聽牌，之後摸到四筒自摸。
+   */
+  steps: [
+    [886.554, 2, 'discard', 'N'],  // 52937
+    [886.989, 3, 'draw', '2s'],  // 52963
+    [889.200, 3, 'discard', '2s'],  // 53095
+    [890.774, 0, 'chow', '1s', { press: 53177 / 59.711 }],  // 53189
+    [891.846, 0, 'discard', 'E'],  // 53253
+    [893.219, 3, 'pong'],  // 53335
+    [894.190, 3, 'discard', '1m'],  // 53393
+    [894.726, 0, 'draw', '3p'],  // 53425
+    [896.368, 0, 'discard', 'C'],  // 53523
+    [896.769, 1, 'draw', '1s'],  // 53547
+    [898.025, 1, 'discard', '1s'],  // 53622
+    [898.511, 2, 'draw', 'W'],  // 53651
+    [899.499, 2, 'discard', 'W'],  // 53710
+    [900.069, 3, 'draw', '2m'],  // 53744
+    [901.928, 3, 'discard', '2m'],  // 53855
+    [902.413, 0, 'draw', '5m'],  // 53884
+    [903.803, 0, 'discard', '8s'],  // 53967
+    [904.239, 1, 'draw', 'N'],  // 53993
+    [904.992, 1, 'discard', 'N'],  // 54038
+    [905.595, 2, 'draw', '9p'],  // 54074
+    [907.069, 2, 'discard', '9p'],  // 54162
+    [909.079, 3, 'pong'],  // 54282
+    [910.033, 3, 'discard', '4m'],  // 54339
+    [911.758, 0, 'pass'],  // 54442
+    [911.909, 0, 'draw', 'P'],  // 54451
+    [912.981, 0, 'discard', 'P'],  // 54515
+    [913.366, 1, 'draw', 'F'],  // 54538
+    [914.337, 1, 'discard', 'F'],  // 54596
+    [914.790, 2, 'draw', 'f4 2s'],  // 54623
+    [916.481, 2, 'discard', '2s'],  // 54724
+    [916.950, 3, 'draw', '9s'],  // 54752
+    [918.507, 3, 'discard', '9s'],  // 54845
+    [918.993, 0, 'draw', '3s'],  // 54874
+    [919.948, 0, 'discard', '8p'],  // 54931
+    [921.706, 1, 'pong'],  // 55036
+    [924.151, 1, 'discard', '5m'],  // 55182
+    [925.826, 0, 'pass'],  // 55282
+    [925.893, 2, 'draw', 'W'],  // 55286
+    [927.049, 2, 'discard', 'W'],  // 55355
+    [927.601, 3, 'draw', '8m'],  // 55388
+    [930.398, 3, 'discardReady', '8m'],  // 55555
+    [930.850, 0, 'draw', '2m'],  // 55582
+    [933.195, 0, 'discard', '2m'],  // 55722
+    [933.547, 1, 'draw', '1m'],  // 55743
+    [935.322, 1, 'discard', '1m'],  // 55849
+    [936.712, 2, 'draw', 'W'],  // 55932
+    [937.683, 2, 'discard', 'W'],  // 55990
+    [938.119, 3, 'draw', '4p'],  // 56016
+    [939.224, 3, 'tsumo'],  // 56082
+  ],
+  /** 影片上方「剩餘張數」在這些時間的讀數（每次變動的那一格都跟時間軸一樣） */
+  counterAt: [
+    [885.6, 60], [887.1, 59], [894.8, 58], [896.9, 57], [898.6, 56], [900.2, 55], [902.5, 54], [904.3, 53], [905.7, 52], [912.0, 51],
+    [913.5, 50], [914.9, 48], [917.1, 47], [919.1, 46], [926.0, 45], [927.7, 44], [931.0, 43], [933.6, 42], [936.8, 41], [938.2, 40],
+  ],
+  /** 你的提示列：吃上家的二條、上家打四萬（可吃可碰，取消）、下家打五萬（可碰，取消） */
+  prompts: [
+    [889.3504, 'claim', 'chow'], // 第 53104 格
+    [910.1171, 'claim', 'pong'], // 第 54344 格
+    [924.2351, 'claim', 'pong'], // 第 55187 格
+  ],
+  /**
+   * 上家傳的貼圖（[開始, 結束, 座位, 種類們, 選項]），圖是本沙盒自己畫的（view/stickers.js）。
+   * 時間是那一欄貼圖亮著的第一格到最後一格（逐格比對那一欄的黑色圓底）；你的提示列出現時剛傳來的那組只淡成殘影（ghost），
+   * 戰況面板蓋住的那段換成哪一組是推定的。
+   */
+  stickers: [
+    [885.5320, 888.5465, 3, ['feed', 'god', 'come'], { fadeIn: 0.134, fadeOut: 0.067 }], // 52876–53056
+    [889.2499, 890.8744, 3, ['feed', 'grr', 'long'], { ghost: true, fadeIn: 0.034, fadeOut: 0 }], // 53098–53195
+    [890.8744, 891.6448, 3, ['feed', 'grr', 'long'], { quiet: true, fadeIn: 0.15, fadeOut: 0.067 }], // 53195–53241
+    [891.6615, 891.8792, 3, ['play', 'tile', 'cry'], { fadeIn: 0.067, fadeOut: 0.067 }], // 53242–53255
+    [892.2309, 894.6425, 3, ['play', 'tile', 'cry'], { fadeIn: 0.134, fadeOut: 0.067 }], // 53276–53420
+    [894.6593, 896.7359, 3, ['long', 'grr', 'cry'], { fadeIn: 0.134, fadeOut: 0.067 }], // 53421–53545
+    [921.9742, 924.1011, 3, ['long', 'grr', 'cry'], { fadeIn: 0.134, fadeOut: 0.067 }], // 55052–55179
+    [926.2615, 926.9314, 3, ['long', 'grr', 'cry'], { fadeIn: 0.134, fadeOut: 0.067 }], // 55308–55348
+    [929.9292, 930.3981, 3, ['long', 'grr', 'cry'], { fadeIn: 0.134, fadeOut: 0.067 }], // 55527–55555
+    [930.7665, 933.3624, 3, ['feed', 'cry', 'grr'], { fadeIn: 0.134, fadeOut: 0.067 }], // 55577–55732
+    [940.4632, 941.6858, 3, ['feed', 'grr', 'long'], { fadeIn: 0.134, fadeOut: 0.067 }], // 56156–56229
+  ],
+  expect: {
+    winner: 3,
+    winType: 'tsumo',
+    tile: '4p',
+    items: [['自摸', 1], ['聽牌', 1], ['東風牌', 1], ['花牌', 2]],
+    /** 結算面板上的台數明細（影片的排列，含莊家） */
+    settlementItems: [['花牌', 2], ['東風牌', 1], ['聽牌', 1], ['自摸', 1], ['莊家', 1]],
+    totalTai: 6,
+    dealerTai: 1,
+    /** 分數照算（這一將的結算寫「得分 -1,700」）；對家的幣只剩 1,304，付完變 0 */
+    deltas: [-1500, -1500, -1700, 4700],
+    netDeltas: [-1500, -1500, -1304, 3658],
+    coinsAfter: [436932, 974, 0, 5217],
+    /** 你的戰力 540 數到 531（-9） */
+    ratingAfter: [531, 283, 21, 145],
+    /** 攤牌時四家的手牌（上家含自摸的四筒；影片第 56700 格起全開看牌） */
+    hands: [
+      '4m 4m 5m 5m 6m 8m 9m 9m 2p 3p 3p 5p 3s',
+      '7m 8m 1p 1p 2p 2p 5p 5p 6p 3s 4s 6s 8s',
+      '1m 2m 3m 5m 6m 1p 2p 3p 4p 6p 7p 4s 7s 7s 8s 9s',
+      '9m 9m 5p 6p 5s 6s 7s S S S 4p',
+    ],
+    melds: [['chow 1s'], ['pong 8p'], [], ['pong E', 'pong 9p']],
+    flowers: ['', '', 'f4', 'f2 f3 f7'],
+    /** 牌河（被吃、被碰走的不在牌河） */
+    rivers: ['C 8s P 2m', '1s N F 5m 1m', 'N W 2s W W', '1m 2m 4m 9s 8m'],
+    ready: [false, false, false, true],
+    /** 牌頭摸到第 84 張、牌尾補掉 4 張：剩 56 張，扣掉留牌 16 張可摸 40 張（影片最後的讀數） */
+    wall: { remaining: 56, drawable: 40, head: 84, tail: 140 },
   },
 });
 
@@ -12019,6 +12276,8 @@ class ReplayModel {
     if (outro && t >= outro.clearAt) ui.clear = clamp01((t - outro.clearAt) / outro.clearSeconds);
     // 別家的手牌到翻開那一刻之前維持背面（別家胡是當格四家一起攤牌）
     const covered = phase && obs.result && t - /** @type {number} */ (this.winAt) < this.revealHandsAt;
+    // 別家自摸：攤牌之前你的手牌照常立著（影片第九局第 56082–56132 格），攤牌那一格才換成整排
+    if (covered && this.winKind === 'ron') ui.winHandsCovered = true;
     const shown = asked && !human ? { ...obs, request: null } : obs;
     return { observation: covered ? coverOthers(shown, this.viewer) : shown, ui };
   }
@@ -22051,6 +22310,8 @@ const CUT_IN_ROW = Object.freeze({
 function winRowActive(ui) {
   const w = ui.winSequence;
   if (!w) return false;
+  // 別家自摸、還沒攤牌：你的手牌照常立著
+  if (ui.winHandsCovered) return false;
   if (w.stage === 'winGrab') return false;
   if (w.stage === 'winText') return (w.stageAge ?? 0) >= ROW_SWITCH;
   return true;
@@ -23048,8 +23309,9 @@ function redSettlement(b, result, countdown, options = {}) {
       const won = result.winner === seat && !p.live;
       const k = (sa - 0.0414) * 59.711;
       const gain = won ? Math.min(30, Math.max(0, Math.round(0.766 * k + 0.0065 * k * k))) : 0;
-      // 你放槍：面板出現後第 2、7、10…30 格各減 1（RATING_LOSS_STEPS）
-      const gave = result.loser === seat && !p.live;
+      // 你有付錢（放槍，或別家自摸）：面板出現後第 2、7、10…30 格各減 1（RATING_LOSS_STEPS；
+      // 影片第八、九局別家自摸時也一樣 -9，第九局第 56377–56407 格逐格讀）
+      const gave = result.winner !== seat && (result.loser === seat || (result.deltas?.[seat] ?? 0) < 0) && !p.live;
       const frame = Math.round(sa * 59.711 - 0.56);
       const loss = gave ? RATING_LOSS_STEPS.filter((step) => frame >= step).length : 0;
       ringIcon(b, x + 12, 513, '戰');

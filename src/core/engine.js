@@ -112,9 +112,12 @@ export class HandEngine {
    * @param {number[]|null} [options.dice]       指定開門的三顆骰子；省略時依種子擲
    * @param {number[]|null} [options.seatWinds]  固定門風（依座位 0..3）；省略時莊家為東、逆時針南西北
    * @param {boolean} [options.drawStep]         打牌後沒人吃碰時先停在「等摸牌」，由執行環境決定何時摸（重播、動畫節奏用）
+   * @param {number[]|null} [options.bankrolls]  四家開局時手上的幣；給了的話輸家最多付到 0（影片第九局對家只剩 1,304 幣，付完變 0）
    */
-  constructor({ rules, dealer = 0, roundWind = 0, dealerStreak = 0, seed = 'hand', wallOrder = null, dice = null, seatWinds = null, drawStep = false }) {
+  constructor({ rules, dealer = 0, roundWind = 0, dealerStreak = 0, seed = 'hand', wallOrder = null, dice = null, seatWinds = null, drawStep = false, bankrolls = null }) {
     this.rules = rules;
+    /** 四家開局時手上的幣（null：不設上限） */
+    this.bankrolls = bankrolls ? bankrolls.slice(0, 4) : null;
     this.dealer = dealer;
     this.roundWind = roundWind;
     this.dealerStreak = dealerStreak;
@@ -869,8 +872,17 @@ export class HandEngine {
       deltas[pay.from] -= pay.amount;
       deltas[pay.to] += pay.amount;
     }
-    const fee = Math.round((Math.max(0, deltas[winner]) * this.rules.feePercent) / 100);
-    const netDeltas = deltas.slice();
+    // 幣不夠付：分數照算，實際付的幣最多付到 0（依付款的順序扣），抽成照實付的算（影片第九局：得分 -1,700、幣 -1,304）
+    const paid = [0, 0, 0, 0];
+    const left = this.bankrolls ? this.bankrolls.map((b) => Math.max(0, b)) : null;
+    for (const pay of payments) {
+      const amount = left ? Math.min(pay.amount, left[pay.from]) : pay.amount;
+      if (left) left[pay.from] -= amount;
+      paid[pay.from] -= amount;
+      paid[pay.to] += amount;
+    }
+    const fee = Math.round((Math.max(0, paid[winner]) * this.rules.feePercent) / 100);
+    const netDeltas = paid.slice();
     netDeltas[winner] -= fee;
     this.result = {
       type: 'win', winner, winType, loser, tile, items: score.items, tai: score.tai, dealerTai, payments, deltas, fee, netDeltas,

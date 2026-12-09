@@ -803,6 +803,8 @@ export class ReplayModel {
     if (outro && t >= outro.clearAt) ui.clear = clamp01((t - outro.clearAt) / outro.clearSeconds);
     // 別家的手牌到翻開那一刻之前維持背面（別家胡是當格四家一起攤牌）
     const covered = phase && obs.result && t - /** @type {number} */ (this.winAt) < this.revealHandsAt;
+    // 別家自摸：攤牌之前你的手牌照常立著（影片第九局第 56082–56132 格），攤牌那一格才換成整排
+    if (covered && this.winKind === 'ron') ui.winHandsCovered = true;
     const shown = asked && !human ? { ...obs, request: null } : obs;
     return { observation: covered ? coverOthers(shown, this.viewer) : shown, ui };
   }

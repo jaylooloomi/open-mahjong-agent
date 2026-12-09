@@ -219,6 +219,8 @@ export function scriptMatchOptions(script) {
     seatWinds: script.seatWinds.slice(),
     drawStep: true,
     names: script.players.map((p) => p.name),
+    // 輸家最多付到 0（劇本玩家資料上的幣）
+    bankrolls: script.players.map((p) => Number(p.coins ?? 0)),
     // 一將中途的局（影片第二局起）：局序、連莊照劇本；分數不帶進來（重播的幣、分照劇本的玩家資料）
     resume: { roundWind: script.roundWind ?? 0, roundHand: script.roundHand ?? 0, dealerStreak: script.dealerStreak ?? 0, handsPlayed: (script.handNumber ?? 1) - 1 },
   };
