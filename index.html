@@ -132,6 +132,13 @@
       <button type="button" id="replay-exit" disabled>結束</button>
     </div>
 
+    <div class="group" role="group" aria-label="照影片自己打" title="用劇本同一副牌開一局，你坐下方自己打：別家照影片打，你打得跟影片一樣就一直照影片走；不一樣之後三家改由電腦判斷。逾時、代打照影片那一步">
+      <span class="label">自己打</span>
+      <select id="play-script" aria-label="自己打哪一局"></select>
+      <button type="button" id="play-start">開打</button>
+      <span class="label" id="play-state">--</span>
+    </div>
+
     <div class="group" title="載入參考截圖疊在畫布上，比對位置與比例（圖片只在本機瀏覽器使用，不會上傳）">
       <span class="label">疊圖</span>
       <input type="file" id="overlay-file" accept="image/*" hidden>
@@ -2403,6 +2410,7 @@ Object.defineProperties(exports, {
 const { replayCues, replayMusic } = __require("src/audio/cues.js");
 const { LiveSound, ReplaySound } = __require("src/audio/director.js");
 const { AudioEngine, DEFAULT_SOUND_SETTINGS } = __require("src/audio/engine.js");
+const { ScriptGuide, scriptMatchOptions, scriptSteps } = __require("src/core/script.js");
 const { SCRIPTS, scriptById } = __require("src/core/scripts/index.js");
 const { buildWall } = __require("src/core/wall.js");
 const { Container } = __require("src/di/container.js");
@@ -2483,7 +2491,10 @@ function download(name, data, type) {
 
 const settings = loadSettings();
 const stage = $('stage');
-/** 劇本重播中（null = 一般牌局） @type {{id: string, player: ReplayPlayer, view: CanvasView, sound: ReplaySound}|null} */
+/**
+ * 劇本重播中（null = 一般牌局）。scene：照劇本自己打時照影片播的開場或結尾（播完回到牌局，牌局迴圈一直在跑）。
+ * @type {{id: string, player: ReplayPlayer, view: CanvasView, sound: ReplaySound, scene: {done: () => void}|null}|null}
+ */
 let replay = null;
 /** 疊圖（選的參考圖） @type {string|null} */
 let overlayUrl = null;
@@ -2641,6 +2652,7 @@ for (const key of /** @type {const} */ (['music', 'sfx', 'voice'])) {
 soundVolume.addEventListener('input', () => setSound({ volume: Number(soundVolume.value) / 100 }));
 $('new-match').addEventListener('click', () => {
   if (replay) stopReplay({ resume: false });
+  lastPlay = null;
   const seed = seedInput.value.trim() || randomSeed();
   seedInput.value = seed;
   settings.seed = seed;
@@ -2816,6 +2828,15 @@ async function startReplay(id, { at = null, play = true, rate = 1 } = {}) {
   if (replay) stopReplay({ resume: false });
   await session.stop();
   if (session.mode !== 'rendered') session.setMode('rendered');
+  return openReplay(model, { at, play, rate }).player;
+}
+
+/**
+ * 開一個重播畫布蓋在一般牌局的畫布上（一般牌局的畫布藏起來、聲音先停），不動牌局迴圈。
+ * @param {ReplayModel} model @param {{at?: number|null, play?: boolean, rate?: number}} options
+ */
+function openReplay(model, { at = null, play = true, rate = 1 }) {
+  const id = model.script.id;
   const live = canvasView();
   if (live) live.canvas.style.visibility = 'hidden';
   const view = new CanvasView({ container: stage, fixedScale: settings.oneToOne ? 1 : null, animate: false });
@@ -2824,7 +2845,8 @@ async function startReplay(id, { at = null, play = true, rate = 1 } = {}) {
   player.setRate(rate);
   liveSound.suspend();
   const sound = new ReplaySound({ output: audio, cues: replayCues(model), music: replayMusic(model) });
-  replay = { id, player, view, sound };
+  const opened = { id, player, view, sound, scene: null };
+  replay = opened;
   player.onChange((p) => {
     syncReplay();
     sound.update(p);
@@ -2832,7 +2854,7 @@ async function startReplay(id, { at = null, play = true, rate = 1 } = {}) {
   player.seek(at ?? model.start);
   if (play) player.play();
   syncReplay();
-  return player;
+  return opened;
 }
 
 /** @param {{resume?: boolean}} [options] resume：接著打原本的牌局 */
@@ -2841,16 +2863,98 @@ function stopReplay({ resume = true } = {}) {
   replay.player.dispose();
   replay.sound.dispose();
   replay.view.dispose();
+  const scene = replay.scene;
   replay = null;
   liveSound.resume();
   const live = canvasView();
   if (live) live.canvas.style.visibility = '';
   syncReplay();
+  // 照劇本打的開場、結尾播完（或按了結束）：牌局迴圈還在等，交回給它
+  if (scene) {
+    scene.done();
+    session.refresh();
+    return;
+  }
   if (resume) {
     void session.start().catch((error) => console.error(error));
     session.refresh();
   }
 }
+
+// ------------------------------------------------------------ 照影片自己打
+
+const playSelect = /** @type {HTMLSelectElement} */ ($('play-script'));
+const playState = $('play-state');
+for (const script of Object.values(SCRIPTS)) {
+  const option = document.createElement('option');
+  option.value = script.id;
+  option.textContent = script.title;
+  playSelect.append(option);
+}
+
+/**
+ * 照劇本自己打：用劇本同一副牌、同樣的骰子與門風開一將，第一局別家照劇本打，你坐下方自己打。
+ * 你每一步跟劇本一樣就一直照劇本走；不一樣之後三家改由電腦判斷（見 core/script.js 的 ScriptGuide）。
+ * @param {string} id
+ */
+function startPlay(id) {
+  const script = scriptById(id);
+  lastPlay = null;
+  if (replay) stopReplay({ resume: false });
+  if (session.mode !== 'rendered') session.setMode('rendered');
+  playSelect.value = id;
+  seedInput.value = script.id;
+  void session.newMatch({ seed: script.id, rules: { ...script.rules }, scenario: scriptMatchOptions(script), guide: new ScriptGuide(script) })
+    .catch((error) => console.error(error));
+}
+
+/** 上一局照劇本打的狀態（那一局打完、收起劇本後還顯示，直到下一次開打或新的一將） @type {ReturnType<Session['guideState']>} */
+let lastPlay = null;
+
+/** 工具列上照劇本打的狀態 */
+function renderPlayState() {
+  const now = session.guideState();
+  if (now) lastPlay = now;
+  const g = now ?? lastPlay;
+  if (!g) {
+    playState.textContent = '--';
+    playState.title = '';
+    return;
+  }
+  const prefix = now ? '' : '上一局';
+  if (g.done) playState.textContent = `${prefix}跟影片一樣打完了`;
+  else if (g.onTrack) playState.textContent = now ? '照影片中' : '--';
+  else {
+    const at = g.left?.t != null ? `（影片 ${clockText(g.left.t)}）` : '';
+    playState.textContent = now ? `已離開影片${at}` : `上一局離開了影片${at}`;
+  }
+  playState.title = g.left?.reason ?? '';
+}
+$('play-start').addEventListener('click', () => startPlay(playSelect.value));
+
+/**
+ * 照劇本打時照影片播一段，播完回到牌局：開場是劇本開頭到開打（抓位、擲骰、配牌），
+ * 結尾是最後一步（胡牌）到劇本結束（胡牌過場、結算、全開看牌）。速度跟著牌局。
+ * @param {'opening'|'ending'} kind
+ * @returns {import('../runtime/session.js').GuideScene}
+ */
+function guideScene(kind) {
+  return (script, signal) => new Promise((resolve) => {
+    if (replay) stopReplay({ resume: false });
+    const model = new ReplayModel(script);
+    const s = /** @type {any} */ (script);
+    const last = scriptSteps(script).filter((step) => step.verb !== 'cancel').at(-1);
+    const from = kind === 'opening' ? model.start : (last?.t ?? model.end);
+    const to = kind === 'opening' ? Number(s.playAt ?? script.dealAt) : model.end;
+    const opened = openReplay(model, { at: from, play: true, rate: session.status().speed });
+    opened.scene = { done: resolve };
+    const close = () => setTimeout(() => { if (replay === opened) stopReplay(); }, 0);
+    opened.player.onChange((p) => { if (p.time >= to - 1e-3) close(); });
+    signal.addEventListener('abort', () => { if (replay === opened) stopReplay({ resume: false }); }, { once: true });
+  });
+}
+session.setGuideScenes({ opening: guideScene('opening'), ending: guideScene('ending') });
+setInterval(renderPlayState, 250);
 
 replaySelect.addEventListener('change', () => {
   if (replaySelect.value) void startReplay(replaySelect.value);
@@ -2934,6 +3038,13 @@ const api = {
   setAutoPlay: (on) => session.setAutoPlay(on),
   /** 目前畫面的 PNG（Blob） */
   captureFrame: () => (replay?.view ?? canvasView())?.captureFrame() ?? null,
+  /**
+   * 照劇本自己打（例如 sandbox.playScript('video-hand1')）：同一副牌，別家照影片打，你坐下方自己打。
+   * @param {string} id
+   */
+  playScript: (id) => startPlay(id),
+  /** 照劇本打的狀態：還照著影片嗎、在哪一步離開；沒有在照劇本打時為 null */
+  guideState: () => session.guideState(),
   /** 可以重播的劇本 */
   scripts: () => Object.values(SCRIPTS).map((s) => ({ id: s.id, title: s.title, start: s.source?.start ?? s.dealAt, end: s.source?.end ?? null })),
   /**
@@ -4770,6 +4881,8 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  * @property {boolean} [handIdle]  手牌要不要蓋灰（不給就照「是不是你的回合」決定；重播在你出牌前一刻先變灰）
  * @property {Record<number, number>} [readyAges]  各家宣告聽牌後過了幾秒（聽牌圓章的彈出與跳動）
  * @property {{id:string, players:Array<Record<string, unknown>>, seatDraw:Record<string, unknown>|null, reward?:number, intro?:Record<string, unknown>|null, previous?:Record<string, unknown>|null, dice?:number[]|null}} [replay]
+ * @property {{id:string, room?:string|null, players:Array<Record<string, unknown>>, reward?:number}|null} [video]  照劇本「自己打」時畫面照影片顯示的資料
+ *   （場次、四家資料、所在地；沒有沙盒的名牌與頭像光暈）。一般牌局的流程照常，不帶重播的時間軸
  *   劇本的玩家資料（reward：結算面板的牌局獎勵張數；intro：開場畫面時間的覆寫；previous：換局前狀態列的讀數；dice：開門骰子）
  */
 
@@ -6417,6 +6530,8 @@ Object.defineProperties(exports, {
   "scriptMatchOptions": { enumerable: true, get: () => scriptMatchOptions },
   "stepAction": { enumerable: true, get: () => stepAction },
   "ScriptCursor": { enumerable: true, get: () => ScriptCursor },
+  "sameMove": { enumerable: true, get: () => sameMove },
+  "ScriptGuide": { enumerable: true, get: () => ScriptGuide },
   "cancelTimes": { enumerable: true, get: () => cancelTimes },
   "passTimes": { enumerable: true, get: () => passTimes },
 });
@@ -6440,7 +6555,7 @@ Object.defineProperties(exports, {
  * 這裡只有純函式與資料，不等時間；照時間走由 runtime 的重播負責。
  */
 const { buildWall } = __require("src/core/wall.js");
-const { kindFromLabel, kindOf, parseKinds } = __require("src/core/tiles.js");
+const { kindFromLabel, kindOf, nameOf, parseKinds } = __require("src/core/tiles.js");
 
 /** @typedef {import('./contracts.js').Action} Action */
 /** @typedef {import('./contracts.js').DecisionRequest} DecisionRequest */
@@ -6752,6 +6867,121 @@ class ScriptCursor {
     if (claims.length) this.position = claims[claims.length - 1].index + 1;
     return out;
   }
+}
+
+/**
+ * 兩個動作在牌局上是否等價：打牌只比牌種與是否宣告聽牌（同種牌打哪一張都一樣），吃比順子，槓比牌種。
+ * @param {Action} a @param {Action} b
+ */
+function sameMove(a, b) {
+  if (a.type !== b.type) return false;
+  const other = /** @type {any} */ (b);
+  switch (a.type) {
+    case 'discard': return kindOf(a.tile) === kindOf(other.tile) && !!a.ready === !!other.ready;
+    case 'chow': return a.base === other.base;
+    case 'concealedKong':
+    case 'addedKong': return a.kind === other.kind;
+    default: return true;
+  }
+}
+
+/**
+ * 照劇本「自己打」：用劇本同一副牌牆開局，別家照劇本打；你每一步跟劇本一樣（sameMove）就繼續照劇本，
+ * 一不一樣就離開劇本，之後別家交回電腦自己判斷（牌牆不變，摸到的牌還是同一副的順序）。
+ * 這裡只決定「照劇本該怎麼做」與「有沒有跟上」，不等時間；誰照劇本、誰自己決定由執行環境（Session）處理。
+ */
+class ScriptGuide {
+  /** @param {HandScript} script */
+  constructor(script) {
+    this.script = script;
+    this.cursor = new ScriptCursor(script);
+    /** 還照著劇本走 */
+    this.onTrack = true;
+    /** @type {{t:number|null, seat:number|null, expected:string|null, reason:string}|null} 離開劇本的那一步 */
+    this.left = null;
+    /** @private @type {Map<number, {action: Action, step: ScriptStep|null}>|null} 這一批照劇本的動作 */
+    this.planned = null;
+    /** @private 這一批照劇本之前劇本走到哪（這一批沒做完就停下、再問一次時從這裡重來） */
+    this.plannedFrom = 0;
+    /** 上一個真的動作（摸、打、吃碰槓胡；不算放棄）在劇本裡的時間；開打前是開場播完、輪到莊家的時間 @type {number|null} */
+    this.lastAt = /** @type {any} */ (script).playAt ?? script.dealAt ?? null;
+    /** 走過幾個真的動作（執行環境靠它知道 lastAt 什麼時候更新） */
+    this.moves = 0;
+  }
+
+  /**
+   * 這一批照劇本的那一家，劇本裡離上一個動作隔幾秒（別家想牌、下一家摸牌照影片的節奏）；
+   * 劇本沒寫這一家的動作（放棄）或還沒有上一個動作時為 null。
+   * @param {number} seat
+   */
+  gapOf(seat) {
+    const step = this.planned?.get(seat)?.step;
+    if (!this.onTrack || !step || this.lastAt == null) return null;
+    return Math.max(0, step.t - this.lastAt);
+  }
+
+  /** 劇本是否已經照著走完 */
+  get done() {
+    return this.onTrack && this.cursor.done;
+  }
+
+  /**
+   * 這一批請求照劇本該怎麼做（座位 → 動作）；已經離開劇本、或劇本跟牌局對不上時回傳 null（並離開劇本）。
+   * @param {DecisionRequest[]} requests
+   * @param {(seat: number) => number|null} [drawnOf]  各家剛摸的牌（同種牌優先打這張）
+   * @returns {Map<number, Action>|null}
+   */
+  plan(requests, drawnOf = () => null) {
+    // 上一批還沒做（牌局中途停下、接著打）：同一批請求再問一次，劇本退回那一批之前
+    if (this.planned) this.cursor.position = this.plannedFrom;
+    this.planned = null;
+    if (!this.onTrack || !requests.length) return null;
+    this.plannedFrom = this.cursor.position;
+    try {
+      const resolved = this.cursor.resolve(requests, drawnOf);
+      this.planned = new Map(resolved.map((r) => [r.seat, { action: r.action, step: r.step }]));
+    } catch (error) {
+      this.leave(null, null, error instanceof Error ? error.message : String(error));
+      return null;
+    }
+    return new Map([...this.planned].map(([seat, p]) => [seat, p.action]));
+  }
+
+  /**
+   * 這一批實際做了什麼：有一家跟劇本不一樣就離開劇本。
+   * @param {DecisionRequest[]} requests @param {Action[]} actions
+   */
+  follow(requests, actions) {
+    const planned = this.planned;
+    this.planned = null;
+    if (!this.onTrack || !planned) return;
+    requests.forEach((req, i) => {
+      const p = planned.get(req.seat);
+      if (!this.onTrack || !p || sameMove(p.action, actions[i])) return;
+      this.leave(p.step, req.seat, `座位${req.seat} 做的是 ${describe(actions[i])}，劇本是 ${describe(p.action)}`);
+    });
+    if (!this.onTrack) return;
+    const times = [...planned.values()].filter((p) => p.step && p.action.type !== 'pass').map((p) => /** @type {ScriptStep} */ (p.step).t);
+    if (times.length) {
+      this.lastAt = Math.max(...times);
+      this.moves++;
+    }
+  }
+
+  /** @private @param {ScriptStep|null} step @param {number|null} seat @param {string} reason */
+  leave(step, seat, reason) {
+    this.onTrack = false;
+    this.left = { t: step?.t ?? null, seat: seat ?? step?.seat ?? null, expected: step ? `${step.verb} ${step.arg ?? ''}`.trim() : null, reason };
+  }
+}
+
+/** @param {Action} a */
+function describe(a) {
+  const x = /** @type {any} */ (a);
+  if (a.type === 'discard') return `打 ${x.tile != null ? nameOf(kindOf(x.tile)) : '?'}${x.ready ? '（聽）' : ''}`;
+  if (a.type === 'chow') return `吃 ${nameOf(x.base)}`;
+  if (a.type === 'concealedKong' || a.type === 'addedKong') return `${a.type} ${nameOf(x.kind)}`;
+  return a.type;
 }
 
 /**
@@ -9211,8 +9441,8 @@ function registerCore(c, config = {}) {
   c.register(TOKENS.matchFactory, (c) => {
     /** @type {SandboxConfig} */
     const cfg = c.resolve(TOKENS.config);
-    return (/** @type {import('../runtime/session.js').MatchOptions} */ { seed, rules, startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false, names = null }) =>
-      new Match({ rules: createRules({ ...cfg.rules, ...(rules ?? {}) }), seed, names: names ?? cfg.names, startingDealer, wallOrders, diceOrders, seatWinds, drawStep });
+    return (/** @type {import('../runtime/session.js').MatchOptions} */ { seed, rules, startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false, names = null, resume = undefined }) =>
+      new Match({ rules: createRules({ ...cfg.rules, ...(rules ?? {}) }), seed, names: names ?? cfg.names, startingDealer, wallOrders, diceOrders, seatWinds, drawStep, resume });
   });
 
   c.register(TOKENS.botFactory, (c) => {
@@ -9547,7 +9777,7 @@ class HumanController {
     this.autoDiscardMs = autoDiscardMs;
     /** @type {HumanUi} */
     this.ui = idleHumanUi();
-    /** @type {{obs: Observation, req: DecisionRequest, done: (action: Action) => void}|null} */
+    /** @type {{obs: Observation, req: DecisionRequest, done: (action: Action) => void, hint?: Action|null}|null} */
     this.active = null;
     /** @type {unknown} */
     this.tick = null;
@@ -9573,12 +9803,12 @@ class HumanController {
   get waiting() { return this.active !== null; }
 
   /**
-   * 開始等待玩家決定。
-   * @param {Observation} obs @param {DecisionRequest} req @param {(action: Action) => void} done
+   * 開始等待玩家決定。hint：照劇本打時這一步劇本怎麼做（逾時就照它）。
+   * @param {Observation} obs @param {DecisionRequest} req @param {(action: Action) => void} done @param {Action|null} [hint]
    */
-  begin(obs, req, done) {
+  begin(obs, req, done, hint = null) {
     this.end();
-    this.active = { obs, req, done };
+    this.active = { obs, req, done, hint };
     const ui = idleHumanUi();
     ui.hoverTile = this.ui.hoverTile;
     const options = req.options;
@@ -9828,10 +10058,15 @@ class HumanController {
     this.tick = null;
   }
 
-  /** 逾時：不做判斷，出牌回合打剛摸的牌，吃碰回合放棄。 @private */
+  /** 逾時：照劇本打時照劇本（影片）那一步；不然不做判斷，出牌回合打剛摸的牌，吃碰回合放棄。 @private */
   timeout() {
     const active = this.active;
     if (!active) return;
+    if (active.hint) {
+      this.toast('逾時，照影片那一步');
+      this.finish(active.hint);
+      return;
+    }
     if (active.req.kind !== 'turn') {
       this.toast('逾時，自動放棄');
       this.finish({ type: 'pass' });
@@ -9890,29 +10125,32 @@ class HumanSeatAgent {
     this.controller = controller;
     this.fallback = fallback;
     this.isManual = isManual;
-    /** @type {{obs: Observation, req: DecisionRequest, resolve: (a: Action) => void}|null} */
+    /** @type {{obs: Observation, req: DecisionRequest, resolve: (a: Action) => void, hint?: Action|null}|null} */
     this.pending = null;
   }
 
-  /** @param {Observation} obs @param {DecisionRequest} req @returns {Promise<Action>|Action} */
-  decide(obs, req) {
-    if (!this.isManual()) return this.fallback.decide(obs, req);
+  /**
+   * hint：照劇本打時這一步劇本怎麼做（逾時、改成代打時照它）。
+   * @param {Observation} obs @param {DecisionRequest} req @param {Action|null} [hint] @returns {Promise<Action>|Action}
+   */
+  decide(obs, req, hint = null) {
+    if (!this.isManual()) return hint ?? this.fallback.decide(obs, req);
     return new Promise((resolve) => {
-      this.pending = { obs, req, resolve };
+      this.pending = { obs, req, resolve, hint };
       this.controller.begin(obs, req, (action) => {
         this.pending = null;
         resolve(action);
-      });
+      }, hint);
     });
   }
 
-  /** 正在等玩家時，改由電腦決定這一步 */
+  /** 正在等玩家時，改由電腦決定這一步（照劇本打時照劇本） */
   async takeover() {
     const pending = this.pending;
     if (!pending) return;
     this.pending = null;
     this.controller.end();
-    pending.resolve(await this.fallback.decide(pending.obs, pending.req));
+    pending.resolve(pending.hint ?? await this.fallback.decide(pending.obs, pending.req));
   }
 
   /** 放棄等待（重新開局時用），送出 pass 或第一個合法動作，呼叫端會丟棄結果 */
@@ -11454,7 +11692,7 @@ Object.defineProperties(exports, {
  * @typedef {Object} Scheduler
  * @property {string} name
  * @property {boolean} realtime                 是否真的停頓（人類計時、結算倒數只在 realtime 時啟用）
- * @property {(kind: PaceKind, signal?: AbortSignal) => Promise<void>} pace
+ * @property {(kind: PaceKind, signal?: AbortSignal, ms?: number|null) => Promise<void>} pace  ms：這一次停多久（1 倍速毫秒，照劇本打時用劇本的間隔），沒給照種類
  * @property {(speed: number) => void} [setSpeed]
  * @property {() => number} [getSpeed]
  */
@@ -11512,8 +11750,8 @@ class ImmediateScheduler {
     this.sliceStart = clock.now();
   }
 
-  /** @param {PaceKind} _kind @param {AbortSignal} [_signal] */
-  async pace(_kind, _signal) {
+  /** @param {PaceKind} _kind @param {AbortSignal} [_signal] @param {number|null} [_ms] */
+  async pace(_kind, _signal, _ms) {
     const now = this.clock.now();
     if (now - this.sliceStart < this.sliceMs) return;
     await yieldToEventLoop();
@@ -11543,9 +11781,9 @@ class RealtimeScheduler {
 
   getSpeed() { return this.speed; }
 
-  /** @param {PaceKind} kind @param {AbortSignal} [signal] */
-  pace(kind, signal) {
-    return sleep(this.clock, Math.round((this.paceMs[kind] ?? 0) / this.speed), signal);
+  /** @param {PaceKind} kind @param {AbortSignal} [signal] @param {number|null} [ms] */
+  pace(kind, signal, ms = null) {
+    return sleep(this.clock, Math.round((ms ?? this.paceMs[kind] ?? 0) / this.speed), signal);
   }
 }
 
@@ -11662,6 +11900,12 @@ const CALLOUT_MS = 1500;
  * @property {number[]|null} [seatWinds]      固定門風
  * @property {boolean} [drawStep]             打牌後先停在「等摸牌」
  * @property {string[]|null} [names]          這一將四家的名字
+ * @property {Record<string, unknown>} [resume]  一將中途的局（劇本第二局起）：局序、連莊
+ */
+
+/**
+ * 照影片播的一段：播完才 resolve；signal 中止時（停下牌局）要自己收掉。
+ * @typedef {(script: import('../core/script.js').HandScript, signal: AbortSignal) => Promise<void>} GuideScene
  */
 
 class Aborted extends Error {
@@ -11755,6 +11999,28 @@ class Session {
     this.matchClosed = false;
     /** 下一將使用的固定牌序與起始莊家（只套用一次） @type {{startingDealer?: number|null, wallOrders?: number[][]}|null} */
     this.pendingScenario = null;
+    /**
+     * 照劇本「自己打」：這一將的第一局別家照劇本打、你自己打（見 core/script.js 的 ScriptGuide）；
+     * 畫面照影片顯示劇本的場次、四家資料與別家的倒數圓盤。第一局打完就收起來。
+     * @type {import('../core/script.js').ScriptGuide|null}
+     */
+    this.guide = null;
+    /** @type {import('../core/script.js').ScriptGuide|null} 下一將要用的（newMatch 設定，開局時套用） */
+    this.pendingGuide = null;
+    /** @type {import('../core/engine.js').HandEngine|null} 劇本綁在哪一局 */
+    this.guideHand = null;
+    /** @type {{turn:number, claim:number}|null} 照劇本打時把你的出牌限時換成劇本的，打完換回來 */
+    this.savedTimers = null;
+    /** @type {{seat:number, seconds:number}|null} 照劇本打時別家想牌的倒數圓盤 */
+    this.botTimer = null;
+    /** 上一個照劇本的動作是什麼時候做的（clock 毫秒） */
+    this.guideWall = 0;
+    /**
+     * 照劇本打時開場與結尾照影片播（有畫面時由瀏覽器端提供：重播劇本的那一段，播完才回傳）。
+     * opening：開打前的抓位、擲骰、配牌；ending：你跟影片打完時的胡牌過場、結算、全開看牌（取代一般的結算面板）。
+     * @type {{opening?: GuideScene, ending?: GuideScene}}
+     */
+    this.guideScenes = {};
     /** @type {Promise<void>|null} */
     this.loopPromise = null;
 
@@ -11794,13 +12060,16 @@ class Session {
 
   /**
    * 重新開一將（可換種子、規則，或用固定牌序重現局面）。
-   * @param {{seed?: string, rules?: Record<string, unknown>, scenario?: {startingDealer?: number|null, wallOrders?: number[][], diceOrders?: number[][], seatWinds?: number[]|null, drawStep?: boolean, names?: string[]|null}}} [options]
+   * guide：照劇本「自己打」（這一將第一局別家照劇本打，你打得跟劇本一樣就一直照劇本走）。
+   * @param {{seed?: string, rules?: Record<string, unknown>, scenario?: {startingDealer?: number|null, wallOrders?: number[][], diceOrders?: number[][], seatWinds?: number[]|null, drawStep?: boolean, names?: string[]|null, resume?: Record<string, unknown>}, guide?: import('../core/script.js').ScriptGuide|null}} [options]
    */
-  async newMatch({ seed, rules, scenario } = {}) {
+  async newMatch({ seed, rules, scenario, guide = null } = {}) {
     await this.stop();
     if (seed !== undefined) this.config.seed = String(seed);
     if (rules !== undefined) this.config.rules = { ...rules };
     this.pendingScenario = scenario ?? null;
+    this.endGuide();
+    this.pendingGuide = guide;
     this.match = null;
     this.matchSerial = 0;
     this.settlement = null;
@@ -12014,6 +12283,7 @@ class Session {
       speedLabel: `${this.speed}×`,
       discardAnimation: null,
       chat: { open: this.chatOpen, bubbles: this.bubbles.map((b) => ({ seat: b.seat, text: b.text })) },
+      ...(this.guide ? { video: videoLook(this.guide.script), turnTimer: this.botTimer ? { ...this.botTimer } : null } : {}),
     };
   }
 
@@ -12079,6 +12349,9 @@ class Session {
           const scenario = this.pendingScenario;
           this.pendingScenario = null;
           this.match = this.createMatch({ seed, rules: this.config.rules, ...(scenario ?? {}) });
+          this.endGuide();
+          if (this.pendingGuide) this.beginGuide(this.pendingGuide);
+          this.pendingGuide = null;
           this.matchClosed = false;
           this.notify('match');
         }
@@ -12113,8 +12386,8 @@ class Session {
   }
 
   /** @private @param {import('./scheduler.js').PaceKind} kind @param {AbortSignal} signal */
-  async pace(kind, signal) {
-    await this.scheduler.pace(kind, this.interrupt.signal);
+  async pace(kind, signal, ms = null) {
+    await this.scheduler.pace(kind, this.interrupt.signal, ms);
     this.check(signal);
   }
 
@@ -12122,10 +12395,16 @@ class Session {
   async playHand(match, signal) {
     let hand = match.hand;
     if (!hand || match.handFinished) {
+      // 照劇本打的那一局打完了：下一局起照常
+      if (this.guide && this.guideHand) this.endGuide();
       hand = match.startHand();
+      if (this.guide) this.guideHand = hand;
       await this.flush(match, signal);
-      await this.pace('deal', signal);
+      // 照劇本打：開場照影片播完才開打，之後的節奏從這裡算
+      if (!this.guide || !(await this.guideScene('opening', signal))) await this.pace('deal', signal);
+      if (this.guide) this.guideWall = this.clock.now();
     }
+    const drawnOf = (/** @type {number} */ seat) => hand.players[seat].drawn;
     while (hand.phase !== 'end') {
       await this.gate.wait(signal);
       this.check(signal);
@@ -12133,14 +12412,20 @@ class Session {
       if (!requests.length) throw new Error(`牌局卡住：階段 ${hand.phase} 沒有待決定的座位`);
       if (requests[0].kind === 'draw') {
         // 劇本模式（drawStep）：打出後先停一下，下一家才摸牌；摸牌不用問電腦或玩家
-        await this.pace('drawTile', signal);
-        hand.submit(requests[0].seat, { type: 'draw' });
+        // 照劇本打時，打出到下一家摸牌照影片的間隔（最多 2 秒）
+        const plannedDraw = this.guidePlan(requests, drawnOf);
+        await this.pace('drawTile', signal, plannedDraw ? this.guideWait(requests[0].seat, 2000) : null);
+        const draw = { type: /** @type {const} */ ('draw') };
+        hand.submit(requests[0].seat, draw);
+        this.guideFollow(requests, [draw]);
         this.auditor?.afterStep(hand);
         await this.flush(match, signal);
         continue;
       }
-      const actions = await Promise.all(requests.map((req) => this.decide(match, req, signal)));
+      const planned = this.guidePlan(requests, drawnOf);
+      const actions = await Promise.all(requests.map((req) => this.decide(match, req, signal, planned?.get(req.seat) ?? null)));
       this.check(signal);
+      this.guideFollow(requests, actions);
       requests.forEach((req, i) => {
         hand.submit(req.seat, actions[i]);
         this.stats.decisions++;
@@ -12160,17 +12445,171 @@ class Session {
     this.auditor?.afterHand(match, result);
     this.record(result);
     this.eventLog.write({ t: 'handEnd', match: this.matchSerial, hand: match.handNumber, seed: match.seed, result: summarize(result) });
+    // 跟影片一樣打完：結尾照影片播（胡牌過場、結算、全開看牌），不再跳一般的結算面板
+    const followed = this.guide?.done === true && this.guideHand === hand;
+    if (followed && (await this.guideScene('ending', signal))) return;
     await this.settle(result, signal);
   }
 
-  /** @private @param {Match} match @param {DecisionRequest} req @param {AbortSignal} signal @returns {Promise<Action>} */
-  async decide(match, req, signal) {
+  /**
+   * 照影片播一段（開場或結尾）；有畫面、有提供這一段時播完才回傳 true，不然 false。停止牌局時不等它播完。
+   * @private @param {'opening'|'ending'} kind @param {AbortSignal} signal
+   */
+  async guideScene(kind, signal) {
+    const scene = this.guideScenes[kind];
+    const guide = this.guide;
+    if (!scene || !guide || this.mode !== 'rendered') return false;
+    /** @type {Promise<void>} */
+    const aborted = new Promise((resolve) => {
+      if (signal.aborted) resolve();
+      else signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+    await Promise.race([scene(guide.script, signal), aborted]);
+    this.check(signal);
+    this.refresh();
+    return true;
+  }
+
+  /**
+   * 照劇本打時開場、結尾照影片播（瀏覽器端提供；沒提供就照一般牌局）。
+   * @param {{opening?: GuideScene, ending?: GuideScene}} scenes
+   */
+  setGuideScenes(scenes) {
+    this.guideScenes = { ...scenes };
+  }
+
+  /**
+   * hint：照劇本打時這一家該怎麼做。電腦座位（與代打中的你）照 hint；你自己打時 hint 只在逾時、改成代打時用。
+   * @private @param {Match} match @param {DecisionRequest} req @param {AbortSignal} signal @param {Action|null} [hint] @returns {Promise<Action>}
+   */
+  async decide(match, req, signal, hint = null) {
     const agent = this.agents[req.seat];
     const manual = agent === this.humanAgent && this.isManual();
-    if (!manual && req.kind === 'turn') await this.pace('think', signal);
+    if (!manual && req.kind === 'turn') {
+      if (this.guide) await this.guideThink(req.seat, signal);
+      else await this.pace('think', signal);
+    }
     this.check(signal);
+    if (hint && !manual) return hint;
     const obs = match.observe(req.seat);
-    return agent.decide(obs, req);
+    return agent === this.humanAgent && this.humanAgent ? this.humanAgent.decide(obs, req, hint) : agent.decide(obs, req);
+  }
+
+  // ------------------------------------------------------------ 照劇本自己打
+
+  /** 劇本每手的秒數（影片第一、二局 5 秒，第三局起 3 秒） @private */
+  guideSeconds() {
+    return Number(/** @type {any} */ (this.guide?.script)?.turnSeconds ?? 5);
+  }
+
+  /** @private @param {import('../core/script.js').ScriptGuide} guide */
+  beginGuide(guide) {
+    this.guide = guide;
+    this.guideHand = null;
+    const seconds = this.guideSeconds();
+    if (this.human && !this.savedTimers) {
+      this.savedTimers = { turn: this.human.turnSeconds, claim: this.human.claimSeconds };
+      this.human.turnSeconds = seconds;
+      this.human.claimSeconds = seconds;
+    }
+    this.notify('guide');
+  }
+
+  /** 收起劇本（打完那一局、重開一將）；你的出牌限時換回來 @private */
+  endGuide() {
+    if (!this.guide && !this.savedTimers) return;
+    this.guide = null;
+    this.guideHand = null;
+    this.botTimer = null;
+    if (this.human && this.savedTimers) {
+      this.human.turnSeconds = this.savedTimers.turn;
+      this.human.claimSeconds = this.savedTimers.claim;
+    }
+    this.savedTimers = null;
+    this.notify('guide');
+  }
+
+  /**
+   * 這一批照劇本該怎麼做（座位 → 動作）；沒有在照劇本打、或已經離開劇本時為 null。
+   * @private @param {DecisionRequest[]} requests @param {(seat: number) => number|null} drawnOf
+   */
+  guidePlan(requests, drawnOf) {
+    const guide = this.guide;
+    if (!guide?.onTrack) return null;
+    const planned = guide.plan(requests, drawnOf);
+    if (!guide.onTrack) this.leftGuide();
+    return planned;
+  }
+
+  /**
+   * 這一批實際做了什麼：還照劇本時對一下，有一家不一樣就離開劇本（之後別家交回電腦）。
+   * @private @param {DecisionRequest[]} requests @param {Action[]} actions
+   */
+  guideFollow(requests, actions) {
+    const guide = this.guide;
+    if (!guide?.onTrack) return;
+    const moves = guide.moves;
+    guide.follow(requests, actions);
+    if (guide.moves !== moves) this.guideWall = this.clock.now();
+    if (!guide.onTrack) this.leftGuide();
+    else if (guide.done) this.notify('guide');
+  }
+
+  /** @private */
+  leftGuide() {
+    this.toast('跟影片打的不一樣了，之後三家改由電腦判斷', 3000);
+    this.notify('guide');
+  }
+
+  /**
+   * 照劇本的這一步離上一個動作還要等多久（1 倍速毫秒）：劇本的間隔扣掉已經過的時間；劇本沒有間隔時為 null。
+   * @private @param {number} seat @param {number} [cap]
+   */
+  guideWait(seat, cap = Infinity) {
+    const gap = this.guide?.gapOf(seat);
+    if (gap == null) return null;
+    return Math.min(cap, Math.max(0, gap * 1000 - this.guideSince()));
+  }
+
+  /** 上一個照劇本的動作到現在過了多久（1 倍速毫秒） @private */
+  guideSince() {
+    return (this.clock.now() - this.guideWall) * (this.speed > 0 ? this.speed : 1);
+  }
+
+  /**
+   * 照劇本打時別家（與代打中的你）想牌：倒數圓盤（你是鬧鐘）從摸牌起每秒少 1，照影片的間隔出手；
+   * 離開劇本後照一般的停頓。
+   * @private @param {number} seat @param {AbortSignal} signal
+   */
+  async guideThink(seat, signal) {
+    const seconds = this.guideSeconds();
+    const wait = this.guideWait(seat, Math.max(0, seconds * 1000 - 250));
+    try {
+      if (wait == null) {
+        this.botTimer = { seat, seconds };
+        this.refresh();
+        await this.pace('think', signal);
+        return;
+      }
+      const since = this.guideSince();
+      for (let done = 0; ; ) {
+        this.botTimer = { seat, seconds: Math.max(1, seconds - Math.floor((since + done) / 1000)) };
+        this.refresh();
+        if (done >= wait) break;
+        const slice = Math.min(1000 - ((since + done) % 1000), wait - done);
+        await this.pace('think', signal, slice);
+        done += slice;
+      }
+    } finally {
+      if (this.botTimer?.seat === seat) this.botTimer = null;
+    }
+  }
+
+  /** 照劇本打的狀態（工具列顯示用）；沒有在照劇本打時為 null */
+  guideState() {
+    const guide = this.guide;
+    if (!guide) return null;
+    return { id: /** @type {any} */ (guide.script).id, title: String(/** @type {any} */ (guide.script).title ?? ''), onTrack: guide.onTrack, done: guide.done, left: guide.left ? { ...guide.left } : null };
   }
 
   /** @private @param {Match} match @param {AbortSignal} signal */
@@ -12287,6 +12726,15 @@ class Session {
     this.continueWaiter = null;
     this.check(signal);
   }
+}
+
+/**
+ * 照劇本打時畫面照影片顯示的資料（場次、四家的名字與幣分戰、所在地、獎勵）：跟重播的 ui.replay 同樣的欄位，
+ * 但不帶重播專用的時間軸（開場、換局前讀數），一般牌局的流程（結算面板點了進下一局）照常。
+ * @param {any} script
+ */
+function videoLook(script) {
+  return { id: String(script.id), room: script.room ?? null, players: script.players ?? [], reward: Number(script.reward ?? 0) };
 }
 
 /** 紀錄用的結果摘要（不含四家亮牌） @param {HandResult} result */
@@ -16004,6 +16452,13 @@ const { redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } = _
 const fmt = (/** @type {number} */ n) => Math.round(n).toLocaleString('en-US');
 const signed = (/** @type {number} */ n) => (n > 0 ? '+' : n < 0 ? '-' : '') + fmt(Math.abs(n));
 const totalRemaining = (/** @type {{waits:Array<{remaining:number}>}} */ c) => c.waits.reduce((s, w) => s + w.remaining, 0);
+/**
+ * 照影片的樣子：重播（ui.replay），或照劇本自己打（ui.video）。場次、四家資料、所在地、聽牌圓章照影片，
+ * 沒有沙盒的名牌、頭像光暈、牌河的聽字與吃碰三角。開場動畫、換局前讀數等時間軸只有重播才有。
+ * @param {import('../core/contracts.js').UiState} ui
+ * @returns {{id:string, room?:string|null, players?:Array<Record<string, unknown>>, reward?:number}|null}
+ */
+const videoLookOf = (ui) => ui.replay ?? ui.video ?? null;
 
 /** 補聽、補槓能按時的橘色 */
 const B_ORANGE = Object.freeze(['#ffb36a', '#f55100']);
@@ -16382,7 +16837,7 @@ class SceneBuilder {
 
   topBar() {
     const T = L.TOP_BAR;
-    const replay = Boolean(this.ui.replay);
+    const replay = Boolean(videoLookOf(this.ui));
     const red = (/** @type {{x:number,y:number,w:number,h:number}} */ r, /** @type {boolean} */ on) => ({
       type: 'roundRect', x: r.x, y: r.y, w: r.w, h: r.h, r: 7,
       fill: { kind: 'linear', x0: 0, y0: r.y, x1: 0, y1: r.y + r.h, stops: on ? [[0, '#ffe08a'], [1, '#f08c00']] : [[0, '#ff7a4d'], [0.5, '#f0391c'], [1, '#c81e12']] },
@@ -16416,7 +16871,7 @@ class SceneBuilder {
     }
     // 場次
     // 重播顯示劇本的場次編號（14 字，與影片那一行一樣寬），沒有就用劇本 id；字級 26（影片「場」字 23 px 高）
-    const info = /** @type {{id:string, room?:string|null}} */ (this.ui.replay ?? { id: '' });
+    const info = /** @type {{id:string, room?:string|null}} */ (videoLookOf(this.ui) ?? { id: '' });
     const id = replay ? String(info.room ?? info.id) : String(this.obs.match.seed ?? '');
     this.text(L.WIDTH / 2, T.titleY, `場次 ${id.length > 20 ? `${id.slice(0, 20)}…` : id}`, {
       size: 26, align: 'center', color: '#ffffff', stroke: 'rgba(40,30,60,0.75)', strokeWidth: 4,
@@ -16488,7 +16943,7 @@ class SceneBuilder {
     this.text(24, cy, `${roundLabel(previousRound ?? match)}${fmt(match.base)}底${fmt(match.perTai)}台`, { size: 24.5, color: '#ececec' });
     const seat = me?.seat ?? 0;
     const previous = previousRound?.players?.[seat] ?? null;
-    const profile = /** @type {{coins?:number, score?:number, rating?:number}|undefined} */ (this.ui.replay?.players?.[seat]);
+    const profile = /** @type {{coins?:number, score?:number, rating?:number}|undefined} */ (videoLookOf(this.ui)?.players?.[seat]);
     const net = stale ? 0 : match.netScores?.[seat] ?? 0;
     const score = stale ? 0 : match.scores[seat] ?? 0;
     const coins = previous ? previous.coins : profile ? (profile.coins ?? 0) + net : match.startingChips + score;
@@ -16544,7 +16999,7 @@ class SceneBuilder {
       this.push({
         type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: a.cx, cy: a.cy, r: a.r, mood,
         // 輪到誰的光暈：一般牌局只有你的倒數，別家靠這個看；重播照影片，輪到誰看牌河前的倒數圓盤，頭像不發光
-        active: !this.ui.replay && this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
+        active: !videoLookOf(this.ui) && this.active === seat.seat, facing: position === L.POSITION.LEFT ? 1 : position === L.POSITION.RIGHT ? -1 : 0,
         x: a.cx - a.r, y: a.cy - a.r, w: a.r * 2, h: a.r * 2,
         gt: { type: 'avatar', label: look.avatar, area: 'avatar', seat: seat.seat, index: position },
       });
@@ -16581,10 +17036,11 @@ class SceneBuilder {
       const look = SEAT_LOOKS[seat.seat] ?? SEAT_LOOKS[0];
       const active = this.active === seat.seat;
       // 所在地（右邊那家 978..1073 × 330..355；上方那家在剩餘張數下 745..840 × 56..81）；重播照劇本玩家的所在地，沒寫就不顯示
-      const where = this.ui.replay ? String(/** @type {Record<string, unknown>|undefined} */ (this.ui.replay.players?.[seat.seat])?.region ?? '') : look.location;
+      const video = videoLookOf(this.ui);
+      const where = video ? String(/** @type {Record<string, unknown>|undefined} */ (video.players?.[seat.seat])?.region ?? '') : look.location;
       if (where) this.pin(spot.location, where, true, seat.seat);
-      // 名牌（本沙盒加的；參考影片打牌時沒有名牌，重播時不畫）
-      if (this.ui.replay) continue;
+      // 名牌（本沙盒加的；參考影片打牌時沒有名牌，照影片的樣子時不畫）
+      if (video) continue;
       const p = spot.plate;
       this.push({
         type: 'roundRect', x: p.x, y: p.y, w: p.w, h: p.h, r: 12,
@@ -16729,7 +17185,7 @@ class SceneBuilder {
       const tint = same != null && kindOf(d.tile) === same ? THEME.tile.sameKind : undefined;
       this.tile({ x: spot.x, y: spot.y, w: g.w, h: g.h }, d.tile, 'flat', { edge: g.edge, area: 'river', seat, index: i, tint });
       // 宣告聽牌打出的那張標一個小「聽」；重播照影片不標（影片的聽牌標在人物旁的圓章）
-      if (d.readyDeclared && !this.ui.replay) {
+      if (d.readyDeclared && !videoLookOf(this.ui)) {
         marks.push({ type: 'circle', cx: spot.x + g.w - 5, cy: spot.y + 5, r: 8, fill: THEME.accent.amber, stroke: '#3b2300', lineWidth: 1, forTileId: d.tile });
         marks.push({ type: 'text', x: spot.x + g.w - 5, y: spot.y + 5.5, text: '聽', size: 10, color: '#2a1600', align: 'center', baseline: 'middle', weight: 'bold', family: 'ui', forTileId: d.tile });
       }
@@ -17112,7 +17568,7 @@ class SceneBuilder {
       this.tile(r, meld.tiles[3] ?? null, 'flat', { edge: M.raisedEdge, glyph: M.raisedGlyph, area: 'meld', seat: seat.seat, index: k * 4 + 3 });
     }
     // 吃碰來的那張標一個小三角指向出牌那家；重播照影片不標
-    if (meld.claimedTile != null && meld.fromSeat != null && !this.ui.replay) {
+    if (meld.claimedTile != null && meld.fromSeat != null && !videoLookOf(this.ui)) {
       const at = meld.tiles.indexOf(meld.claimedTile);
       const r = rects[at];
       if (r) {
@@ -17760,10 +18216,10 @@ class SceneBuilder {
     if (last) last.gt = { type: 'callout', label: '補花', area: 'callout', seat: c.seat, index: 0 };
   }
 
-  /** 聽牌之後人物旁的青綠色「聽」圓章（重播才有） */
+  /** 聽牌之後人物旁的青綠色「聽」圓章（照影片的樣子才有：重播、照劇本自己打） */
   readyBadges() {
     // 自摸後手牌換成整排時，聽牌標記跟著收起（影片 98.6 秒）
-    if (!this.ui.replay || winRowActive(this.ui)) return;
+    if (!videoLookOf(this.ui) || winRowActive(this.ui)) return;
     const B = L.READY_BADGE;
     for (const position of [L.POSITION.BOTTOM, L.POSITION.RIGHT, L.POSITION.TOP, L.POSITION.LEFT]) {
       const seat = this.seatAt(position);
@@ -19674,9 +20130,10 @@ function rowSlots(set, g) {
   return out;
 }
 
-/** 誰的資料：重播用劇本的玩家，一般牌局用名字與籌碼 @param {Builder} b @param {number} seat */
+/** 誰的資料：重播與照劇本自己打用劇本的玩家，一般牌局用名字與籌碼 @param {Builder} b @param {number} seat */
 function profileOf(b, seat) {
-  const p = /** @type {Record<string, any>|undefined} */ (b.ui.replay?.players?.[seat]);
+  // 照劇本自己打（ui.video）也用劇本的玩家：幣是這一局開打前的，結算加上輸贏
+  const p = /** @type {Record<string, any>|undefined} */ ((b.ui.replay ?? b.ui.video)?.players?.[seat]);
   const match = b.obs.match;
   if (p) return { name: String(p.name), title: String(p.title ?? ''), level: Number(p.level ?? 1), coins: Number(p.coins ?? 0), rating: Number(p.rating ?? 0), live: false };
   // 一般牌局：結算時這一局已經記進累計
@@ -20786,7 +21243,7 @@ function redSettlement(b, result, countdown, options = {}) {
   b.text(918, 522, '牌局獎勵', { size: 21, weight: 'bold', color: '#ffd84a' });
   b.push({ type: 'circle', cx: 1048, cy: 522, r: 13, fill: '#ffffff' });
   b.text(1048, 523, '?', { size: 19, weight: 'bold', align: 'center', color: '#5a0a0a' });
-  const reward = Number(b.ui.replay?.reward ?? 0);
+  const reward = Number((b.ui.replay ?? b.ui.video)?.reward ?? 0);
   if (reward > 0) {
     b.push({ type: 'polygon', points: [[926, 557], [954, 550], [965, 590], [937, 597]], fill: { kind: 'linear', x0: 926, y0: 550, x1: 965, y1: 597, stops: [[0, '#f0b8ff'], [1, '#9a44cc']] }, stroke: '#ffffff', lineWidth: 1.5, gt: { type: 'reward', label: String(reward), area: 'settlement', seat: null, index: 0 } });
     b.text(973, 572, `x${reward}`, { size: 21, weight: 'bold', color: '#ffffff' });

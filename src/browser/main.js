@@ -6,6 +6,7 @@
 import { replayCues, replayMusic } from '../audio/cues.js';
 import { LiveSound, ReplaySound } from '../audio/director.js';
 import { AudioEngine, DEFAULT_SOUND_SETTINGS } from '../audio/engine.js';
+import { ScriptGuide, scriptMatchOptions, scriptSteps } from '../core/script.js';
 import { SCRIPTS, scriptById } from '../core/scripts/index.js';
 import { buildWall } from '../core/wall.js';
 import { Container } from '../di/container.js';
@@ -86,7 +87,10 @@ function download(name, data, type) {
 
 const settings = loadSettings();
 const stage = $('stage');
-/** 劇本重播中（null = 一般牌局） @type {{id: string, player: ReplayPlayer, view: CanvasView, sound: ReplaySound}|null} */
+/**
+ * 劇本重播中（null = 一般牌局）。scene：照劇本自己打時照影片播的開場或結尾（播完回到牌局，牌局迴圈一直在跑）。
+ * @type {{id: string, player: ReplayPlayer, view: CanvasView, sound: ReplaySound, scene: {done: () => void}|null}|null}
+ */
 let replay = null;
 /** 疊圖（選的參考圖） @type {string|null} */
 let overlayUrl = null;
@@ -244,6 +248,7 @@ for (const key of /** @type {const} */ (['music', 'sfx', 'voice'])) {
 soundVolume.addEventListener('input', () => setSound({ volume: Number(soundVolume.value) / 100 }));
 $('new-match').addEventListener('click', () => {
   if (replay) stopReplay({ resume: false });
+  lastPlay = null;
   const seed = seedInput.value.trim() || randomSeed();
   seedInput.value = seed;
   settings.seed = seed;
@@ -419,6 +424,15 @@ async function startReplay(id, { at = null, play = true, rate = 1 } = {}) {
   if (replay) stopReplay({ resume: false });
   await session.stop();
   if (session.mode !== 'rendered') session.setMode('rendered');
+  return openReplay(model, { at, play, rate }).player;
+}
+
+/**
+ * 開一個重播畫布蓋在一般牌局的畫布上（一般牌局的畫布藏起來、聲音先停），不動牌局迴圈。
+ * @param {ReplayModel} model @param {{at?: number|null, play?: boolean, rate?: number}} options
+ */
+function openReplay(model, { at = null, play = true, rate = 1 }) {
+  const id = model.script.id;
   const live = canvasView();
   if (live) live.canvas.style.visibility = 'hidden';
   const view = new CanvasView({ container: stage, fixedScale: settings.oneToOne ? 1 : null, animate: false });
@@ -427,7 +441,8 @@ async function startReplay(id, { at = null, play = true, rate = 1 } = {}) {
   player.setRate(rate);
   liveSound.suspend();
   const sound = new ReplaySound({ output: audio, cues: replayCues(model), music: replayMusic(model) });
-  replay = { id, player, view, sound };
+  const opened = { id, player, view, sound, scene: null };
+  replay = opened;
   player.onChange((p) => {
     syncReplay();
     sound.update(p);
@@ -435,7 +450,7 @@ async function startReplay(id, { at = null, play = true, rate = 1 } = {}) {
   player.seek(at ?? model.start);
   if (play) player.play();
   syncReplay();
-  return player;
+  return opened;
 }
 
 /** @param {{resume?: boolean}} [options] resume：接著打原本的牌局 */
@@ -444,16 +459,98 @@ function stopReplay({ resume = true } = {}) {
   replay.player.dispose();
   replay.sound.dispose();
   replay.view.dispose();
+  const scene = replay.scene;
   replay = null;
   liveSound.resume();
   const live = canvasView();
   if (live) live.canvas.style.visibility = '';
   syncReplay();
+  // 照劇本打的開場、結尾播完（或按了結束）：牌局迴圈還在等，交回給它
+  if (scene) {
+    scene.done();
+    session.refresh();
+    return;
+  }
   if (resume) {
     void session.start().catch((error) => console.error(error));
     session.refresh();
   }
 }
+
+// ------------------------------------------------------------ 照影片自己打
+
+const playSelect = /** @type {HTMLSelectElement} */ ($('play-script'));
+const playState = $('play-state');
+for (const script of Object.values(SCRIPTS)) {
+  const option = document.createElement('option');
+  option.value = script.id;
+  option.textContent = script.title;
+  playSelect.append(option);
+}
+
+/**
+ * 照劇本自己打：用劇本同一副牌、同樣的骰子與門風開一將，第一局別家照劇本打，你坐下方自己打。
+ * 你每一步跟劇本一樣就一直照劇本走；不一樣之後三家改由電腦判斷（見 core/script.js 的 ScriptGuide）。
+ * @param {string} id
+ */
+function startPlay(id) {
+  const script = scriptById(id);
+  lastPlay = null;
+  if (replay) stopReplay({ resume: false });
+  if (session.mode !== 'rendered') session.setMode('rendered');
+  playSelect.value = id;
+  seedInput.value = script.id;
+  void session.newMatch({ seed: script.id, rules: { ...script.rules }, scenario: scriptMatchOptions(script), guide: new ScriptGuide(script) })
+    .catch((error) => console.error(error));
+}
+
+/** 上一局照劇本打的狀態（那一局打完、收起劇本後還顯示，直到下一次開打或新的一將） @type {ReturnType<Session['guideState']>} */
+let lastPlay = null;
+
+/** 工具列上照劇本打的狀態 */
+function renderPlayState() {
+  const now = session.guideState();
+  if (now) lastPlay = now;
+  const g = now ?? lastPlay;
+  if (!g) {
+    playState.textContent = '--';
+    playState.title = '';
+    return;
+  }
+  const prefix = now ? '' : '上一局';
+  if (g.done) playState.textContent = `${prefix}跟影片一樣打完了`;
+  else if (g.onTrack) playState.textContent = now ? '照影片中' : '--';
+  else {
+    const at = g.left?.t != null ? `（影片 ${clockText(g.left.t)}）` : '';
+    playState.textContent = now ? `已離開影片${at}` : `上一局離開了影片${at}`;
+  }
+  playState.title = g.left?.reason ?? '';
+}
+$('play-start').addEventListener('click', () => startPlay(playSelect.value));
+
+/**
+ * 照劇本打時照影片播一段，播完回到牌局：開場是劇本開頭到開打（抓位、擲骰、配牌），
+ * 結尾是最後一步（胡牌）到劇本結束（胡牌過場、結算、全開看牌）。速度跟著牌局。
+ * @param {'opening'|'ending'} kind
+ * @returns {import('../runtime/session.js').GuideScene}
+ */
+function guideScene(kind) {
+  return (script, signal) => new Promise((resolve) => {
+    if (replay) stopReplay({ resume: false });
+    const model = new ReplayModel(script);
+    const s = /** @type {any} */ (script);
+    const last = scriptSteps(script).filter((step) => step.verb !== 'cancel').at(-1);
+    const from = kind === 'opening' ? model.start : (last?.t ?? model.end);
+    const to = kind === 'opening' ? Number(s.playAt ?? script.dealAt) : model.end;
+    const opened = openReplay(model, { at: from, play: true, rate: session.status().speed });
+    opened.scene = { done: resolve };
+    const close = () => setTimeout(() => { if (replay === opened) stopReplay(); }, 0);
+    opened.player.onChange((p) => { if (p.time >= to - 1e-3) close(); });
+    signal.addEventListener('abort', () => { if (replay === opened) stopReplay({ resume: false }); }, { once: true });
+  });
+}
+session.setGuideScenes({ opening: guideScene('opening'), ending: guideScene('ending') });
+setInterval(renderPlayState, 250);
 
 replaySelect.addEventListener('change', () => {
   if (replaySelect.value) void startReplay(replaySelect.value);
@@ -537,6 +634,13 @@ const api = {
   setAutoPlay: (on) => session.setAutoPlay(on),
   /** 目前畫面的 PNG（Blob） */
   captureFrame: () => (replay?.view ?? canvasView())?.captureFrame() ?? null,
+  /**
+   * 照劇本自己打（例如 sandbox.playScript('video-hand1')）：同一副牌，別家照影片打，你坐下方自己打。
+   * @param {string} id
+   */
+  playScript: (id) => startPlay(id),
+  /** 照劇本打的狀態：還照著影片嗎、在哪一步離開；沒有在照劇本打時為 null */
+  guideState: () => session.guideState(),
   /** 可以重播的劇本 */
   scripts: () => Object.values(SCRIPTS).map((s) => ({ id: s.id, title: s.title, start: s.source?.start ?? s.dealAt, end: s.source?.end ?? null })),
   /**

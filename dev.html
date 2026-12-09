@@ -131,6 +131,13 @@
       <button type="button" id="replay-exit" disabled>結束</button>
     </div>
 
+    <div class="group" role="group" aria-label="照影片自己打" title="用劇本同一副牌開一局，你坐下方自己打：別家照影片打，你打得跟影片一樣就一直照影片走；不一樣之後三家改由電腦判斷。逾時、代打照影片那一步">
+      <span class="label">自己打</span>
+      <select id="play-script" aria-label="自己打哪一局"></select>
+      <button type="button" id="play-start">開打</button>
+      <span class="label" id="play-state">--</span>
+    </div>
+
     <div class="group" title="載入參考截圖疊在畫布上，比對位置與比例（圖片只在本機瀏覽器使用，不會上傳）">
       <span class="label">疊圖</span>
       <input type="file" id="overlay-file" accept="image/*" hidden>

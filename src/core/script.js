@@ -18,7 +18,7 @@
  * 這裡只有純函式與資料，不等時間；照時間走由 runtime 的重播負責。
  */
 import { buildWall } from './wall.js';
-import { kindFromLabel, kindOf, parseKinds } from './tiles.js';
+import { kindFromLabel, kindOf, nameOf, parseKinds } from './tiles.js';
 
 /** @typedef {import('./contracts.js').Action} Action */
 /** @typedef {import('./contracts.js').DecisionRequest} DecisionRequest */
@@ -330,6 +330,121 @@ export class ScriptCursor {
     if (claims.length) this.position = claims[claims.length - 1].index + 1;
     return out;
   }
+}
+
+/**
+ * 兩個動作在牌局上是否等價：打牌只比牌種與是否宣告聽牌（同種牌打哪一張都一樣），吃比順子，槓比牌種。
+ * @param {Action} a @param {Action} b
+ */
+export function sameMove(a, b) {
+  if (a.type !== b.type) return false;
+  const other = /** @type {any} */ (b);
+  switch (a.type) {
+    case 'discard': return kindOf(a.tile) === kindOf(other.tile) && !!a.ready === !!other.ready;
+    case 'chow': return a.base === other.base;
+    case 'concealedKong':
+    case 'addedKong': return a.kind === other.kind;
+    default: return true;
+  }
+}
+
+/**
+ * 照劇本「自己打」：用劇本同一副牌牆開局，別家照劇本打；你每一步跟劇本一樣（sameMove）就繼續照劇本，
+ * 一不一樣就離開劇本，之後別家交回電腦自己判斷（牌牆不變，摸到的牌還是同一副的順序）。
+ * 這裡只決定「照劇本該怎麼做」與「有沒有跟上」，不等時間；誰照劇本、誰自己決定由執行環境（Session）處理。
+ */
+export class ScriptGuide {
+  /** @param {HandScript} script */
+  constructor(script) {
+    this.script = script;
+    this.cursor = new ScriptCursor(script);
+    /** 還照著劇本走 */
+    this.onTrack = true;
+    /** @type {{t:number|null, seat:number|null, expected:string|null, reason:string}|null} 離開劇本的那一步 */
+    this.left = null;
+    /** @private @type {Map<number, {action: Action, step: ScriptStep|null}>|null} 這一批照劇本的動作 */
+    this.planned = null;
+    /** @private 這一批照劇本之前劇本走到哪（這一批沒做完就停下、再問一次時從這裡重來） */
+    this.plannedFrom = 0;
+    /** 上一個真的動作（摸、打、吃碰槓胡；不算放棄）在劇本裡的時間；開打前是開場播完、輪到莊家的時間 @type {number|null} */
+    this.lastAt = /** @type {any} */ (script).playAt ?? script.dealAt ?? null;
+    /** 走過幾個真的動作（執行環境靠它知道 lastAt 什麼時候更新） */
+    this.moves = 0;
+  }
+
+  /**
+   * 這一批照劇本的那一家，劇本裡離上一個動作隔幾秒（別家想牌、下一家摸牌照影片的節奏）；
+   * 劇本沒寫這一家的動作（放棄）或還沒有上一個動作時為 null。
+   * @param {number} seat
+   */
+  gapOf(seat) {
+    const step = this.planned?.get(seat)?.step;
+    if (!this.onTrack || !step || this.lastAt == null) return null;
+    return Math.max(0, step.t - this.lastAt);
+  }
+
+  /** 劇本是否已經照著走完 */
+  get done() {
+    return this.onTrack && this.cursor.done;
+  }
+
+  /**
+   * 這一批請求照劇本該怎麼做（座位 → 動作）；已經離開劇本、或劇本跟牌局對不上時回傳 null（並離開劇本）。
+   * @param {DecisionRequest[]} requests
+   * @param {(seat: number) => number|null} [drawnOf]  各家剛摸的牌（同種牌優先打這張）
+   * @returns {Map<number, Action>|null}
+   */
+  plan(requests, drawnOf = () => null) {
+    // 上一批還沒做（牌局中途停下、接著打）：同一批請求再問一次，劇本退回那一批之前
+    if (this.planned) this.cursor.position = this.plannedFrom;
+    this.planned = null;
+    if (!this.onTrack || !requests.length) return null;
+    this.plannedFrom = this.cursor.position;
+    try {
+      const resolved = this.cursor.resolve(requests, drawnOf);
+      this.planned = new Map(resolved.map((r) => [r.seat, { action: r.action, step: r.step }]));
+    } catch (error) {
+      this.leave(null, null, error instanceof Error ? error.message : String(error));
+      return null;
+    }
+    return new Map([...this.planned].map(([seat, p]) => [seat, p.action]));
+  }
+
+  /**
+   * 這一批實際做了什麼：有一家跟劇本不一樣就離開劇本。
+   * @param {DecisionRequest[]} requests @param {Action[]} actions
+   */
+  follow(requests, actions) {
+    const planned = this.planned;
+    this.planned = null;
+    if (!this.onTrack || !planned) return;
+    requests.forEach((req, i) => {
+      const p = planned.get(req.seat);
+      if (!this.onTrack || !p || sameMove(p.action, actions[i])) return;
+      this.leave(p.step, req.seat, `座位${req.seat} 做的是 ${describe(actions[i])}，劇本是 ${describe(p.action)}`);
+    });
+    if (!this.onTrack) return;
+    const times = [...planned.values()].filter((p) => p.step && p.action.type !== 'pass').map((p) => /** @type {ScriptStep} */ (p.step).t);
+    if (times.length) {
+      this.lastAt = Math.max(...times);
+      this.moves++;
+    }
+  }
+
+  /** @private @param {ScriptStep|null} step @param {number|null} seat @param {string} reason */
+  leave(step, seat, reason) {
+    this.onTrack = false;
+    this.left = { t: step?.t ?? null, seat: seat ?? step?.seat ?? null, expected: step ? `${step.verb} ${step.arg ?? ''}`.trim() : null, reason };
+  }
+}
+
+/** @param {Action} a */
+function describe(a) {
+  const x = /** @type {any} */ (a);
+  if (a.type === 'discard') return `打 ${x.tile != null ? nameOf(kindOf(x.tile)) : '?'}${x.ready ? '（聽）' : ''}`;
+  if (a.type === 'chow') return `吃 ${nameOf(x.base)}`;
+  if (a.type === 'concealedKong' || a.type === 'addedKong') return `${a.type} ${nameOf(x.kind)}`;
+  return a.type;
 }
 
 /**

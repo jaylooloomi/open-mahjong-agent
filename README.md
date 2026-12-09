@@ -58,6 +58,19 @@ npm run sim -- --matches 20 --rounds 1 --audit
 
 快捷鍵：<kbd>H</kbd> 切換有／無畫面、<kbd>P</kbd> 暫停、<kbd>.</kbd> 暫停時前進一步。
 
+### 照影片自己打
+
+工具列「自己打」選一局劇本（例如「影片第一局」）按「開打」，用影片那一局同一副牌、同樣的骰子、門風與四家資料開一將，你坐下方自己打：
+
+- 開場照影片播抓位、擲骰、配牌，播完才輪到莊家出牌。
+- 別家照影片打，想牌的秒數也照影片（倒數圓盤從摸牌起每秒少 1）；你的出牌與吃碰限時照影片（第一、二局 5 秒，第三局起 3 秒）。
+- 你每一步跟影片一樣（同種牌打哪一張都算），就一直照影片走；逾時或按代打時照影片那一步。
+- 打得不一樣（換打別張、該碰沒碰、聽牌沒宣告……）就離開影片：跳出提示，工具列顯示在影片幾秒離開與原因，之後三家改由電腦判斷（牌牆不變）。
+- 跟影片一樣打完時，結尾照影片播胡牌過場、結算與全開看牌，接著進下一局（之後照一般牌局打）。
+- 畫面照影片的樣子：場次、四家的名字與幣分戰、所在地、聽牌圓章；沒有沙盒的名牌與頭像光暈。
+
+主控台可用 `sandbox.playScript('video-hand1')` 開打、`sandbox.guideState()` 看還照著影片嗎。
+
 ## 兩種模式
 
 | | 有畫面（rendered） | 無畫面（headless） |
@@ -161,6 +174,7 @@ await c.resolve(TOKENS.session).start();
 | `setMode('rendered' \| 'headless')` | 切換模式 |
 | `act(action)` | 以程式送出你的動作，例如 `{type:'discard', tile: 37}`、`{type:'pass'}` |
 | `newMatch({seed, rounds, scenario})` | 重開一將；`scenario` 可固定第一局的莊家、配牌與摸牌順序（見下方） |
+| `playScript(id)` `guideState()` | 照影片自己打（見上方「照影片自己打」）與它的狀態：`{onTrack, done, left}` |
 | `pause()` `resume()` `step()` `setSpeed(x)` `setAutoPlay(bool)` | 控制節奏 |
 | `captureFrame()` | 目前畫面 PNG（Blob） |
 | `getLog()` | NDJSON 事件紀錄 |
