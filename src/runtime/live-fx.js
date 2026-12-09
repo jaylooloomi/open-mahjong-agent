@@ -9,6 +9,7 @@
  *   - 別家的出牌倒數圓盤（從摸牌或吃碰那一刻起算）與每秒收放的箭頭
  *   - 你的提示列（吃碰槓聽胡）從右邊滑進來
  *   - 聽牌之後你摸到的牌由一隻手拿著（摸到胡牌帶金光）
+ *   - 你選起要打的牌：照影片把那張拿起到原位上方，手牌留空位、兩邊讓開
  *   - 你打出之後手牌合攏、摸到的那張從另放的位置滑進去；你吃碰（明槓）之後手牌逐格滑到新的位置
  * 時間常數全部沿用 REPLAY_TIMING，畫法在 view/scene.js（跟重播同一套）。
  */
@@ -58,6 +59,8 @@ export class LiveEffects {
     this.viewer = 0;
     /** @type {{at:number, prevMain:number[], prevExtra:number|null, prevMelds:number}|null} 你吃碰之後手牌滑動 */
     this.meldIn = null;
+    /** @type {{tile:number, at:number}|null} 你選起（拿起）要打的牌 */
+    this.lift = null;
   }
 
   /** 新的一局：全部清掉 */
@@ -70,6 +73,7 @@ export class LiveEffects {
     this.mine = null;
     this.closing = null;
     this.meldIn = null;
+    this.lift = null;
   }
 
   /**
@@ -176,6 +180,16 @@ export class LiveEffects {
         };
       } else this.closing = null;
     }
+    // 你選起要打的牌：拿起到原位上方，手牌留空位、兩邊 0.1 秒內讓開（影片拖牌的前半段）
+    const picked = ui.selectedTile;
+    if (playing && picked != null && req && req.seat === viewer && req.kind === 'turn') {
+      if (this.lift?.tile !== picked) this.lift = { tile: picked, at: t };
+      ui.handMotion = { lifted: picked, spread: Math.min(1, Math.max(0, (t - this.lift.at) / T.gapSpread)) };
+      ui.drag = { tile: picked, move: 0, to: [0, 0] };
+    } else {
+      this.lift = null;
+    }
+
     // 你吃碰（明槓）之後手牌逐格滑到新的位置（影片量的進度表，見 REPLAY_TIMING.claimSlide）
     const slideIn = this.meldIn;
     if (slideIn && playing) {
@@ -215,7 +229,8 @@ export class LiveEffects {
    */
   moving(t) {
     if (this.turn) return true; // 別家倒數的箭頭每秒收放
-    if (this.closing || this.meldIn) return true; // 手牌合攏、吃碰後滑動
+    if (this.closing || this.meldIn) return true;
+    if (this.lift && t - this.lift.at < REPLAY_TIMING.gapSpread + 0.05) return true; // 手牌讓開 // 手牌合攏、吃碰後滑動
     if (this.prompt && t - this.prompt.at < REPLAY_TIMING.bandInTurn + 0.05) return true; // 提示列滑進來
     if (this.pop && (t < this.pop.endAt || !this.pop.claimed)) return true; // 放大圈、指標上下跳
     const T = REPLAY_TIMING;
