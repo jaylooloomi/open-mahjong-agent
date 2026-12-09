@@ -145,6 +145,8 @@ const CUT_IN_ROW = Object.freeze({
 export function winRowActive(ui) {
   const w = ui.winSequence;
   if (!w) return false;
+  // 別家自摸、還沒攤牌：你的手牌照常立著
+  if (ui.winHandsCovered) return false;
   if (w.stage === 'winGrab') return false;
   if (w.stage === 'winText') return (w.stageAge ?? 0) >= ROW_SWITCH;
   return true;
@@ -1142,8 +1144,9 @@ export function redSettlement(b, result, countdown, options = {}) {
       const won = result.winner === seat && !p.live;
       const k = (sa - 0.0414) * 59.711;
       const gain = won ? Math.min(30, Math.max(0, Math.round(0.766 * k + 0.0065 * k * k))) : 0;
-      // 你放槍：面板出現後第 2、7、10…30 格各減 1（RATING_LOSS_STEPS）
-      const gave = result.loser === seat && !p.live;
+      // 你有付錢（放槍，或別家自摸）：面板出現後第 2、7、10…30 格各減 1（RATING_LOSS_STEPS；
+      // 影片第八、九局別家自摸時也一樣 -9，第九局第 56377–56407 格逐格讀）
+      const gave = result.winner !== seat && (result.loser === seat || (result.deltas?.[seat] ?? 0) < 0) && !p.live;
       const frame = Math.round(sa * 59.711 - 0.56);
       const loss = gave ? RATING_LOSS_STEPS.filter((step) => frame >= step).length : 0;
       ringIcon(b, x + 12, 513, '戰');

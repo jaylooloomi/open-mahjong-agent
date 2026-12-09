@@ -21,11 +21,12 @@ export class Match {
    * @param {number[][]} [options.wallOrders]  指定這個 Match 開的前幾局的牌牆順序（固定牌序重現局面用，見 wall.js；從中途開始時第 0 個就是接著打的那一局）
    * @param {number[][]} [options.diceOrders]  指定這個 Match 開的前幾局開門的骰子
    * @param {number[]|null} [options.seatWinds]  固定門風（抓位決定，整將不變）；省略時莊家為東
+   * @param {number[]|null} [options.bankrolls]  四家開將時的幣；給了的話每局輸家最多付到 0（加上這一將的累計）
    * @param {boolean} [options.drawStep]  打牌後先停在「等摸牌」，由執行環境決定何時摸
    * @param {{roundWind?: number, roundHand?: number, dealerStreak?: number, handsPlayed?: number, scores?: number[], netScores?: number[]}} [options.resume]
    *   從一將的中途開始（重播影片的第二局起）：圈風、局序、連莊數、已經打完幾局、到目前為止的輸贏；莊家用 startingDealer
    */
-  constructor({ rules = createRules(), seed = 'sandbox', names = [...DEFAULT_NAMES], startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false, resume = undefined } = {}) {
+  constructor({ rules = createRules(), seed = 'sandbox', names = [...DEFAULT_NAMES], startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false, resume = undefined, bankrolls = null } = {}) {
     this.rules = rules;
     this.seed = String(seed);
     this.names = names.slice(0, 4);
@@ -37,6 +38,7 @@ export class Match {
     this.diceOrders = diceOrders.map((dice) => dice.slice());
     this.seatWinds = seatWinds ? seatWinds.slice() : null;
     this.drawStep = !!drawStep;
+    this.bankrolls = bankrolls ? bankrolls.slice(0, 4) : null;
     this.dealer = this.initialDealer;
     this.dealerStreak = resume?.dealerStreak ?? 0;
     this.roundWind = resume?.roundWind ?? 0;
@@ -78,6 +80,7 @@ export class Match {
       dice: options.dice ?? this.diceOrders[scripted] ?? null,
       seatWinds: this.seatWinds,
       drawStep: this.drawStep,
+      bankrolls: this.bankrolls ? this.bankrolls.map((b, s) => b + this.netScores[s]) : null,
     });
     this.hand.start();
     return this.hand;
