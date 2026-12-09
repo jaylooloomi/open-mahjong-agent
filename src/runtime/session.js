@@ -11,7 +11,7 @@
 import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
 import { LiveEffects } from './live-fx.js';
-import { WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
+import { INTRO_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
 import { Gate, sleep } from './scheduler.js';
 
 /** 別家吃碰槓聽時在頭像旁冒出的喊聲 */
@@ -210,6 +210,8 @@ export class Session {
     this.winFx = null;
     /** @type {{tile:number, x:number, y:number}|null} 你正用滑鼠拖著的牌（邏輯座標） */
     this.dragging = null;
+    /** @type {{at:number}|null} 開場（影片特效）：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入 */
+    this.introFx = null;
     /** @type {{at:number, wall:Array<Array<[number|null, number|null]>>|null}|null} 結算後的全開看牌 */
     this.revealFx = null;
 
@@ -503,6 +505,58 @@ export class Session {
   }
 
   /**
+   * 開場這一格（影片特效）：玩家資訊面板淡入淡出，面板後面每輪每家 4 張配牌，剩餘張數從上方滑入。
+   * 配牌中的手牌先照理好的順序一輪輪長出來（補花在開場之後才看得到）。
+   * @private @param {import('../core/contracts.js').Observation} observation @param {UiState} ui @returns {Frame}
+   */
+  introFrame(observation, ui) {
+    const T = INTRO_TIMING;
+    const rel = T.infoAt + (this.fxNow() - /** @type {{at:number}} */ (this.introFx).at);
+    const dealt = T.dealRounds.filter((at) => rel >= at).length;
+    const counter = rel >= T.counterAt ? Math.min(1, (rel - T.counterAt) / T.counterSeconds) : null;
+    ui.fx = true;
+    ui.intro = { kind: 'seatDraw', stage: rel < T.infoEnd ? 'info' : 'deal', rel, dealt, counter, status: 'current' };
+    ui.statusPlayers = this.statusPlayersOf(observation);
+    const n = 4 * dealt;
+    const obs = {
+      ...observation,
+      phase: 'deal',
+      request: null,
+      seats: observation.seats.map((s) => ({
+        ...s, concealedCount: n, hand: Array.isArray(s.hand) ? s.hand.slice(0, n) : null, drawn: null, hasDrawnTile: false, flowers: [], melds: [],
+      })),
+    };
+    return { observation: /** @type {any} */ (obs), ui };
+  }
+
+  /**
+   * 等特效時間（跟著速度走、暫停時不算）從 from 起過了 seconds 秒：開場、胡牌過場、全開看牌用，暫停時停在那一格。
+   * @private @param {number} from @param {number} seconds @param {AbortSignal} signal
+   */
+  async fxWait(from, seconds, signal) {
+    for (;;) {
+      await this.gate.wait(signal);
+      this.check(signal);
+      const left = seconds - (this.fxNow() - from);
+      if (left <= 0) return;
+      await sleep(this.clock, Math.max(5, Math.min(50, (left * 1000) / this.speed)), signal);
+    }
+  }
+
+  /**
+   * 四家資料面板（開場、戰況）的讀數：名字、幣、這一將的分數與胡牌次數。
+   * @private @param {import('../core/contracts.js').Observation} observation
+   */
+  statusPlayersOf(observation) {
+    const m = /** @type {any} */ (observation.match ?? {});
+    return [0, 1, 2, 3].map((seat) => ({
+      name: observation.seats[seat]?.name ?? `座位${seat}`, level: 1,
+      coins: Number(m.startingChips ?? 0) + Number(m.scores?.[seat] ?? 0), score: Number(m.scores?.[seat] ?? 0), rating: 0,
+      wins: this.stats.wins[seat],
+    }));
+  }
+
+  /**
    * 特效用的牌局時間（秒）：從上次呼叫起經過的時間乘上速度，暫停時不動。
    * @returns {number}
    */
@@ -531,7 +585,7 @@ export class Session {
    */
   fxMoving() {
     if (!this.videoFxOn() || this.gate.paused || !this.match?.hand) return false;
-    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null;
+    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null;
   }
 
   /** 目前這一格畫面資料；尚未開局時為 null @returns {Frame|null} */
@@ -541,6 +595,7 @@ export class Session {
     const seat = this.config.humanSeat;
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();
+    if (this.introFx && this.videoFxOn()) return this.introFrame(observation, ui);
     if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
     // 你正拖著要打的牌：跟著滑鼠，手牌留空位、兩邊讓開
     if (this.dragging && ui.selectableTiles.includes(this.dragging.tile)) {
@@ -550,13 +605,8 @@ export class Session {
     } else this.dragging = null;
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
     if (this.videoFxOn() && this.panels.scoreboard) {
-      const m = /** @type {any} */ (observation.match ?? {});
       ui.statusPanel = { alpha: 1 };
-      ui.statusPlayers = [0, 1, 2, 3].map((seat) => ({
-        name: observation.seats[seat]?.name ?? `座位${seat}`, level: 1,
-        coins: Number(m.startingChips ?? 0) + Number(m.scores?.[seat] ?? 0), score: Number(m.scores?.[seat] ?? 0), rating: 0,
-        wins: this.stats.wins[seat],
-      }));
+      ui.statusPlayers = this.statusPlayersOf(observation);
     }
     if (this.winFx && this.videoFxOn()) {
       const w = this.winFx;
@@ -678,7 +728,19 @@ export class Session {
       if (this.guide) this.guideHand = hand;
       await this.flush(match, signal);
       // 照劇本打：開場照影片播完才開打，之後的節奏從這裡算
-      if (!this.guide || !(await this.guideScene('opening', signal))) await this.pace('deal', signal);
+      if (this.guide) {
+        if (!(await this.guideScene('opening', signal))) await this.pace('deal', signal);
+      } else if (this.videoFxOn() && this.scheduler.realtime) {
+        // 照影片開場：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入，之後才開打
+        this.introFx = { at: this.fxNow() };
+        try {
+          this.refresh();
+          await this.fxWait(this.introFx.at, INTRO_TIMING.sortAt - INTRO_TIMING.infoAt, signal);
+        } finally {
+          this.introFx = null;
+        }
+        this.refresh();
+      } else await this.pace('deal', signal);
       if (this.guide) this.guideWall = this.clock.now();
     }
     const drawnOf = (/** @type {number} */ seat) => hand.players[seat].drawn;
@@ -733,8 +795,7 @@ export class Session {
       if (scene && this.winFx && this.videoFxOn()) {
         this.revealFx = { at: this.fxNow(), wall: revealWallOf(match.observe(this.config.viewer).wall, hand.wall.tiles) };
         await this.flush(match, signal);
-        await this.pace('claim', signal, REVEAL_SECONDS * 1000);
-        await this.gate.wait(signal); // 暫停時停在全開看牌
+        await this.fxWait(this.revealFx.at, REVEAL_SECONDS, signal);
       }
     } finally {
       this.winFx = null;
@@ -754,8 +815,7 @@ export class Session {
     const starts = Object.fromEntries([...stages.map(([stage]) => stage), 'reveal'].map((stage) => [stage, /** @type {number} */ (winStageStart(stages, /** @type {any} */ (stage)))]));
     this.winFx = { kind, at: this.fxNow(), stages, starts };
     this.refresh();
-    await this.pace('claim', signal, starts.settlement * 1000);
-    await this.gate.wait(signal); // 暫停時停在過場
+    await this.fxWait(this.winFx.at, starts.settlement, signal);
   }
 
   /**

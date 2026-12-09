@@ -295,7 +295,8 @@ function infoPanel(b, rel, I = INTRO) {
   if (rel < I.infoIn || rel >= I.infoGone) return;
   // 第二局：面板淡入時還是上一局開局的幣、分、戰，infoSwitch 那一格才換成這一局的
   const before = I.infoSwitch != null && rel < I.infoSwitch ? /** @type {Array<Record<string, any>>|undefined} */ (b.ui.replay?.previous?.players) : undefined;
-  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? []).map((p, seat) => (before?.[seat] ? { ...p, ...before[seat] } : p));
+  // 一般牌局（影片特效）沒有劇本的四家資料，用牌局的名字與幣數（ui.statusPlayers）
+  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? b.ui.statusPlayers ?? []).map((p, seat) => (before?.[seat] ? { ...p, ...before[seat] } : p));
   playerPanel(b, infoAlpha(rel, I), players, { type: 'infoPanel', label: '玩家資訊', area: 'info' }, (seat, y) => {
     const sv = b.obs.seats[seat];
     if (I.tagsAt != null && rel >= I.tagsAt && sv) {
