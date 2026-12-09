@@ -4639,6 +4639,7 @@ Object.defineProperties(exports, {
   "PHASE": { enumerable: true, get: () => PHASE },
   "ACTION": { enumerable: true, get: () => ACTION },
   "CHAT_PHRASES": { enumerable: true, get: () => CHAT_PHRASES },
+  "CHAT_STICKERS": { enumerable: true, get: () => CHAT_STICKERS },
 });
 // @ts-check
 /**
@@ -4677,6 +4678,13 @@ const ACTION = Object.freeze({
 
 /** 快速聊天的固定短句（runtime 依序號送出，畫面列成選單）。 */
 const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '好牌！', '手氣真好', '再來一將', '謝謝放槍～']);
+/** 快速聊天的貼圖（影片特效開著時出現在短句下面）：選單上的字與三張一組的貼圖（圖案見 view/stickers.js） */
+const CHAT_STICKERS = Object.freeze([
+  Object.freeze({ label: '貼圖：神來了', kinds: Object.freeze(['god', 'tile', 'come']) }),
+  Object.freeze({ label: '貼圖：好久喔', kinds: Object.freeze(['long', 'feed', 'grr']) }),
+  Object.freeze({ label: '貼圖：打牌囉', kinds: Object.freeze(['play', 'come', 'tile']) }),
+  Object.freeze({ label: '貼圖：哭哭', kinds: Object.freeze(['cry', 'grr', 'feed']) }),
+]);
 
 /**
  * @typedef {(
@@ -4923,6 +4931,7 @@ const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '�
  *   {kind:'closePanel'} |
  *   {kind:'chat'} |
  *   {kind:'chatPhrase', index:number} |
+ *   {kind:'chatSticker', index:number} |
  *   null
  * )} HitTarget
  */
@@ -10279,6 +10288,14 @@ class LiveEffects {
   }
 
   /**
+   * 某家傳貼圖（你從快速聊天選的）。
+   * @param {number} seat @param {string[]} kinds @param {number} t
+   */
+  send(seat, kinds, t) {
+    this.sticker = { seat, kinds, at: t };
+  }
+
+  /**
    * 記下這一批事件發生的時間。
    * @param {GameEvent[]} events @param {number} t 牌局時間（秒） @param {string} phase 牌局階段（配牌時的補花不出字）
    */
@@ -12149,7 +12166,7 @@ Object.defineProperties(exports, {
  *   headless：不繪製 + 全速 + 人類座位由電腦代打
  * 牌局本身（Match、HandEngine）在切換前後是同一個物件，不會重開。
  */
-const { CHAT_PHRASES } = __require("src/core/contracts.js");
+const { CHAT_PHRASES, CHAT_STICKERS } = __require("src/core/contracts.js");
 const { idleHumanUi } = __require("src/runtime/human.js");
 const { LiveEffects } = __require("src/runtime/live-fx.js");
 const { WIN_STAGES, revealWallOf, winPhase, winStageStart } = __require("src/runtime/replay.js");
@@ -12517,6 +12534,14 @@ class Session {
         this.chatOpen = !this.chatOpen;
         this.refresh();
         return;
+      case 'chatSticker': {
+        this.chatOpen = false;
+        const st = CHAT_STICKERS[hit.index];
+        const seat = this.config.humanSeat ?? this.config.viewer;
+        if (st && seat != null && seat >= 0) this.fx.send(seat, st.kinds.slice(), this.fxNow());
+        this.refresh();
+        return;
+      }
       case 'chatPhrase': {
         this.chatOpen = false;
         const text = CHAT_PHRASES[hit.index];
@@ -16846,7 +16871,7 @@ Object.defineProperties(exports, {
  *   - 蓋著的牌（kind = null）不帶牌種，也不帶 tileId。
  *   - 被吃碰槓胡拿走的捨牌不畫在牌河（牌已移到對方的副露），牌河後面的牌往前補。
  */
-const { CHAT_PHRASES } = __require("src/core/contracts.js");
+const { CHAT_PHRASES, CHAT_STICKERS } = __require("src/core/contracts.js");
 const { LABELS, NAMES, WIND_NAMES, kindOf } = __require("src/core/tiles.js");
 const { wallStacks } = __require("src/core/wall.js");
 const L = __require("src/view/layout.js");
@@ -18871,7 +18896,9 @@ class SceneBuilder {
     this.hit({ shape: 'circle', cx: b.cx, cy: b.cy, r: b.r }, { kind: 'chat' });
     if (!open) return;
     const M = C.menu;
-    const h = M.pad * 2 + CHAT_PHRASES.length * M.rowH;
+    // 影片特效開著時短句下面接貼圖
+    const stickers = this.ui.fx ? CHAT_STICKERS : [];
+    const h = M.pad * 2 + (CHAT_PHRASES.length + stickers.length) * M.rowH;
     this.push({
       type: 'roundRect', x: M.x, y: M.y, w: M.w, h, r: 12, fill: THEME.panel.fill, stroke: THEME.panel.border, lineWidth: 1.5,
       shadow: { color: 'rgba(0,0,0,0.5)', blur: 12, x: 0, y: 4 },
@@ -18882,6 +18909,13 @@ class SceneBuilder {
       this.push({ type: 'rect', x: M.x + 4, y, w: M.w - 8, h: M.rowH, fill: 'rgba(0,0,0,0)', gt: { type: 'button', label: phrase, area: 'chatMenu', seat: null, index: i, enabled: true } });
       this.text(M.x + 16, y + M.rowH / 2 + 1, phrase, { size: 16, maxWidth: M.w - 28 });
       this.hit({ shape: 'rect', x: M.x + 4, y, w: M.w - 8, h: M.rowH }, { kind: 'chatPhrase', index: i });
+    });
+    stickers.forEach((st, k) => {
+      const y = M.y + M.pad + (CHAT_PHRASES.length + k) * M.rowH;
+      this.push({ type: 'line', x1: M.x + 12, y1: y + 0.5, x2: M.x + M.w - 12, y2: y + 0.5, stroke: 'rgba(255,255,255,0.12)', lineWidth: 1 });
+      this.push({ type: 'rect', x: M.x + 4, y, w: M.w - 8, h: M.rowH, fill: 'rgba(0,0,0,0)', gt: { type: 'button', label: st.label, area: 'chatMenu', seat: null, index: CHAT_PHRASES.length + k, enabled: true } });
+      this.text(M.x + 16, y + M.rowH / 2 + 1, st.label, { size: 16, maxWidth: M.w - 28, color: THEME.panel.gold });
+      this.hit({ shape: 'rect', x: M.x + 4, y, w: M.w - 8, h: M.rowH }, { kind: 'chatSticker', index: k });
     });
   }
 

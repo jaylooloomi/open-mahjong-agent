@@ -35,6 +35,13 @@ export const ACTION = Object.freeze({
 
 /** 快速聊天的固定短句（runtime 依序號送出，畫面列成選單）。 */
 export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡了', '好牌！', '手氣真好', '再來一將', '謝謝放槍～']);
+/** 快速聊天的貼圖（影片特效開著時出現在短句下面）：選單上的字與三張一組的貼圖（圖案見 view/stickers.js） */
+export const CHAT_STICKERS = Object.freeze([
+  Object.freeze({ label: '貼圖：神來了', kinds: Object.freeze(['god', 'tile', 'come']) }),
+  Object.freeze({ label: '貼圖：好久喔', kinds: Object.freeze(['long', 'feed', 'grr']) }),
+  Object.freeze({ label: '貼圖：打牌囉', kinds: Object.freeze(['play', 'come', 'tile']) }),
+  Object.freeze({ label: '貼圖：哭哭', kinds: Object.freeze(['cry', 'grr', 'feed']) }),
+]);
 
 /**
  * @typedef {(
@@ -281,6 +288,7 @@ export const CHAT_PHRASES = Object.freeze(['快一點啦！', '這把我要胡�
  *   {kind:'closePanel'} |
  *   {kind:'chat'} |
  *   {kind:'chatPhrase', index:number} |
+ *   {kind:'chatSticker', index:number} |
  *   null
  * )} HitTarget
  */

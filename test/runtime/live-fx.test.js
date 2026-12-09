@@ -182,3 +182,12 @@ test('貼圖：別家胡牌時傳，你想太久時上家傳「好久喔」，3 
   assert.equal(slow.stickers.seat, 3);
   assert.equal(slow.stickers.kinds[0], 'long');
 });
+
+test('你從快速聊天傳的貼圖照樣三張一組顯示', () => {
+  const fx = new LiveEffects();
+  fx.send(0, ['play', 'come', 'tile'], 5);
+  const u = /** @type {any} */ ({ promptMode: 'none' });
+  fx.apply(u, 5.5, { viewer: 0, observation: /** @type {any} */ ({ phase: 'play', request: null, seats: [] }) });
+  assert.deepEqual(u.stickers.kinds, ['play', 'come', 'tile']);
+  assert.equal(u.stickers.seat, 0);
+});

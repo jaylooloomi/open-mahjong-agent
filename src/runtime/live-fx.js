@@ -88,6 +88,14 @@ export class LiveEffects {
   }
 
   /**
+   * 某家傳貼圖（你從快速聊天選的）。
+   * @param {number} seat @param {string[]} kinds @param {number} t
+   */
+  send(seat, kinds, t) {
+    this.sticker = { seat, kinds, at: t };
+  }
+
+  /**
    * 記下這一批事件發生的時間。
    * @param {GameEvent[]} events @param {number} t 牌局時間（秒） @param {string} phase 牌局階段（配牌時的補花不出字）
    */

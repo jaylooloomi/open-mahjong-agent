@@ -8,7 +8,7 @@
  *   - 蓋著的牌（kind = null）不帶牌種，也不帶 tileId。
  *   - 被吃碰槓胡拿走的捨牌不畫在牌河（牌已移到對方的副露），牌河後面的牌往前補。
  */
-import { CHAT_PHRASES } from '../core/contracts.js';
+import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { LABELS, NAMES, WIND_NAMES, kindOf } from '../core/tiles.js';
 import { wallStacks } from '../core/wall.js';
 import * as L from './layout.js';
@@ -2033,7 +2033,9 @@ class SceneBuilder {
     this.hit({ shape: 'circle', cx: b.cx, cy: b.cy, r: b.r }, { kind: 'chat' });
     if (!open) return;
     const M = C.menu;
-    const h = M.pad * 2 + CHAT_PHRASES.length * M.rowH;
+    // 影片特效開著時短句下面接貼圖
+    const stickers = this.ui.fx ? CHAT_STICKERS : [];
+    const h = M.pad * 2 + (CHAT_PHRASES.length + stickers.length) * M.rowH;
     this.push({
       type: 'roundRect', x: M.x, y: M.y, w: M.w, h, r: 12, fill: THEME.panel.fill, stroke: THEME.panel.border, lineWidth: 1.5,
       shadow: { color: 'rgba(0,0,0,0.5)', blur: 12, x: 0, y: 4 },
@@ -2044,6 +2046,13 @@ class SceneBuilder {
       this.push({ type: 'rect', x: M.x + 4, y, w: M.w - 8, h: M.rowH, fill: 'rgba(0,0,0,0)', gt: { type: 'button', label: phrase, area: 'chatMenu', seat: null, index: i, enabled: true } });
       this.text(M.x + 16, y + M.rowH / 2 + 1, phrase, { size: 16, maxWidth: M.w - 28 });
       this.hit({ shape: 'rect', x: M.x + 4, y, w: M.w - 8, h: M.rowH }, { kind: 'chatPhrase', index: i });
+    });
+    stickers.forEach((st, k) => {
+      const y = M.y + M.pad + (CHAT_PHRASES.length + k) * M.rowH;
+      this.push({ type: 'line', x1: M.x + 12, y1: y + 0.5, x2: M.x + M.w - 12, y2: y + 0.5, stroke: 'rgba(255,255,255,0.12)', lineWidth: 1 });
+      this.push({ type: 'rect', x: M.x + 4, y, w: M.w - 8, h: M.rowH, fill: 'rgba(0,0,0,0)', gt: { type: 'button', label: st.label, area: 'chatMenu', seat: null, index: CHAT_PHRASES.length + k, enabled: true } });
+      this.text(M.x + 16, y + M.rowH / 2 + 1, st.label, { size: 16, maxWidth: M.w - 28, color: THEME.panel.gold });
+      this.hit({ shape: 'rect', x: M.x + 4, y, w: M.w - 8, h: M.rowH }, { kind: 'chatSticker', index: k });
     });
   }
 
