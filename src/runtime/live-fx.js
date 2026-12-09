@@ -7,9 +7,10 @@
  *   - 吃碰槓聽的金字、打牌中摸到花的「補花」字（取代一般牌局的「碰！」對話框）
  *   - 聽牌圓章：各家宣告後的彈出與跳動
  *   - 別家的出牌倒數圓盤（從摸牌或吃碰那一刻起算）與每秒收放的箭頭
+ *   - 你的提示列（吃碰槓聽胡）從右邊滑進來
  * 時間常數全部沿用 REPLAY_TIMING，畫法在 view/scene.js（跟重播同一套）。
  */
-import { REPLAY_TIMING, arrowBobAt, flyInAt, flyOutAt } from './replay.js';
+import { REPLAY_TIMING, arrowBobAt, bandInOffset, flyInAt, flyOutAt } from './replay.js';
 
 /** @typedef {import('../core/contracts.js').GameEvent} GameEvent */
 /** @typedef {import('../core/contracts.js').UiState} UiState */
@@ -44,6 +45,8 @@ export class LiveEffects {
     this.readyAt = new Map();
     /** @type {{seat:number, at:number}|null} */
     this.turn = null;
+    /** @type {{key:string, at:number}|null} 目前的提示列是哪一次請求、什麼時候出現的 */
+    this.prompt = null;
   }
 
   /** 新的一局：全部清掉 */
@@ -52,6 +55,7 @@ export class LiveEffects {
     this.calls.clear();
     this.readyAt.clear();
     this.turn = null;
+    this.prompt = null;
   }
 
   /**
@@ -130,6 +134,17 @@ export class LiveEffects {
       if (others.length) ui.otherCallouts = others.reverse();
     }
 
+    // 你的提示列：新的一次請求出現時從右邊滑進來
+    const req = observation.request;
+    if (ui.promptMode !== 'none' && req) {
+      const key = `${req.seat}:${req.kind}:${req.tile ?? ''}:${observation.wall?.remaining ?? ''}`;
+      if (this.prompt?.key !== key) this.prompt = { key, at: t };
+      const offset = bandInOffset(t - this.prompt.at, req.kind === 'turn');
+      if (offset > 0) ui.promptOffset = offset;
+    } else {
+      this.prompt = null;
+    }
+
     // 聽牌圓章
     /** @type {Record<number, number>} */
     const readyAges = {};
@@ -151,6 +166,7 @@ export class LiveEffects {
    */
   moving(t) {
     if (this.turn) return true; // 別家倒數的箭頭每秒收放
+    if (this.prompt && t - this.prompt.at < REPLAY_TIMING.bandInTurn + 0.05) return true; // 提示列滑進來
     if (this.pop && (t < this.pop.endAt || !this.pop.claimed)) return true; // 放大圈、指標上下跳
     const T = REPLAY_TIMING;
     const longest = Math.max(T.calloutSeconds + T.calloutDelay, T.flowerCalloutSeconds, T.readyCalloutSeconds);

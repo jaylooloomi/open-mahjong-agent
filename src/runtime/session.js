@@ -11,6 +11,7 @@
 import { CHAT_PHRASES } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
 import { LiveEffects } from './live-fx.js';
+import { WIN_STAGES, winPhase, winStageStart } from './replay.js';
 import { Gate, sleep } from './scheduler.js';
 
 /** 別家吃碰槓聽時在頭像旁冒出的喊聲 */
@@ -198,6 +199,11 @@ export class Session {
     this.fx = new LiveEffects();
     this.fxTime = 0;
     this.fxWall = clock.now();
+    /**
+     * 胡牌過場（影片特效開著時）：胡牌那一刻（特效時間）、自摸或別家胡、各段長度；結算面板收起時清掉。
+     * @type {{kind:'tsumo'|'ron', at:number, stages:import('./replay.js').WinStages, starts:Record<string, number>}|null}
+     */
+    this.winFx = null;
 
     /** @type {Mode} */
     this.mode = config.mode;
@@ -494,7 +500,7 @@ export class Session {
    */
   fxMoving() {
     if (!this.videoFxOn() || this.gate.paused || !this.match?.hand) return false;
-    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null;
+    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null;
   }
 
   /** 目前這一格畫面資料；尚未開局時為 null @returns {Frame|null} */
@@ -505,6 +511,14 @@ export class Session {
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();
     if (this.videoFxOn()) this.fx.apply(ui, this.fxNow(), { viewer: this.config.viewer, observation, botTimer: this.botTimer });
+    if (this.winFx && this.videoFxOn()) {
+      const w = this.winFx;
+      const age = this.fxNow() - w.at;
+      let phase = winPhase(age, w.stages);
+      // 結算面板等你按（或倒數）的時候一直停在結算這一段
+      if (phase.stage === 'reveal' || (this.settlement && phase.stage !== 'settlement')) phase = { stage: 'settlement', stageAge: Math.max(0, age - w.starts.settlement) };
+      ui.winSequence = { kind: w.kind, age, stage: phase.stage, stageAge: phase.stageAge, starts: w.starts };
+    }
     return { observation, ui };
   }
 
@@ -660,7 +674,27 @@ export class Session {
     // 跟影片一樣打完：結尾照影片播（胡牌過場、結算、全開看牌），不再跳一般的結算面板
     const followed = this.guide?.done === true && this.guideHand === hand;
     if (followed && (await this.guideScene('ending', signal))) return;
-    await this.settle(result, signal);
+    if (result.type === 'win' && this.videoFxOn() && this.scheduler.realtime) await this.winScene(result, signal);
+    try {
+      await this.settle(result, signal);
+    } finally {
+      this.winFx = null;
+    }
+  }
+
+  /**
+   * 胡牌過場照影片（影片特效開著時）：你自摸是拿牌、大字、推倒整排、橫幅過場；別家胡是亮牌、推倒、橫幅過場。
+   * 播完才跳結算面板（面板的進場動畫也照影片）。
+   * @private @param {HandResult} result @param {AbortSignal} signal
+   */
+  async winScene(result, signal) {
+    /** @type {'tsumo'|'ron'} */
+    const kind = result.winType === 'tsumo' && result.winner === this.config.viewer ? 'tsumo' : 'ron';
+    const stages = WIN_STAGES[kind];
+    const starts = Object.fromEntries([...stages.map(([stage]) => stage), 'reveal'].map((stage) => [stage, /** @type {number} */ (winStageStart(stages, /** @type {any} */ (stage)))]));
+    this.winFx = { kind, at: this.fxNow(), stages, starts };
+    this.refresh();
+    await this.pace('claim', signal, starts.settlement * 1000);
   }
 
   /**
