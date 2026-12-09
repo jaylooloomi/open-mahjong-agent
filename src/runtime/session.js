@@ -21,6 +21,8 @@ const CHAT_BUBBLE_MS = 2600;
 const CALLOUT_MS = 1500;
 /** 影片特效開著時，結算面板收起後全開看牌停留的秒數 */
 const REVEAL_SECONDS = 4;
+/** 流局字樣停留的秒數（影片 1149.78–1153.2） */
+const DRAW_SECONDS = 3.4;
 /** 全開看牌最後淡成空桌的秒數 */
 const CLEAR_SECONDS = 0.8;
 
@@ -210,6 +212,8 @@ export class Session {
     this.winFx = null;
     /** @type {{tile:number, x:number, y:number}|null} 你正用滑鼠拖著的牌（邏輯座標） */
     this.dragging = null;
+    /** @type {{at:number}|null} 流局（影片特效）：「流局」字樣出現的時間 */
+    this.drawFx = null;
     /** @type {{at:number}|null} 開場（影片特效）：玩家資訊面板、面板後面四輪配牌、剩餘張數滑入 */
     this.introFx = null;
     /** @type {{at:number, wall:Array<Array<[number|null, number|null]>>|null}|null} 結算後的全開看牌 */
@@ -585,7 +589,7 @@ export class Session {
    */
   fxMoving() {
     if (!this.videoFxOn() || this.gate.paused || !this.match?.hand) return false;
-    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null;
+    return this.fx.moving(this.fxNow()) || this.human?.ui.timer != null || this.winFx != null || this.introFx != null || this.drawFx != null;
   }
 
   /** 目前這一格畫面資料；尚未開局時為 null @returns {Frame|null} */
@@ -603,6 +607,7 @@ export class Session {
       ui.handMotion = { lifted: d.tile, spread: 1 };
       ui.drag = { tile: d.tile, move: 1, to: [d.x, d.y], lift: d.y, liftX: d.x };
     } else this.dragging = null;
+    if (this.drawFx && this.videoFxOn()) ui.drawSequence = { age: this.fxNow() - this.drawFx.at };
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
     if (this.videoFxOn() && this.panels.scoreboard) {
       ui.statusPanel = { alpha: 1 };
@@ -787,6 +792,25 @@ export class Session {
     // 跟影片一樣打完：結尾照影片播（胡牌過場、結算、全開看牌），不再跳一般的結算面板
     const followed = this.guide?.done === true && this.guideHand === hand;
     if (followed && (await this.guideScene('ending', signal))) return;
+    // 流局（影片特效）：桌面變暗、浪花與「流局」大字，之後全開看牌，不跳一般的流局面板
+    if (result.type !== 'win' && this.videoFxOn() && this.scheduler.realtime) {
+      try {
+        this.drawFx = { at: this.fxNow() };
+        this.refresh();
+        await this.fxWait(this.drawFx.at, DRAW_SECONDS, signal);
+        this.drawFx = null;
+        const stages = WIN_STAGES.ron;
+        this.winFx = { kind: 'ron', at: this.fxNow(), stages, starts: { reveal: 0 } };
+        this.revealFx = { at: this.fxNow(), wall: revealWallOf(match.observe(this.config.viewer).wall, hand.wall.tiles) };
+        this.refresh();
+        await this.fxWait(this.revealFx.at, REVEAL_SECONDS, signal);
+      } finally {
+        this.drawFx = null;
+        this.winFx = null;
+        this.revealFx = null;
+      }
+      return;
+    }
     const scene = result.type === 'win' && this.videoFxOn() && this.scheduler.realtime;
     if (scene) await this.winScene(result, signal);
     try {
