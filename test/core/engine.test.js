@@ -263,3 +263,13 @@ test('同一個種子與相同決策會得到完全相同的事件', () => {
   };
   assert.equal(run(), run());
 });
+
+test('配牌事件帶著配到的順序（還沒理牌），內容跟理好的那份一樣', () => {
+  const hand = new HandEngine({ rules: createRules(), seed: 'deal-order' }).start();
+  const deals = hand.drainEvents().filter((e) => e.type === 'deal');
+  assert.equal(deals.length, 4);
+  for (const e of deals) {
+    assert.equal(e.data.order.length, 16);
+    assert.deepEqual(e.data.order.slice().sort((a, b) => a - b), e.data.tiles.slice().sort((a, b) => a - b));
+  }
+});

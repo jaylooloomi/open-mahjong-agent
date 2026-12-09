@@ -191,7 +191,8 @@ function seatDraw(b, rel) {
   if (rel < INTRO.trayAt || rel >= INTRO.infoFull) return;
   // 骰盤一直留到玩家資訊蓋滿（風牌與骰子各自有消失的時間）
   tray(b);
-  const draw = /** @type {{dice?:number[], winds?:Record<string, string>}} */ (b.ui.replay?.seatDraw ?? {});
+  // 一般牌局（影片特效）沒有劇本：ui.seatDrawSpec 是這一局真的開門骰子與四家門風
+  const draw = /** @type {{dice?:number[], winds?:Record<string, string>}} */ (b.ui.replay?.seatDraw ?? b.ui.seatDrawSpec ?? {});
   // 風牌（在骰子後面先畫上面的，下面的東蓋在骰子前面）
   const windAt = (/** @type {typeof INTRO.winds[number]} */ w, /** @type {number} */ index) => {
     const name = draw.winds?.[w.key];
