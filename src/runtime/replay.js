@@ -830,6 +830,8 @@ export class ReplayModel {
     const covered = (phase && obs.result && t - /** @type {number} */ (this.winAt) < this.revealHandsAt) || drawFx?.stage === 'draw';
     // 別家自摸：攤牌之前你的手牌照常立著（影片第九局第 56082–56132 格），攤牌那一格才換成整排
     if (covered && this.winKind === 'ron') ui.winHandsCovered = true;
+    // 別家自摸到攤牌之前，你的手牌還是別家回合的樣子：灰，聽了牌再暗一層（影片第十七局第 134238–134291 格）
+    if (covered && obs.result?.type === 'win' && obs.result.winType === 'tsumo' && obs.result.winner !== this.viewer) ui.winStanding = true;
     const shown = asked && !human ? { ...obs, request: null } : obs;
     return { observation: covered ? coverOthers(shown, this.viewer) : shown, ui };
   }
