@@ -4864,6 +4864,7 @@ const CHAT_STICKERS = Object.freeze([
  * @property {boolean} showScoreboard     戰況面板
  * @property {boolean} showSettings
  * @property {{result:HandResult, countdown:number|null, fade?:number}|null} settlement  局末結算面板（fade：重播全開看牌開頭淡掉時的透明度）
+ * @property {number[]} [ratings]  四家的戰力（一般牌局；結算面板時還是這一局之前的）
  * @property {string|null} toast          短暫提示文字
  * @property {boolean} paused
  * @property {string} speedLabel
@@ -19492,6 +19493,10 @@ class Gate {
 define("src/runtime/session.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
+  "START_RATING": { enumerable: true, get: () => START_RATING },
+  "RATING_WIN": { enumerable: true, get: () => RATING_WIN },
+  "RATING_LOSS": { enumerable: true, get: () => RATING_LOSS },
+  "ratingsAfter": { enumerable: true, get: () => ratingsAfter },
   "Session": { enumerable: true, get: () => Session },
 });
 // @ts-check
@@ -19513,6 +19518,26 @@ const { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStag
 const { Gate, sleep } = __require("src/runtime/scheduler.js");
 const { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } = __require("src/core/stakes.js");
 
+
+/** 一般牌局開始時每家的戰力 */
+const START_RATING = 500;
+/** 胡牌加的戰力 */
+const RATING_WIN = 30;
+/** 有付錢的人扣的戰力 */
+const RATING_LOSS = 9;
+
+/**
+ * 一局之後的戰力：胡的人 +30、有付錢（放槍，或別家自摸）的人 −9，最低 0；流局不變。
+ * @param {number[]} ratings @param {{type: string, winner: number|null, deltas: number[]}} result
+ * @returns {number[]}
+ */
+function ratingsAfter(ratings, result) {
+  if (result.type !== 'win' || result.winner == null) return ratings.slice();
+  return ratings.map((r, seat) => {
+    if (seat === result.winner) return r + RATING_WIN;
+    return (result.deltas[seat] ?? 0) < 0 ? Math.max(0, r - RATING_LOSS) : r;
+  });
+}
 /** 別家吃碰槓聽時在頭像旁冒出的喊聲 */
 const CALLOUTS = Object.freeze({ chow: '吃！', pong: '碰！', kong: '槓！', concealedKong: '槓！', addedKong: '槓！', ready: '聽！' });
 /** 對話框停留時間（毫秒） */
@@ -19662,6 +19687,11 @@ class Session {
     this.settlementViewAt = 0;
     /** 結算時剩下的牌牆（全開看牌用） @type {unknown} */
     this.settlementWall = null;
+    /**
+     * 四家的戰力（一般牌局；整個沙盒開著時累計，換將不歸零）。影片 31 局讀到的規則：胡的人 +30、有付錢的人 −9（最低 0）。
+     * 結算面板上照影片往上數／往下扣，面板關掉才記進來。
+     */
+    this.ratings = [START_RATING, START_RATING, START_RATING, START_RATING];
     /** @type {string|null} */
     this.toastText = null;
     /** @type {unknown} */
@@ -20067,6 +20097,7 @@ class Session {
       autoPlay: this.autoPlay,
       showScoreboard: this.panels.scoreboard,
       showSettings: this.panels.settings,
+      ratings: this.ratings.slice(),
       settlement: this.settlement && this.settlementView !== 'reveal' ? { result: this.settlement.result, countdown: this.settlement.countdown } : null,
       toast: this.toastText,
       paused: this.gate.paused,
@@ -20187,7 +20218,7 @@ class Session {
     const m = /** @type {any} */ (observation.match ?? {});
     return [0, 1, 2, 3].map((seat) => ({
       name: observation.seats[seat]?.name ?? `座位${seat}`, level: 1,
-      coins: Number(m.startingChips ?? 0) + Number(m.scores?.[seat] ?? 0), score: Number(m.scores?.[seat] ?? 0), rating: 0,
+      coins: Number(m.startingChips ?? 0) + Number(m.scores?.[seat] ?? 0), score: Number(m.scores?.[seat] ?? 0), rating: this.ratings[seat],
       wins: this.stats.wins[seat],
     }));
   }
@@ -20737,6 +20768,7 @@ class Session {
     }
     this.settlement = null;
     this.settlementView = 'list';
+    this.ratings = ratingsAfter(this.ratings, result);
   }
 
   /** @private @param {Match} match @param {AbortSignal} signal */
@@ -25811,7 +25843,7 @@ class SceneBuilder {
     const score = stale ? 0 : match.scores[seat] ?? 0;
     const coins = previous ? previous.coins : profile ? (profile.coins ?? 0) + net : match.startingChips + score;
     const points = previous ? previous.score : profile ? profile.score ?? 0 : score;
-    const rating = previous ? previous.rating : profile ? profile.rating ?? 0 : 0;
+    const rating = previous ? previous.rating : profile ? profile.rating ?? 0 : Number(this.ui.ratings?.[seat] ?? 0);
     for (const [x, icon, value] of /** @type {Array<[number, string, number]>} */ ([[359, '幣', coins], [555, '分', points], [750, '戰', rating]])) {
       this.push({ type: 'circle', cx: x, cy, r: 13, fill: '#050505', stroke: '#ffffff', lineWidth: 2 });
       this.text(x, cy + 1, icon, { size: 15, weight: 'bold', align: 'center', color: '#ffffff' });
@@ -29130,7 +29162,7 @@ function profileOf(b, seat) {
   const match = b.obs.match;
   if (p) return { name: String(p.name), title: String(p.title ?? ''), level: Number(p.level ?? 1), coins: Number(p.coins ?? 0), rating: Number(p.rating ?? 0), live: false };
   // 一般牌局：結算時這一局已經記進累計
-  return { name: match.names[seat] ?? `座位${seat}`, title: '', level: 1, coins: match.startingChips + (match.scores[seat] ?? 0), rating: 0, live: true };
+  return { name: match.names[seat] ?? `座位${seat}`, title: '', level: 1, coins: match.startingChips + (match.scores[seat] ?? 0), rating: Number(b.ui.ratings?.[seat] ?? 0), live: true };
 }
 
 // ── 你的整排牌 ────────────────────────────────────────────────────────
@@ -30151,14 +30183,16 @@ function redSettlement(b, result, countdown, options = {}) {
     }
     if (big) {
       // 你贏的時候戰力往上數：面板剛出現兩格寫「0」，之後「+0」起先慢後快數到 +30（第一局第 6134–6167 格，507 → 537）
-      const won = result.winner === seat && !p.live;
+      // 一般牌局也照這樣數（ui.ratings 是這一局之前的戰力，面板關掉才記進去）
+      const won = result.winner === seat;
       const k = (sa - 0.0414) * 59.711;
       const gain = won ? Math.min(30, Math.max(0, Math.round(0.766 * k + 0.0065 * k * k))) : 0;
       // 你有付錢（放槍，或別家自摸）：面板出現後第 2、7、10…30 格各減 1（RATING_LOSS_STEPS；
       // 影片第八、九局別家自摸時也一樣 -9，第九局第 56377–56407 格逐格讀）
-      const gave = result.winner !== seat && (result.loser === seat || (result.deltas?.[seat] ?? 0) < 0) && !p.live;
+      const gave = result.winner !== seat && (result.loser === seat || (result.deltas?.[seat] ?? 0) < 0);
       const frame = Math.round(sa * 59.711 - 0.56);
-      const loss = gave ? RATING_LOSS_STEPS.filter((step) => frame >= step).length : 0;
+      // 戰力最低 0（影片第二十九局上家 0 付錢後還是 0）
+      const loss = gave ? Math.min(p.rating, RATING_LOSS_STEPS.filter((step) => frame >= step).length) : 0;
       ringIcon(b, x + 12, 513, '戰');
       b.text(x + 35, 513, fmt(p.rating + gain - loss), { size: 25, weight: 'bold', color: '#ffffff' });
       if (won) b.text(x, 542, sa < 0.033 ? '0' : `+${gain}`, { size: 24, weight: 'bold', color: '#ffb7c8' });

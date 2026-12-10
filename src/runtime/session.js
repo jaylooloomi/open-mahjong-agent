@@ -17,6 +17,26 @@ import { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winSta
 import { Gate, sleep } from './scheduler.js';
 import { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/stakes.js';
 
+
+/** 一般牌局開始時每家的戰力 */
+export const START_RATING = 500;
+/** 胡牌加的戰力 */
+export const RATING_WIN = 30;
+/** 有付錢的人扣的戰力 */
+export const RATING_LOSS = 9;
+
+/**
+ * 一局之後的戰力：胡的人 +30、有付錢（放槍，或別家自摸）的人 −9，最低 0；流局不變。
+ * @param {number[]} ratings @param {{type: string, winner: number|null, deltas: number[]}} result
+ * @returns {number[]}
+ */
+export function ratingsAfter(ratings, result) {
+  if (result.type !== 'win' || result.winner == null) return ratings.slice();
+  return ratings.map((r, seat) => {
+    if (seat === result.winner) return r + RATING_WIN;
+    return (result.deltas[seat] ?? 0) < 0 ? Math.max(0, r - RATING_LOSS) : r;
+  });
+}
 /** 別家吃碰槓聽時在頭像旁冒出的喊聲 */
 const CALLOUTS = Object.freeze({ chow: '吃！', pong: '碰！', kong: '槓！', concealedKong: '槓！', addedKong: '槓！', ready: '聽！' });
 /** 對話框停留時間（毫秒） */
@@ -166,6 +186,11 @@ export class Session {
     this.settlementViewAt = 0;
     /** 結算時剩下的牌牆（全開看牌用） @type {unknown} */
     this.settlementWall = null;
+    /**
+     * 四家的戰力（一般牌局；整個沙盒開著時累計，換將不歸零）。影片 31 局讀到的規則：胡的人 +30、有付錢的人 −9（最低 0）。
+     * 結算面板上照影片往上數／往下扣，面板關掉才記進來。
+     */
+    this.ratings = [START_RATING, START_RATING, START_RATING, START_RATING];
     /** @type {string|null} */
     this.toastText = null;
     /** @type {unknown} */
@@ -571,6 +596,7 @@ export class Session {
       autoPlay: this.autoPlay,
       showScoreboard: this.panels.scoreboard,
       showSettings: this.panels.settings,
+      ratings: this.ratings.slice(),
       settlement: this.settlement && this.settlementView !== 'reveal' ? { result: this.settlement.result, countdown: this.settlement.countdown } : null,
       toast: this.toastText,
       paused: this.gate.paused,
@@ -691,7 +717,7 @@ export class Session {
     const m = /** @type {any} */ (observation.match ?? {});
     return [0, 1, 2, 3].map((seat) => ({
       name: observation.seats[seat]?.name ?? `座位${seat}`, level: 1,
-      coins: Number(m.startingChips ?? 0) + Number(m.scores?.[seat] ?? 0), score: Number(m.scores?.[seat] ?? 0), rating: 0,
+      coins: Number(m.startingChips ?? 0) + Number(m.scores?.[seat] ?? 0), score: Number(m.scores?.[seat] ?? 0), rating: this.ratings[seat],
       wins: this.stats.wins[seat],
     }));
   }
@@ -1241,6 +1267,7 @@ export class Session {
     }
     this.settlement = null;
     this.settlementView = 'list';
+    this.ratings = ratingsAfter(this.ratings, result);
   }
 
   /** @private @param {Match} match @param {AbortSignal} signal */
