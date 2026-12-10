@@ -44,7 +44,7 @@ import { rollDice, wallBreak } from './wall.js';
  * @property {Array<{tile:number, claimed:boolean, readyDeclared:boolean}>} discards
  * @property {{declared:boolean, earth:boolean}} ready
  * @property {boolean} passedWin
- * @property {number[]} passedPongs 過水不碰：這一巡放棄碰的牌種
+ * @property {number[]} passedPongs 過水：到自己下一次打牌前不能碰（自己打出的那種也不能吃）的牌種
  * @property {number} discardCount
  * @property {number} drawCount
  * @property {boolean} claimed
@@ -525,7 +525,8 @@ export class HandEngine {
     p.discardCount++;
     this.discardTotal++;
     p.passedWin = false;
-    p.passedPongs = [];
+    // 自己剛打出的牌，到下一次打牌前不能吃碰同一種（影片第十六局：你打六萬後上家也打六萬，沒有問你吃）
+    p.passedPongs = this.rules.ownDiscardClaimRule ? [kindOf(tile)] : [];
     if (ready) {
       p.ready.declared = true;
       p.ready.earth = first && p.melds.length === 0 && !p.claimed && seat !== this.dealer;
@@ -579,10 +580,11 @@ export class HandEngine {
         counts[k]--;
       }
       if (!p.ready.declared && !endgame) {
-        if (counts[k] >= 2 && !(this.rules.passedPongRule && p.passedPongs.includes(k))) options.push({ type: 'pong' });
+        const blocked = p.passedPongs.includes(k);
+        if (counts[k] >= 2 && !blocked) options.push({ type: 'pong' });
         const fromUpper = from === (seat + 3) % 4;
         if (counts[k] >= 3 && this.drawable >= 2 && !(this.rules.forbidKongFromUpper && fromUpper)) options.push({ type: 'kong' });
-        if (d === 1 && k < 27) {
+        if (d === 1 && k < 27 && !(blocked && this.rules.ownDiscardClaimRule)) {
           const r = k % 9;
           for (const base of [k - 2, k - 1, k]) {
             const baseRank = r - (k - base);
