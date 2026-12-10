@@ -167,6 +167,8 @@ export const REPLAY_TIMING = Object.freeze({
 
 /** 你打牌前從手牌拿起那張的提前秒數（第一到八局逐格量的 69 次的中位數 0.318 秒）；沒有逐格量過的那幾局照這個 */
 export const DEFAULT_PICK_LEAD = 0.318;
+/** 沒有逐格量過的打牌：拖到放開的地方的 y（第一到八局 72 次放開位置的中位數 390.5；x 幾乎不變，中位數 +2.5） */
+export const DEFAULT_DROP_Y = 390.5;
 
 /**
  * 沒有量過的打牌：打出前 DEFAULT_PICK_LEAD 秒拿起，但不早於上一個動作（摸牌、吃碰）的下一格。
@@ -949,8 +951,8 @@ export class ReplayModel {
       } else if (coming.from) {
         ui.drag = { tile, move: clamp01((age - coming.hold) / coming.move), to: coming.from, lift: coming.lift, liftX: coming.liftX };
       } else {
-        // 沒有逐格量過的（第九局起）：拿起來停在原位上方到打出
-        ui.drag = { tile, move: 0, to: null, lift: coming.lift, liftX: coming.liftX };
+        // 沒有逐格量過的（第九局起）：拿起來，再照第一到八局的中位數往上拖到 y = DEFAULT_DROP_Y（x 不變）停到打出
+        ui.drag = { tile, move: clamp01((age - coming.hold) / coming.move), to: null, toY: DEFAULT_DROP_Y, lift: coming.lift, liftX: coming.liftX };
       }
       return;
     }

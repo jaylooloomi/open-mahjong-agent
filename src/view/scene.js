@@ -1434,9 +1434,10 @@ class SceneBuilder {
     const D = L.HAND_DRAG;
     const x0 = d.liftX ?? slotX + H.tileW / 2;
     const y0 = d.lift ?? D.liftY;
-    // to = null：拿起來停在原位上方
-    const cx = d.to ? x0 + (d.to[0] - x0) * d.move : x0;
-    const cy = d.to ? y0 + (d.to[1] - y0) * d.move : y0;
+    // to = null：拿起來停在原位上方；有 toY 的話照原位的 x 往上拖到 toY
+    const to = d.to ?? (d.toY != null ? [x0, d.toY] : null);
+    const cx = to ? x0 + (to[0] - x0) * d.move : x0;
+    const cy = to ? y0 + (to[1] - y0) * d.move : y0;
     this.tile({ x: cx - D.tileW / 2, y: cy - D.tileH / 2, w: D.tileW, h: D.tileH }, d.tile, 'stand', {
       edge: D.edge, faceAs: { w: H.tileW, h: H.tileH, edge: H.edge }, area: 'drag', seat: seat.seat, index: 0,
     });
