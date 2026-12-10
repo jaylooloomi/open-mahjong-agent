@@ -183,7 +183,7 @@ export function paintItem(ctx, item, tiles, ps = 1) {
       break;
     case 'ellipse':
       ctx.beginPath();
-      ctx.ellipse(item.cx, item.cy, Math.max(0, item.rx), Math.max(0, item.ry), 0, 0, Math.PI * 2);
+      ctx.ellipse(item.cx, item.cy, Math.max(0, item.rx), Math.max(0, item.ry), item.rotation ?? 0, 0, Math.PI * 2);
       fillAndStroke(ctx, item, ps);
       break;
     case 'arc':
