@@ -19679,8 +19679,9 @@ class Session {
     /** @type {{result: HandResult, countdown: number|null}|null} */
     this.settlement = null;
     /**
-     * 結算面板左上的看牌切換（影片特效開著、胡牌時）：'list' = 清單看牌（結算面板），'reveal' = 全開看牌（按「返回」回清單）
-     * @type {'list'|'reveal'}
+     * 結算面板左上的看牌切換（影片特效開著、胡牌時）：'list' = 清單看牌（結算面板），'table' = 牌桌看牌（胡牌那一刻的牌桌），
+     * 'reveal' = 全開看牌；後兩種按「返回」回清單
+     * @type {'list'|'table'|'reveal'}
      */
     this.settlementView = 'list';
     /** 切到全開看牌那一刻（fxNow） */
@@ -19939,7 +19940,7 @@ class Session {
         return;
       case 'settlementView':
         // 結算面板左上的「清單看牌」「全開看牌」，全開看牌左上的「返回」
-        if (this.settlement && this.winFx && (hit.view === 'list' || hit.view === 'reveal') && hit.view !== this.settlementView) {
+        if (this.settlement && this.winFx && (hit.view === 'list' || hit.view === 'table' || hit.view === 'reveal') && hit.view !== this.settlementView) {
           this.settlementView = hit.view;
           this.settlementViewAt = this.fxNow();
           this.refresh();
@@ -20098,7 +20099,7 @@ class Session {
       showScoreboard: this.panels.scoreboard,
       showSettings: this.panels.settings,
       ratings: this.ratings.slice(),
-      settlement: this.settlement && this.settlementView !== 'reveal' ? { result: this.settlement.result, countdown: this.settlement.countdown } : null,
+      settlement: this.settlement && this.settlementView === 'list' ? { result: this.settlement.result, countdown: this.settlement.countdown } : null,
       toast: this.toastText,
       paused: this.gate.paused,
       speedLabel: `${this.speed}×`,
@@ -20306,6 +20307,8 @@ class Session {
         if (this.settlementWall) ui.revealWall = /** @type {any} */ (this.settlementWall);
         ui.revealBack = true;
       }
+      // 牌桌看牌：不蓋結算面板、不變暗，看胡牌那一刻的牌桌（你的整排、別家的副露與牌河），左上「返回」
+      if (!this.revealFx && this.settlement != null && this.settlementView === 'table') phase = { stage: 'table', stageAge: this.fxNow() - this.settlementViewAt };
       if (this.revealFx?.wall) ui.revealWall = this.revealFx.wall;
       // 全開看牌最後一秒淡成空桌（影片全開看牌之後整桌淡掉，只剩桌子、人物與狀態列）
       if (this.revealFx) ui.clear = Math.min(1, Math.max(0, phase.stageAge - (REVEAL_SECONDS - CLEAR_SECONDS)) / CLEAR_SECONDS);
@@ -25575,7 +25578,7 @@ class SceneBuilder {
     this.panels();
     // 結算面板與全開看牌的左上角是它們自己的金色鈕（看牌切換、返回），蓋住了頂列，頂列不能按
     const stage = this.ui.winSequence?.stage;
-    if (stage !== 'settlement' && stage !== 'reveal') this.topBarHits();
+    if (stage !== 'settlement' && stage !== 'reveal' && stage !== 'table') this.topBarHits();
     // 交叉淡成空桌：整張空桌（不透明）以 clear 的透明度蓋上去
     if (clear != null && clear > 0) {
       const empty = new SceneBuilder({ observation: this.obs, ui: { ...this.ui, clear: 1 } }).emptyTable();
@@ -29731,6 +29734,14 @@ function winOverlay(b) {
   const w = b.ui.winSequence;
   const result = b.obs.result;
   if (!w || !result || result.type !== 'win') return;
+  if (w.stage === 'table') {
+    // 一般牌局結算面板按了「牌桌看牌」：牌桌照胡牌那一刻，左上一個「返回」回結算面板（跟全開看牌的返回同一個位置）
+    b.push({ type: 'roundRect', x: 14, y: 12, w: 44, h: 40, r: 6, fill: goldButton(12, 52), stroke: '#fff3c4', lineWidth: 1.2, gt: { type: 'button', label: '返回', area: 'table', seat: null, index: 0, enabled: true } });
+    b.push({ type: 'arc', cx: 37, cy: 34, r: 10, start: -Math.PI * 0.95, end: Math.PI * 0.55, stroke: '#7a4a00', lineWidth: 4 });
+    b.push({ type: 'triangle', cx: 25, cy: 27, size: 10, dir: 'left', fill: '#7a4a00' });
+    b.hit({ shape: 'rect', x: 14, y: 12, w: 44, h: 40 }, { kind: 'settlementView', view: 'list' });
+    return;
+  }
   const word = winWord(result);
   const t = w.stageAge ?? 0;
   const winner = /** @type {number} */ (result.winner);
@@ -30110,9 +30121,9 @@ function redSettlement(b, result, countdown, options = {}) {
   const kind = w?.kind ?? (result.winType === 'tsumo' ? 'tsumo' : 'ron');
   if (options.dim !== false) dim(b, WIN_DIM.settlement + (WIN_DIM.winCutIn - WIN_DIM.settlement) * (1 - clamp01(sa / 0.25)));
   // 左上：清單看牌、牌桌看牌、全開看牌、相機
-  // 一般牌局可以按：清單看牌（就是這個面板）、全開看牌（四家的牌與剩下的牌牆，按「返回」回來）；牌桌看牌還沒做
-  /** @type {Array<'list'|null|'reveal'>} */
-  const views = ['list', null, 'reveal'];
+  // 一般牌局可以按：清單看牌（就是這個面板）、牌桌看牌（胡牌那一刻的牌桌）、全開看牌（四家的牌與剩下的牌牆）；後兩種按「返回」回來
+  /** @type {Array<'list'|'table'|'reveal'>} */
+  const views = ['list', 'table', 'reveal'];
   ['清單看牌', '牌桌看牌', '全開看牌'].forEach((label, i) => {
     const x = 14 + i * 106;
     const view = live ? views[i] : null;

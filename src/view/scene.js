@@ -279,7 +279,7 @@ class SceneBuilder {
     this.panels();
     // 結算面板與全開看牌的左上角是它們自己的金色鈕（看牌切換、返回），蓋住了頂列，頂列不能按
     const stage = this.ui.winSequence?.stage;
-    if (stage !== 'settlement' && stage !== 'reveal') this.topBarHits();
+    if (stage !== 'settlement' && stage !== 'reveal' && stage !== 'table') this.topBarHits();
     // 交叉淡成空桌：整張空桌（不透明）以 clear 的透明度蓋上去
     if (clear != null && clear > 0) {
       const empty = new SceneBuilder({ observation: this.obs, ui: { ...this.ui, clear: 1 } }).emptyTable();

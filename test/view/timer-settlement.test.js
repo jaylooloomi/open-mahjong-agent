@@ -127,13 +127,13 @@ test('可以吃碰時，可取的那張牌放大在出牌那家旁邊（對家�
   assert.deepEqual([px + pw / 2, py + ph / 2], [L.DISCARD_POP.spots[3].cx, L.DISCARD_POP.spots[3].cy]);
 });
 
-test('一般牌局的結算面板：左上「清單看牌」「全開看牌」可以按，全開看牌的「返回」回結算面板；牌桌看牌還不能按', () => {
+test('一般牌局的結算面板：左上三個看牌鈕都可以按，全開看牌的「返回」回結算面板', () => {
   const base = buildFixture('settlement');
   const scene = buildScene(base);
   const views = scene.hits.filter((h) => h.target.kind === 'settlementView').map((h) => h.target.view);
-  assert.deepEqual(views, ['list', 'reveal']);
+  assert.deepEqual(views, ['list', 'table', 'reveal']);
   const buttons = groundTruth(scene).filter((g) => g.type === 'button' && g.area === 'settlement');
-  assert.deepEqual(buttons.map((g) => [g.label, g.enabled]), [['清單看牌', true], ['牌桌看牌', false], ['全開看牌', true]]);
+  assert.deepEqual(buttons.map((g) => [g.label, g.enabled]), [['清單看牌', true], ['牌桌看牌', true], ['全開看牌', true]]);
   // 按了全開看牌：不畫結算面板、畫全開看牌，左上的「返回」可以按
   const peek = buildScene({ ...base, ui: { ...base.ui, settlement: null, winSequence: { kind: 'tsumo', age: 9, stage: 'reveal', stageAge: 1 }, revealBack: true } });
   const truth = groundTruth(peek);
@@ -153,4 +153,17 @@ test('結算面板與全開看牌蓋住頂列：左上點下去是看牌切換�
   const peek = buildScene({ ...base, ui: { ...base.ui, settlement: null, winSequence: { kind: 'tsumo', age: 9, stage: 'reveal', stageAge: 1 }, revealBack: true } });
   assert.deepEqual(hitTest(peek, 36, 32), { kind: 'settlementView', view: 'list' });
   assert.equal(list.hits.some((h) => h.target.kind === 'top'), false);
+});
+
+test('牌桌看牌：不畫結算面板、不變暗，你的整排還在，左上「返回」回結算面板', async () => {
+  const { hitTest } = await import('../../src/view/hit-test.js');
+  const base = buildFixture('settlement');
+  const scene = buildScene({ ...base, ui: { ...base.ui, settlement: null, winSequence: { kind: 'tsumo', age: 9, stage: 'table', stageAge: 1 } } });
+  const truth = groundTruth(scene);
+  assert.equal(truth.some((g) => g.type === 'panel' && g.area === 'settlement'), false);
+  assert.ok(truth.some((g) => g.type === 'button' && g.label === '返回' && g.area === 'table' && g.enabled));
+  assert.deepEqual(hitTest(scene, 36, 32), { kind: 'settlementView', view: 'list' });
+  assert.equal(scene.hits.some((h) => h.target.kind === 'top'), false);
+  assert.equal(truth.filter((g) => g.area === 'winRow').length, 17, '你的整排還在');
+  assert.ok(truth.filter((g) => g.area === 'river').length > 0);
 });
