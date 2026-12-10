@@ -199,7 +199,7 @@ export function scriptSteps(script) {
       }
     }
     if (motion?.draw !== undefined) {
-      if (verb !== 'concealedKong' && verb !== 'addedKong') throw new RangeError(`劇本第 ${index} 步只有槓才有補牌時間`);
+      if (!['kong', 'concealedKong', 'addedKong'].includes(verb)) throw new RangeError(`劇本第 ${index} 步只有槓才有補牌時間`);
       if (!(motion.draw > t)) throw new RangeError(`劇本第 ${index} 步補牌時間要在槓之後`);
       last = motion.draw;
     }
