@@ -774,6 +774,14 @@ export function winOverlay(b) {
   const w = b.ui.winSequence;
   const result = b.obs.result;
   if (!w || !result || result.type !== 'win') return;
+  if (w.stage === 'table') {
+    // 一般牌局結算面板按了「牌桌看牌」：牌桌照胡牌那一刻，左上一個「返回」回結算面板（跟全開看牌的返回同一個位置）
+    b.push({ type: 'roundRect', x: 14, y: 12, w: 44, h: 40, r: 6, fill: goldButton(12, 52), stroke: '#fff3c4', lineWidth: 1.2, gt: { type: 'button', label: '返回', area: 'table', seat: null, index: 0, enabled: true } });
+    b.push({ type: 'arc', cx: 37, cy: 34, r: 10, start: -Math.PI * 0.95, end: Math.PI * 0.55, stroke: '#7a4a00', lineWidth: 4 });
+    b.push({ type: 'triangle', cx: 25, cy: 27, size: 10, dir: 'left', fill: '#7a4a00' });
+    b.hit({ shape: 'rect', x: 14, y: 12, w: 44, h: 40 }, { kind: 'settlementView', view: 'list' });
+    return;
+  }
   const word = winWord(result);
   const t = w.stageAge ?? 0;
   const winner = /** @type {number} */ (result.winner);
@@ -1153,9 +1161,9 @@ export function redSettlement(b, result, countdown, options = {}) {
   const kind = w?.kind ?? (result.winType === 'tsumo' ? 'tsumo' : 'ron');
   if (options.dim !== false) dim(b, WIN_DIM.settlement + (WIN_DIM.winCutIn - WIN_DIM.settlement) * (1 - clamp01(sa / 0.25)));
   // 左上：清單看牌、牌桌看牌、全開看牌、相機
-  // 一般牌局可以按：清單看牌（就是這個面板）、全開看牌（四家的牌與剩下的牌牆，按「返回」回來）；牌桌看牌還沒做
-  /** @type {Array<'list'|null|'reveal'>} */
-  const views = ['list', null, 'reveal'];
+  // 一般牌局可以按：清單看牌（就是這個面板）、牌桌看牌（胡牌那一刻的牌桌）、全開看牌（四家的牌與剩下的牌牆）；後兩種按「返回」回來
+  /** @type {Array<'list'|'table'|'reveal'>} */
+  const views = ['list', 'table', 'reveal'];
   ['清單看牌', '牌桌看牌', '全開看牌'].forEach((label, i) => {
     const x = 14 + i * 106;
     const view = live ? views[i] : null;

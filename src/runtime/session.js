@@ -178,8 +178,9 @@ export class Session {
     /** @type {{result: HandResult, countdown: number|null}|null} */
     this.settlement = null;
     /**
-     * 結算面板左上的看牌切換（影片特效開著、胡牌時）：'list' = 清單看牌（結算面板），'reveal' = 全開看牌（按「返回」回清單）
-     * @type {'list'|'reveal'}
+     * 結算面板左上的看牌切換（影片特效開著、胡牌時）：'list' = 清單看牌（結算面板），'table' = 牌桌看牌（胡牌那一刻的牌桌），
+     * 'reveal' = 全開看牌；後兩種按「返回」回清單
+     * @type {'list'|'table'|'reveal'}
      */
     this.settlementView = 'list';
     /** 切到全開看牌那一刻（fxNow） */
@@ -438,7 +439,7 @@ export class Session {
         return;
       case 'settlementView':
         // 結算面板左上的「清單看牌」「全開看牌」，全開看牌左上的「返回」
-        if (this.settlement && this.winFx && (hit.view === 'list' || hit.view === 'reveal') && hit.view !== this.settlementView) {
+        if (this.settlement && this.winFx && (hit.view === 'list' || hit.view === 'table' || hit.view === 'reveal') && hit.view !== this.settlementView) {
           this.settlementView = hit.view;
           this.settlementViewAt = this.fxNow();
           this.refresh();
@@ -597,7 +598,7 @@ export class Session {
       showScoreboard: this.panels.scoreboard,
       showSettings: this.panels.settings,
       ratings: this.ratings.slice(),
-      settlement: this.settlement && this.settlementView !== 'reveal' ? { result: this.settlement.result, countdown: this.settlement.countdown } : null,
+      settlement: this.settlement && this.settlementView === 'list' ? { result: this.settlement.result, countdown: this.settlement.countdown } : null,
       toast: this.toastText,
       paused: this.gate.paused,
       speedLabel: `${this.speed}×`,
@@ -805,6 +806,8 @@ export class Session {
         if (this.settlementWall) ui.revealWall = /** @type {any} */ (this.settlementWall);
         ui.revealBack = true;
       }
+      // 牌桌看牌：不蓋結算面板、不變暗，看胡牌那一刻的牌桌（你的整排、別家的副露與牌河），左上「返回」
+      if (!this.revealFx && this.settlement != null && this.settlementView === 'table') phase = { stage: 'table', stageAge: this.fxNow() - this.settlementViewAt };
       if (this.revealFx?.wall) ui.revealWall = this.revealFx.wall;
       // 全開看牌最後一秒淡成空桌（影片全開看牌之後整桌淡掉，只剩桌子、人物與狀態列）
       if (this.revealFx) ui.clear = Math.min(1, Math.max(0, phase.stageAge - (REVEAL_SECONDS - CLEAR_SECONDS)) / CLEAR_SECONDS);
