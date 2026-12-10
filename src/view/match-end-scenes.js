@@ -4,10 +4,12 @@
  * 位置與大小量自參考影片 197–199 秒（總結算）與 756–757 秒（等待配桌、配桌）；
  * 卡片、頭像、徽章、背景都是本沙盒自己畫的（頭像用牌桌上的動物），不照影片的人物與大廳。
  *
- * ui.matchEnd：{stage:'summary'|'loading'|'matching', age, countdown, players:[{name, coins, score}], winners:number[], waiting, table}
+ * ui.matchEnd：{stage:'summary'|'loading'|'lobby'|'matching', age, countdown, players:[{name, coins, score}], winners:number[], waiting, table,
+ *   lobby?:{coins, scroll, seconds, current}}（lobby：按「回大廳」之後選底台的大廳）
  */
 import * as L from './layout.js';
 import { lookOf } from './theme.js';
+import { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/stakes.js';
 
 /** @typedef {import('./win-scenes.js').Builder} Builder */
 
@@ -24,11 +26,27 @@ export const MATCH_END_LAYOUT = Object.freeze({
   others: Object.freeze([380, 636, 894].map((x) => Object.freeze({ x, y: 104, w: 190, h: 262 }))),
   bar: Object.freeze({ y: 652, h: 68 }),
   buttons: Object.freeze([
-    Object.freeze({ id: 'lobby', label: '回大廳', x: 80, w: 130, enabled: false }),
+    Object.freeze({ id: 'lobby', label: '回大廳', x: 80, w: 130, enabled: true }),
     Object.freeze({ id: 'again', label: '再玩一局', x: 720, w: 156, enabled: true }),
     Object.freeze({ id: 'bigger', label: '玩大局', x: 896, w: 154, enabled: false }),
   ]),
   countdown: Object.freeze({ cx: 1096, cy: 686, r: 24 }),
+  /**
+   * 回大廳之後的選底台大廳（量自影片第八局之後 874.6–876.0 秒，第 52224 格出現、第 52306 格起 0.25 秒淡成配桌）：
+   *   頂列 0–68（返回鍵 (40,35)、幣、正中標題 y 37、右邊三個連結）；左邊「遊玩模式」欄 18–292（標題 90–130、人物框 148–515、
+   *   左右箭頭與名牌 545–590）；右上橫幅 312–1133 × 86–182（右邊金色鈕 921–1107 × 102–165）；秒數一排 y 217（四個勾選框 x 552、742、888、1035）；
+   *   底台一列高 112，第一列從 y 255 起，一次看得到四列；底的數字右緣 x 442、「台」的數字右緣 x 632、圈數 x 760、右邊箭頭 x 1120。
+   * 人物用你在牌桌上的動物；橫幅、連結、說明都是自己寫的，不照影片的活動。
+   */
+  lobby: Object.freeze({
+    bar: 68, title: '自選底台',
+    side: Object.freeze({ x: 18, w: 274, headY: 90, headH: 40, photoY: 148, photoH: 367, nameY: 545, nameH: 45 }),
+    banner: Object.freeze({ x: 312, y: 86, w: 821, h: 96, button: Object.freeze({ x: 921, y: 102, w: 186, h: 63 }) }),
+    filterY: 217, boxes: Object.freeze([552, 742, 888, 1035]), choices: Object.freeze([null, 3, 5, 8]),
+    rows: Object.freeze({ x: 310, y: 255, h: 112, visible: STAKE_ROWS_VISIBLE, baseX: 442, taiX: 632, roundX: 760, arrowX: 1120 }),
+    stakes: STAKES,
+    fadeAt: 1.37, fade: LOBBY_FADE_SECONDS,
+  }),
   /** 等待配桌：桌面變暗，正中金幣堆與兩行字（影片 756 秒） */
   loading: Object.freeze({ dim: 0.6, coinY: 330, textY: 420, subY: 500 }),
   /**
@@ -64,8 +82,102 @@ export function matchEndOverlay(b) {
     matching(b, me);
     return;
   }
+  if (me.stage === 'lobby') {
+    lobby(b, me);
+    return;
+  }
   summary(b, me);
   if (me.stage === 'loading') loading(b, me);
+}
+
+/** 回大廳：選底台（點一列就用那個底台配桌，勾選框選出牌秒數，箭頭捲動） @param {Builder} b @param {Record<string, any>} me */
+function lobby(b, me) {
+  const Y = MATCH_END_LAYOUT.lobby;
+  const lb = /** @type {Record<string, any>} */ (me.lobby ?? {});
+  const coins = Number(lb.coins ?? 0);
+  b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: { kind: 'linear', x0: 0, y0: 0, x1: 0, y1: L.HEIGHT, stops: [[0, '#7a0a0c'], [0.5, '#a3141a'], [1, '#5a0406']] }, gt: { type: 'lobby', label: Y.title, area: 'lobby', seat: null, index: 0 } });
+  // 頂列
+  b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: Y.bar, fill: { kind: 'linear', x0: 0, y0: 0, x1: 0, y1: Y.bar, stops: [[0, '#3a0204'], [1, '#1c0002']] } });
+  b.push({ type: 'polyline', points: [[52, 26], [30, 26], [30, 46], [52, 46]], stroke: '#ffffff', lineWidth: 4 });
+  b.push({ type: 'polygon', points: [[22, 26], [32, 18], [32, 34]], fill: '#ffffff' });
+  b.hit({ shape: 'rect', x: 10, y: 8, w: 60, h: 54 }, { kind: 'lobbyBack' });
+  b.push({ type: 'circle', cx: 105, cy: 37, r: 12, fill: '#f6c33a', stroke: '#9a5a00', lineWidth: 2 });
+  b.text(122, 46, fmt(coins), { size: 26, color: '#ffffff' });
+  b.text(575, 49, Y.title, { size: 32, weight: 'bold', align: 'center', color: '#ffffff' });
+  ['每日任務', '排行榜', '說明'].forEach((label, i) => b.text(810 + i * 118, 47, label, { size: 26, align: 'center', color: '#ffffff', alpha: 0.7 }));
+  // 左欄：遊玩模式、你的人物
+  const S = Y.side;
+  b.push({ type: 'roundRect', x: S.x, y: S.headY, w: S.w, h: S.headH, r: 4, fill: 'rgba(30,0,0,0.75)' });
+  b.text(S.x + S.w / 2, S.headY + 30, '遊玩模式', { size: 26, weight: 'bold', align: 'center', color: '#ffffff' });
+  b.push({ type: 'rect', x: S.x, y: S.photoY, w: S.w, h: S.photoH, fill: { kind: 'linear', x0: 0, y0: S.photoY, x1: 0, y1: S.photoY + S.photoH, stops: [[0, '#f1c9c9'], [1, '#d99a9a']] }, stroke: '#7a1a1a', lineWidth: 2 });
+  const viewer = b.viewer < 0 ? 0 : b.viewer;
+  const look = lookOf(b.ui, viewer);
+  b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: S.x + S.w / 2, cy: S.photoY + S.photoH * 0.42, r: 92, mood: 'happy', active: false, facing: 0 });
+  b.push({ type: 'polygon', points: [[S.x + 2, S.nameY + S.nameH / 2], [S.x + 32, S.nameY + 4], [S.x + 32, S.nameY + S.nameH - 4]], fill: '#f2c21a' });
+  b.push({ type: 'polygon', points: [[S.x + S.w - 2, S.nameY + S.nameH / 2], [S.x + S.w - 32, S.nameY + 4], [S.x + S.w - 32, S.nameY + S.nameH - 4]], fill: '#f2c21a' });
+  b.push({ type: 'roundRect', x: S.x + 45, y: S.nameY, w: S.w - 90, h: S.nameH, r: 8, fill: '#1a0204', stroke: '#c8a040', lineWidth: 1.5 });
+  b.text(S.x + S.w / 2, S.nameY + 32, '人物', { size: 26, weight: 'bold', align: 'center', color: '#ffffff' });
+  // 橫幅（自己的活動字）
+  const B = Y.banner;
+  b.push({ type: 'roundRect', x: B.x, y: B.y, w: B.w, h: B.h, r: 10, fill: { kind: 'linear', x0: B.x, y0: 0, x1: B.x + B.w, y1: 0, stops: [[0, '#4a2a9a'], [0.5, '#7a3cc8'], [1, '#3a1c82']] }, stroke: '#ffd24a', lineWidth: 2 });
+  b.text(B.x + 400, B.y + 44, '週末練功場：牌友一起來', { size: 28, weight: 'bold', align: 'center', color: '#ffe27a' });
+  b.text(B.x + 400, B.y + 78, '每週六晚上開放，跟大家切磋', { size: 20, align: 'center', color: '#ffffff' });
+  const BB = B.button;
+  b.push({ type: 'roundRect', x: BB.x, y: BB.y, w: BB.w, h: BB.h, r: 8, fill: { kind: 'linear', x0: 0, y0: BB.y, x1: 0, y1: BB.y + BB.h, stops: [[0, '#fff4b0'], [0.5, '#f6c840'], [1, '#d88a10']] }, stroke: '#7a4500', lineWidth: 2, alpha: 0.6 });
+  b.text(BB.x + BB.w / 2, BB.y + 42, '看看活動', { size: 28, weight: 'bold', align: 'center', color: '#4a2400', alpha: 0.6 });
+  // 秒數
+  b.text(Y.boxes[0] - 32, Y.filterY + 10, '秒數：', { size: 28, align: 'right', color: '#ffffff' });
+  const pick = lb.seconds ?? null;
+  Y.boxes.forEach((x, i) => {
+    const value = Y.choices[i];
+    const on = value === pick;
+    b.push({ type: 'roundRect', x: x - 16, y: Y.filterY - 16, w: 33, h: 33, r: 4, fill: '#ffffff', stroke: '#888888', lineWidth: 1, gt: { type: 'lobbySeconds', label: value === null ? '不指定' : `${value}秒`, area: 'lobby', seat: null, index: i, enabled: on } });
+    if (on) b.push({ type: 'polyline', points: [[x - 9, Y.filterY], [x - 2, Y.filterY + 8], [x + 12, Y.filterY - 10]], stroke: '#d0121a', lineWidth: 5 });
+    b.text(x + 22, Y.filterY + 10, value === null ? '不指定' : `${value}秒`, { size: 28, color: on ? '#ffd24a' : '#ffffff' });
+    b.hit({ shape: 'rect', x: x - 18, y: Y.filterY - 20, w: 140, h: 40 }, { kind: 'lobbySeconds', value });
+  });
+  // 底台列表
+  const R = Y.rows;
+  const scroll = Math.max(0, Math.min(Y.stakes.length - R.visible, Number(lb.scroll ?? 0)));
+  for (let k = 0; k < R.visible; k++) {
+    const index = scroll + k;
+    const stake = Y.stakes[index];
+    if (!stake) break;
+    const y = R.y + k * R.h;
+    const current = lb.current === index;
+    const ok = stakeAffordable(stake, coins);
+    b.push({
+      type: 'rect', x: R.x, y, w: L.WIDTH - R.x, h: R.h - 2,
+      fill: { kind: 'linear', x0: 0, y0: y, x1: 0, y1: y + R.h, stops: current ? [[0, '#d0301c'], [1, '#9a1408']] : [[0, '#8a1a10'], [1, '#5a0a06']] },
+      stroke: current ? '#ffd24a' : 'rgba(0,0,0,0.3)', lineWidth: current ? 3 : 1,
+      gt: { type: 'lobbyTable', label: `${stake.base}底/${stake.perTai}台`, area: 'lobby', seat: null, index, enabled: ok },
+    });
+    const ty = y + R.h / 2 + 14;
+    const alpha = ok ? 1 : 0.45;
+    b.text(R.baseX, ty, String(stake.base), { size: 36, align: 'right', color: '#ffd24a', alpha });
+    b.text(R.baseX + 28, ty, '底', { size: 26, align: 'center', color: '#ffffff', alpha });
+    b.text(R.taiX, ty, String(stake.perTai), { size: 36, align: 'right', color: '#ffd24a', alpha });
+    b.text(R.taiX + 28, ty, '台', { size: 26, align: 'center', color: '#ffffff', alpha });
+    b.text(R.roundX, ty, '1', { size: 36, align: 'center', color: '#ffd24a', alpha });
+    b.text(R.roundX + 37, ty, '圈', { size: 26, align: 'center', color: '#ffffff', alpha });
+    if (!ok) b.text(960, ty, '金額不足', { size: 24, weight: 'bold', align: 'center', color: '#d9a441' });
+    b.push({ type: 'polyline', points: [[R.arrowX - 8, y + R.h / 2 - 18], [R.arrowX + 8, y + R.h / 2], [R.arrowX - 8, y + R.h / 2 + 18]], stroke: '#ffffff', lineWidth: 4, alpha });
+    if (ok) b.hit({ shape: 'rect', x: R.x, y, w: L.WIDTH - R.x, h: R.h - 2 }, { kind: 'lobbyTable', index });
+  }
+  // 捲動：列表上下各一個小三角（影片用手指滑，這裡用點的）
+  if (scroll > 0) {
+    b.push({ type: 'polygon', points: [[340, Y.filterY + 10], [356, Y.filterY - 12], [372, Y.filterY + 10]], fill: '#ffd24a', gt: { type: 'lobbyScroll', label: '上', area: 'lobby', seat: null, index: 0 } });
+    b.hit({ shape: 'rect', x: 330, y: Y.filterY - 20, w: 52, h: 40 }, { kind: 'lobbyScroll', delta: -1 });
+  }
+  if (scroll < Y.stakes.length - R.visible) {
+    b.push({ type: 'polygon', points: [[390, Y.filterY - 12], [406, Y.filterY + 10], [422, Y.filterY - 12]], fill: '#ffd24a', gt: { type: 'lobbyScroll', label: '下', area: 'lobby', seat: null, index: 1 } });
+    b.hit({ shape: 'rect', x: 382, y: Y.filterY - 20, w: 52, h: 40 }, { kind: 'lobbyScroll', delta: 1 });
+  }
+  // 選好之後 0.25 秒淡成配桌（影片第 52306–52321 格）
+  if (lb.chosenAge != null) {
+    const k = clamp01(Number(lb.chosenAge) / Y.fade);
+    if (k > 0) b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: `rgba(0,0,0,${Math.round(k * 1000) / 1000})` });
+  }
 }
 
 /** 紅底總結算面板 @param {Builder} b @param {Record<string, any>} me */
@@ -101,7 +213,7 @@ function summary(b, me) {
       gt: { type: 'button', label: btn.label, area: 'matchEnd', seat: null, index: 0, enabled: btn.enabled },
     });
     b.text(btn.x + btn.w / 2, by + 31, btn.label, { size: 24, weight: 'bold', align: 'center', color: '#4a2400', alpha: btn.enabled ? 1 : 0.55 });
-    if (btn.enabled && me.stage === 'summary') b.hit({ shape: 'rect', x: btn.x, y: by, w: btn.w, h: 46 }, { kind: 'matchEndNext' });
+    if (btn.enabled && me.stage === 'summary') b.hit({ shape: 'rect', x: btn.x, y: by, w: btn.w, h: 46 }, btn.id === 'lobby' ? { kind: 'matchEndLobby' } : { kind: 'matchEndNext' });
   }
   b.text(560, by + 31, '手氣正好，再來一將！', { size: 22, align: 'center', color: '#ffffff' });
   if (me.countdown != null) {

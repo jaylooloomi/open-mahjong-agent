@@ -14,7 +14,7 @@ const sceneWith = (matchEnd) => {
   return buildScene({ ...frame, ui: { ...frame.ui, matchEnd: { players, winners: [0], table: '500底/200台', age: 0.5, ...matchEnd } } });
 };
 
-test('一將結束的總結算：四張卡片、最終贏家、只有「再玩一局」可以按', () => {
+test('一將結束的總結算：四張卡片、最終贏家、「再玩一局」與「回大廳」可以按', () => {
   const { items, hits } = sceneWith({ stage: 'summary', countdown: 12 });
   assert.equal(items.filter((i) => i.gt?.type === 'matchEndCard').length, 4);
   assert.ok(items.some((i) => i.type === 'text' && i.text === '最終贏家'));
@@ -23,6 +23,30 @@ test('一將結束的總結算：四張卡片、最終贏家、只有「再玩�
   assert.equal(next.length, 1);
   const again = MATCH_END_LAYOUT.buttons.find((b) => b.id === 'again');
   assert.equal(next[0].x, again?.x);
+  const lobby = hits.filter((h) => h.target.kind === 'matchEndLobby');
+  assert.equal(lobby.length, 1);
+  assert.equal(lobby[0].x, MATCH_END_LAYOUT.buttons.find((b) => b.id === 'lobby')?.x);
+});
+
+test('回大廳選底台（影片 874.6–876 秒的位置）：四列底台、玩得起的才能點、目前的那列框起來、秒數勾選框、捲動', () => {
+  const Y = MATCH_END_LAYOUT.lobby;
+  const { items, hits } = sceneWith({ stage: 'lobby', lobby: { coins: 30000, current: 3, seconds: 5, scroll: 0 } });
+  assert.ok(items.some((i) => i.gt?.type === 'lobby'));
+  assert.ok(items.some((i) => i.type === 'text' && i.text === '自選底台' && i.x === 575));
+  const rows = items.filter((i) => i.gt?.type === 'lobbyTable');
+  assert.deepEqual(rows.map((r) => r.y), [255, 367, 479, 591]);
+  assert.deepEqual(rows.map((r) => r.gt.label), ['50000底/20000台', '30000底/10000台', '12000底/4000台', '5000底/2000台']);
+  // 30000 幣：底 5000 以下玩得起（底的 4 倍）
+  assert.deepEqual(rows.map((r) => r.gt.enabled), [false, false, false, true]);
+  assert.deepEqual(hits.filter((h) => h.target.kind === 'lobbyTable').map((h) => h.target.index), [3]);
+  assert.equal(rows[3].lineWidth, 3, '目前的底台框起來');
+  assert.deepEqual(items.filter((i) => i.gt?.type === 'lobbySeconds').map((i) => i.gt.enabled), [false, false, true, false]);
+  assert.deepEqual(hits.filter((h) => h.target.kind === 'lobbySeconds').map((h) => h.target.value), Y.choices.slice());
+  assert.deepEqual(hits.filter((h) => h.target.kind === 'lobbyScroll').map((h) => h.target.delta), [1]);
+  assert.equal(hits.filter((h) => h.target.kind === 'lobbyBack').length, 1);
+  const down = sceneWith({ stage: 'lobby', lobby: { coins: 30000, current: 5, seconds: null, scroll: 3 } });
+  assert.deepEqual(down.items.filter((i) => i.gt?.type === 'lobbyTable').map((r) => r.gt.index), [3, 4, 5, 6]);
+  assert.deepEqual(down.hits.filter((h) => h.target.kind === 'lobbyScroll').map((h) => h.target.delta), [-1]);
 });
 
 test('幣不夠下一將的人：卡片正下方寫「金額不足」（影片第九局之後的那一將結算）', () => {
