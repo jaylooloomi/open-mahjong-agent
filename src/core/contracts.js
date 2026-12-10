@@ -220,6 +220,7 @@ export const CHAT_STICKERS = Object.freeze([
  * @property {boolean} showScoreboard     戰況面板
  * @property {boolean} showSettings
  * @property {{result:HandResult, countdown:number|null, fade?:number}|null} settlement  局末結算面板（fade：重播全開看牌開頭淡掉時的透明度）
+ * @property {number[]} [ratings]  四家的戰力（一般牌局；結算面板時還是這一局之前的）
  * @property {string|null} toast          短暫提示文字
  * @property {boolean} paused
  * @property {string} speedLabel

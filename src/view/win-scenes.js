@@ -205,7 +205,7 @@ function profileOf(b, seat) {
   const match = b.obs.match;
   if (p) return { name: String(p.name), title: String(p.title ?? ''), level: Number(p.level ?? 1), coins: Number(p.coins ?? 0), rating: Number(p.rating ?? 0), live: false };
   // 一般牌局：結算時這一局已經記進累計
-  return { name: match.names[seat] ?? `座位${seat}`, title: '', level: 1, coins: match.startingChips + (match.scores[seat] ?? 0), rating: 0, live: true };
+  return { name: match.names[seat] ?? `座位${seat}`, title: '', level: 1, coins: match.startingChips + (match.scores[seat] ?? 0), rating: Number(b.ui.ratings?.[seat] ?? 0), live: true };
 }
 
 // ── 你的整排牌 ────────────────────────────────────────────────────────
@@ -1226,14 +1226,16 @@ export function redSettlement(b, result, countdown, options = {}) {
     }
     if (big) {
       // 你贏的時候戰力往上數：面板剛出現兩格寫「0」，之後「+0」起先慢後快數到 +30（第一局第 6134–6167 格，507 → 537）
-      const won = result.winner === seat && !p.live;
+      // 一般牌局也照這樣數（ui.ratings 是這一局之前的戰力，面板關掉才記進去）
+      const won = result.winner === seat;
       const k = (sa - 0.0414) * 59.711;
       const gain = won ? Math.min(30, Math.max(0, Math.round(0.766 * k + 0.0065 * k * k))) : 0;
       // 你有付錢（放槍，或別家自摸）：面板出現後第 2、7、10…30 格各減 1（RATING_LOSS_STEPS；
       // 影片第八、九局別家自摸時也一樣 -9，第九局第 56377–56407 格逐格讀）
-      const gave = result.winner !== seat && (result.loser === seat || (result.deltas?.[seat] ?? 0) < 0) && !p.live;
+      const gave = result.winner !== seat && (result.loser === seat || (result.deltas?.[seat] ?? 0) < 0);
       const frame = Math.round(sa * 59.711 - 0.56);
-      const loss = gave ? RATING_LOSS_STEPS.filter((step) => frame >= step).length : 0;
+      // 戰力最低 0（影片第二十九局上家 0 付錢後還是 0）
+      const loss = gave ? Math.min(p.rating, RATING_LOSS_STEPS.filter((step) => frame >= step).length) : 0;
       ringIcon(b, x + 12, 513, '戰');
       b.text(x + 35, 513, fmt(p.rating + gain - loss), { size: 25, weight: 'bold', color: '#ffffff' });
       if (won) b.text(x, 542, sa < 0.033 ? '0' : `+${gain}`, { size: 24, weight: 'bold', color: '#ffb7c8' });

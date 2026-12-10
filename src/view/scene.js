@@ -547,7 +547,7 @@ class SceneBuilder {
     const score = stale ? 0 : match.scores[seat] ?? 0;
     const coins = previous ? previous.coins : profile ? (profile.coins ?? 0) + net : match.startingChips + score;
     const points = previous ? previous.score : profile ? profile.score ?? 0 : score;
-    const rating = previous ? previous.rating : profile ? profile.rating ?? 0 : 0;
+    const rating = previous ? previous.rating : profile ? profile.rating ?? 0 : Number(this.ui.ratings?.[seat] ?? 0);
     for (const [x, icon, value] of /** @type {Array<[number, string, number]>} */ ([[359, '幣', coins], [555, '分', points], [750, '戰', rating]])) {
       this.push({ type: 'circle', cx: x, cy, r: 13, fill: '#050505', stroke: '#ffffff', lineWidth: 2 });
       this.text(x, cy + 1, icon, { size: 15, weight: 'bold', align: 'center', color: '#ffffff' });
