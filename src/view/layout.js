@@ -153,8 +153,8 @@ export function opponentFlowerRect(position, i, count = 1) {
     return { x, y, w: Math.max(...xs) - x, h: q.nearOuter[1] + OPPONENT_FLOWER.left.side - y };
   }
   const g = OPPONENT_FLOWER.right;
-  // 第二張起疊高（影片兩張的樣子），之後只往旁邊錯開，才不會疊進牌牆
-  return { x: g.x + g.dx * i, y: g.y + g.dy * Math.min(i, 1), w: g.w, h: g.h };
+  // 每一張都往左上疊（影片第二十七局第 217340 格三張：牌面連成 957.5..987.5 × 452..479，每張往左 4、往上 6.5）
+  return { x: g.x + g.dx * i, y: g.y + g.dy * i, w: g.w, h: g.h };
 }
 
 // ── 牌河 ────────────────────────────────────────────────────────────
