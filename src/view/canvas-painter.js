@@ -203,6 +203,20 @@ export function paintItem(ctx, item, tiles, ps = 1) {
       ctx.strokeStyle = styleOf(ctx, item.stroke);
       ctx.stroke();
       break;
+    case 'polyline': {
+      // 不封口的折線（勾、箭頭）
+      const pts = /** @type {Array<[number, number]>} */ (item.points ?? []);
+      if (pts.length < 2) break;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (const [x, y] of pts.slice(1)) ctx.lineTo(x, y);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = item.lineWidth ?? 1;
+      ctx.strokeStyle = styleOf(ctx, item.stroke);
+      ctx.stroke();
+      break;
+    }
     case 'text':
       paintText(ctx, item, ps);
       break;

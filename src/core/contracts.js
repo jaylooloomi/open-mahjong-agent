@@ -295,6 +295,11 @@ export const CHAT_STICKERS = Object.freeze([
  *   {kind:'top', id:'autoPlay'|'scoreboard'|'settings'|'mode'|'pause'} |
  *   {kind:'settlementNext'} |
  *   {kind:'matchEndNext'} |
+ *   {kind:'matchEndLobby'} |
+ *   {kind:'lobbyTable', index:number} |
+ *   {kind:'lobbySeconds', value:number|null} |
+ *   {kind:'lobbyScroll', delta:number} |
+ *   {kind:'lobbyBack'} |
  *   {kind:'closePanel'} |
  *   {kind:'chat'} |
  *   {kind:'chatPhrase', index:number} |

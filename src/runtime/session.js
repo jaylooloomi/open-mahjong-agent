@@ -15,6 +15,7 @@ import { VIDEO_HAND2 } from '../core/scripts/video-hand2.js';
 import { opponentsOf } from '../core/opponents.js';
 import { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
 import { Gate, sleep } from './scheduler.js';
+import { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/stakes.js';
 
 /** 別家吃碰槓聽時在頭像旁冒出的喊聲 */
 const CALLOUTS = Object.freeze({ chow: '吃！', pong: '碰！', kong: '槓！', concealedKong: '槓！', addedKong: '槓！', ready: '聽！' });
@@ -177,8 +178,12 @@ export class Session {
     this.abort = new AbortController();
     /** 停止或切換模式時中止，叫醒所有停頓與倒數（每次中止後換新的） */
     this.interrupt = new AbortController();
-    /** @type {'settlement'|'matchEnd'|null} */
+    /** @type {'settlement'|'matchEnd'|'lobby'|null} */
     this.waitingFor = null;
+    /** 一將結束按了「回大廳」 */
+    this.lobbyWanted = false;
+    /** @type {{coins:number, current:number, seconds:number|null, scroll:number, chosen:number|null, chosenAt:number|null}|null} 大廳的狀態 */
+    this.lobbyState = null;
     this.matchClosed = false;
     /** 下一將使用的固定牌序與起始莊家（只套用一次） @type {{startingDealer?: number|null, wallOrders?: number[][]}|null} */
     this.pendingScenario = null;
@@ -399,6 +404,19 @@ export class Session {
         return;
       case 'matchEndNext':
         if (this.waitingFor === 'matchEnd') this.continueWaiter?.();
+        return;
+      case 'matchEndLobby':
+        // 回大廳：先讀取，之後在大廳選底台再配桌
+        if (this.waitingFor === 'matchEnd') {
+          this.lobbyWanted = true;
+          this.continueWaiter?.();
+        }
+        return;
+      case 'lobbyTable':
+      case 'lobbySeconds':
+      case 'lobbyScroll':
+      case 'lobbyBack':
+        this.lobbyHit(hit);
         return;
       case 'dragMove':
         // 拖牌中：那張跟著滑鼠，手牌留空位（畫法照影片的拖牌，見 frame）
@@ -720,6 +738,10 @@ export class Session {
       const me = this.matchEndFx;
       const age = this.fxNow() - me.at;
       ui.matchEnd = { ...me, age };
+      if (me.stage === 'lobby' && this.lobbyState) {
+        const L = this.lobbyState;
+        ui.matchEnd.lobby = { coins: L.coins, current: L.current, seconds: L.seconds, scroll: L.scroll, chosenAge: L.chosenAt == null ? null : this.fxNow() - L.chosenAt };
+      }
     }
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
     if (this.videoFxOn() && this.panels.scoreboard) {
@@ -1252,7 +1274,7 @@ export class Session {
     const players = this.statusPlayersOf(observation).map((p) => ({ ...p, short: Number(p.coins ?? Infinity) < minCoins }));
     const best = Math.max(...match.scores);
     const winners = [0, 1, 2, 3].filter((s) => match.scores[s] === best && best > 0);
-    const table = `${rules.base ?? 100}底/${rules.perTai ?? 20}台 ${rules.rounds ?? 1}圈/${this.human?.turnSeconds ?? 5}秒 一般局`;
+    const table = this.tableLine();
     const seconds = this.config.matchEndSeconds;
     this.matchEndFx = { stage: 'summary', at: this.fxNow(), players, winners, table, countdown: seconds > 0 ? seconds : null };
     try {
@@ -1262,9 +1284,15 @@ export class Session {
         if (this.matchEndFx) this.matchEndFx.countdown = left;
         this.refresh();
       }, signal).finally(() => { this.waitingFor = null; });
+      const toLobby = this.lobbyWanted;
+      this.lobbyWanted = false;
       this.matchEndFx = { ...this.matchEndFx, stage: 'loading', at: this.fxNow(), countdown: null };
       this.refresh();
       await this.fxWait(this.matchEndFx.at, MATCH_LOADING_SECONDS, signal);
+      if (toLobby) {
+        await this.lobbyScene(signal);
+        this.matchEndFx = { ...this.matchEndFx, table: this.tableLine() };
+      }
       this.matchEndFx = { ...this.matchEndFx, stage: 'matching', at: this.fxNow() };
       this.refresh();
       await this.fxWait(this.matchEndFx.at, MATCH_MATCHING_SECONDS, signal);
@@ -1274,6 +1302,65 @@ export class Session {
       this.newTable = true;
     } finally {
       this.matchEndFx = null;
+    }
+    this.refresh();
+  }
+
+  /** 配桌畫面的桌況一行（底、台、圈、秒數） @private @returns {string} */
+  tableLine() {
+    const rules = /** @type {any} */ (this.config.rules ?? {});
+    return `${rules.base ?? 100}底/${rules.perTai ?? 20}台 ${rules.rounds ?? 1}圈/${this.human?.turnSeconds ?? 5}秒 一般局`;
+  }
+
+  /**
+   * 回大廳選底台（影片第八局之後 874.6–876 秒）：點一列就用那個底與台開下一將（幣不夠的列不能點），
+   * 勾選框改出牌秒數（不指定＝維持原本），選好 0.25 秒淡成配桌。沒人點（代打、無畫面）就照原本的底台。
+   * @private @param {AbortSignal} signal
+   */
+  async lobbyScene(signal) {
+    const rules = /** @type {any} */ (this.config.rules ?? {});
+    const stakes = STAKES;
+    let current = stakes.findIndex((s) => s.base === Number(rules.base ?? 100) && s.perTai === Number(rules.perTai ?? 20));
+    if (current < 0) current = stakes.length - 1;
+    const seat = this.config.viewer < 0 ? 0 : this.config.viewer;
+    const coins = Number(this.matchEndFx?.players?.[seat]?.coins ?? 0);
+    const visible = STAKE_ROWS_VISIBLE;
+    this.lobbyState = { coins, current, seconds: null, scroll: Math.max(0, Math.min(stakes.length - visible, current - visible + 1)), chosen: null, chosenAt: null };
+    this.matchEndFx = { ...this.matchEndFx, stage: 'lobby', at: this.fxNow() };
+    try {
+      this.refresh();
+      // 等點一列（回大廳是你點的，代打中也等你選）；切到無畫面就照原本的底台
+      this.waitingFor = 'lobby';
+      await this.waitForContinue(this.mode === 'rendered' ? 0 : 1, () => {}, signal).finally(() => { this.waitingFor = null; });
+      const L = this.lobbyState;
+      const pick = stakes[L.chosen ?? L.current];
+      this.config.rules = { ...rules, base: pick.base, perTai: pick.perTai };
+      if (L.seconds != null && this.human) this.human.turnSeconds = L.seconds;
+      L.chosenAt = this.fxNow();
+      this.refresh();
+      await this.fxWait(L.chosenAt, LOBBY_FADE_SECONDS, signal);
+    } finally {
+      this.lobbyState = null;
+    }
+  }
+
+  /** 大廳裡的點擊 @private @param {any} hit */
+  lobbyHit(hit) {
+    const L = this.lobbyState;
+    if (!L || this.waitingFor !== 'lobby') return;
+    const stakes = STAKES;
+    if (hit.kind === 'lobbyTable') {
+      const stake = stakes[hit.index];
+      if (!stake || !stakeAffordable(stake, L.coins)) return;
+      L.chosen = hit.index;
+      L.current = hit.index;
+      this.continueWaiter?.();
+    } else if (hit.kind === 'lobbySeconds') {
+      L.seconds = hit.value ?? null;
+    } else if (hit.kind === 'lobbyScroll') {
+      L.scroll = Math.max(0, Math.min(stakes.length - STAKE_ROWS_VISIBLE, L.scroll + hit.delta));
+    } else if (hit.kind === 'lobbyBack') {
+      this.continueWaiter?.();
     }
     this.refresh();
   }
