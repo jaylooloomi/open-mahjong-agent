@@ -128,3 +128,15 @@ test('過場金字：第一局第 6002 格字級約 275、第 6009 格起定位 
   assert.ok(sizes.every((v, i) => i === 0 || v <= sizes[i - 1]));
   assert.deepEqual([sizes[0], sizes[3], sizes[6], sizes[7]], [900, 390, 104, 104]);
 });
+
+test('過場的神獸（自己畫的）：踩在橫幅上、佔影片神獸那塊位置；你自摸是金獅、對家胡是金獅、下家／上家是老虎；出場從下面彈上來', async () => {
+  const { BEAST_LAYOUT, beastKindOf } = await import('../../src/view/beasts.js');
+  assert.deepEqual([0, 1, 2, 3].map(beastKindOf), ['lion', 'tiger', 'lion', 'tiger']);
+  const late = itemsAt(hand1, 6100).find((i) => i.gt?.type === 'beast');
+  assert.equal(late?.gt.label, 'lion');
+  assert.equal(late?.cx, BEAST_LAYOUT.cx);
+  const early = itemsAt(hand1, 5983);
+  const shadowAt = early.findIndex((i) => i.gt?.type === 'beast');
+  assert.ok(shadowAt >= 0);
+  assert.ok(early.slice(shadowAt + 1).some((i) => (i.alpha ?? 1) < 1), '剛出場時淡淡的');
+});

@@ -11,8 +11,9 @@
  *   settlement 5.0–7.54 秒 紅底結算面板：戰力往上數、輸家的幣飛向贏家
  *   reveal     7.54 秒起    全開看牌
  * （以上從按下自摸起算；別家胡的分段見 runtime/replay.js 的 WIN_STAGES。）
- * 時間由 ui.winSequence（{stage, stageAge}）帶進來；人物、元寶與手是本沙盒自己畫的，只對齊位置與大小。
+ * 時間由 ui.winSequence（{stage, stageAge}）帶進來；人物、神獸與手是本沙盒自己畫的，只對齊位置與大小。
  */
+import { beast, beastKindOf } from './beasts.js';
 import { waitingKinds } from '../core/analysis.js';
 import { countsOfIds, kindOf } from '../core/tiles.js';
 import * as L from './layout.js';
@@ -507,22 +508,6 @@ function disclaimer(b) {
   b.text(L.WIDTH - 3, 707, '實際胡牌的台數，以結算畫面為主', { size: 19, align: 'right', color: '#ffffff' });
 }
 
-/** 元寶（取代影片的神獸，佔同一塊位置） @param {Builder} b @param {number} cx @param {number} cy */
-function ingot(b, cx, cy) {
-  const gold = { kind: 'linear', x0: 0, y0: cy - 110, x1: 0, y1: cy + 80, stops: [[0, '#fff6c2'], [0.4, '#ffd34a'], [0.75, '#e09a10'], [1, '#9a5a00']] };
-  b.push({ type: 'circle', cx, cy: cy - 18, r: 86, fill: gold, stroke: '#7a4500', lineWidth: 3, gt: { type: 'emblem', label: '元寶', area: 'win', seat: null, index: 0 } });
-  b.push({ type: 'circle', cx: cx - 26, cy: cy - 52, r: 22, fill: 'rgba(255,255,240,0.55)' });
-  b.push({
-    type: 'polygon',
-    points: [[cx - 175, cy - 50], [cx - 120, cy + 72], [cx + 120, cy + 72], [cx + 175, cy - 50], [cx + 104, cy + 8], [cx - 104, cy + 8]],
-    fill: gold, stroke: '#7a4500', lineWidth: 3,
-  });
-  b.push({ type: 'polygon', points: [[cx - 150, cy - 34], [cx - 112, cy + 40], [cx - 70, cy + 40], [cx - 98, cy + 12]], fill: 'rgba(255,255,230,0.45)' });
-  for (const [x, y, r] of [[cx - 190, cy - 120, 14], [cx + 150, cy - 140, 18], [cx + 205, cy + 10, 11], [cx - 60, cy - 160, 10]]) {
-    b.push({ type: 'polygon', points: [[x, y - r], [x + r * 0.25, y - r * 0.25], [x + r, y], [x + r * 0.25, y + r * 0.25], [x, y + r], [x - r * 0.25, y + r * 0.25], [x - r, y], [x - r * 0.25, y - r * 0.25]], fill: '#fffbe0' });
-  }
-}
-
 /**
  * 別家胡：贏家位置的綠圈與「胡」字（影片第二局對家胡，第 11082–11133 格逐格量）。
  * 綠圈跟自摸的綠光同一個形狀（右下留缺口）：0.084 秒出現，0.168 秒內尾端從 240° 長到 370°，之後不動；
@@ -794,7 +779,7 @@ export function winOverlay(b) {
       b.push({ type: 'ellipse', cx: 690, cy: 412, rx: 305, ry: 54, fill: 'rgba(96,108,255,0.2)' });
       b.push({ type: 'ellipse', cx: 690, cy: 412, rx: 262, ry: 40, fill: 'rgba(130,145,255,0.22)', stroke: 'rgba(180,192,255,0.8)', lineWidth: 5 });
     }
-    ingot(b, 672, 250);
+    beast(b, beastKindOf(winner), t, winner);
     // 贏家的人物：自摸是白光一閃之後才出現，別家胡一開始就淡入；背後的光（第一局粉紅、第二局黃色）
     const p = profileOf(b, winner);
     if (t >= C.avatarAt) {
