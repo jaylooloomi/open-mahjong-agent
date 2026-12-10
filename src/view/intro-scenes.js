@@ -273,15 +273,17 @@ function dealerTag(b, y, seat, streak = 0) {
 
 /**
  * 玩家資訊面板的透明度：第一局淡入淡出是等速；劇本 infoEase（第二局）淡入先快後慢、淡出先慢後快（逐格量面板亮度）。
- * @param {number} rel @param {Record<string, any>} I
+ * win 是 [開始淡入, 全亮, 開始淡出, 消失]（預設 infoIn、infoFull、infoOut、infoGone）。
+ * @param {number} rel @param {Record<string, any>} I @param {number[]} [win]
  */
-function infoAlpha(rel, I) {
-  if (rel < I.infoFull) {
-    const u = clamp01((rel - I.infoIn) / (I.infoFull - I.infoIn));
+function infoAlpha(rel, I, win = [I.infoIn, I.infoFull, I.infoOut, I.infoGone]) {
+  const [inAt, fullAt, outAt, goneAt] = win;
+  if (rel < fullAt) {
+    const u = clamp01((rel - inAt) / (fullAt - inAt));
     return I.infoEase ? 1 - (1 - u) * (1 - u) : u;
   }
-  if (rel >= I.infoOut) {
-    const u = clamp01((rel - I.infoOut) / (I.infoGone - I.infoOut));
+  if (rel >= outAt) {
+    const u = clamp01((rel - outAt) / (goneAt - outAt));
     return I.infoEase ? 1 - u * u : 1 - u;
   }
   return 1;
@@ -294,19 +296,30 @@ function infoAlpha(rel, I) {
  * @param {Builder} b @param {number} rel @param {Record<string, any>} [I]
  */
 function infoPanel(b, rel, I = INTRO) {
+  // 第十五局：面板先閃一下上一局開局的數字（infoFlash：[開始淡入, 全亮, 開始淡出, 消失]），空桌一會兒才再出來
+  const flash = /** @type {number[]|undefined} */ (I.infoFlash);
+  const previous = /** @type {Array<Record<string, any>>|undefined} */ (b.ui.replay?.previous?.players);
+  const base = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? b.ui.statusPlayers ?? []);
+  if (flash && rel >= flash[0] && rel < flash[3]) {
+    const players = base.map((p, seat) => (previous?.[seat] ? { ...p, ...previous[seat] } : p));
+    playerPanel(b, infoAlpha(rel, I, flash), players, { type: 'infoPanel', label: '玩家資訊', area: 'info' }, () => {});
+    return;
+  }
   if (rel < I.infoIn || rel >= I.infoGone) return;
   // 第二局：面板淡入時還是上一局開局的幣、分、戰，infoSwitch 那一格才換成這一局的
-  const before = I.infoSwitch != null && rel < I.infoSwitch ? /** @type {Array<Record<string, any>>|undefined} */ (b.ui.replay?.previous?.players) : undefined;
+  const before = I.infoSwitch != null && rel < I.infoSwitch ? previous : undefined;
   // 一般牌局（影片特效）沒有劇本的四家資料，用牌局的名字與幣數（ui.statusPlayers）
-  const players = /** @type {Array<Record<string, any>>} */ (b.ui.replay?.players ?? b.ui.statusPlayers ?? []).map((p, seat) => (before?.[seat] ? { ...p, ...before[seat] } : p));
+  const players = base.map((p, seat) => (before?.[seat] ? { ...p, ...before[seat] } : p));
   playerPanel(b, infoAlpha(rel, I), players, { type: 'infoPanel', label: '玩家資訊', area: 'info' }, (seat, y) => {
     const sv = b.obs.seats[seat];
     if (I.tagsAt != null && rel >= I.tagsAt && sv) {
       windTag(b, 870, y + 9, `門風${WIND_NAMES[sv.wind]}`, seat);
       if (sv.isDealer) dealerTag(b, y, seat, Number(b.obs.match?.dealerStreak ?? 0));
+      // 第十五局：面板蓋著配牌，理牌補花之後亮出來的花牌排在門風標籤下面（同戰況面板）
+      sv.flowers.forEach((id, i) => b.tile({ x: 868.5 + 40 * i, y: y + 42.5, w: 37, h: 48 }, id, 'flat', { edge: 0, front: 0, area: 'infoFlower', seat, index: i }));
     } else if (I.panelDealer === seat && (I.panelDealerAt == null || rel >= I.panelDealerAt)) {
-      // 第四局：面板換成這一局的讀數那一格（panelDealerAt）才標上「莊」
-      dealerTag(b, y, seat);
+      // 第四局：面板換成這一局的讀數那一格（panelDealerAt）才標上「莊」；第十五局換值時是上一局的「莊 x1」（panelDealerStreak）
+      dealerTag(b, y, seat, Number(I.panelDealerStreak ?? 0));
     }
   });
 }
@@ -441,7 +454,12 @@ function diceRoll(b, rel, I) {
 /** 開場蓋在牌桌上的東西（第一局：抓位、玩家資訊；第二局起：骰盤與骰子、玩家資訊） @param {Builder} b */
 export function introOverlay(b) {
   const intro = introOf(b.ui);
-  if (!intro) return;
+  if (!intro) {
+    // 開始打牌之後面板還沒淡完（第十五局）
+    const tail = /** @type {{rel:number}|undefined} */ (b.ui.introPanel);
+    if (tail) infoPanel(b, tail.rel, introSpec(b.ui));
+    return;
+  }
   const I = introSpec(b.ui);
   if (intro.kind === 'dice') {
     diceRoll(b, intro.rel, I);

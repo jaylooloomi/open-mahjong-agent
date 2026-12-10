@@ -636,6 +636,10 @@ export class ReplayModel {
     const ui = this.baseUi(t, { stage: phase ? phase.stage : drawFx ? drawFx.stage : 'play' });
     const playing = ui.stage === 'play';
     if (i === 0) this.sortMotion(ui, t);
+    // 第十五局：莊家摸了第 17 張、開始打牌時資訊面板還蓋著，照開場的時間淡掉
+    const IT = introTimingOf(this.script);
+    const introRel = t - this.script.dealAt;
+    if (IT.kind === 'dice' && introRel >= IT.infoIn && introRel < IT.infoGone) ui.introPanel = { rel: introRel };
 
     // 回合起點：這一批動作讓某家進入出牌回合
     const turnStart = this.turnStartOf(i);
