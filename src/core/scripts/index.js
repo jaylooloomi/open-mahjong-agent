@@ -32,6 +32,7 @@ import { VIDEO_HAND27 } from './video-hand27.js';
 import { VIDEO_HAND28 } from './video-hand28.js';
 import { VIDEO_HAND29 } from './video-hand29.js';
 import { VIDEO_HAND30 } from './video-hand30.js';
+import { VIDEO_HAND31 } from './video-hand31.js';
 
 /** @typedef {import('../script.js').HandScript & Record<string, any>} AnyScript */
 
@@ -59,6 +60,7 @@ export const SCRIPTS = Object.freeze({
   [VIDEO_HAND28.id]: VIDEO_HAND28,
   [VIDEO_HAND29.id]: VIDEO_HAND29,
   [VIDEO_HAND30.id]: VIDEO_HAND30,
+  [VIDEO_HAND31.id]: VIDEO_HAND31,
 });
 
 /** @param {string} id @returns {AnyScript} */
