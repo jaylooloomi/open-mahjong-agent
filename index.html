@@ -17729,6 +17729,7 @@ define("src/runtime/replay.js", function (exports, __require) {
 Object.defineProperties(exports, {
   "REPLAY_TIMING": { enumerable: true, get: () => REPLAY_TIMING },
   "DEFAULT_PICK_LEAD": { enumerable: true, get: () => DEFAULT_PICK_LEAD },
+  "DEFAULT_DROP_Y": { enumerable: true, get: () => DEFAULT_DROP_Y },
   "defaultPick": { enumerable: true, get: () => defaultPick },
   "INTRO_TIMING": { enumerable: true, get: () => INTRO_TIMING },
   "introTimingOf": { enumerable: true, get: () => introTimingOf },
@@ -17916,6 +17917,8 @@ const REPLAY_TIMING = Object.freeze({
 
 /** 你打牌前從手牌拿起那張的提前秒數（第一到八局逐格量的 69 次的中位數 0.318 秒）；沒有逐格量過的那幾局照這個 */
 const DEFAULT_PICK_LEAD = 0.318;
+/** 沒有逐格量過的打牌：拖到放開的地方的 y（第一到八局 72 次放開位置的中位數 390.5；x 幾乎不變，中位數 +2.5） */
+const DEFAULT_DROP_Y = 390.5;
 
 /**
  * 沒有量過的打牌：打出前 DEFAULT_PICK_LEAD 秒拿起，但不早於上一個動作（摸牌、吃碰）的下一格。
@@ -18698,8 +18701,8 @@ class ReplayModel {
       } else if (coming.from) {
         ui.drag = { tile, move: clamp01((age - coming.hold) / coming.move), to: coming.from, lift: coming.lift, liftX: coming.liftX };
       } else {
-        // 沒有逐格量過的（第九局起）：拿起來停在原位上方到打出
-        ui.drag = { tile, move: 0, to: null, lift: coming.lift, liftX: coming.liftX };
+        // 沒有逐格量過的（第九局起）：拿起來，再照第一到八局的中位數往上拖到 y = DEFAULT_DROP_Y（x 不變）停到打出
+        ui.drag = { tile, move: clamp01((age - coming.hold) / coming.move), to: null, toY: DEFAULT_DROP_Y, lift: coming.lift, liftX: coming.liftX };
       }
       return;
     }
@@ -26759,9 +26762,10 @@ class SceneBuilder {
     const D = L.HAND_DRAG;
     const x0 = d.liftX ?? slotX + H.tileW / 2;
     const y0 = d.lift ?? D.liftY;
-    // to = null：拿起來停在原位上方
-    const cx = d.to ? x0 + (d.to[0] - x0) * d.move : x0;
-    const cy = d.to ? y0 + (d.to[1] - y0) * d.move : y0;
+    // to = null：拿起來停在原位上方；有 toY 的話照原位的 x 往上拖到 toY
+    const to = d.to ?? (d.toY != null ? [x0, d.toY] : null);
+    const cx = to ? x0 + (to[0] - x0) * d.move : x0;
+    const cy = to ? y0 + (to[1] - y0) * d.move : y0;
     this.tile({ x: cx - D.tileW / 2, y: cy - D.tileH / 2, w: D.tileW, h: D.tileH }, d.tile, 'stand', {
       edge: D.edge, faceAs: { w: H.tileW, h: H.tileH, edge: H.edge }, area: 'drag', seat: seat.seat, index: 0,
     });
