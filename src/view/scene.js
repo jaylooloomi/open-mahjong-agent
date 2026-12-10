@@ -807,7 +807,10 @@ class SceneBuilder {
       if ((position === 0) !== mine) continue;
       const seat = this.seatAt(position);
       if (!seat) continue;
-      seat.flowers.forEach((id, i) => {
+      // 下家的花往左上疊，舊的蓋在新的前面（影片第二十七局第 221500 格：最早的夏整張看得到，秋、梅往左上各露出一截），所以從最後一張畫起
+      const order = seat.flowers.map((id, i) => /** @type {[number, number]} */ ([id, i]));
+      if (position === L.POSITION.RIGHT) order.reverse();
+      order.forEach(([id, i]) => {
         if (position === 0) {
           this.tile(L.bottomFlowerRect(i, seat.flowers.length), id, 'flat', { edge: L.FLOWER.edge, area: 'flower', seat: seat.seat, index: i });
         } else if (position === L.POSITION.LEFT) {
