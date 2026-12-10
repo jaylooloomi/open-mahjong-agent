@@ -285,3 +285,22 @@ test('劇本模式（打出後先等摸牌）：Session 自己摸牌、不拿去
   assert.deepEqual(session.match.view().names, VIDEO_HAND1.players.map((p) => p.name));
   assert.deepEqual(session.match.hand.players.map((p) => p.wind), VIDEO_HAND1.seatWinds, '門風整將固定');
 });
+
+test('胡牌過場中途換將：上一將留下的過場狀態清掉，新的一將手牌照常（不畫成胡牌整排）', async () => {
+  const { session } = build({ config: { matchLimit: null } });
+  session.pause();
+  const running = session.start();
+  await waitFor(() => session.match?.hand && session.gate.waiters.length === 1);
+  // 模擬停在胡牌過場與全開看牌中途
+  session.winFx = /** @type {any} */ ({ kind: 'ron', at: 0, stages: [], starts: { settlement: 4 } });
+  session.revealFx = /** @type {any} */ ({ at: 0, wall: null });
+  session.settlementView = 'reveal';
+  const restarted = session.newMatch({ seed: 'after-win' });
+  await waitFor(() => session.match?.seed === 'after-win');
+  assert.equal(session.winFx, null);
+  assert.equal(session.revealFx, null);
+  assert.equal(session.settlementView, 'list');
+  await session.stop();
+  await running;
+  await restarted;
+});
