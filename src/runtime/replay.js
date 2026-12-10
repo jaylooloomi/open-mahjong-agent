@@ -164,6 +164,18 @@ export const REPLAY_TIMING = Object.freeze({
   settlementFade: 0.23,
 });
 
+
+/** 你打牌前從手牌拿起那張的提前秒數（第一到八局逐格量的 69 次的中位數 0.318 秒）；沒有逐格量過的那幾局照這個 */
+export const DEFAULT_PICK_LEAD = 0.318;
+
+/**
+ * 沒有量過的打牌：打出前 DEFAULT_PICK_LEAD 秒拿起，但不早於上一個動作（摸牌、吃碰）的下一格。
+ * @param {number} at 打出的時間 @param {number|undefined} prev 上一個動作的時間
+ */
+export function defaultPick(at, prev) {
+  const earliest = prev == null ? -Infinity : prev + 1 / 59.711;
+  return Math.min(at, Math.max(at - DEFAULT_PICK_LEAD, earliest));
+}
 /**
  * 開場的牌局資料（時間從配牌完成 dealAt 起算，量自參考影片第一局 15.5–20.6 秒）。
  * 骰盤、風牌、玩家資訊面板由 view/intro-scenes.js 依同一個相對時間畫；這裡決定的是牌局：
@@ -936,6 +948,9 @@ export class ReplayModel {
         ui.drag = { tile, move: 1, to: [x, y], lift: y, liftX: x };
       } else if (coming.from) {
         ui.drag = { tile, move: clamp01((age - coming.hold) / coming.move), to: coming.from, lift: coming.lift, liftX: coming.liftX };
+      } else {
+        // 沒有逐格量過的（第九局起）：拿起來停在原位上方到打出
+        ui.drag = { tile, move: 0, to: null, lift: coming.lift, liftX: coming.liftX };
       }
       return;
     }
@@ -1014,7 +1029,7 @@ export class ReplayModel {
         }
         out.set(/** @type {number} */ (e.seq), {
           at, from: step?.motion?.from ?? dropAt, outAt, outPath, inPath: step?.motion?.inPath ?? null, endAt, claimed,
-          pick: step?.motion?.pick ?? (drag ? drag[0][0] : null),
+          pick: step?.motion?.pick ?? (drag ? drag[0][0] : e.seat === this.viewer && !this.snapshots[j - 1]?.obs.seats[this.viewer]?.ready?.declared ? defaultPick(at, this.snapshots[j - 1]?.at) : null),
           hold: step?.motion?.hold ?? T.dragHold, lift: step?.motion?.lift ?? null, liftX: step?.motion?.liftX ?? null, move: step?.motion?.move ?? T.dragMove,
           dragPath: drag, putBack: step?.motion?.putBack ?? null,
         });
