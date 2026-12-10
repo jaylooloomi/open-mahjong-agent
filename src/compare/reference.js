@@ -133,10 +133,11 @@ function flowerElements() {
       maxShift: TILE_SHIFT,
     });
   }
+  // 左右兩家只有一張花時牌面只佔框的兩成多（字的筆畫不算牌面）：第二十一局上家一張夏，影片 0.268、重播 0.239，門檻放到 0.2
   out.push(
-    { id: 'flower.left', kind: 'flower', box: box(303, 240, 345, 272), present: [{ color: 'face', box: box(308, 246, 338, 268), min: 0.25 }], search, maxShift: TILE_SHIFT },
+    { id: 'flower.left', kind: 'flower', box: box(303, 240, 345, 272), present: [{ color: 'face', box: box(308, 246, 338, 268), min: 0.2 }], search, maxShift: TILE_SHIFT },
     // 下家量自第二局（117、141 秒）：右邊牌牆下端旁
-    { id: 'flower.right', kind: 'flower', box: box(957, 452, 993, 482), present: [{ color: 'face', box: box(963, 461, 988, 477), min: 0.25 }], search, maxShift: TILE_SHIFT },
+    { id: 'flower.right', kind: 'flower', box: box(957, 452, 993, 482), present: [{ color: 'face', box: box(963, 461, 988, 477), min: 0.2 }], search, maxShift: TILE_SHIFT },
   );
   return out;
 }
