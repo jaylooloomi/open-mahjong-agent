@@ -862,9 +862,18 @@ export class ReplayModel {
       controller.begin(snap.obs, req, () => {});
       if (cancelled) controller.handleHit({ kind: 'button', button: 'cancel' });
       const u = controller.ui;
+      const readyStyle = this.readyStyleAt(snap.at);
+      let selectableTiles = u.selectableTiles.slice();
+      // 摸到能槓的牌、提示列是「槓 聽 胡」那種（不是補聽／補槓列）：沒按槓或取消之前，只有能槓的那幾張亮著，其他手牌變暗
+      // （影片第十一局第 73783–73896 格摸到第四張九條；第四局補槓列手牌照樣亮著）
+      if (req.kind === 'turn' && u.promptMode === 'main' && u.buttons.kong && readyStyle !== 'lateReady' && !cancelled) {
+        const kinds = new Set(req.options.filter((o) => o.type === 'addedKong' || o.type === 'concealedKong')
+          .map((o) => /** @type {{kind:number}} */ (o).kind));
+        selectableTiles = selectableTiles.filter((id) => kinds.has(kindOf(id)));
+      }
       out = {
         shown: u.promptMode === 'main' || u.promptMode === 'variants', promptMode: u.promptMode, buttons: { ...u.buttons },
-        selectableTiles: u.selectableTiles.slice(), readyStyle: this.readyStyleAt(snap.at), kind: req.kind,
+        selectableTiles, readyStyle, kind: req.kind,
       };
     }
     this.prompts.set(key, out);

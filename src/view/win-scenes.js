@@ -919,8 +919,9 @@ export function winOverlay(b) {
 // ── 結算面板 ──────────────────────────────────────────────────────────
 
 /**
- * 結算台數的排列（參考影片 5 局歸納：白板 < 聽牌 < 自摸 < 花牌 < 莊家 < 門清，莊家 < 青發）。
- * 沒看過的台照計分程式的順序排在後面。
+ * 結算台數的排列（參考影片歸納）：台數多的先列（第九局花牌 2 台、第十一局莊家連一 3 台都排第一），
+ * 同台數照這個順序：白板 < 聽牌 < 自摸 < 花牌 < 莊家 < 門清，莊家 < 青發；「東風牌」這類風牌跟白板同一級（第九局）。
+ * 沒看過的台（例如邊張）照計分程式的順序排在後面。
  */
 export const SETTLEMENT_ORDER = Object.freeze(['白板', '聽牌', '自摸', '花牌', '莊家', '連莊', '門清', '青發']);
 
@@ -936,10 +937,11 @@ export function settlementRows(result) {
   const involved = (result.payments ?? []).some((p) => p.tai > (result.tai ?? 0));
   if (dealerTai > 0 && involved) rows.push({ name: '莊家', tai: dealerTai });
   const rank = (/** @type {string} */ name) => {
-    const i = SETTLEMENT_ORDER.indexOf(name);
+    const i = SETTLEMENT_ORDER.indexOf(name.endsWith('風牌') ? '白板' : name);
     return i >= 0 ? i : SETTLEMENT_ORDER.length;
   };
-  const ordered = rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r.name) - rank(b.r.name) || a.i - b.i).map((x) => x.r);
+  const ordered = rows.map((r, i) => ({ r, i }))
+    .sort((a, b) => b.r.tai - a.r.tai || rank(a.r.name) - rank(b.r.name) || a.i - b.i).map((x) => x.r);
   return { rows: ordered, total: ordered.reduce((s, r) => s + r.tai, 0) };
 }
 
