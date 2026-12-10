@@ -293,13 +293,14 @@ export function autoDrawPose(age, win) {
  * 對家：第六局第 8 張（八萬，588.752）還在同一排（x 469）；第七局第 10 張（西風）在同一排最左（x 397），
  *   第 11 張（北風，724.6 秒）換到第二排最右（x 721、y 277），所以一排 10 張。
  * 換排後的位置是本沙盒的設計。
- * 下方第一排 12 張：影片第三局你打到第 10 張還在同一排（第 9、10 張在你出牌時被正中的鬧鐘蓋住；
- * 第 10 張起牌底蓋到下方牌牆左段牌墩的頂面 13 px）；第 13 張會碰到下方牌牆右段（x 705 起），所以換排點定在 12 張。
+ * 下方第一排 14 張：影片第三局你打到第 10 張還在同一排（第 9、10 張在你出牌時被正中的鬧鐘蓋住；
+ * 第 10 張起牌底蓋到下方牌牆左段牌墩的頂面 13 px）；第十六局第 13 張（南，x 684）、第十七局第 14 張（三萬，x 720）
+ * 都還在同一排（那時下方牌牆右段已經摸完），所以換排點定在 14 張。
  * 下方第二排（y480）只到 8 張寬（x 539），再往右就疊進下方牌牆（x 570 起，本沙盒的設計）。
  * w、h、edge：牌的大小與牌底厚度。
  */
 export const RIVER_GRIDS = Object.freeze([
-  Object.freeze({ x: 252, y: 440, dx: 36, dy: 40, cols: 12, cols2: 8, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
+  Object.freeze({ x: 252, y: 440, dx: 36, dy: 40, cols: 14, cols2: 8, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 805, y: 318, dx: -36, dy: 40, cols: 7, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 721, y: 237, dx: -36, dy: 40, cols: 10, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
   Object.freeze({ x: 313, y: 318, dx: 36, dy: 40, cols: 7, cols2: 7, w: RIVER.tileW, h: RIVER.tileH, edge: RIVER.edge }),
@@ -311,10 +312,11 @@ export const RIVER_GRIDS = Object.freeze([
  * @param {number} position
  * @param {number} count
  * @param {number} [bottomFlowerCount]
+ * @param {number} [cols] 第一排張數（不給就照格線；全開看牌時你的牌河一排 10 張）
  * @returns {Array<{x:number, y:number, row:number}>}
  */
-export function riverPositions(position, count, bottomFlowerCount = 0) {
-  const g = RIVER_GRIDS[position];
+export function riverPositions(position, count, bottomFlowerCount = 0, cols = undefined) {
+  const g = cols != null ? { ...RIVER_GRIDS[position], cols } : RIVER_GRIDS[position];
   const row1Start = position === POSITION.BOTTOM ? Math.min(Math.max(0, bottomFlowerCount), FLOWER.span) : 0;
   const cap0 = g.cols;
   const cap1 = g.cols2 - row1Start;

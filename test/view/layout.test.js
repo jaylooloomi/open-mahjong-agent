@@ -65,14 +65,14 @@ test('等比縮放置中，fixedScale = 1 為原尺寸', () => {
 });
 
 test('牌河：位置照參考影片（每張 35×51、間距 36），下方第二排從花牌後開始', () => {
-  // 影片第三局：你打到第 10 張還在同一排；第一排 12 張、第二排從花牌後開始到 8 張寬
-  const bottom = L.riverPositions(L.POSITION.BOTTOM, 14);
+  // 影片第三局：你打到第 10 張還在同一排；第十七局第 14 張（三萬）也還在同一排；第二排從花牌後開始到 8 張寬
+  const bottom = L.riverPositions(L.POSITION.BOTTOM, 16);
   assert.deepEqual(bottom[0], { x: 252, y: 440, row: 0 });
   assert.deepEqual(bottom[9], { x: 252 + 9 * 36, y: 440, row: 0 });
-  assert.equal(bottom[11].x, 252 + 11 * 36);
-  assert.deepEqual(bottom[12], { x: 252, y: 480, row: 1 });
-  assert.equal(L.riverPositions(L.POSITION.BOTTOM, 14, 3)[12].x, 252 + 3 * 36);
-  assert.equal(L.riverPositions(L.POSITION.BOTTOM, 20).at(-1)?.x, 252 + 7 * 36, '第二排滿了是 8 張');
+  assert.deepEqual(bottom[13], { x: 252 + 13 * 36, y: 440, row: 0 });
+  assert.deepEqual(bottom[14], { x: 252, y: 480, row: 1 });
+  assert.equal(L.riverPositions(L.POSITION.BOTTOM, 16, 3)[14].x, 252 + 3 * 36);
+  assert.equal(L.riverPositions(L.POSITION.BOTTOM, 22).at(-1)?.x, 252 + 7 * 36, '第二排滿了是 8 張');
   // 影片第一局：對家 7 張、左右 6 張都還在同一排
   const top = L.riverPositions(L.POSITION.TOP, 7);
   assert.deepEqual(top.map((p) => p.x), [721, 685, 649, 613, 577, 541, 505]);
@@ -109,7 +109,7 @@ test('你和對家的牌河超過兩排時壓縮間距，仍留在原本的區�
 
 test('下方花牌不與第二排牌河重疊；超過五張時壓縮，佔的寬度不變', () => {
   for (let flowers = 1; flowers <= 8; flowers++) {
-    const spots = L.riverPositions(L.POSITION.BOTTOM, 20, flowers);
+    const spots = L.riverPositions(L.POSITION.BOTTOM, 24, flowers);
     const lastFlower = L.bottomFlowerRect(flowers - 1, flowers);
     const firstRow1 = spots.find((s) => s.row === 1);
     assert.ok(firstRow1 && firstRow1.x >= lastFlower.x + lastFlower.w, `花牌 ${flowers} 張時重疊`);

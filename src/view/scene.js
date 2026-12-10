@@ -1444,6 +1444,7 @@ class SceneBuilder {
    */
   handIdle() {
     if (typeof this.ui.handIdle === 'boolean') return this.ui.handIdle;
+    if (this.ui.winStanding) return true;
     if (introOf(this.ui) || (this.ui.stage != null && this.ui.stage !== 'play')) return false;
     if (this.obs.phase === 'deal' || this.obs.phase === 'end' || this.obs.viewer < 0) return false;
     const req = this.obs.request;
@@ -1456,6 +1457,7 @@ class SceneBuilder {
    */
   handLocked(seat) {
     if (!seat.ready?.declared) return false;
+    if (this.ui.winStanding) return true;
     // 流局字樣那段手牌照樣暗著（影片第十局第 68654 格起，桌面變暗之前跟之後手牌一樣灰）
     if (this.ui.stage === 'draw' && this.ui.drawSequence) return true;
     if (introOf(this.ui) || (this.ui.stage != null && this.ui.stage !== 'play')) return false;

@@ -923,7 +923,10 @@ export function winOverlay(b) {
  * 同台數照這個順序：白板 < 聽牌 < 自摸 < 花牌 < 莊家 < 門清，莊家 < 青發，紅中 < 門清（第十五局）；「東風牌」這類風牌跟白板同一級（第九局）。
  * 沒看過的台（例如邊張）照計分程式的順序排在後面。
  */
-export const SETTLEMENT_ORDER = Object.freeze(['白板', '聽牌', '自摸', '花牌', '莊家', '連莊', '紅中', '門清', '青發']);
+/** 全開看牌時你的牌河一排幾張 */
+export const REVEAL_BOTTOM_RIVER_COLS = 10;
+
+export const SETTLEMENT_ORDER = Object.freeze(['槓上開花', '白板', '聽牌', '自摸', '花牌', '莊家', '連莊', '紅中', '門清', '青發']);
 
 /**
  * 結算面板的台數明細與總台數：計分項目照影片排列；莊家有付或有胡時列出莊家台（影片閒家自摸也列莊家 1 台）。
@@ -1280,19 +1283,19 @@ export function redSettlement(b, result, countdown, options = {}) {
   b.text(383, 650, '共得幣數：', { size: 21, weight: 'bold', color: '#ffffff' });
   b.text(605, 650, fmt(won), { size: 23, weight: 'bold', align: 'right', color: '#ffe14a' });
   const { rows, total } = settlementRows(result);
-  // 影片一欄四列；超過四項時分兩欄，再多就縮小列距
-  const cols = rows.length > 4 ? 2 : 1;
-  const perCol = Math.ceil(rows.length / cols);
-  const pitch = perCol <= 4 ? 31 : 107 / (perCol - 1);
-  const size = cols === 1 ? 21 : Math.min(19, Math.floor(pitch - 5));
+  // 影片一欄、列距 31，看得到四列；第五列起是捲動清單，被清單下緣（y 637，總台數上方）切掉
+  // （第十七局五項：莊家、槓上開花、聽牌、自摸四列，第五列花牌只露出字頂）
+  const view = { x: 630, y: 503, w: 250, h: 134 };
   rows.forEach((row, i) => {
-    const c = Math.floor(i / perCol);
-    const y = 518 + (i % perCol) * pitch;
-    const x0 = 641 + c * 118;
-    const x1 = cols === 1 ? 865 : x0 + 104;
-    const name = b.text(x0, y, row.name, { size, weight: 'bold', color: '#ffffff' });
+    const y = 518 + i * 31;
+    if (y - 12 >= view.y + view.h) return;
+    const name = b.text(641, y, row.name, { size: 21, weight: 'bold', color: '#ffffff' });
     name.gt = { type: 'taiItem', label: `${row.name} ${row.tai}`, area: 'settlement', seat: null, index: i };
-    b.text(x1, y, `${row.tai}台`, { size, weight: 'bold', align: 'right', color: '#ffe14a' });
+    const tai = b.text(865, y, `${row.tai}台`, { size: 21, weight: 'bold', align: 'right', color: '#ffe14a' });
+    if (y + 12 > view.y + view.h) {
+      name.clip = view;
+      tai.clip = view;
+    }
   });
   const totalText = b.text(641, 650, '總台數：', { size: 21, weight: 'bold', color: '#ffffff' });
   totalText.gt = { type: 'taiTotal', label: String(total), area: 'settlement', seat: null, index: 0 };
@@ -1439,7 +1442,8 @@ export function revealOverlay(b) {
     const g = L.RIVER_GRIDS[position];
     const to = R.rivers[position];
     const river = seat.discards.filter((/** @type {any} */ d) => !d.claimed);
-    const spots = L.riverPositions(position, river.length, 0);
+    // 全開看牌時你的牌河一排 10 張（影片第十六局 13 張、第十七局 14 張都在第 10 張之後換排；打牌時一排 14 張）
+    const spots = L.riverPositions(position, river.length, 0, position === L.POSITION.BOTTOM ? REVEAL_BOTTOM_RIVER_COLS : undefined);
     river.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
       const p = spots[i];
       const col = (p.x - g.x) / g.dx;
