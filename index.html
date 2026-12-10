@@ -19831,6 +19831,14 @@ class Session {
     this.newTable = false;
     this.baseNames = null;
     this.settlement = null;
+    this.settlementView = 'list';
+    // 上一將停在過場中途時留下的特效狀態一律清掉
+    this.winFx = null;
+    this.revealFx = null;
+    this.drawFx = null;
+    this.cardFx = null;
+    this.introFx = null;
+    this.matchEndFx = null;
     this.panels = { scoreboard: false, settings: false };
     this.error = null;
     this.gate.resume();
@@ -20515,9 +20523,10 @@ class Session {
       return;
     }
     const scene = result.type === 'win' && this.videoFxOn() && this.scheduler.realtime;
-    if (scene) await this.winScene(result, signal);
-    this.settlementWall = scene ? revealWallOf(match.observe(this.config.viewer).wall, hand.wall.tiles) : null;
     try {
+      // 胡牌過場也在 try 裡：過場中途換將（停止牌局）時 winFx 一樣會清掉，不會留到下一將把手牌畫成整排
+      if (scene) await this.winScene(result, signal);
+      this.settlementWall = scene ? revealWallOf(match.observe(this.config.viewer).wall, hand.wall.tiles) : null;
       await this.settle(result, signal);
       // 結算面板收起後照影片全開看牌一會兒（四家的牌、剩下的牌牆）
       if (scene && this.winFx && this.videoFxOn()) {
