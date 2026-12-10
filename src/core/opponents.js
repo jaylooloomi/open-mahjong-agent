@@ -20,6 +20,11 @@ export const OPPONENT_TABLES = Object.freeze([
     Object.freeze({ name: '小雨', title: '門清派', location: '花蓮縣', avatar: 'panda', outfit: '#9c6a2e' }),
     Object.freeze({ name: '浩浩', title: '新手上路', location: '苗栗縣', avatar: 'rabbit', outfit: '#2e8b4c' }),
   ]),
+  Object.freeze([
+    Object.freeze({ name: '小晴', title: '摸牌達人', location: '澎湖縣', avatar: 'cat', outfit: '#7a8b2e' }),
+    Object.freeze({ name: '阿宏', title: '一炮雙響', location: '台東縣', avatar: 'tiger', outfit: '#2e7a8b' }),
+    Object.freeze({ name: '小蓮', title: '牌運亨通', location: '彰化縣', avatar: 'rabbit', outfit: '#c0607a' }),
+  ]),
 ]);
 
 /** 第 n 次配桌（1 起）的對手；0 是一開始的那桌（用預設的名字與頭像，回傳 null） @param {number} n */

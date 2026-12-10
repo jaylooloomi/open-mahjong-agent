@@ -1480,7 +1480,8 @@ class SceneBuilder {
 
   /**
    * 可以吃碰槓時，自己手牌裡用得到的牌（其他的變暗，跟參考畫面一樣只亮要用的那幾張）。
-   * 可以胡（整手都用得到）或沒有吃碰槓可選時回傳 null（不變暗）。
+   * 同時可以胡也一樣只亮吃碰槓用得到的牌（影片第十八局第 139984 格：能碰、能胡九萬時只亮兩張九萬）；
+   * 沒有吃碰槓可選時回傳 null（不變暗）。
    * @returns {Set<number>|null}
    */
   claimUsableTiles() {
@@ -1488,7 +1489,6 @@ class SceneBuilder {
     const req = this.obs.request;
     const seat = this.seatAt(0);
     if (!lifted || !req || req.kind !== 'claim' || !seat || !Array.isArray(seat.hand)) return null;
-    if (req.options.some((o) => o.type === 'ron')) return null;
     const hand = [...seat.hand, ...(seat.drawn != null ? [seat.drawn] : [])];
     const claimed = kindOf(lifted.tile);
     /** @type {Set<number>} */
@@ -1908,7 +1908,7 @@ class SceneBuilder {
     for (const name of A.order) {
       const key = /** @type {'chow'|'pong'|'kong'|'ready'|'win'} */ (name);
       const label = key === 'win' ? b.winLabel ?? '胡' : A.labels[/** @type {'chow'|'pong'|'kong'|'ready'} */ (key)];
-      this.roundButton(key, xs[key], label, Boolean(b[key]), THEME.buttons[key]);
+      this.roundButton(key, xs[key], label, Boolean(b[key]), key === 'win' && kind === 'claim' ? THEME.buttons.ron : THEME.buttons[key]);
     }
     if (hint) {
       const H = A.hintLayout.hint;

@@ -72,6 +72,8 @@ export const THEME = Object.freeze({
     kong: Object.freeze(['#ffb36a', '#f55100']),
     ready: Object.freeze(['#58d6f7', '#0281e6']),
     win: Object.freeze(['#f26db3', '#c31057']),
+    /** 別家打的牌可以胡時第五顆鈕是綠的「胡」（影片第十八局第 140020 格：上緣 (55,180,91)、下半 (0,148,50)）；自摸才是粉紅 */
+    ron: Object.freeze(['#37b45b', '#009432']),
     winRing: '#f6e959',
     disabled: Object.freeze(['rgba(74,71,71,0.88)', 'rgba(30,31,28,0.88)']),
     disabledText: '#c8c3c0',
