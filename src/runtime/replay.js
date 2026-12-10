@@ -434,8 +434,8 @@ const CALLOUT_EVENTS = new Set(['pong', 'chow', 'kong', 'concealedKong', 'addedK
  */
 const OWN_CLAIMS = new Set(['pong', 'chow', 'kong', 'concealedKong']);
 /** 提示列上按下去會暗著的鈕：劇本那一步的動作 → 鈕（補槓列的「補槓」跟吃碰槓列的「槓」同一個鈕） */
-const PRESS_BUTTONS = /** @type {Readonly<Record<string, 'ready'|'chow'|'pong'|'kong'>>} */ (Object.freeze({
-  discardReady: 'ready', chow: 'chow', pong: 'pong', kong: 'kong', concealedKong: 'kong', addedKong: 'kong',
+const PRESS_BUTTONS = /** @type {Readonly<Record<string, 'ready'|'chow'|'pong'|'kong'|'win'>>} */ (Object.freeze({
+  discardReady: 'ready', chow: 'chow', pong: 'pong', kong: 'kong', concealedKong: 'kong', addedKong: 'kong', ron: 'win', tsumo: 'win',
 }));
 /** 貼圖出現、消失的淡入淡出（秒；劇本可以逐次覆寫） */
 const STICKER_FADE = 0.1;
@@ -496,7 +496,7 @@ export class ReplayModel {
     /**
      * 你按下提示列鈕的時間、那一步生效的時間（打出、吃碰、槓）與那顆鈕；claim：之後提示列照吃碰的節奏滑出
      * toggle：按下聽之後那顆鈕換成「取消聽」的時間（影片第八局；沒寫就一直暗著，同第三局的補聽）
-     * @type {Array<{button:'ready'|'chow'|'pong'|'kong', press:number, at:number, claim:boolean, toggle?:number}>}
+     * @type {Array<{button:'ready'|'chow'|'pong'|'kong'|'win', press:number, at:number, claim:boolean, toggle?:number}>}
      */
     this.presses = scriptSteps(script)
       .filter((s) => s.seat === viewer && s.motion?.press !== undefined && PRESS_BUTTONS[s.verb] !== undefined)
@@ -811,8 +811,19 @@ export class ReplayModel {
       ui.winSequence = { kind: this.winKind, age: t - /** @type {number} */ (this.winAt), stage: phase.stage, stageAge: phase.stageAge, starts: this.winStarts };
       if (phase.stage === 'settlement') ui.settlement = { result: obs.result, countdown: null };
       if (phase.stage === 'reveal') {
-        ui.revealWall = this.revealWall;
-        if (phase.stageAge < T.settlementFade) ui.settlement = { result: obs.result, countdown: null, fade: 1 - phase.stageAge / T.settlementFade };
+        // 全開看牌之後你按左上的鈕在結算面板與全開看牌之間切換（劇本 win.views：[時間, 'settlement'|'reveal']，
+        // 影片第十八局第 140588 格切回結算、第 140713 格又切到全開看牌）：每次切換都交叉淡換
+        const view = this.viewAt(t);
+        const shown = view ? view[1] : 'reveal';
+        const age = view ? t - view[0] : phase.stageAge;
+        if (shown === 'settlement' && age >= T.settlementFade) {
+          ui.winSequence.stage = 'settlement';
+          ui.settlement = { result: obs.result, countdown: null };
+        } else {
+          ui.revealWall = this.revealWall;
+          const fade = shown === 'settlement' ? age / T.settlementFade : 1 - age / T.settlementFade;
+          if (fade > 0) ui.settlement = { result: obs.result, countdown: null, fade };
+        }
       }
     }
     // 流局：先是變暗與「流局」字樣（四家的牌還蓋著），之後全開看牌（同胡牌的全開看牌，沒有贏家）
@@ -1069,6 +1080,17 @@ export class ReplayModel {
     };
     this.dealt.set(k, obs);
     return obs;
+  }
+
+  /**
+   * 全開看牌之後最近一次切換（劇本 win.views 的 [時間, 'settlement'|'reveal']）；還沒切換過回傳 null。
+   * @param {number} t @returns {[number, 'settlement'|'reveal']|null}
+   */
+  viewAt(t) {
+    const views = /** @type {Array<[number, 'settlement'|'reveal']>|undefined} */ (this.script.win?.views) ?? [];
+    let out = null;
+    for (const v of views) if (t >= v[0]) out = v;
+    return out;
   }
 
   /**
