@@ -22842,6 +22842,9 @@ define("src/view/win-scenes.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "WIN_DIM": { enumerable: true, get: () => WIN_DIM },
+  "CUT_IN_FEATURED": { enumerable: true, get: () => CUT_IN_FEATURED },
+  "CUT_IN_FIREWORKS": { enumerable: true, get: () => CUT_IN_FIREWORKS },
+  "cutInWordOf": { enumerable: true, get: () => cutInWordOf },
   "revealedSet": { enumerable: true, get: () => revealedSet },
   "revealGoldKinds": { enumerable: true, get: () => revealGoldKinds },
   "rowSlots": { enumerable: true, get: () => rowSlots },
@@ -22923,6 +22926,85 @@ const winWord = (result) => WIN_WORDS[/** @type {keyof typeof WIN_WORDS} */ (res
 
 /** 印章與過場的金色大字：自摸是「自摸」，別家胡是一個「胡」字（影片第二局） @param {HandResult|null|undefined} result */
 const stampWord = (result) => (result?.winType === 'tsumo' ? '自摸' : '胡');
+
+/**
+ * 過場的大字：這一手有顯眼的牌型就寫牌型（影片 1278 秒「連莊」、1800 秒「三暗刻」），沒有就寫「自摸」「胡」。
+ * 牌型挑台數最多的那一個（同台數照下面的順序）；贏家是連莊中的莊家、連莊台不比牌型少時寫「連莊」。
+ */
+const CUT_IN_FEATURED = Object.freeze(['天胡', '地胡', '人胡', '大四喜', '小四喜', '大三元', '字一色', '五暗刻', '四暗刻', '清一色', '八仙過海', '七搶一', '小三元', '槓上開花', '海底撈月', '河底撈魚', '碰碰胡', '混一色', '三暗刻', '搶槓', '全求人']);
+
+/**
+ * @param {any} result @param {any} [obs] 這一局的觀察（看贏家是不是莊家）
+ * @returns {{word:string, featured:boolean}}
+ */
+/**
+ * 放煙火的過場（影片 2250 秒「槓上開花」）：沒有綠色橫幅與神獸，畫面上半放煙火，金色大字一個字一個字跳出來
+ * （第 134411 格起每 20 格多一字，字高約 125、字距約 165、中心 (760, 355)）。這些牌型用煙火版。
+ */
+const CUT_IN_FIREWORKS = Object.freeze({
+  words: Object.freeze(['天胡', '地胡', '人胡', '槓上開花', '海底撈月', '河底撈魚', '大四喜', '大三元', '字一色', '清一色', '五暗刻', '四暗刻', '八仙過海', '七搶一']),
+  x: 760, y: 355, size: 125, pitch: 165, charEvery: 0.335, pop: 0.1,
+  /** 煙火：中心、半徑、顏色、開始時間（每 1.1 秒重放一次） */
+  bursts: Object.freeze([
+    [120, 90, 150, '#2aa8ff', 0.0], [430, 80, 170, '#ff3a2a', 0.25], [670, 175, 125, '#28e0ff', 0.1], [880, 110, 160, '#ff2a4a', 0.45],
+    [1060, 140, 150, '#ffb21a', 0.6], [80, 300, 130, '#ffcc22', 0.8], [600, 30, 110, '#a24aff', 0.7],
+  ].map(([cx, cy, r, color, at]) => Object.freeze({ cx: Number(cx), cy: Number(cy), r: Number(r), color: String(color), at: Number(at) }))),
+  period: 1.1,
+});
+
+/** 煙火（放射的光點與一圈淡光） @param {Builder} b @param {number} t */
+function fireworks(b, t) {
+  const F = CUT_IN_FIREWORKS;
+  F.bursts.forEach((f, i) => {
+    const u = (((t - f.at) % F.period) + F.period) % F.period / F.period;
+    if (t < f.at) return;
+    const grow = 1 - (1 - Math.min(1, u * 1.6)) ** 3;
+    const alpha = Math.round(Math.max(0, 1 - u) ** 0.7 * 1000) / 1000;
+    const R = f.r * (0.25 + 0.75 * grow);
+    b.push({ type: 'circle', cx: f.cx, cy: f.cy, r: R, fill: { kind: 'radial', x0: f.cx, y0: f.cy, r0: 0, x1: f.cx, y1: f.cy, r1: R, stops: [[0, 'rgba(255,255,255,0)'], [0.7, f.color], [1, 'rgba(0,0,0,0)']] }, alpha: Math.round(alpha * 0.6 * 1000) / 1000, ...(i === 0 ? { gt: { type: 'fireworks', label: String(F.bursts.length), area: 'win', seat: null, index: 0 } } : {}) });
+    const rays = 40;
+    for (let k = 0; k < rays; k++) {
+      const a = (k / rays) * Math.PI * 2 + i;
+      const r0 = R * 0.35;
+      b.push({ type: 'line', x1: Math.round((f.cx + r0 * Math.cos(a)) * 10) / 10, y1: Math.round((f.cy + r0 * Math.sin(a)) * 10) / 10, x2: Math.round((f.cx + R * Math.cos(a)) * 10) / 10, y2: Math.round((f.cy + R * Math.sin(a)) * 10) / 10, stroke: f.color, lineWidth: 4, lineCap: 'round', alpha });
+      b.push({ type: 'circle', cx: Math.round((f.cx + R * Math.cos(a)) * 10) / 10, cy: Math.round((f.cy + R * Math.sin(a)) * 10) / 10, r: 3.5, fill: '#fff6d8', alpha });
+    }
+  });
+}
+
+/** 煙火版的大字：一個字一個字跳出來 @param {Builder} b @param {string} word @param {number} t @param {number} winner */
+function fireworksWord(b, word, t, winner) {
+  const F = CUT_IN_FIREWORKS;
+  const chars = [...word];
+  chars.forEach((ch, i) => {
+    const age = t - i * F.charEvery;
+    if (age < 0) return;
+    const k = clamp01(age / F.pop);
+    const size = Math.round(F.size * (1.35 - 0.35 * k) * 10) / 10;
+    const x = F.x + (i - (chars.length - 1) / 2) * F.pitch;
+    const item = goldWord(b, x, F.y, ch, size, Math.round((0.5 + 0.5 * k) * 1000) / 1000);
+    if (i === 0) item.gt = { type: 'cutInText', label: word, area: 'win', seat: winner, index: 1 };
+  });
+}
+
+/**
+ * 過場的大字與要不要用牌型的粉紅字。
+ * @param {any} result @param {any} [obs]
+ * @returns {{word:string, featured:boolean}}
+ */
+function cutInWordOf(result, obs) {
+  const items = /** @type {Array<{name:string, tai:number}>} */ (result?.items ?? []);
+  let best = null;
+  for (const name of CUT_IN_FEATURED) {
+    const it = items.find((i) => i.name === name);
+    if (it && (!best || it.tai > best.tai)) best = it;
+  }
+  const dealer = obs?.seats?.find((/** @type {any} */ s) => s.isDealer)?.seat;
+  const streakTai = result?.winner != null && result.winner === dealer ? Number(result.dealerTai ?? 0) - 1 : 0;
+  if (streakTai > 0 && (!best || streakTai >= best.tai)) return { word: '連莊', featured: true };
+  if (best) return { word: best.name, featured: true };
+  return { word: stampWord(result), featured: false };
+}
 
 /** 金色按鈕（結算、全開看牌左上角） @param {number} y0 @param {number} y1 */
 const goldButton = (y0, y1) => ({ kind: 'linear', x0: 0, y0, x1: 0, y1, stops: [[0, '#f6ef90'], [0.45, '#f8c42c'], [1, '#d97800']] });
@@ -23187,6 +23269,12 @@ function smokePuff(b, t) {
 function goldWord(b, x, y, text, size, alpha = 1) {
   const fill = { kind: 'linear', x0: 0, y0: y - size / 2, x1: 0, y1: y + size / 2, stops: [[0, '#fffbe6'], [0.45, '#ffe066'], [0.56, '#ffce05'], [1, '#e59a00']] };
   return b.text(x, y, text, { size, weight: 900, align: 'center', family: 'ui', color: fill, stroke: '#5a2d00', strokeWidth: Math.max(4, Math.round(size * 0.08)), alpha });
+}
+
+/** 牌型大字（影片「連莊」：白到粉紅再到桃紅，深紅描邊） @param {Builder} b @param {number} x @param {number} y @param {string} text @param {number} size @param {number} [alpha] */
+function pinkWord(b, x, y, text, size, alpha = 1) {
+  const fill = { kind: 'linear', x0: 0, y0: y - size / 2, x1: 0, y1: y + size / 2, stops: [[0, '#fff0f4'], [0.45, '#ff9ab4'], [0.6, '#ff5a86'], [1, '#d8184e']] };
+  return b.text(x, y, text, { size, weight: 900, align: 'center', family: 'ui', color: fill, stroke: '#5a0018', strokeWidth: Math.max(4, Math.round(size * 0.08)), alpha });
 }
 
 /** 卡通手張開的手指（根部、指尖、粗細）：推牌、放下胡牌之後 */
@@ -23510,7 +23598,7 @@ function cutInRays(b, alpha) {
  * 過場的金色大字（時間與大小見 CUT_IN_WORD）。
  * @param {Builder} b @param {typeof CUT_IN.tsumo} C @param {string} big @param {number} t 過場開始後幾秒 @param {number} winner
  */
-function cutInWord(b, C, big, t, winner) {
+function cutInWord(b, C, big, t, winner, featured = false) {
   const W = CUT_IN_WORD;
   const D = C.word;
   const size = Math.round(cutInWordSize(D, t) * 10) / 10;
@@ -23520,7 +23608,7 @@ function cutInWord(b, C, big, t, winner) {
   const place = (/** @type {number} */ i, /** @type {number} */ pitch) => [W.x + (i - (chars.length - 1) / 2) * pitch, D.y];
   chars.forEach((ch, i) => {
     const [x, y] = place(i, size * wordPitch(size, D.size));
-    const item = goldWord(b, x, y, ch, size, alpha);
+    const item = featured ? pinkWord(b, x, y, ch, size, alpha) : goldWord(b, x, y, ch, size, alpha);
     if (i === 0) item.gt = { type: 'cutInText', label: big, area: 'win', seat: winner, index: 0 };
   });
   const [e0, e1] = D.echo;
@@ -23627,14 +23715,16 @@ function winOverlay(b) {
   }
   if (w.stage === 'winCutIn') {
     const C = ron ? CUT_IN.ron : CUT_IN.tsumo;
-    const big = stampWord(result);
+    const { word: big, featured } = cutInWordOf(result, b.obs);
+    const fw = CUT_IN_FIREWORKS.words.includes(big);
     dim(b, WIN_DIM.winCutIn);
+    if (fw) fireworks(b, t);
     // 從下方中間放射的光（影片第一局 100.2–101.0、第二局從推牌最後就開始，0.6 秒起淡掉）
     cutInRays(b, 0.22 * (1 - clamp01((t - 0.6) / 0.2)));
     // 綠色橫幅與上下兩條灰線（別家胡時從右邊滑進來，自摸時淡入）
     const slide = C.bannerIn ? Math.round(L.WIDTH * (1 - clamp01((t - C.bannerIn[0]) / (C.bannerIn[1] - C.bannerIn[0])))) : 0;
     const shown = C.bannerFade ? clamp01((t - C.bannerFade[0]) / (C.bannerFade[1] - C.bannerFade[0])) : 1;
-    if (slide < L.WIDTH && shown > 0) {
+    if (!fw && slide < L.WIDTH && shown > 0) {
       const from = b.items.length;
       b.push({ type: 'rect', x: slide, y: 286, w: L.WIDTH, h: 10, fill: 'rgba(140,140,140,0.8)' });
       b.push({ type: 'rect', x: slide, y: 484, w: L.WIDTH, h: 9, fill: 'rgba(140,140,140,0.8)' });
@@ -23646,11 +23736,11 @@ function winOverlay(b) {
       if (shown < 1) for (const it of b.items.slice(from)) it.alpha = Math.round(shown * 1000) / 1000;
     }
     // 橫幅中間的藍色光圈
-    if (C.rings.some(([from, to]) => t >= from && t < to)) {
+    if (!fw && C.rings.some(([from, to]) => t >= from && t < to)) {
       b.push({ type: 'ellipse', cx: 690, cy: 412, rx: 305, ry: 54, fill: 'rgba(96,108,255,0.2)' });
       b.push({ type: 'ellipse', cx: 690, cy: 412, rx: 262, ry: 40, fill: 'rgba(130,145,255,0.22)', stroke: 'rgba(180,192,255,0.8)', lineWidth: 5 });
     }
-    beast(b, beastKindOf(winner), t, winner);
+    if (!fw) beast(b, beastKindOf(winner), t, winner);
     // 贏家的人物：自摸是白光一閃之後才出現，別家胡一開始就淡入；背後的光（第一局粉紅、第二局黃色）
     const p = profileOf(b, winner);
     if (t >= C.avatarAt) {
@@ -23682,7 +23772,8 @@ function winOverlay(b) {
     cutInRow(b, result, winner, ron ? 0 : 3 * (1 - clamp01(t / 0.4)));
     disclaimer(b);
     // 金色大字疊在整排牌上面（影片巨大字經過的牌被染黃、筆畫壓過牌）
-    cutInWord(b, C, big, t, winner);
+    if (fw) fireworksWord(b, big, t, winner);
+    else cutInWord(b, C, big, t, winner, featured);
     // 載入中的小圈（第一局 100.95–101.45）
     if (C.spinner && t >= C.spinner[0] && t < C.spinner[1]) {
       for (let i = 0; i < 10; i++) {

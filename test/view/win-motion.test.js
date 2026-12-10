@@ -140,3 +140,27 @@ test('過場的神獸（自己畫的）：踩在橫幅上、佔影片神獸那�
   assert.ok(shadowAt >= 0);
   assert.ok(early.slice(shadowAt + 1).some((i) => (i.alpha ?? 1) < 1), '剛出場時淡淡的');
 });
+
+test('過場大字照主要的牌型換：連莊（贏家是連莊中的莊家）、三暗刻用粉紅字；槓上開花改成放煙火、字一個一個跳出來', async () => {
+  const { cutInWordOf, CUT_IN_FIREWORKS } = await import('../../src/view/win-scenes.js');
+  const obs = { seats: [{ seat: 0, isDealer: true }, { seat: 1 }, { seat: 2 }, { seat: 3 }] };
+  assert.deepEqual(cutInWordOf({ winner: 0, winType: 'tsumo', items: [{ name: '自摸', tai: 1 }], dealerTai: 3 }, obs), { word: '連莊', featured: true });
+  assert.deepEqual(cutInWordOf({ winner: 1, winType: 'ron', items: [], dealerTai: 3 }, obs), { word: '胡', featured: false }, '閒家胡、莊家連莊不算');
+  assert.deepEqual(cutInWordOf({ winner: 1, winType: 'tsumo', items: [{ name: '三暗刻', tai: 2 }, { name: '自摸', tai: 1 }], dealerTai: 1 }, obs), { word: '三暗刻', featured: true });
+  assert.equal(cutInWordOf({ winner: 1, winType: 'tsumo', items: [{ name: '自摸', tai: 1 }, { name: '槓上開花', tai: 1 }], dealerTai: 1 }, obs).word, '槓上開花');
+  // 影片前九局的大字照舊（自摸、胡）
+  const frame = hand1.frameAt(6100 / FPS);
+  const result = { ...frame.observation.result, items: [{ name: '自摸', tai: 1 }, { name: '槓上開花', tai: 1 }] };
+  const scene = (/** @type {number} */ k) => {
+    const f = hand1.frameAt(k / FPS);
+    return buildScene({ ...f, observation: { ...f.observation, result } }).items;
+  };
+  const start = 5982;
+  const early = scene(start + 5);
+  assert.ok(early.some((i) => i.gt?.type === 'fireworks'));
+  assert.equal(early.some((i) => i.gt?.type === 'banner'), false, '沒有綠色橫幅');
+  assert.equal(early.some((i) => i.gt?.type === 'beast'), false, '沒有神獸');
+  const chars = (/** @type {any[]} */ items) => items.filter((i) => i.type === 'text' && '槓上開花'.includes(i.text) && i.text.length === 1).length;
+  assert.equal(chars(early), 1);
+  assert.equal(chars(scene(start + Math.round(CUT_IN_FIREWORKS.charEvery * 3 * FPS) + 2)), 4);
+});
