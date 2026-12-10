@@ -44,6 +44,7 @@ import { rollDice, wallBreak } from './wall.js';
  * @property {Array<{tile:number, claimed:boolean, readyDeclared:boolean}>} discards
  * @property {{declared:boolean, earth:boolean}} ready
  * @property {boolean} passedWin
+ * @property {number[]} passedPongs 過水不碰：這一巡放棄碰的牌種
  * @property {number} discardCount
  * @property {number} drawCount
  * @property {boolean} claimed
@@ -165,6 +166,7 @@ export class HandEngine {
       discards: [],
       ready: { declared: false, earth: false },
       passedWin: false,
+      passedPongs: [],
       discardCount: 0,
       drawCount: 0,
       claimed: false,
@@ -523,6 +525,7 @@ export class HandEngine {
     p.discardCount++;
     this.discardTotal++;
     p.passedWin = false;
+    p.passedPongs = [];
     if (ready) {
       p.ready.declared = true;
       p.ready.earth = first && p.melds.length === 0 && !p.claimed && seat !== this.dealer;
@@ -576,7 +579,7 @@ export class HandEngine {
         counts[k]--;
       }
       if (!p.ready.declared && !endgame) {
-        if (counts[k] >= 2) options.push({ type: 'pong' });
+        if (counts[k] >= 2 && !(this.rules.passedPongRule && p.passedPongs.includes(k))) options.push({ type: 'pong' });
         const fromUpper = from === (seat + 3) % 4;
         if (counts[k] >= 3 && this.drawable >= 2 && !(this.rules.forbidKongFromUpper && fromUpper)) options.push({ type: 'kong' });
         if (d === 1 && k < 27) {
@@ -600,6 +603,10 @@ export class HandEngine {
   /** 放棄可胡的牌 → 過水 @private @param {ClaimWindow} claimWindow */
   markPassedWins(claimWindow) {
     for (const [seat, options] of claimWindow.options) {
+      if (this.rules.passedPongRule && options.some((o) => o.type === 'pong')) {
+        const decision = claimWindow.decisions.get(seat);
+        if (!decision || decision.type === 'pass') this.players[seat].passedPongs.push(kindOf(claimWindow.tile));
+      }
       if (!options.some((o) => o.type === 'ron')) continue;
       const decision = claimWindow.decisions.get(seat);
       if (decision && decision.type === 'ron') continue;

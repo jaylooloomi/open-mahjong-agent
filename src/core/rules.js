@@ -61,6 +61,7 @@ export const DEFAULT_RULES = Object.freeze({
   forbidKongAfterClaim: true,// 吃碰後同一巡不能開槓
   forbidSwapCalling: true,   // 吃後不能打同絡、碰後不能打同張
   passedWinRule: true,       // 過水：放棄胡牌後，到自己下一次打牌前不能胡別人的牌
+  passedPongRule: true,      // 過水不碰：放棄碰某張牌後，到自己下一次打牌前不能再碰同一種牌（影片第十五局）
   allowReady: true,          // 可宣告聽牌
   flowerWins: true,          // 八仙過海、七搶一
   riverBottom: false,        // 河底撈魚
