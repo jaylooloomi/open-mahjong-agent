@@ -9,7 +9,7 @@
 做法：
 - 影片每格縮成 1150×720（同比對工具）。牌面是白色（RGB 都 > 205、彩度 < 30）。
 - 牌面頂邊：一列白色寬 58–74 像素、往上 3 列幾乎沒有白、往下 12 列幾乎全白；中心 = 頂邊 + 43.5（第一到八局量過的）。
-- 每個候選位置串成軌跡，取從拿起高度（y 445–505）出發、有往上拖、最後停在 y < 470 的那一條（拿起又放回的不算）。
+- 每個候選位置串成軌跡，取從拿起高度（y 445–505）出發、有移動（x 或 y 至少 8 像素）、最後停在 y < 485 的那一條（拿起又放回、回到手牌高度的不算）。
 - 找到後拿那一格的牌面當模板，逐格在前一個位置附近比對（cv2.matchTemplate），拖過牌河白色時也跟得住。
 - 時間 = 格數 / 59.711（比對工具在第 t 秒拿的也是這一格）；同一位置連續的只留頭尾；找不到的那次照舊用預設拿起。
 - 跟第五到八局逐格抄錄的位置比：中位數差 1 像素內。
@@ -116,8 +116,8 @@ if __name__ == "__main__":
             for i, c in enumerate(cs):
                 if i not in used: tracks.append(dict(pts={f: (c['x'], c['y'])}, last=f, first=f))
         lift = lambda tr: 445 <= tr['pts'][tr['first']][1] <= 505
-        moved = lambda tr: max(v[1] for v in tr['pts'].values()) - min(v[1] for v in tr['pts'].values()) >= 20
-        high = lambda tr: tr['pts'][tr['last']][1] < 470
+        moved = lambda tr: max(max(v[k] for v in tr['pts'].values()) - min(v[k] for v in tr['pts'].values()) for k in (0, 1)) >= 8
+        high = lambda tr: tr['pts'][tr['last']][1] < 485
         ok = [tr for tr in tracks if lift(tr) and len(tr['pts']) >= 3 and moved(tr) and high(tr)]
         tr = max(ok, key=lambda tr: (tr['last'], len(tr['pts']))) if ok else None
         det = {}
@@ -155,7 +155,7 @@ if __name__ == "__main__":
                     if not r or r[0] < 0.55 or r[2] > 505: break
                     px, py = r[1], r[2]; det[f] = (px, py)
         run = sorted(det)
-        if run and det[run[-1]][1] >= 470: run = []
+        if run and det[run[-1]][1] >= 485: run = []
         path = []
         for f in run:
             x, y = round(det[f][0] * 2) / 2, round(det[f][1] * 2) / 2
