@@ -157,6 +157,15 @@ export class Session {
     this.panels = { scoreboard: false, settings: false };
     /** @type {{result: HandResult, countdown: number|null}|null} */
     this.settlement = null;
+    /**
+     * 結算面板左上的看牌切換（影片特效開著、胡牌時）：'list' = 清單看牌（結算面板），'reveal' = 全開看牌（按「返回」回清單）
+     * @type {'list'|'reveal'}
+     */
+    this.settlementView = 'list';
+    /** 切到全開看牌那一刻（fxNow） */
+    this.settlementViewAt = 0;
+    /** 結算時剩下的牌牆（全開看牌用） @type {unknown} */
+    this.settlementWall = null;
     /** @type {string|null} */
     this.toastText = null;
     /** @type {unknown} */
@@ -402,6 +411,14 @@ export class Session {
       case 'settlementNext':
         this.continueWaiter?.();
         return;
+      case 'settlementView':
+        // 結算面板左上的「清單看牌」「全開看牌」，全開看牌左上的「返回」
+        if (this.settlement && this.winFx && (hit.view === 'list' || hit.view === 'reveal') && hit.view !== this.settlementView) {
+          this.settlementView = hit.view;
+          this.settlementViewAt = this.fxNow();
+          this.refresh();
+        }
+        return;
       case 'matchEndNext':
         if (this.waitingFor === 'matchEnd') this.continueWaiter?.();
         return;
@@ -554,7 +571,7 @@ export class Session {
       autoPlay: this.autoPlay,
       showScoreboard: this.panels.scoreboard,
       showSettings: this.panels.settings,
-      settlement: this.settlement ? { result: this.settlement.result, countdown: this.settlement.countdown } : null,
+      settlement: this.settlement && this.settlementView !== 'reveal' ? { result: this.settlement.result, countdown: this.settlement.countdown } : null,
       toast: this.toastText,
       paused: this.gate.paused,
       speedLabel: `${this.speed}×`,
@@ -755,6 +772,13 @@ export class Session {
       // 結算面板等你按（或倒數）的時候一直停在結算這一段
       if (this.revealFx) phase = { stage: 'reveal', stageAge: this.fxNow() - this.revealFx.at };
       else if (phase.stage === 'reveal' || (this.settlement && phase.stage !== 'settlement')) phase = { stage: 'settlement', stageAge: Math.max(0, age - w.starts.settlement) };
+      // 結算面板等你按的時候按了「全開看牌」：停在全開看牌，按「返回」回結算面板
+      const peek = !this.revealFx && this.settlement != null && this.settlementView === 'reveal';
+      if (peek) {
+        phase = { stage: 'reveal', stageAge: this.fxNow() - this.settlementViewAt };
+        if (this.settlementWall) ui.revealWall = /** @type {any} */ (this.settlementWall);
+        ui.revealBack = true;
+      }
       if (this.revealFx?.wall) ui.revealWall = this.revealFx.wall;
       // 全開看牌最後一秒淡成空桌（影片全開看牌之後整桌淡掉，只剩桌子、人物與狀態列）
       if (this.revealFx) ui.clear = Math.min(1, Math.max(0, phase.stageAge - (REVEAL_SECONDS - CLEAR_SECONDS)) / CLEAR_SECONDS);
@@ -962,6 +986,7 @@ export class Session {
     }
     const scene = result.type === 'win' && this.videoFxOn() && this.scheduler.realtime;
     if (scene) await this.winScene(result, signal);
+    this.settlementWall = scene ? revealWallOf(match.observe(this.config.viewer).wall, hand.wall.tiles) : null;
     try {
       await this.settle(result, signal);
       // 結算面板收起後照影片全開看牌一會兒（四家的牌、剩下的牌牆）
@@ -1205,6 +1230,7 @@ export class Session {
     const realtime = this.scheduler.realtime;
     const seconds = this.config.settlementSeconds;
     this.settlement = { result, countdown: realtime && seconds > 0 ? seconds : null };
+    this.settlementView = 'list';
     this.notify('settlement');
     await this.flush(/** @type {Match} */ (this.match), signal);
     if (realtime) {
@@ -1214,6 +1240,7 @@ export class Session {
       }, signal).finally(() => { this.waitingFor = null; });
     }
     this.settlement = null;
+    this.settlementView = 'list';
   }
 
   /** @private @param {Match} match @param {AbortSignal} signal */
