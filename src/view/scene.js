@@ -868,7 +868,65 @@ class SceneBuilder {
     const start = introOf(this.ui) && seat.melds.length === 0 ? 1 : 17 - main.length;
     main.forEach((id, j) => specs.push(this.topRackSpec(start + j, id, j)));
     if (hasExtra) specs.push(this.topRackSpec(17, extra, main.length));
+    const moving = this.rackMoves(seat, capacity, specs.length);
+    if (moving) {
+      // 手切：打之前的牌架少掉打出的那張（留空格），其餘照 progress 從原位滑到現在的位置
+      const before = this.splitConcealed(this.rackBeforeSeat(seat, moving), capacity);
+      const startB = 17 - before.main.length;
+      const from = before.main.map((id, j) => this.topRackSpec(startB + j, id, j));
+      if (before.hasExtra) from.push(this.topRackSpec(17, before.extra, before.main.length));
+      const pairs = this.rackPairs(from, specs, moving);
+      if (pairs) {
+        const p = moving.progress;
+        for (const [a, b] of pairs) {
+          const rect = { x: a.rect.x + (b.rect.x - a.rect.x) * p, y: a.rect.y + (b.rect.y - a.rect.y) * p, w: b.rect.w, h: b.rect.h };
+          this.tile(rect, b.id, b.style, { edge: 5, area: b.area, seat: seat.seat, index: b.index, faceDown: b.faceDown });
+        }
+        return;
+      }
+    }
     for (const s of specs) this.tile(s.rect, s.id, s.style, { edge: 5, area: s.area, seat: seat.seat, index: s.index, faceDown: s.faceDown });
+  }
+
+  /**
+   * 這家正在手切後的牌架動畫嗎（ui.rackMotion，見 LiveFx）；張數對得上才畫。
+   * @param {SeatView} seat @param {number} capacity @param {number} count 現在牌架上的張數
+   */
+  rackMoves(seat, capacity, count) {
+    const m = this.ui.rackMotion;
+    if (!m || m.seat !== seat.seat) return null;
+    const before = this.splitConcealed(this.rackBeforeSeat(seat, m), capacity);
+    const total = before.main.length + (before.hasExtra ? 1 : 0);
+    if (total !== count + 1 || m.slot < 0 || m.slot >= total) return null;
+    return m;
+  }
+
+  /** 打之前那一格的牌架（當成 SeatView 給 splitConcealed） @param {SeatView} seat @param {NonNullable<UiState['rackMotion']>} m */
+  rackBeforeSeat(seat, m) {
+    const b = m.before;
+    return /** @type {SeatView} */ ({ ...seat, hand: b.hand, drawn: b.drawn, concealedCount: b.concealedCount, hasDrawnTile: b.hasDrawnTile });
+  }
+
+  /**
+   * 打之前的牌架（去掉打出的那張）對到現在的牌架：看得到牌時照牌對，看不到時照順序對。
+   * @template {{id:number|null}} T @param {T[]} from @param {T[]} to @param {{slot:number}} m @returns {Array<[T, T]>|null}
+   */
+  rackPairs(from, to, m) {
+    const rest = from.filter((_, i) => i !== m.slot);
+    if (rest.length !== to.length) return null;
+    if (rest.every((r) => r.id != null) && to.every((r) => r.id != null)) {
+      const used = new Set();
+      /** @type {Array<[T, T]>} */
+      const pairs = [];
+      for (const b of to) {
+        const i = rest.findIndex((r, k) => !used.has(k) && r.id === b.id);
+        if (i < 0) return null;
+        used.add(i);
+        pairs.push([rest[i], b]);
+      }
+      return pairs;
+    }
+    return rest.map((r, i) => /** @type {[T, T]} */ ([r, to[i]]));
   }
 
   /**
@@ -1007,9 +1065,22 @@ class SceneBuilder {
     if (!left && introOf(this.ui) && seat.melds.length === 0 && !hasExtra) plan.main = plan.main.map((u) => u + Math.max(0, 16 - main.length));
     /** @type {Array<{z:number, draw:() => void}>} */
     const specs = [];
+    /** @type {Array<{u:number, id:number|null, index:number, clipY:number}>} */
+    let items = main.map((id, j) => ({ u: plan.main[j], id, index: j, clipY: model.clipY }));
+    if (plan.extra != null) items.push({ u: plan.extra, id: extra, index: main.length, clipY: model.extraClipY });
+    const moving = this.rackMoves(seat, capacity, items.length);
+    if (moving) {
+      // 手切：打之前的牌架少掉打出的那張（留空格），其餘照 progress 從原位滑到現在的位置
+      const before = this.splitConcealed(this.rackBeforeSeat(seat, moving), capacity);
+      const planB = L.sideRackPlan(position, seat.melds.length, before.main.length, before.hasExtra);
+      const from = before.main.map((id, j) => ({ u: planB.main[j], id, index: j, clipY: model.clipY }));
+      if (planB.extra != null) from.push({ u: planB.extra, id: before.extra, index: before.main.length, clipY: model.extraClipY });
+      const pairs = this.rackPairs(from, items, moving);
+      if (pairs) items = pairs.map(([a, b]) => ({ ...b, u: a.u + (b.u - a.u) * moving.progress, clipY: moving.progress < 1 ? a.clipY : b.clipY }));
+    }
     // 一排裡最靠近畫面的那張（近端沒有緊鄰的牌）看得到近端那一面
-    const occupied = [...plan.main, ...(plan.extra == null ? [] : [plan.extra])];
-    const endVisible = (/** @type {number} */ u) => !occupied.some((v) => Math.abs(v - (u + 1)) < 0.01);
+    const occupied = items.map((it) => it.u);
+    const endVisible = (/** @type {number} */ u) => !occupied.some((v) => Math.abs(v - (u + 1)) < 0.3);
     /**
      * @param {number} u
      * @param {number|null} id
@@ -1025,8 +1096,7 @@ class SceneBuilder {
       const r = L.sideLyingRect(position, u);
       specs.push({ z: r.cy, draw: () => this.tile(r, id, 'flat', { edge: 3, area: 'rack', seat: seat.seat, index, rotation }) });
     };
-    main.forEach((id, j) => concealed(plan.main[j], id, j, model.clipY));
-    if (plan.extra != null) concealed(plan.extra, extra, main.length, model.extraClipY);
+    for (const it of items) concealed(it.u, it.id, it.index, it.clipY);
     specs.sort((a, b) => a.z - b.z);
     for (const s of specs) s.draw();
   }
@@ -1527,9 +1597,34 @@ class SceneBuilder {
     }
     // 你打的牌從拖著的牌放開的地方出現（圓盤中心比牌中心高一點，見 L.DISCARD_POP.dropDy）
     const dy = lifted.seat === this.viewer ? P.dropDy : 0;
-    const from = pop.from ? { cx: pop.from[0], cy: pop.from[1] + dy } : spot;
+    const rackFrom = pop.from ? null : this.rackOrigin(position, lifted);
+    const from = pop.from ? { cx: pop.from[0], cy: pop.from[1] + dy } : rackFrom ?? spot;
     const p = pop.flyIn ?? 1;
     return { cx: lerp(from.cx, spot.cx, p), cy: lerp(from.cy, spot.cy, p), scale: lerp(P.startScale, 1, p) };
+  }
+
+  /**
+   * 一般牌局別家打出的牌從牌架上哪裡出現：打之前那一格牌架裡打出的那張（手切在中間、摸切是剛摸的那張）。
+   * @param {number} position @param {{tile:number, seat:number|null}} lifted @returns {{cx:number, cy:number}|null}
+   */
+  rackOrigin(position, lifted) {
+    const m = this.ui.rackMotion;
+    if (!m || lifted.seat == null || m.seat !== lifted.seat || position === L.POSITION.BOTTOM) return null;
+    const seat = this.obs.seats[lifted.seat];
+    if (!seat) return null;
+    const before = this.splitConcealed(this.rackBeforeSeat(seat, m), L.bottomHandCapacity(seat.melds.length));
+    const total = before.main.length + (before.hasExtra ? 1 : 0);
+    if (m.slot < 0 || m.slot >= total) return null;
+    const extra = before.hasExtra && m.slot === before.main.length;
+    if (position === L.POSITION.TOP) {
+      const r = L.rackSlot(L.POSITION.TOP, extra ? 17 : 17 - before.main.length + m.slot);
+      return { cx: r.cx, cy: r.cy };
+    }
+    const plan = L.sideRackPlan(position, seat.melds.length, before.main.length, before.hasExtra);
+    const u = extra ? plan.extra : plan.main[m.slot];
+    if (u == null) return null;
+    const r = L.sideLyingRect(position, u);
+    return { cx: r.cx, cy: r.cy };
   }
 
   /**
