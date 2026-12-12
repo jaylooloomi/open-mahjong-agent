@@ -638,8 +638,8 @@ class SceneBuilder {
       const video = videoLookOf(this.ui);
       const where = video ? String(/** @type {Record<string, unknown>|undefined} */ (video.players?.[seat.seat])?.region ?? '') : look.location;
       if (where) this.pin(spot.location, where, true, seat.seat);
-      // 名牌（本沙盒加的；參考影片打牌時沒有名牌，照影片的樣子時不畫）
-      if (video) continue;
+      // 名牌（本沙盒加的；參考影片打牌時沒有名牌：重播與開著「影片特效」的一般牌局都不畫，關掉特效才畫）
+      if (videoFxOf(this.ui)) continue;
       const p = spot.plate;
       this.push({
         type: 'roundRect', x: p.x, y: p.y, w: p.w, h: p.h, r: 12,
