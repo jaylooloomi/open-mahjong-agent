@@ -42,6 +42,14 @@ npm run sim -- --matches 20 --rounds 1 --audit
 | `--view text` | 改注入文字畫面，逐行印出打牌過程與每局結果 |
 | `--json` | 統計以 JSON 輸出 |
 
+電腦打法統計（每家輸贏、胡牌／自摸／放槍／流局率、平均台數、幾巡胡、宣告聽牌與吃碰的成效）：
+
+```powershell
+node src/cli/bot-stats.js --hands 100 --peek --by-seat
+```
+
+`--hands N` 跑 N 局（或 `--matches N` 跑 N 將）、`--peek` 開著看四家手牌、`--bots new,old,new,old --old 舊版bots.js --rotate` 讓兩個版本的電腦輪換座位對打。
+
 ## 怎麼打
 
 | 動作 | 操作 |
