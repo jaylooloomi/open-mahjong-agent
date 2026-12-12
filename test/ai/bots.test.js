@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot, RandomBot, blindKindDanger, createBot, unseenCounts } from '../../src/ai/bots.js';
+import { HeuristicBot, RandomBot, blindKindDanger, createBot, unseenCounts, waitQuality } from '../../src/ai/bots.js';
 import { HandEngine } from '../../src/core/engine.js';
 import { createRules } from '../../src/core/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
@@ -216,4 +216,42 @@ test('看不到別家暗手：危險度推測（現物、字牌見張、壁、�
   wall[k('4m')] = 0;
   wall[k('6m')] = 0;
   assert.ok(blindKindDanger(k('5m'), threat(), wall) < blindKindDanger(k('5m'), threat(), unseen) / 2, '四萬六萬都見光（壁）');
+});
+
+test('看不到別家暗手：差一張時前半局照衝，牌牆快摸完就拆牌打現物', () => {
+  const id = (kind, copy = 0) => kind * 4 + copy;
+  // 你：一二三、四五六萬，二三四、五六七筒，三四、七八條（差一張），摸東
+  const mine = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 20, 21, 24, 25].map((k) => id(k));
+  const drawn = id(27);
+  const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
+  // 下家打九筒宣告聽牌，之後摸切一萬
+  const discards = [{ tile: id(17, 1), claimed: false, readyDeclared: true }, { tile: id(0, 1), claimed: false, readyDeclared: false }];
+  const pick = (drawable) => {
+    const obs = blindObs({ mine, drawn, opponentDiscards: discards });
+    obs.wall.drawable = drawable;
+    return kindOf(new HeuristicBot({ seed: 'late' }).decide(obs, req).tile);
+  };
+  assert.equal(pick(60), k('E'), '前半局打東，保持差一張');
+  assert.equal(pick(10), k('1m'), '後半局一萬是現物，拆順子也打它');
+});
+
+test('看不到別家暗手：聽牌時挑聽張多的打法', () => {
+  const id = (kind, copy = 0) => kind * 4 + copy;
+  // 一二三、四五六萬，二三四、五六七筒，五五條、六條、七條，摸九條：
+  // 打九條聽四七條＋五條對碰；打六或七條只剩單吊或對碰
+  const mine = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15].map((k) => id(k)).concat([id(22, 0), id(22, 1), id(23), id(24)]);
+  const drawn = id(26);
+  const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
+  const choice = new HeuristicBot({ seed: 'wait' }).decide(blindObs({ mine, drawn, opponentDiscards: [], declared: false }), req);
+  assert.equal(kindOf(choice.tile), k('9s'));
+});
+
+test('waitQuality：差一張的手，摸進來後能聽越多張分數越高', () => {
+  const counts = (kinds) => { const c = new Uint8Array(34); for (const x of kinds) c[x]++; return c; };
+  const unseen = new Uint8Array(34).fill(4);
+  // 四組 + 二三萬（兩面）+ 南南 vs 四組 + 一二萬（邊張）+ 南南：前者聽牌後聽張多
+  const base = [9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 28];
+  const ryanmen = waitQuality(counts([...base, 1, 2, 30]), 5, unseen);
+  const penchan = waitQuality(counts([...base, 0, 1, 30]), 5, unseen);
+  assert.ok(ryanmen > penchan, `${ryanmen} > ${penchan}`);
 });

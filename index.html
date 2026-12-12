@@ -195,6 +195,7 @@ Object.defineProperties(exports, {
   "blindKindDanger": { enumerable: true, get: () => blindKindDanger },
   "blindDanger": { enumerable: true, get: () => blindDanger },
   "BLIND": { enumerable: true, get: () => BLIND },
+  "waitQuality": { enumerable: true, get: () => waitQuality },
   "opponentStates": { enumerable: true, get: () => opponentStates },
   "DEFAULT_TACTICS": { enumerable: true, get: () => DEFAULT_TACTICS },
   "HeuristicBot": { enumerable: true, get: () => HeuristicBot },
@@ -369,17 +370,48 @@ function blindDanger(k, threats, unseen) {
 }
 
 /**
- * 看不到別家暗手時的參數（用 scripts/bot-eval.js 跟舊版對打調出來的）。
- * 危險度 1 相當於幾向聽：差兩張以上就拆牌打安全牌；差一張只在進張差不多時挑安全的；聽牌照衝
+ * 看不到別家暗手時的參數（用 scripts/deal-lab.js 在同一批牌局上配對比較調出來的）。
+ * 危險度 1 相當於幾向聽：差兩張以上就拆牌打安全牌；差一張只在進張差不多時挑安全的，
+ * 但牌牆剩不多時（後半局差一張也不太胡得到）改成跟差兩張一樣收手；聽牌照衝
  * （這套計分胡一把約抵 1.7 次放槍，太保守反而輸）。
  */
 const BLIND = {
   foldWeight: 8,    // 差兩張以上
-  nearWeight: 0.6,  // 差一張
+  nearWeight: 0.3,  // 差一張
   tenpaiWeight: 0,  // 已經聽牌
+  lateDraw: 25,     // 牌牆可摸張數少於此值時，差一張改用 lateNear
+  lateNear: 4,      // 後半局差一張的權重
   accW: 0.004,      // 每張有效進張折抵多少向聽
+  twoStepDiv: 1,    // 差一張時改看「聽牌品質」（waitQuality ÷ 此值）代替進張數；0 = 只看進張數
+  waitHonor: 0.5,   // 挑聽張時，字牌聽張每張多算這麼多（別人收手時常打字牌）
   claimEqual: 2,    // 吃碰後向聽數不變、但打完一張的進張變成原本的這麼多倍以上時也吃碰（差兩張以內）；0 = 不做
 };
+
+/**
+ * 差一張（3n+1 張）的手牌的聽牌品質：每一種進張摸進來後，打掉一張最多能聽幾張；依進張張數加權加總。
+ * 只比進張數會把「進張多但聽得很差」排在前面，看兩步可以挑到之後聽張多的打法。
+ * @param {Uint8Array} c @param {number} need @param {Uint8Array} unseen
+ */
+function waitQuality(c, need, unseen) {
+  let q = 0;
+  for (const t of effectiveTiles(c, need, unseen).kinds) {
+    c[t]++;
+    let bestLive = 0;
+    for (let j = 0; j < 34; j++) {
+      if (!c[j]) continue;
+      c[j]--;
+      if (shanten(c, need) === 0) {
+        let live = 0;
+        for (const w of waitingKinds(c, need)) live += unseen[w] - (w === t ? 1 : 0);
+        if (live > bestLive) bestLive = live;
+      }
+      c[j]++;
+    }
+    c[t]--;
+    q += unseen[t] * bestLive;
+  }
+  return q;
+}
 
 /** @param {Observation} obs @param {number} seat */
 function ownTiles(obs, seat) {
@@ -586,14 +618,23 @@ class HeuristicBot {
       seen.add(k);
       counts[k]--;
       const s = shanten(counts, need);
-      const acceptance = s <= current ? effectiveTiles(counts, need, unseen).count : 0;
+      let acceptance = 0;
+      if (s === 0) {
+        // 聽牌：比聽張張數，字牌聽張多算一點
+        for (const w of waitingKinds(counts, need)) acceptance += unseen[w] * (w >= 27 ? 1 + BLIND.waitHonor : 1);
+      } else if (s <= current) {
+        acceptance = s === 1 && BLIND.twoStepDiv
+          ? waitQuality(counts, need, unseen) / BLIND.twoStepDiv
+          : effectiveTiles(counts, need, unseen).count;
+      }
       counts[k]++;
       const danger = maxThreat > 0 ? blindDanger(k, threats, unseen) : 0;
       cands.push({ k, s, acceptance, danger, keep: keepValue(counts, k, me.wind, obs.match.roundWind), option: o });
     }
     const best = Math.min(...cands.map((c) => c.s));
-    // 危險度換算成幾向聽：離聽牌越遠越不值得冒險
-    const weight = maxThreat === 0 ? 0 : best >= 2 ? BLIND.foldWeight : best === 1 ? BLIND.nearWeight : BLIND.tenpaiWeight;
+    // 危險度換算成幾向聽：離聽牌越遠越不值得冒險；後半局差一張也收手
+    const near = (obs.wall?.drawable ?? Infinity) < BLIND.lateDraw ? BLIND.lateNear : BLIND.nearWeight;
+    const weight = maxThreat === 0 ? 0 : best >= 2 ? BLIND.foldWeight : best === 1 ? near : BLIND.tenpaiWeight;
     const cost = (/** @type {typeof cands[number]} */ c) => c.s + weight * c.danger - c.acceptance * BLIND.accW;
     cands.sort((a, b) => cost(a) - cost(b) || a.keep - b.keep);
     const pick = cands[0].option;
