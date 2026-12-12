@@ -93,6 +93,59 @@ test('看得到別家暗手時，不打會讓別家胡的牌', () => {
   assert.notEqual(kindOf(/** @type {any} */ (bot.decide(/** @type {any} */ (obsWith(theirs)), /** @type {any} */ (req))).tile), 28, '看得到下家單吊南就不丟南');
 });
 
+/** 手工組 Observation 用 */
+const tid = (/** @type {number} */ kind, copy = 0) => kind * 4 + copy;
+const seatView = (/** @type {number} */ seat, /** @type {number[]|null} */ hand, /** @type {number|null} */ d, extra = {}) => ({
+  seat, wind: (seat + 2) % 4, melds: [], discards: [], flowers: [], ready: { declared: false }, hand, drawn: d,
+  concealedCount: 16, hasDrawnTile: d !== null, ...extra,
+});
+/** 一到九萬、一二三筒、四五筒、七七筒，摸北：打北就聽三六筒 */
+const tenpaiMine = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((k) => tid(k)).concat([tid(15), tid(15, 1)]);
+const turnReq = (/** @type {number[]} */ hand, /** @type {number} */ drawn, readyKinds = /** @type {number[]} */ ([])) => ({
+  kind: 'turn', seat: 0, tile: null, fromSeat: null, forbiddenDiscards: [],
+  options: [...hand, drawn].flatMap((tile) => [{ type: 'discard', tile }, ...(readyKinds.includes(kindOf(tile)) ? [{ type: 'discard', tile, ready: true }] : [])]),
+});
+/** 一二三四五六七八九條、白發中東南西北：離聽牌很遠 */
+const farHand = [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33].map((k) => tid(k, 1));
+/** 二三四條、五六七條、七八九條、二三四條、白白白，單吊南：聽牌 */
+const tenpaiTheirs = [19, 20, 21, 22, 23, 24].map((k) => tid(k, 1)).concat([24, 25, 26].map((k) => tid(k, 2)), [19, 20, 21].map((k) => tid(k, 3)), [33, 33, 33].map((k, j) => tid(k, j)), [tid(28, 1)]);
+
+test('看四家手牌：別家都離聽牌很遠才宣告聽牌，有人已經聽牌就默聽（照樣打聽牌的那張）', () => {
+  const drawn = tid(30); // 北
+  const req = turnReq(tenpaiMine, drawn, [30]);
+  const obsWith = (/** @type {number[]} */ other) => ({
+    seats: [seatView(0, tenpaiMine, drawn), seatView(1, other, null), seatView(2, farHand.map((id) => id + 1), null), seatView(3, null, null)],
+    match: { roundWind: 0 },
+  });
+  const bot = new HeuristicBot({ seed: 'ready' });
+  const calm = /** @type {any} */ (bot.decide(/** @type {any} */ (obsWith(farHand.map((id) => id + 1))), /** @type {any} */ (req)));
+  assert.equal(kindOf(calm.tile), 30);
+  assert.equal(calm.ready, true, '別家都還遠：宣告聽牌');
+  const tense = /** @type {any} */ (bot.decide(/** @type {any} */ (obsWith(tenpaiTheirs)), /** @type {any} */ (req)));
+  assert.equal(kindOf(tense.tile), 30);
+  assert.ok(!tense.ready, '下家已經聽牌：默聽，免得手牌鎖住後被迫放槍');
+  // 看不到別家手牌時照舊宣告
+  const blind = { seats: [seatView(0, tenpaiMine, drawn), seatView(1, null, null), seatView(2, null, null), seatView(3, null, null)], match: { roundWind: 0 } };
+  assert.equal(/** @type {any} */ (bot.decide(/** @type {any} */ (blind), /** @type {any} */ (req))).ready, true);
+});
+
+test('看四家手牌：別家正好聽這張就不加槓（免得被搶槓）', () => {
+  // 手上碰了五萬，又摸到五萬；下家四六萬嵌張聽五萬
+  const mine = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 26].map((k) => tid(k));
+  const drawn = tid(4, 3);
+  const pong = { type: 'pong', kong: null, tiles: [tid(4), tid(4, 1), tid(4, 2)], claimedTile: tid(4, 2), fromSeat: 2 };
+  const plainReq = turnReq(mine, drawn);
+  const req = { ...plainReq, options: [{ type: 'addedKong', kind: 4 }, ...plainReq.options] };
+  const theirs = [3, 5, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((k) => tid(k, 1)).concat([33, 33, 33].map((k, j) => tid(k, j)), [tid(27), tid(27, 1)]);
+  const obsWith = (/** @type {number[]|null} */ other) => ({
+    seats: [seatView(0, mine, drawn, { melds: [pong], concealedCount: 13 }), seatView(1, other, null), seatView(2, null, null), seatView(3, null, null)],
+    match: { roundWind: 0 },
+  });
+  const bot = new HeuristicBot({ seed: 'kong' });
+  assert.equal(/** @type {any} */ (bot.decide(/** @type {any} */ (obsWith(null)), /** @type {any} */ (req))).type, 'addedKong', '看不到時照樣加槓');
+  assert.notEqual(/** @type {any} */ (bot.decide(/** @type {any} */ (obsWith(theirs)), /** @type {any} */ (req))).type, 'addedKong', '看得到下家聽五萬就不加槓');
+});
+
 test('要丟的那種牌手上和剛摸的都有：打剛摸的那張（摸切），畫面不會變成手切', () => {
   const id = (/** @type {number} */ kind, copy = 0) => kind * 4 + copy;
   // 同上一個測試的手牌，但摸到的是第二張南：要丟南時打剛摸的那張

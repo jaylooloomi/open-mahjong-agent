@@ -42,7 +42,7 @@ npm run sim -- --matches 20 --rounds 1 --audit
 | `--view text` | 改注入文字畫面，逐行印出打牌過程與每局結果 |
 | `--json` | 統計以 JSON 輸出 |
 
-評估電腦打法（無畫面、不看別家手牌）：`node scripts/bot-eval.js --hands 100 --seed eval` 統計前 100 局每家的輸贏、胡牌率、自摸率、放槍率、流局率、平均台數與巡數、宣告聽牌與吃碰的成效，以及放槍當時自己離聽牌多遠。加 `--old 另一份bots.js --mix new,old,new,old --rotate` 可以讓兩個版本對打並輪換座位，`--by-seat` 分座位列出。
+評估電腦打法（無畫面，預設不看別家手牌）：`node scripts/bot-eval.js --hands 100 --seed eval` 統計前 100 局每家的輸贏、胡牌率、自摸率、放槍率、流局率、平均台數與巡數、宣告聽牌與吃碰的成效，以及放槍當時自己離聽牌多遠。加 `--peek` 改成開著看四家手牌。加 `--old 另一份bots.js --mix new,old,new,old --rotate` 可以讓兩個版本對打並輪換座位，`--by-seat` 分座位列出。
 
 ## 怎麼打
 
