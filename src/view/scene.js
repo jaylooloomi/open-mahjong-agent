@@ -605,7 +605,7 @@ class SceneBuilder {
     }
   }
 
-  /** 名牌（風位、名字、分數、聽牌）與所在地標籤。 */
+  /** 所在地標籤（影片沒有名牌，所以不畫名牌）。 */
   /**
    * 所在地標籤。框裡照影片量（第 12555、33438 格上方、第 7763 格右邊、第 12555 格左邊）：
    * 定位針約 14×18，中心在框左緣 +14.5；字約 21.5 像素粗體，有針時從框左緣 +27 起，沒有針時置中。
@@ -621,7 +621,6 @@ class SceneBuilder {
   }
 
   plates() {
-    const P = THEME.panel;
     // 開場抓位：照影片那時的標籤
     const drawPins = seatDrawPins(this.ui);
     if (drawPins) {
@@ -633,44 +632,11 @@ class SceneBuilder {
       const spot = L.SEAT_SPOTS[position];
       if (!seat || !spot) continue;
       const look = lookOf(this.ui, seat.seat);
-      const active = this.active === seat.seat;
       // 所在地（右邊那家 978..1073 × 330..355；上方那家在剩餘張數下 745..840 × 56..81）；重播照劇本玩家的所在地，沒寫就不顯示
       const video = videoLookOf(this.ui);
       const where = video ? String(/** @type {Record<string, unknown>|undefined} */ (video.players?.[seat.seat])?.region ?? '') : look.location;
       if (where) this.pin(spot.location, where, true, seat.seat);
-      // 名牌（本沙盒加的；參考影片打牌時沒有名牌：重播與開著「影片特效」的一般牌局都不畫，關掉特效才畫）
-      if (videoFxOf(this.ui)) continue;
-      const p = spot.plate;
-      this.push({
-        type: 'roundRect', x: p.x, y: p.y, w: p.w, h: p.h, r: 12,
-        fill: active ? 'rgba(14,44,40,0.9)' : 'rgba(8,16,22,0.84)', stroke: active ? THEME.accent.mint : 'rgba(212,168,75,0.7)', lineWidth: active ? 2.5 : 1.2,
-        gt: { type: 'plate', label: seat.name, area: 'plate', seat: seat.seat, index: position },
-      });
-      const dcx = p.x + 25;
-      const dcy = p.y + p.h / 2;
-      this.push({
-        type: 'circle', cx: dcx, cy: dcy, r: 17,
-        fill: { kind: 'radial', x0: dcx - 5, y0: dcy - 7, r0: 3, x1: dcx, y1: dcy, r1: 17, stops: [[0, '#3a5566'], [1, '#14222c']] },
-        stroke: seat.isDealer ? '#ff6f61' : P.border, lineWidth: seat.isDealer ? 2.5 : 1.5,
-      });
-      this.text(dcx, dcy + 1, WIND_NAMES[seat.wind], { size: 20, weight: 'bold', align: 'center', family: 'tile', color: '#f6e7c1' });
-      const score = this.obs.match.scores[seat.seat] ?? seat.score ?? 0;
-      const scoreColor = score > 0 ? P.positive : score < 0 ? P.negative : P.text;
-      const tx = p.x + 50;
-      let nameW = p.w - 56;
-      if (seat.ready?.declared) {
-        const label = seat.ready.earth ? '地聽' : '聽';
-        const w = Math.max(22, label.length * 12 + 10);
-        this.chip(p.x + p.w - w - 6, p.y + 6, label, THEME.accent.amber, '#2a1600', 12);
-        nameW -= w + 4;
-      }
-      this.text(tx, p.y + 16, seat.name, { size: 15, weight: 'bold', maxWidth: nameW });
-      this.text(tx, p.y + 37, signed(score), { size: 14, color: scoreColor });
-      if (seat.isDealer) {
-        const streak = this.obs.match.dealerStreak;
-        this.chip(p.x + p.w - (streak > 0 ? 52 : 28), p.y + p.h - 23, streak > 0 ? `莊${streak}` : '莊', '#ff6f61', '#fff', 12);
-      }
-      if (seat.autoPlay) this.chip(p.x + p.w - 40, p.y - 12, '代打', '#8fa3b0', '#10202a', 12);
+      // 參考影片沒有名牌（風位、名字、分數）：不論影片特效開不開都不畫，只留所在地
     }
   }
 
