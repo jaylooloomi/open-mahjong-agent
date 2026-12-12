@@ -897,8 +897,47 @@ class SceneBuilder {
     if (!m || m.seat !== seat.seat) return null;
     const before = this.splitConcealed(this.rackBeforeSeat(seat, m), capacity);
     const total = before.main.length + (before.hasExtra ? 1 : 0);
-    if (total !== count + 1 || m.slot < 0 || m.slot >= total) return null;
-    return m;
+    if (total !== count + 1) return null;
+    const slot = m.from ? this.nearestRackSlot(seat, m, capacity) : m.slot;
+    if (slot < 0 || slot >= total) return null;
+    return { ...m, slot };
+  }
+
+  /**
+   * 打之前的牌架上離 m.from 最近的那一格（重播照劇本量的起飛位置找打的是哪一張）。
+   * @param {SeatView} seat @param {NonNullable<UiState['rackMotion']>} m @param {number} capacity
+   */
+  nearestRackSlot(seat, m, capacity) {
+    const position = this.positionOf(seat.seat);
+    const before = this.splitConcealed(this.rackBeforeSeat(seat, m), capacity);
+    const centers = this.rackCenters(position, seat.melds.length, before.main.length, before.hasExtra);
+    const [fx, fy] = /** @type {number[]} */ (m.from);
+    let best = m.slot;
+    let bestD = Infinity;
+    centers.forEach((c, i) => {
+      const d = (c.cx - fx) ** 2 + (c.cy - fy) ** 2;
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    return best;
+  }
+
+  /**
+   * 牌架上每一格的中心（暗手照順序，剛摸的那張排最後）。
+   * @param {number} position @param {number} meldCount @param {number} mainCount @param {boolean} hasExtra
+   */
+  rackCenters(position, meldCount, mainCount, hasExtra) {
+    /** @type {Array<{cx:number, cy:number}>} */
+    const out = [];
+    if (position === L.POSITION.TOP) {
+      const start = 17 - mainCount;
+      for (let j = 0; j < mainCount; j++) { const r = L.rackSlot(L.POSITION.TOP, start + j); out.push({ cx: r.cx, cy: r.cy }); }
+      if (hasExtra) { const r = L.rackSlot(L.POSITION.TOP, 17); out.push({ cx: r.cx, cy: r.cy }); }
+      return out;
+    }
+    const plan = L.sideRackPlan(position, meldCount, mainCount, hasExtra);
+    for (const u of plan.main) { const r = L.sideLyingRect(position, u); out.push({ cx: r.cx, cy: r.cy }); }
+    if (plan.extra != null) { const r = L.sideLyingRect(position, plan.extra); out.push({ cx: r.cx, cy: r.cy }); }
+    return out;
   }
 
   /** 打之前那一格的牌架（當成 SeatView 給 splitConcealed） @param {SeatView} seat @param {NonNullable<UiState['rackMotion']>} m */
@@ -1613,18 +1652,7 @@ class SceneBuilder {
     const seat = this.obs.seats[lifted.seat];
     if (!seat) return null;
     const before = this.splitConcealed(this.rackBeforeSeat(seat, m), L.bottomHandCapacity(seat.melds.length));
-    const total = before.main.length + (before.hasExtra ? 1 : 0);
-    if (m.slot < 0 || m.slot >= total) return null;
-    const extra = before.hasExtra && m.slot === before.main.length;
-    if (position === L.POSITION.TOP) {
-      const r = L.rackSlot(L.POSITION.TOP, extra ? 17 : 17 - before.main.length + m.slot);
-      return { cx: r.cx, cy: r.cy };
-    }
-    const plan = L.sideRackPlan(position, seat.melds.length, before.main.length, before.hasExtra);
-    const u = extra ? plan.extra : plan.main[m.slot];
-    if (u == null) return null;
-    const r = L.sideLyingRect(position, u);
-    return { cx: r.cx, cy: r.cy };
+    return this.rackCenters(position, seat.melds.length, before.main.length, before.hasExtra)[m.slot] ?? null;
   }
 
   /**

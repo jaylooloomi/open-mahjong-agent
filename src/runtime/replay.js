@@ -804,6 +804,11 @@ export class ReplayModel {
         ui.pointerAge = t - life.endAt;
       }
     }
+    // 別家手切：牌架那一格留空，之後空格合攏、剛摸的那張滑進去（摸切時沒有東西要動；時間見 REPLAY_TIMING.rackCloseFrom）
+    if (lastDiscard && playing && lastDiscard.event.seat !== this.viewer) {
+      const motion = this.rackMotionAt(lastDiscard, t);
+      if (motion) ui.rackMotion = motion;
+    }
 
     // 吃碰槓聽的金字；打牌中摸到花是粉紅的「補花」（開場配牌那一批的補花沒有）。
     // 不同家的同時在畫面上：最新的那個是 callout，別家還沒收的放 otherCallouts（影片第四局上家 337.777 聽、你 338.279 補花）
@@ -1346,6 +1351,26 @@ export class ReplayModel {
    * 第 i 個快照以前（含）最後一個符合條件的事件（只看第 from 個快照以後的）。
    * @private @param {number} i @param {(e: GameEvent) => boolean} test @param {number} [from]
    */
+  /**
+   * 別家打出後的牌架動畫（同一般牌局的 LiveEffects）：打之前那一格的牌架、打出的位置與合攏進度。
+   * @private @param {{event: GameEvent, at: number, snap: any}} found @param {number} t
+   */
+  rackMotionAt(found, t) {
+    const T = REPLAY_TIMING;
+    const { event, snap, at } = found;
+    const slot = /** @type {any} */ (event.data)?.slot;
+    const age = t - at;
+    if (typeof slot !== 'number' || age < 0 || age >= T.rackCloseTo) return null;
+    const j = this.snapshots.indexOf(snap);
+    const prev = j > 0 ? this.snapshots[j - 1].obs.seats[/** @type {number} */ (event.seat)] : null;
+    if (!prev) return null;
+    const before = { hand: prev.hand ? prev.hand.slice() : null, drawn: prev.drawn ?? null, concealedCount: prev.concealedCount, hasDrawnTile: prev.hasDrawnTile, meldCount: prev.melds.length };
+    const progress = Math.min(1, Math.max(0, (age - T.rackCloseFrom) / (T.rackCloseTo - T.rackCloseFrom)));
+    // 重播的別家暗手是推回來的，打的是哪一格照劇本量的起飛位置（畫面找最近的那一格）；沒有量就照引擎
+    const from = this.pops.get(event.seq)?.from ?? null;
+    return { seat: /** @type {number} */ (event.seat), slot, before, progress, ...(from ? { from: [from[0], from[1]] } : {}) };
+  }
+
   lastEvent(i, test, from = 0) {
     for (let j = i; j >= from; j--) {
       const events = this.snapshots[j].events;
