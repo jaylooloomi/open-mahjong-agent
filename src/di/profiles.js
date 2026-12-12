@@ -48,7 +48,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   humanSeat: 0,
   viewer: 0,
   matchLimit: null,
-  settlementSeconds: 10,
+  settlementSeconds: 3, // 影片的結算面板約停 2.5 秒（第一局 102.72–105.27）
   matchEndSeconds: 20,
   autoPlay: false,
   speed: 1,
