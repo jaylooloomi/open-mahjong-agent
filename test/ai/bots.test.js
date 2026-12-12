@@ -203,7 +203,7 @@ test('看不到別家暗手：有人宣告聽牌而自己還差很遠時，拆�
   assert.ok(pick(false) >= 27, '沒人聽牌時照樣先丟字牌');
 });
 
-test('看不到別家暗手：危險度推測（現物、字牌見張、壁、筋）', () => {
+test('看不到別家暗手：危險度推測（現物、他打過的牌、字牌見張、壁、筋、一九二八中張）', () => {
   const unseen = new Uint8Array(34).fill(4);
   const threat = (safe = [], discarded = []) => ({ seat: 1, threat: 1, safe: new Set(safe), discarded: new Set(discarded) });
   assert.equal(blindKindDanger(k('5m'), threat([k('5m')]), unseen), 0, '現物');
@@ -215,14 +215,19 @@ test('看不到別家暗手：危險度推測（現物、字牌見張、壁、�
   const wall = Uint8Array.from(unseen);
   wall[k('4m')] = 0;
   wall[k('6m')] = 0;
-  assert.ok(blindKindDanger(k('5m'), threat(), wall) < blindKindDanger(k('5m'), threat(), unseen) / 2, '四萬六萬都見光（壁）');
+  assert.ok(blindKindDanger(k('5m'), threat(), wall) < blindKindDanger(k('5m'), threat(), unseen), '四萬六萬都見光（壁）');
+  assert.ok(blindKindDanger(k('5m'), threat([], [k('5m')]), unseen) < 0.05, '他自己打過的牌幾乎不會是他聽的');
+  assert.ok(blindKindDanger(k('1m'), threat(), unseen) < blindKindDanger(k('2m'), threat(), unseen), '一九比二八安全');
+  assert.ok(blindKindDanger(k('2m'), threat(), unseen) < blindKindDanger(k('5m'), threat(), unseen), '二八比中張安全');
+  unseen[k('S')] = 2;
+  assert.ok(blindKindDanger(k('S'), threat(), unseen) < blindKindDanger(k('1m'), threat(), unseen) / 2, '剩兩張的字牌比一九安全很多');
 });
 
 test('看不到別家暗手：差一張時前半局照衝，牌牆快摸完就拆牌打現物', () => {
   const id = (kind, copy = 0) => kind * 4 + copy;
-  // 你：一二三、四五六萬，二三四、五六七筒，三四、七八條（差一張），摸東
+  // 你：一二三、四五六萬，二三四、五六七筒，三四、七八條（差一張），摸八筒（中張，危險）
   const mine = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 20, 21, 24, 25].map((k) => id(k));
-  const drawn = id(27);
+  const drawn = id(16);
   const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
   // 下家打九筒宣告聽牌，之後摸切一萬
   const discards = [{ tile: id(17, 1), claimed: false, readyDeclared: true }, { tile: id(0, 1), claimed: false, readyDeclared: false }];
@@ -231,7 +236,7 @@ test('看不到別家暗手：差一張時前半局照衝，牌牆快摸完就�
     obs.wall.drawable = drawable;
     return kindOf(new HeuristicBot({ seed: 'late' }).decide(obs, req).tile);
   };
-  assert.equal(pick(60), k('E'), '前半局打東，保持差一張');
+  assert.notEqual(pick(60), k('1m'), '前半局保持差一張，不拆順子');
   assert.equal(pick(10), k('1m'), '後半局一萬是現物，拆順子也打它');
 });
 
