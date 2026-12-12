@@ -41,7 +41,7 @@ import { rollDice, wallBreak } from './wall.js';
  * @property {number|null} drawn
  * @property {Meld[]} melds
  * @property {number[]} flowers
- * @property {Array<{tile:number, claimed:boolean, readyDeclared:boolean}>} discards
+ * @property {Array<{tile:number, claimed:boolean, readyDeclared:boolean, fromDrawn:boolean}>} discards
  * @property {{declared:boolean, earth:boolean}} ready
  * @property {boolean} passedWin
  * @property {number[]} passedPongs 過水：到自己下一次打牌前不能碰（自己打出的那種也不能吃）的牌種
@@ -525,7 +525,7 @@ export class HandEngine {
     }
     p.hand.sort(compareTiles);
     const first = p.discardCount === 0;
-    p.discards.push({ tile, claimed: false, readyDeclared: ready });
+    p.discards.push({ tile, claimed: false, readyDeclared: ready, fromDrawn });
     p.discardCount++;
     this.discardTotal++;
     p.passedWin = false;

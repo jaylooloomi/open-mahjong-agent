@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot, RandomBot, blindKindDanger, createBot, unseenCounts, waitQuality } from '../../src/ai/bots.js';
+import { HeuristicBot, RandomBot, blindKindDanger, blindThreats, DiscardMemory, createBot, unseenCounts, waitQuality } from '../../src/ai/bots.js';
 import { HandEngine } from '../../src/core/engine.js';
 import { createRules } from '../../src/core/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
@@ -259,4 +259,25 @@ test('waitQuality：差一張的手，摸進來後能聽越多張分數越高', 
   const ryanmen = waitQuality(counts([...base, 1, 2, 30]), 5, unseen);
   const penchan = waitQuality(counts([...base, 0, 1, 30]), 5, unseen);
   assert.ok(ryanmen > penchan, `${ryanmen} > ${penchan}`);
+});
+
+test('看不到別家暗手：真人座位沒宣告但三副露又連續摸切，當成可能默聽；電腦座位不防', () => {
+  const id = (kind, copy = 0) => kind * 4 + copy;
+  const meld = { type: 'pong', tiles: [id(30), id(30, 1), id(30, 2)], fromSeat: 2 };
+  const river = (fromDrawn) => Array.from({ length: 10 }, (_, i) => ({ tile: id(i % 9 + 9, i < 9 ? 0 : 1), claimed: false, readyDeclared: false, fromDrawn: i >= 7 && fromDrawn }));
+  const seatOf = (seat, discards, melds = []) => ({
+    seat, wind: seat, melds, discards, flowers: [], ready: { declared: false, earth: false }, hand: seat === 0 ? [] : null, drawn: null, concealedCount: 7, hasDrawnTile: false,
+  });
+  const obs = (fromDrawn) => /** @type {any} */ ({
+    seats: [seatOf(0, []), seatOf(1, river(fromDrawn), [meld, meld, meld]), seatOf(2, river(false)), seatOf(3, river(false))],
+    match: { roundWind: 0, seed: 'dama', handNumber: 1 }, wall: { drawable: 30 },
+  });
+  const human = new Set([1]);
+  assert.equal(blindThreats(obs(true), 0, new DiscardMemory()).length, 0, '電腦對手聽牌幾乎都會宣告，不防');
+  const threat = blindThreats(obs(true), 0, new DiscardMemory(), human);
+  assert.equal(threat.length, 1);
+  assert.equal(threat[0].seat, 1);
+  assert.ok(threat[0].threat > 0.25 && threat[0].threat < 0.4, `默聽機率 ${threat[0].threat}`);
+  assert.equal(blindThreats(obs(false), 0, new DiscardMemory(), human).length, 1, '手切的三副露也有一點威脅（5.8%）');
+  assert.ok(blindThreats(obs(false), 0, new DiscardMemory(), human)[0].threat < threat[0].threat, '連續摸切比手切更可能已聽牌');
 });

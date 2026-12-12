@@ -99,7 +99,7 @@ export function registerCore(c, config = {}) {
   c.register(TOKENS.botFactory, (c) => {
     /** @type {SandboxConfig} */
     const cfg = c.resolve(TOKENS.config);
-    return (/** @type {number} */ seat) => createBot(cfg.bots[seat], { name: `電腦（${cfg.names[seat] ?? seat}）`, seed: `${cfg.seed}/bot-${seat}` });
+    return (/** @type {number} */ seat) => createBot(cfg.bots[seat], { name: `電腦（${cfg.names[seat] ?? seat}）`, seed: `${cfg.seed}/bot-${seat}`, humanSeats: cfg.humanSeat === null ? [] : [cfg.humanSeat] });
   });
 
   c.register(TOKENS.human, (c) => {

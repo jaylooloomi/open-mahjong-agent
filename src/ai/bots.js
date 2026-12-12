@@ -109,10 +109,12 @@ export class DiscardMemory {
 }
 
 /**
- * 已宣告聽牌的別家，以及對他們來說的現物。
- * @param {Observation} obs @param {number} seat @param {DiscardMemory} memory @returns {BlindThreat[]}
+ * 已宣告聽牌的別家（威脅 1）與他們的現物；damaSeats 裡沒宣告的別家（真人：常默聽）則從副露數與連續摸切估默聽機率當威脅。
+ * 電腦對手聽牌幾乎都會宣告（沒宣告卻已聽牌只占 0.7%），對他們這樣防反而少胡，所以預設只防真人座位。
+ * @param {Observation} obs @param {number} seat @param {DiscardMemory} memory @param {Set<number>|null} [damaSeats]
+ * @returns {BlindThreat[]}
  */
-export function blindThreats(obs, seat, memory) {
+export function blindThreats(obs, seat, memory, damaSeats = null) {
   memory.update(obs, seat);
   /** @type {BlindThreat[]} */
   const out = [];
@@ -128,8 +130,25 @@ export function blindThreats(obs, seat, memory) {
     }
     out.push({ seat: s.seat, threat: 1, safe, discarded });
   }
+  // 沒宣告的別家（真人）：副露多、又連續摸切時可能已經默聽（看得到四家手牌的資料：三副露且連續摸切三張以上約 10% 已聽牌、94% 一進聽以內）
+  for (const s of obs.seats) {
+    if (s.seat === seat || s.ready.declared || !damaSeats?.has(s.seat) || s.discards.length < 8) continue;
+    let streak = 0;
+    for (let j = s.discards.length - 1; j >= 0 && s.discards[j].fromDrawn; j--) streak++;
+    const p = Math.min(1, DAMA_TENPAI[Math.min(s.melds.length, 3)][Math.min(streak, 3)] * BLIND.damaScale);
+    if (p < BLIND.damaMinP) continue;
+    out.push({ seat: s.seat, threat: p, safe: new Set(), discarded: new Set(s.discards.map((d) => kindOf(d.tile))) });
+  }
   return out;
 }
+
+/** 沒宣告的別家已經聽牌的機率（打出 8 張以上）：[副露數 0..3+][最近連續摸切張數 0..3+] */
+const DAMA_TENPAI = [
+  [0.006, 0.011, 0.015, 0.015],
+  [0.009, 0.014, 0.019, 0.023],
+  [0.019, 0.026, 0.038, 0.060],
+  [0.058, 0.082, 0.091, 0.103],
+];
 
 /**
  * 打出 kind 對一個已宣告聽牌者的危險度：用「看得到四家手牌」時記錄的真實放槍率校準（scripts/deal-lab.js 的快照庫，
@@ -179,6 +198,8 @@ export const BLIND = {
   accW: 0.004,      // 每張有效進張折抵多少向聽
   twoStepDiv: 1,    // 差一張時改看「聽牌品質」（waitQuality ÷ 此值）代替進張數；0 = 只看進張數
   waitHonor: 0.5,   // 挑聽張時，字牌聽張每張多算這麼多（別人收手時常打字牌）
+  damaScale: 3,     // 真人比電腦常默聽：默聽機率表（電腦對手的統計）乘這個倍數
+  damaMinP: 0.02,   // 沒宣告的別家默聽機率達此值才當成威脅（見 DAMA_TENPAI）
   claimEqual: 2,    // 吃碰後向聽數不變、但打完一張的進張變成原本的這麼多倍以上時也吃碰（差兩張以內）；0 = 不做
 };
 
@@ -306,13 +327,15 @@ export class HeuristicBot {
    * @param {string|number} [options.seed]
    * @param {number} [options.readyThreshold]   聽張剩餘張數達此值才宣告聽牌
    * @param {Partial<typeof DEFAULT_TACTICS>} [options.tactics]  打法細節（統計與實驗用）
+   * @param {number[]} [options.humanSeats]  真人座位：看不到暗手時，這些人沒宣告也從摸切手切防默聽
    */
-  constructor({ name = '電腦', level = 'standard', seed = 'bot', readyThreshold = 3, tactics = {} } = {}) {
+  constructor({ name = '電腦', level = 'standard', seed = 'bot', readyThreshold = 3, tactics = {}, humanSeats = [] } = {}) {
     this.name = name;
     this.level = level;
     this.rng = new Rng(seed);
     this.readyThreshold = readyThreshold;
     this.tactics = { ...DEFAULT_TACTICS, ...tactics };
+    this.damaSeats = new Set(humanSeats);
     /** 看不到別家暗手時記牌河（找現物）用 */
     this.memory = new DiscardMemory();
   }
@@ -400,7 +423,7 @@ export class HeuristicBot {
    */
   discardBlind(obs, seat, counts, current, need, plain, discards, unseen) {
     const me = obs.seats[seat];
-    const threats = blindThreats(obs, seat, this.memory);
+    const threats = blindThreats(obs, seat, this.memory, this.damaSeats);
     const maxThreat = threats.reduce((m, t) => Math.max(m, t.threat), 0);
     /** @type {Array<{k:number, s:number, acceptance:number, danger:number, keep:number, option:{type:'discard', tile:number}}>} */
     const cands = [];
