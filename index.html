@@ -336,30 +336,29 @@ function blindThreats(obs, seat, memory) {
 }
 
 /**
- * 打出 kind 對一家的危險度（0..1 左右）。unseen 是自己看不到的張數（不含自己的手牌）。
+ * 打出 kind 對一個已宣告聽牌者的危險度：用「看得到四家手牌」時記錄的真實放槍率校準（scripts/deal-lab.js 的快照庫，
+ * 8000 局、約 110 萬筆候選牌），除以 0.11，所以沒見過、沒筋的中張約為 1。
+ * - 宣告後別人打過他沒胡的牌（現物）0%；他自己打過的牌 0.2%（同一種牌很少又是他聽的）
+ * - 字牌：剩 3 張 3.5%、剩 2 張 1.6%、剩 1 張以下 0%
+ * - 數牌：一九 5.8%、二八 8.7%、三七 11.7%、四六 10.8%、五 11.6%；
+ *   筋（他打過 k±3）：一九 ×0.29、二八 ×0.40、三七 ×0.70、四五六單邊 ×0.8、兩邊 ×0.4；
+ *   這張還剩 0/1/2 張 ×0.6/0.75/0.9；相鄰張見光（壁）×0.65
  * @param {number} k @param {BlindThreat} t @param {Uint8Array} unseen
  */
 function blindKindDanger(k, t, unseen) {
   if (t.safe.has(k)) return 0;
-  const u = (/** @type {number} */ x) => unseen[x] / 4;
-  let d;
-  if (isHonorKind(k)) {
-    // 對碰要他手上有兩張、單吊要一張
-    d = unseen[k] >= 2 ? 0.45 : unseen[k] === 1 ? 0.15 : 0;
-  } else {
-    const r = k % 9;
-    let run = 0;
-    const suji = (/** @type {number} */ x) => (x >= 0 && x <= 8 && t.discarded.has(k - r + x) ? 0.5 : 1);
-    // 兩面或邊張：k-2,k-1 等 k（另一頭是 k-3）；k+1,k+2 等 k（另一頭是 k+3）
-    if (r >= 2) run += u(k - 2) * u(k - 1) * (r >= 3 ? suji(r - 3) : 1) * 0.35;
-    if (r <= 6) run += u(k + 1) * u(k + 2) * (r <= 5 ? suji(r + 3) : 1) * 0.35;
-    // 嵌張
-    if (r >= 1 && r <= 7) run += u(k - 1) * u(k + 1) * 0.2;
-    // 一張都沒見過的中張約為 1
-    d = (run + (unseen[k] >= 2 ? 0.3 : unseen[k] === 1 ? 0.1 : 0)) / 1.2;
-  }
-  if (t.discarded.has(k)) d *= 0.5;
-  return Math.min(1, d);
+  if (t.discarded.has(k)) return 0.002 / 0.11;
+  if (isHonorKind(k)) return (unseen[k] >= 3 ? 0.035 : unseen[k] === 2 ? 0.016 : 0) / 0.11;
+  const r = k % 9;
+  const edge = Math.min(r, 8 - r);
+  let p = [0.058, 0.087, 0.117, 0.108, 0.116][edge];
+  const sujiLow = r >= 3 && t.discarded.has(k - 3);
+  const sujiHigh = r <= 5 && t.discarded.has(k + 3);
+  if (edge <= 2) { if (sujiLow || sujiHigh) p *= [0.29, 0.40, 0.70][edge]; }
+  else p *= sujiLow && sujiHigh ? 0.4 : sujiLow || sujiHigh ? 0.8 : 1;
+  p *= [0.6, 0.75, 0.9, 1][Math.min(unseen[k], 3)];
+  if ((r >= 1 && unseen[k - 1] === 0) || (r <= 7 && unseen[k + 1] === 0)) p *= 0.65;
+  return p / 0.11;
 }
 
 /** 打出 kind 的總危險度 @param {number} k @param {BlindThreat[]} threats @param {Uint8Array} unseen */
@@ -380,7 +379,7 @@ const BLIND = {
   nearWeight: 0.3,  // 差一張
   tenpaiWeight: 0,  // 已經聽牌
   lateDraw: 25,     // 牌牆可摸張數少於此值時，差一張改用 lateNear
-  lateNear: 4,      // 後半局差一張的權重
+  lateNear: 3,      // 後半局差一張的權重
   accW: 0.004,      // 每張有效進張折抵多少向聽
   twoStepDiv: 1,    // 差一張時改看「聽牌品質」（waitQuality ÷ 此值）代替進張數；0 = 只看進張數
   waitHonor: 0.5,   // 挑聽張時，字牌聽張每張多算這麼多（別人收手時常打字牌）
