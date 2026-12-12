@@ -190,6 +190,11 @@ define("src/ai/bots.js", function (exports, __require) {
 Object.defineProperties(exports, {
   "unseenCounts": { enumerable: true, get: () => unseenCounts },
   "opponentWaits": { enumerable: true, get: () => opponentWaits },
+  "DiscardMemory": { enumerable: true, get: () => DiscardMemory },
+  "blindThreats": { enumerable: true, get: () => blindThreats },
+  "blindKindDanger": { enumerable: true, get: () => blindKindDanger },
+  "blindDanger": { enumerable: true, get: () => blindDanger },
+  "BLIND": { enumerable: true, get: () => BLIND },
   "HeuristicBot": { enumerable: true, get: () => HeuristicBot },
   "RandomBot": { enumerable: true, get: () => RandomBot },
   "createBot": { enumerable: true, get: () => createBot },
@@ -198,6 +203,7 @@ Object.defineProperties(exports, {
 /**
  * 電腦玩家。只讀 Observation，回傳合法動作。平常看不到別人的暗手；開著「看四家手牌」時
  * Observation 裡別家的暗手是翻開的，電腦就把它算進看得到的牌，並避開會讓別家胡的牌。
+ * 看不到時（standard）從牌河推測危險牌（discardBlind、claimBlind、blindThreats），參數在 BLIND。
  * 同一個 Agent 介面也給 runtime 的人類玩家與外部程式使用。
  */
 const { effectiveTiles, shanten, waitingKinds } = __require("src/core/analysis.js");
@@ -253,6 +259,125 @@ function opponentWaits(obs, seat) {
   return waits;
 }
 
+/**
+ * 看不到別家暗手時的危險度推測，只防宣告聽牌的人（統計上放槍幾乎都發生在有人宣告之後；
+ * 沒宣告的人也拿來防，反而少胡得更多）。依牌型估每種牌被胡的機會：
+ *   - 宣告聽牌的人手牌鎖死，宣告之後他自己摸切的牌、以及宣告之後別人打出而他沒胡的牌都是現物（0 危險）。
+ *   - 數牌看能湊成兩面、嵌張、邊張的另外兩張還剩幾張（壁）；他打過相隔三的牌（筋）時兩面的機會減半。
+ *   - 字牌看還剩幾張：全見就安全，只剩一張只可能單吊。
+ *   - 他自己打過的牌比較不可能是他聽的牌。
+ * @typedef {{seat:number, threat:number, safe:Set<number>, discarded:Set<number>}} BlindThreat
+ */
+
+/**
+ * 記得每一局「誰在什麼時候宣告聽牌」與當時各家牌河的長度，用來找現物。
+ * 每個電腦一份，換局（種子、局數不同或牌河變短）自動清掉。
+ */
+class DiscardMemory {
+  constructor() {
+    this.key = '';
+    this.total = 0;
+    /** @type {Map<number, number[]>} 宣告聽牌的座位 → 從各家牌河的第幾張起是他宣告之後打的 */
+    this.readySnap = new Map();
+    /** @type {number[]|null} 上次看到的各家牌河長度 */
+    this.lastLens = null;
+  }
+
+  /** @param {Observation} obs @param {number} seat 自己的座位 */
+  update(obs, seat) {
+    const key = `${obs.match.seed}|${obs.match.handNumber}`;
+    const lens = obs.seats.map((s) => s.discards.length);
+    const total = lens.reduce((a, b) => a + b, 0);
+    if (key !== this.key || total < this.total) {
+      this.key = key;
+      this.readySnap.clear();
+      this.lastLens = null;
+    }
+    this.total = total;
+    for (const s of obs.seats) {
+      if (!s.ready.declared || this.readySnap.has(s.seat)) continue;
+      const own = s.discards.findIndex((d) => d.readyDeclared);
+      this.readySnap.set(s.seat, obs.seats.map((x) => {
+        if (x.seat === s.seat) return own >= 0 ? own + 1 : lens[x.seat];
+        // 照出牌順序排在他後面、在自己前面的人，上次看到之後才打的牌是他宣告之後打的
+        const after = (x.seat - s.seat + 4) % 4 < (seat - s.seat + 4) % 4;
+        return after && this.lastLens ? Math.min(this.lastLens[x.seat], lens[x.seat]) : lens[x.seat];
+      }));
+    }
+    this.lastLens = lens;
+  }
+}
+
+/**
+ * 已宣告聽牌的別家，以及對他們來說的現物。
+ * @param {Observation} obs @param {number} seat @param {DiscardMemory} memory @returns {BlindThreat[]}
+ */
+function blindThreats(obs, seat, memory) {
+  memory.update(obs, seat);
+  /** @type {BlindThreat[]} */
+  const out = [];
+  for (const s of obs.seats) {
+    if (s.seat === seat || !s.ready.declared) continue;
+    const discarded = new Set(s.discards.map((d) => kindOf(d.tile)));
+    const safe = new Set();
+    const snap = memory.readySnap.get(s.seat);
+    if (snap) {
+      for (const x of obs.seats) {
+        for (let i = Math.max(0, snap[x.seat]); i < x.discards.length; i++) safe.add(kindOf(x.discards[i].tile));
+      }
+    }
+    out.push({ seat: s.seat, threat: 1, safe, discarded });
+  }
+  return out;
+}
+
+/**
+ * 打出 kind 對一家的危險度（0..1 左右）。unseen 是自己看不到的張數（不含自己的手牌）。
+ * @param {number} k @param {BlindThreat} t @param {Uint8Array} unseen
+ */
+function blindKindDanger(k, t, unseen) {
+  if (t.safe.has(k)) return 0;
+  const u = (/** @type {number} */ x) => unseen[x] / 4;
+  let d;
+  if (isHonorKind(k)) {
+    // 對碰要他手上有兩張、單吊要一張
+    d = unseen[k] >= 2 ? 0.45 : unseen[k] === 1 ? 0.15 : 0;
+  } else {
+    const r = k % 9;
+    let run = 0;
+    const suji = (/** @type {number} */ x) => (x >= 0 && x <= 8 && t.discarded.has(k - r + x) ? 0.5 : 1);
+    // 兩面或邊張：k-2,k-1 等 k（另一頭是 k-3）；k+1,k+2 等 k（另一頭是 k+3）
+    if (r >= 2) run += u(k - 2) * u(k - 1) * (r >= 3 ? suji(r - 3) : 1) * 0.35;
+    if (r <= 6) run += u(k + 1) * u(k + 2) * (r <= 5 ? suji(r + 3) : 1) * 0.35;
+    // 嵌張
+    if (r >= 1 && r <= 7) run += u(k - 1) * u(k + 1) * 0.2;
+    // 一張都沒見過的中張約為 1
+    d = (run + (unseen[k] >= 2 ? 0.3 : unseen[k] === 1 ? 0.1 : 0)) / 1.2;
+  }
+  if (t.discarded.has(k)) d *= 0.5;
+  return Math.min(1, d);
+}
+
+/** 打出 kind 的總危險度 @param {number} k @param {BlindThreat[]} threats @param {Uint8Array} unseen */
+function blindDanger(k, threats, unseen) {
+  let safeAll = 1;
+  for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * blindKindDanger(k, t, unseen);
+  return 1 - safeAll;
+}
+
+/**
+ * 看不到別家暗手時的參數（用 scripts/bot-eval.js 跟舊版對打調出來的）。
+ * 危險度 1 相當於幾向聽：差兩張以上就拆牌打安全牌；差一張只在進張差不多時挑安全的；聽牌照衝
+ * （這套計分胡一把約抵 1.7 次放槍，太保守反而輸）。
+ */
+const BLIND = {
+  foldWeight: 8,    // 差兩張以上
+  nearWeight: 0.6,  // 差一張
+  tenpaiWeight: 0,  // 已經聽牌
+  accW: 0.004,      // 每張有效進張折抵多少向聽
+  claimEqual: 2,    // 吃碰後向聽數不變、但打完一張的進張變成原本的這麼多倍以上時也吃碰（差兩張以內）；0 = 不做
+};
+
 /** @param {Observation} obs @param {number} seat */
 function ownTiles(obs, seat) {
   const me = obs.seats[seat];
@@ -281,7 +406,7 @@ class HeuristicBot {
   /**
    * @param {Object} [options]
    * @param {string} [options.name]
-   * @param {'basic'|'standard'} [options.level]  basic 只看向聽數；standard 再比有效進張並簡單防守
+   * @param {'basic'|'standard'} [options.level]  basic 只看向聽數；standard 再比有效進張並防守
    * @param {string|number} [options.seed]
    * @param {number} [options.readyThreshold]   聽張剩餘張數達此值才宣告聽牌
    */
@@ -290,6 +415,8 @@ class HeuristicBot {
     this.level = level;
     this.rng = new Rng(seed);
     this.readyThreshold = readyThreshold;
+    /** 看不到別家暗手時記牌河（找現物）用 */
+    this.memory = new DiscardMemory();
   }
 
   /** @param {Observation} obs @param {DecisionRequest} req @returns {Action} */
@@ -333,6 +460,7 @@ class HeuristicBot {
     const threatened = obs.seats.some((s) => s.seat !== seat && s.ready.declared);
     // 看得到別家暗手時：確定會放槍的牌排最後（比向聽數還優先避開）
     const feeds = opponentWaits(obs, seat);
+    if (!feeds && this.level === 'standard') return this.discardBlind(obs, seat, counts, current, need, plain, discards, unseen);
     /** @type {Map<number, {score:number[], option: {type:'discard', tile:number}}>} */
     const byKind = new Map();
     for (const o of plain) {
@@ -358,6 +486,101 @@ class HeuristicBot {
   }
 
   /**
+   * 看不到別家暗手時打哪張（standard）：向聽數、有效進張與推測的危險度一起算。
+   * 沒人有威脅時跟原本一樣只求快；有人聽牌時，離聽牌越遠越願意拆牌打安全牌。
+   * @private
+   * @param {Observation} obs @param {number} seat @param {Uint8Array} counts @param {number} current @param {number} need
+   * @param {Array<{type:'discard', tile:number, ready?:boolean}>} plain @param {Array<{type:'discard', tile:number, ready?:boolean}>} discards
+   * @param {Uint8Array} unseen
+   * @returns {Action}
+   */
+  discardBlind(obs, seat, counts, current, need, plain, discards, unseen) {
+    const me = obs.seats[seat];
+    const threats = blindThreats(obs, seat, this.memory);
+    const maxThreat = threats.reduce((m, t) => Math.max(m, t.threat), 0);
+    /** @type {Array<{k:number, s:number, acceptance:number, danger:number, keep:number, option:{type:'discard', tile:number}}>} */
+    const cands = [];
+    const seen = new Set();
+    for (const o of plain) {
+      const k = kindOf(o.tile);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      counts[k]--;
+      const s = shanten(counts, need);
+      const acceptance = s <= current ? effectiveTiles(counts, need, unseen).count : 0;
+      counts[k]++;
+      const danger = maxThreat > 0 ? blindDanger(k, threats, unseen) : 0;
+      cands.push({ k, s, acceptance, danger, keep: keepValue(counts, k, me.wind, obs.match.roundWind), option: o });
+    }
+    const best = Math.min(...cands.map((c) => c.s));
+    // 危險度換算成幾向聽：離聽牌越遠越不值得冒險
+    const weight = maxThreat === 0 ? 0 : best >= 2 ? BLIND.foldWeight : best === 1 ? BLIND.nearWeight : BLIND.tenpaiWeight;
+    const cost = (/** @type {typeof cands[number]} */ c) => c.s + weight * c.danger - c.acceptance * BLIND.accW;
+    cands.sort((a, b) => cost(a) - cost(b) || a.keep - b.keep);
+    const pick = cands[0].option;
+    const readyOption = discards.find((o) => o.ready && o.tile === pick.tile);
+    // 宣告聽牌照原本的規則（統計上不宣告、或有人聽了就不宣告都比較差）
+    if (readyOption && this.shouldDeclare(obs, seat, counts, kindOf(pick.tile), need)) return readyOption;
+    return pick;
+  }
+
+  /**
+   * 看不到別家暗手時的吃碰槓：跟原本一樣向聽數有降就吃碰（役牌不降也碰）；幾種吃法選打完一張進張最多的；
+   * 向聽數不變但進張大增時也吃碰。
+   * @private @param {Observation} obs @param {DecisionRequest} req @returns {Action}
+   */
+  claimBlind(obs, req) {
+    const seat = req.seat;
+    const me = obs.seats[seat];
+    const need = 5 - me.melds.length;
+    const counts = countsOfIds(me.hand ?? []);
+    const current = shanten(counts, need);
+    const tileKind = kindOf(/** @type {number} */ (req.tile));
+    const valuable = isDragonKind(tileKind) || tileKind === 27 + me.wind || tileKind === 27 + obs.match.roundWind;
+    const unseen = unseenCounts(obs, seat);
+    /** 吃碰後打掉一張，最好的向聽數與進張 @param {Uint8Array} after @param {number} left */
+    const follow = (after, left) => {
+      let bestS = 99;
+      let bestAcc = 0;
+      for (let k = 0; k < 34; k++) {
+        if (!after[k]) continue;
+        after[k]--;
+        const s = shanten(after, left);
+        if (s < bestS || (s === bestS && BLIND.claimEqual)) {
+          const acc = BLIND.claimEqual ? effectiveTiles(after, left, unseen).count : 0;
+          if (s < bestS || acc > bestAcc) bestAcc = acc;
+          bestS = Math.min(bestS, s);
+        }
+        after[k]++;
+      }
+      return { s: bestS, acc: bestAcc };
+    };
+    /** @type {{action: Action, after: number, acc: number}|null} */
+    let best = null;
+    for (const o of req.options) {
+      const after = Uint8Array.from(counts);
+      if (o.type === 'kong') after[tileKind] -= 3;
+      else if (o.type === 'pong') after[tileKind] -= 2;
+      else if (o.type === 'chow') { for (const k of [o.base, o.base + 1, o.base + 2]) if (k !== tileKind) after[k]--; }
+      else continue;
+      // 吃碰之後還要打一張：照打完那張的向聽數與進張比
+      const f = o.type === 'kong' ? { s: shanten(after, need - 1), acc: 0 } : follow(after, need - 1);
+      if (!best || f.s < best.after || (f.s === best.after && f.acc > best.acc)) best = { action: o, after: f.s, acc: f.acc };
+    }
+    if (!best) return { type: 'pass' };
+    const chosen = /** @type {{action: Action, after: number, acc: number}} */ (best);
+    const isPong = chosen.action.type === 'pong' || chosen.action.type === 'kong';
+    const gain = current - chosen.after;
+    if (isPong && valuable && gain >= 0) return chosen.action;
+    if (gain >= 1) return chosen.action;
+    if (BLIND.claimEqual && gain === 0 && current <= 2) {
+      const now = effectiveTiles(counts, need, unseen).count;
+      if (chosen.acc > now * BLIND.claimEqual) return chosen.action;
+    }
+    return { type: 'pass' };
+  }
+
+  /**
    * 打出 discardKind 後若聽牌且聽張夠多就宣告。
    * @private @param {Observation} obs @param {number} seat @param {Uint8Array} counts @param {number} discardKind @param {number} need
    */
@@ -373,6 +596,7 @@ class HeuristicBot {
 
   /** @private @param {Observation} obs @param {DecisionRequest} req @returns {Action} */
   decideClaim(obs, req) {
+    if (this.level === 'standard' && !obs.seats.some((s) => s.seat !== req.seat && Array.isArray(s.hand))) return this.claimBlind(obs, req);
     const seat = req.seat;
     const me = obs.seats[seat];
     const need = 5 - me.melds.length;

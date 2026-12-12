@@ -114,7 +114,8 @@ async function runChecked({ seed, viewer, rounds = 1 }) {
 
 test('自己座位的視角：每一幀畫面上的牌都與牌局狀態相同', async () => {
   for (const seed of ['consistency-a', 'consistency-b', 'consistency-c']) {
-    const { stats, problems, hands } = await runChecked({ seed, viewer: 0 });
+    // 打兩圈：電腦打法改了、某個種子很快胡完時，比對的幀數也夠
+    const { stats, problems, hands } = await runChecked({ seed, viewer: 0, rounds: 2 });
     assert.deepEqual(problems, [], `種子 ${seed}`);
     assert.ok(hands >= 4, `種子 ${seed} 只打了 ${hands} 局`);
     assert.ok(stats.checked > 200, `種子 ${seed} 只比對了 ${stats.checked} 幀`);
