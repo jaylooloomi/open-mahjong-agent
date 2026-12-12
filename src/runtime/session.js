@@ -45,6 +45,8 @@ const CALLOUT_MS = 1500;
 /** 影片特效開著時，結算面板收起後全開看牌停留的秒數 */
 const REVEAL_SECONDS = 4;
 /** 一將結束後等待配桌的讀取字、配桌畫面停留的秒數（影片 756 秒讀取、756.963–760.0 秒配桌，見 MATCH_END_LAYOUT.matching） */
+/** 代打時結算面板與一將總結算只停這麼久（秒）就自動繼續 */
+export const AUTO_PLAY_SETTLE_SECONDS = 1;
 const MATCH_LOADING_SECONDS = 1.2;
 const MATCH_MATCHING_SECONDS = 3.04;
 /** 新對手出場字卡停留的秒數（影片 760.1–762.35） */
@@ -377,6 +379,8 @@ export class Session {
   setAutoPlay(on) {
     this.autoPlay = !!on;
     if (this.autoPlay) void this.humanAgent?.takeover();
+    // 結算面板或一將總結算正在倒數：開代打就直接跳過
+    if (this.autoPlay && (this.waitingFor === 'settlement' || this.waitingFor === 'matchEnd')) this.continueWaiter?.();
     this.toast(this.autoPlay ? '已開啟代打' : '已關閉代打，下一步起由你操作');
     this.notify('autoPlay');
     this.refresh();
@@ -1266,7 +1270,8 @@ export class Session {
   /** @private @param {HandResult} result @param {AbortSignal} signal */
   async settle(result, signal) {
     const realtime = this.scheduler.realtime;
-    const seconds = this.config.settlementSeconds;
+    // 代打時不用看結算：只停一下就進下一局
+    const seconds = this.autoPlay ? AUTO_PLAY_SETTLE_SECONDS : this.config.settlementSeconds;
     this.settlement = { result, countdown: realtime && seconds > 0 ? seconds : null };
     this.settlementView = 'list';
     this.notify('settlement');
@@ -1296,7 +1301,7 @@ export class Session {
     this.toast('這一將結束，點畫面繼續下一將', 4000);
     this.refresh();
     this.waitingFor = 'matchEnd';
-    await this.waitForContinue(this.config.matchEndSeconds, () => {}, signal).finally(() => { this.waitingFor = null; });
+    await this.waitForContinue(this.autoPlay ? AUTO_PLAY_SETTLE_SECONDS : this.config.matchEndSeconds, () => {}, signal).finally(() => { this.waitingFor = null; });
     this.panels = { scoreboard: false, settings: false };
   }
 
@@ -1341,7 +1346,7 @@ export class Session {
     const best = Math.max(...match.scores);
     const winners = [0, 1, 2, 3].filter((s) => match.scores[s] === best && best > 0);
     const table = this.tableLine();
-    const seconds = this.config.matchEndSeconds;
+    const seconds = this.autoPlay ? AUTO_PLAY_SETTLE_SECONDS : this.config.matchEndSeconds;
     this.matchEndFx = { stage: 'summary', at: this.fxNow(), players, winners, table, countdown: seconds > 0 ? seconds : null };
     try {
       this.refresh();
