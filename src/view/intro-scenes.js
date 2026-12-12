@@ -377,7 +377,8 @@ function playerPanel(b, alpha, players, gt, rowTags) {
     // 頭像（粉紅框）、等級、相對位置
     const look = lookOf(b.ui, seat);
     b.push({ type: 'roundRect', x: 155, y: y + 14, w: 88, h: 88, r: 9, fill: '#fff3f8' });
-    b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: 199, cy: y + 56, r: 36, mood: 'normal', active: false, facing: 0 });
+    // 頭像只畫在粉紅框裡：身體不能伸出框外蓋到下面的「對家／上家／下家／自己」
+    b.push({ type: 'avatar', kind: look.avatar, outfit: look.outfit, cx: 199, cy: y + 56, r: 36, mood: 'normal', active: false, facing: 0, clip: { x: 155, y: y + 14, w: 88, h: 88 } });
     b.push({ type: 'roundRect', x: 155, y: y + 14, w: 88, h: 88, r: 9, fill: 'rgba(0,0,0,0)', stroke: '#ff8cc0', lineWidth: 4 });
     levelShield(b, 157, y + 81, Number(p.level ?? 1));
     b.push({ type: 'line', x1: 150, y1: y + 136, x2: 248, y2: y + 136, stroke: 'rgba(255,214,90,0.8)', lineWidth: 2 });

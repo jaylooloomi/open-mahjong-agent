@@ -262,7 +262,9 @@ export class HeuristicBot {
     if (!feeds && this.level === 'standard') return this.discardBlind(obs, seat, counts, current, need, plain, discards, unseen);
     /** @type {Map<number, {score:number[], option: {type:'discard', tile:number}}>} */
     const byKind = new Map();
-    for (const o of plain) {
+    // 同一種牌手上也有、剛摸的也有：打剛摸的那張（摸切），不從牌架中間抽一張一樣的出來
+    const drawnFirst = plain.slice().sort((a, b) => Number(b.tile === me.drawn) - Number(a.tile === me.drawn));
+    for (const o of drawnFirst) {
       const k = kindOf(o.tile);
       if (byKind.has(k)) continue;
       counts[k]--;
@@ -300,7 +302,9 @@ export class HeuristicBot {
     /** @type {Array<{k:number, s:number, acceptance:number, danger:number, keep:number, option:{type:'discard', tile:number}}>} */
     const cands = [];
     const seen = new Set();
-    for (const o of plain) {
+    // 同一種牌手上也有、剛摸的也有：打剛摸的那張（摸切）
+    const drawnFirst = plain.slice().sort((a, b) => Number(b.tile === me.drawn) - Number(a.tile === me.drawn));
+    for (const o of drawnFirst) {
       const k = kindOf(o.tile);
       if (seen.has(k)) continue;
       seen.add(k);
@@ -370,13 +374,18 @@ export class HeuristicBot {
     const chosen = /** @type {{action: Action, after: number, acc: number}} */ (best);
     const isPong = chosen.action.type === 'pong' || chosen.action.type === 'kong';
     const gain = current - chosen.after;
-    if (isPong && valuable && gain >= 0) return chosen.action;
-    if (gain >= 1) return chosen.action;
-    if (BLIND.claimEqual && gain === 0 && current <= 2) {
-      const now = effectiveTiles(counts, need, unseen).count;
-      if (chosen.acc > now * BLIND.claimEqual) return chosen.action;
+    let take = (isPong && valuable && gain >= 0) || gain >= 1;
+    if (!take && BLIND.claimEqual && gain === 0 && current <= 2) take = chosen.acc > effectiveTiles(counts, need, unseen).count * BLIND.claimEqual;
+    // 能槓就不只碰（同 decideClaim）：槓完跟碰完丟第四張一樣，還多補一張
+    const kong = req.options.find((o) => o.type === 'kong');
+    if (kong) {
+      const after = Uint8Array.from(counts);
+      after[tileKind] -= 3;
+      const kongAfter = shanten(after, need - 1);
+      if (take && chosen.action.type === 'pong' && kongAfter <= chosen.after) return kong;
+      if (!take && me.melds.length > 0 && kongAfter <= current) return kong;
     }
-    return { type: 'pass' };
+    return take ? chosen.action : { type: 'pass' };
   }
 
   /**
@@ -427,7 +436,19 @@ export class HeuristicBot {
     if (!best) return { type: 'pass' };
     const chosen = /** @type {{action: Action, after: number}} */ (best);
     const isPong = chosen.action.type === 'pong' || chosen.action.type === 'kong';
-    if (chosen.after < current || (isPong && valuable && chosen.after <= current)) return chosen.action;
+    const kong = req.options.find((o) => o.type === 'kong');
+    const take = chosen.after < current || (isPong && valuable && chosen.after <= current);
+    // 能槓就不只碰：槓完手牌跟碰完丟掉第四張一樣，還多補一張牌。
+    // 只有第四張留著有用（例如跟旁邊的牌搭成順子）時，槓的向聽才會比碰多，那時照樣碰
+    if (kong) {
+      const after = Uint8Array.from(counts);
+      after[tileKind] -= 3;
+      const kongAfter = shanten(after, need - 1);
+      if (take && chosen.action.type === 'pong' && kongAfter <= chosen.after) return kong;
+      // 已經吃碰過（沒有門清可保）時，手上的暗刻換成明槓只是白拿一張補牌
+      if (!take && me.melds.length > 0 && kongAfter <= current) return kong;
+    }
+    if (take) return chosen.action;
     return { type: 'pass' };
   }
 }
