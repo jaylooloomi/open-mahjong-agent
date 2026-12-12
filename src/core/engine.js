@@ -509,6 +509,10 @@ export class HandEngine {
   /** @private @param {number} seat @param {number} tile @param {boolean} ready */
   applyDiscard(seat, tile, ready) {
     const p = this.players[seat];
+    // 打的是第幾張（給畫面做牌架動畫）：剛摸的那張記為手牌張數（排在最後），手切記排好的手牌裡的位置
+    const sorted = p.hand.slice().sort(compareTiles);
+    const fromDrawn = p.drawn === tile;
+    const slot = fromDrawn ? sorted.length : sorted.indexOf(tile);
     if (p.drawn === tile) p.drawn = null;
     else {
       const index = p.hand.indexOf(tile);
@@ -533,7 +537,7 @@ export class HandEngine {
       this.emit('ready', seat, tile, { earth: p.ready.earth });
     }
     this.lastDiscard = { seat, tile, first, afterLastTile: this.drawable === 0 };
-    this.emit('discard', seat, tile, { ready });
+    this.emit('discard', seat, tile, { ready, fromDrawn, slot });
     this.turn = null;
     this.turnOptions = [];
     this.turnForbiddenIds = [];

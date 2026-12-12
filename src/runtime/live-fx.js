@@ -45,6 +45,11 @@ const READY_SETTLE = 3;
  * @property {boolean} claimed 被吃碰槓胡拿走
  */
 
+/**
+ * 別家牌架某一格的樣子（打牌前一格記下，給手切的空格與合攏用）。
+ * @typedef {{hand:number[]|null, drawn:number|null, concealedCount:number, hasDrawnTile:boolean, meldCount:number}} RackSnapshot
+ */
+
 export class LiveEffects {
   constructor() {
     /** @type {Pop|null} */
@@ -60,6 +65,10 @@ export class LiveEffects {
     /** @type {{main:number[], extra:number|null, melds:number}|null} 上一格你的手牌（打出、吃碰時拿來做動畫） */
     this.mine = null;
     /** @type {{at:number, prevMain:number[], prevExtra:number|null, removed:number}|null} */
+    /** @type {{seat:number, slot:number, at:number, before:RackSnapshot}|null} 別家打出後牌架的空格與合攏 */
+    this.rackOut = null;
+    /** @type {Map<number, RackSnapshot>} 上一格看到的別家牌架 */
+    this.racks = new Map();
     this.closing = null;
     this.viewer = 0;
     /** @type {{at:number, prevMain:number[], prevExtra:number|null, prevMelds:number}|null} 你吃碰之後手牌滑動 */
@@ -87,6 +96,7 @@ export class LiveEffects {
     this.prompt = null;
     this.mine = null;
     this.closing = null;
+    this.rackOut = null;
     this.meldIn = null;
     this.lift = null;
     this.sticker = null;
@@ -126,6 +136,10 @@ export class LiveEffects {
         this.pop = { seat, tile: e.tile, at: t, outAt: t + T.popHold, endAt: t + T.popHold + T.popLand, claimed: false };
         this.turn = null;
         if (seat === this.viewer && this.mine) this.closing = { at: t, prevMain: this.mine.main, prevExtra: this.mine.extra, removed: e.tile };
+        // 別家：記下打的是牌架上第幾張（剛摸的那張排最後）與打之前的牌架，畫空格與合攏
+        const before = this.racks.get(seat);
+        const slot = /** @type {any} */ (e.data)?.slot;
+        this.rackOut = seat !== this.viewer && before && typeof slot === 'number' ? { seat, slot, at: t, before } : null;
       }
       if (CLAIM_EVENTS.has(e.type) && this.pop && !this.pop.claimed && t < this.pop.endAt) {
         this.pop.claimed = true;
@@ -244,6 +258,17 @@ export class LiveEffects {
         };
       } else this.closing = null;
     }
+    // 別家打出後：那一格留空，之後空格合攏、剛摸的那張滑進去（摸切時沒有東西要動）
+    const out = this.rackOut;
+    if (out && playing && t - out.at < T.rackCloseTo) {
+      const progress = Math.min(1, Math.max(0, (t - out.at - T.rackCloseFrom) / (T.rackCloseTo - T.rackCloseFrom)));
+      ui.rackMotion = { seat: out.seat, slot: out.slot, before: out.before, progress };
+    } else if (out && (!playing || t - out.at >= T.rackCloseTo)) this.rackOut = null;
+    for (const s of observation.seats ?? []) {
+      if (s.seat === viewer) continue;
+      this.racks.set(s.seat, { hand: s.hand ? s.hand.slice() : null, drawn: s.drawn ?? null, concealedCount: s.concealedCount, hasDrawnTile: Boolean(s.hasDrawnTile), meldCount: s.melds?.length ?? 0 });
+    }
+
     // 你選起要打的牌：拿起到原位上方，手牌留空位、兩邊 0.1 秒內讓開（影片拖牌的前半段）
     const picked = ui.selectedTile;
     if (playing && picked != null && req && req.seat === viewer && req.kind === 'turn') {
@@ -303,7 +328,7 @@ export class LiveEffects {
    */
   moving(t) {
     if (this.turn) return true; // 別家倒數的箭頭每秒收放
-    if (this.closing || this.meldIn) return true;
+    if (this.closing || this.meldIn || this.rackOut) return true;
     if (this.sticker && t - this.sticker.at < STICKER_SECONDS) return true; // 貼圖淡入淡出
     if (this.lift && t - this.lift.at < REPLAY_TIMING.gapSpread + 0.05) return true; // 手牌讓開 // 手牌合攏、吃碰後滑動
     if (this.prompt && t - this.prompt.at < REPLAY_TIMING.bandInTurn + 0.05) return true; // 提示列滑進來

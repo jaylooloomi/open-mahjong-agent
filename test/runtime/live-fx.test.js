@@ -224,3 +224,27 @@ test('提示列：按下碰之後鈕一直暗著，收起時照原樣往右滑�
   assert.equal(pass.promptLeaving, undefined);
   assert.equal(pass.pressed, undefined);
 });
+
+test('別家手切：打出那一格留空格，照影片的時間合攏；摸切時沒有空格', () => {
+  const fx = new LiveEffects();
+  const seat = (/** @type {number} */ count, /** @type {boolean} */ drawn) => ({ seat: 1, hand: null, drawn: null, concealedCount: count, hasDrawnTile: drawn, melds: [] });
+  /** @type {any} */
+  const before = { phase: 'play', request: null, seats: [{ seat: 0, hand: [], drawn: null, melds: [] }, seat(17, true)] };
+  fx.apply(/** @type {any} */ ({ promptMode: 'none' }), 1, { viewer: 0, observation: before });
+  fx.observe([{ seq: 1, type: 'discard', seat: 1, tile: 40, data: { ready: false, fromDrawn: false, slot: 7 } }], 1.1, 'play');
+  /** @type {any} */
+  const after = { phase: 'play', request: null, seats: [{ seat: 0, hand: [], drawn: null, melds: [] }, seat(16, false)] };
+  const at = (/** @type {number} */ t) => {
+    const u = /** @type {any} */ ({ promptMode: 'none' });
+    fx.apply(u, t, { viewer: 0, observation: after });
+    return u.rackMotion;
+  };
+  const gap = at(1.1 + 10 / 59.711);
+  assert.equal(gap.seat, 1);
+  assert.equal(gap.slot, 7);
+  assert.equal(gap.before.concealedCount, 17);
+  assert.equal(gap.progress, 0, '合攏前空格留著');
+  const mid = at(1.1 + 31 / 59.711);
+  assert.ok(mid.progress > 0.4 && mid.progress < 0.6, `第 31 格約走一半，實際 ${mid.progress}`);
+  assert.equal(at(1.1 + T.rackCloseTo + 0.01), undefined, '合攏完就沒有動畫');
+});
