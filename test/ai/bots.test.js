@@ -108,3 +108,18 @@ test('要丟的那種牌手上和剛摸的都有：打剛摸的那張（摸切�
   const choice = /** @type {any} */ (new HeuristicBot({ seed: 'drawn' }).decide(/** @type {any} */ (obs), /** @type {any} */ (req)));
   assert.equal(choice.tile, drawn);
 });
+
+test('別家打出第四張：能槓就槓，不只碰', () => {
+  const id = (/** @type {number} */ kind, copy = 0) => kind * 4 + copy;
+  // 一到九萬、一二三筒、七條、中中中（16 張）；別家打出第四張中
+  const mine = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 24].map((k) => id(k)).concat([id(33, 0), id(33, 1), id(33, 2)]);
+  const seat = (/** @type {number} */ s) => ({
+    seat: s, wind: (s + 2) % 4, melds: [], discards: [], flowers: [], ready: { declared: false },
+    hand: s === 0 ? mine : null, drawn: null, concealedCount: 16, hasDrawnTile: false,
+  });
+  const tile = id(33, 3);
+  const req = { kind: 'claim', seat: 0, tile, options: [{ type: 'pong', tile }, { type: 'kong', tile }, { type: 'pass' }] };
+  const obs = { seats: [0, 1, 2, 3].map(seat), match: { roundWind: 0 } };
+  const choice = /** @type {any} */ (new HeuristicBot({ seed: 'kong' }).decide(/** @type {any} */ (obs), /** @type {any} */ (req)));
+  assert.equal(choice.type, 'kong');
+});

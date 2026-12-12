@@ -210,7 +210,19 @@ export class HeuristicBot {
     if (!best) return { type: 'pass' };
     const chosen = /** @type {{action: Action, after: number}} */ (best);
     const isPong = chosen.action.type === 'pong' || chosen.action.type === 'kong';
-    if (chosen.after < current || (isPong && valuable && chosen.after <= current)) return chosen.action;
+    const kong = req.options.find((o) => o.type === 'kong');
+    const take = chosen.after < current || (isPong && valuable && chosen.after <= current);
+    // 能槓就不只碰：槓完手牌跟碰完丟掉第四張一樣，還多補一張牌。
+    // 只有第四張留著有用（例如跟旁邊的牌搭成順子）時，槓的向聽才會比碰多，那時照樣碰
+    if (kong) {
+      const after = Uint8Array.from(counts);
+      after[tileKind] -= 3;
+      const kongAfter = shanten(after, need - 1);
+      if (take && chosen.action.type === 'pong' && kongAfter <= chosen.after) return kong;
+      // 已經吃碰過（沒有門清可保）時，手上的暗刻換成明槓只是白拿一張補牌
+      if (!take && me.melds.length > 0 && kongAfter <= current) return kong;
+    }
+    if (take) return chosen.action;
     return { type: 'pass' };
   }
 }
