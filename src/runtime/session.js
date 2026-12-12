@@ -175,6 +175,8 @@ export class Session {
     this.matchSerial = 0;
     this.autoPlay = config.autoPlay;
     this.speed = config.speed;
+    /** 看四家手牌：只改畫面，電腦與代打仍只看得到自己的牌 */
+    this.peek = false;
     this.gate = new Gate();
     this.panels = { scoreboard: false, settings: false };
     /** @type {{result: HandResult, countdown: number|null}|null} */
@@ -751,6 +753,13 @@ export class Session {
     return this.videoFx && this.mode === 'rendered';
   }
 
+  /** 開關「看四家手牌」：畫面上別家的暗手與暗槓翻開，電腦與代打的判斷不受影響 @param {boolean} on */
+  setPeek(on) {
+    this.peek = Boolean(on);
+    this.notify('peek');
+    this.refresh();
+  }
+
   /** 開關影片特效 @param {boolean} on */
   setVideoFx(on) {
     this.videoFx = Boolean(on);
@@ -771,6 +780,15 @@ export class Session {
   frame() {
     if (!this.match?.hand) return null;
     const observation = this.match.observe(this.config.viewer);
+    if (this.peek && this.config.viewer >= 0) {
+      // 只換畫面看到的牌（座位、輪到誰、要你決定的事照舊）
+      const open = this.match.observe(-1);
+      observation.seats.forEach((s, i) => {
+        s.hand = open.seats[i].hand;
+        s.drawn = open.seats[i].drawn;
+        s.melds = open.seats[i].melds;
+      });
+    }
     const seat = this.config.humanSeat;
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();

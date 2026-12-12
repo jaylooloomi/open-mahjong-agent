@@ -304,3 +304,17 @@ test('胡牌過場中途換將：上一將留下的過場狀態清掉，新的�
   await running;
   await restarted;
 });
+
+test('看四家手牌：畫面翻開別家的暗手，電腦看到的仍只有自己的牌', () => {
+  const { session } = build({ config: { viewer: 0, humanSeat: 0 }, withHuman: true });
+  const match = new Match({ rules: createRules({ rounds: 1 }), seed: 'peek-test' });
+  match.startHand();
+  session.match = match;
+  const hidden = session.frame();
+  for (const s of [1, 2, 3]) assert.equal(hidden.observation.seats[s].hand, null, `座位 ${s} 平常看不到`);
+  session.setPeek(true);
+  const open = session.frame();
+  for (const s of [1, 2, 3]) assert.ok(Array.isArray(open.observation.seats[s].hand) && open.observation.seats[s].hand.length >= 16, `座位 ${s} 翻開`);
+  assert.equal(open.observation.viewer, 0, '座位與視角不變');
+  for (const s of [1, 2, 3]) assert.equal(match.observe(s).seats[(s + 1) % 4].hand, null, '電腦看到的不受影響');
+});
