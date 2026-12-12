@@ -55,7 +55,8 @@ function loadSettings() {
     // 第 2 版起單擊就出牌：舊版存下的「單擊出牌」（當時預設關）不沿用
     if ((saved.version ?? 1) < SETTINGS_VERSION) delete saved.oneClick;
     // 模式與代打不沿用：重新整理後一律從有畫面、自己操作開始
-    return { ...defaults, ...saved, sound: { ...defaults.sound, ...saved.sound }, mode: defaults.mode, autoPlay: defaults.autoPlay, version: SETTINGS_VERSION };
+    // 種子不沿用：每次打開都換一副新牌（要重打同一將，在種子欄輸入那個種子再按「新的一將」）
+    return { ...defaults, ...saved, sound: { ...defaults.sound, ...saved.sound }, mode: defaults.mode, autoPlay: defaults.autoPlay, seed: defaults.seed, version: SETTINGS_VERSION };
   } catch {
     return defaults;
   }
@@ -270,10 +271,15 @@ for (const key of /** @type {const} */ (['music', 'sfx', 'voice'])) {
   soundBoxes[key].addEventListener('change', () => setSound({ [key]: soundBoxes[key].checked }));
 }
 soundVolume.addEventListener('input', () => setSound({ volume: Number(soundVolume.value) / 100 }));
+// 種子欄有沒有被你改過：改過就照你輸入的種子開（重打同一將），沒改就換新種子
+let seedEdited = false;
+seedInput.addEventListener('input', () => { seedEdited = true; });
 $('new-match').addEventListener('click', () => {
   if (replay) stopReplay({ resume: false });
   lastPlay = null;
-  const seed = seedInput.value.trim() || randomSeed();
+  const typed = seedInput.value.trim();
+  const seed = seedEdited && typed ? typed : randomSeed();
+  seedEdited = false;
   seedInput.value = seed;
   settings.seed = seed;
   settings.rounds = Number(roundsSelect.value);
