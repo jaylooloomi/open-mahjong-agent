@@ -305,7 +305,7 @@ test('胡牌過場中途換將：上一將留下的過場狀態清掉，新的�
   await restarted;
 });
 
-test('看四家手牌：畫面翻開別家的暗手，電腦看到的仍只有自己的牌', () => {
+test('看四家手牌：畫面翻開別家的暗手，座位與視角不變', () => {
   const { session } = build({ config: { viewer: 0, humanSeat: 0 }, withHuman: true });
   const match = new Match({ rules: createRules({ rounds: 1 }), seed: 'peek-test' });
   match.startHand();
@@ -316,5 +316,20 @@ test('看四家手牌：畫面翻開別家的暗手，電腦看到的仍只有�
   const open = session.frame();
   for (const s of [1, 2, 3]) assert.ok(Array.isArray(open.observation.seats[s].hand) && open.observation.seats[s].hand.length >= 16, `座位 ${s} 翻開`);
   assert.equal(open.observation.viewer, 0, '座位與視角不變');
-  for (const s of [1, 2, 3]) assert.equal(match.observe(s).seats[(s + 1) % 4].hand, null, '電腦看到的不受影響');
+});
+
+test('看四家手牌：無畫面也照樣跑完一將，電腦拿到的觀察裡別家暗手是翻開的', async () => {
+  const { session } = build({ config: { peek: true, matchLimit: 1 } });
+  /** @type {number[]} */
+  const visible = [];
+  for (const agent of session.agents) {
+    const decide = agent.decide.bind(agent);
+    agent.decide = (obs, req) => {
+      visible.push(obs.seats.filter((s) => s.seat !== req.seat && Array.isArray(s.hand)).length);
+      return decide(obs, req);
+    };
+  }
+  await session.start();
+  assert.equal(session.status().stats.matches, 1);
+  assert.ok(visible.length > 0 && visible.every((n) => n === 3), '每次決定都看得到另外三家的暗手');
 });

@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * 電腦玩家。只讀 Observation（看不到別人的暗手），回傳合法動作。
+ * 電腦玩家。只讀 Observation，回傳合法動作。平常看不到別人的暗手；開著「看四家手牌」時
+ * Observation 裡別家的暗手是翻開的，電腦就把它算進看得到的牌，並避開會讓別家胡的牌。
  * 同一個 Agent 介面也給 runtime 的人類玩家與外部程式使用。
  */
 import { effectiveTiles, shanten, waitingKinds } from '../core/analysis.js';
@@ -26,16 +27,34 @@ export function unseenCounts(obs, seat) {
     const k = kindOf(id);
     if (k < 34) seen[k]++;
   };
-  const me = obs.seats[seat];
-  for (const id of me.hand ?? []) mark(id);
-  mark(me.drawn);
+  // 自己的暗手，以及看得到的別家暗手（看四家手牌時）
   for (const s of obs.seats) {
-    for (const m of s.melds) for (const id of m.tiles) mark(id);
+    for (const id of s.hand ?? []) mark(id);
+    mark(s.drawn);
+  }
+  for (const s of obs.seats) {
+    for (const m of s.melds) for (const id of m.tiles) if (id !== null) mark(id);
     for (const d of s.discards) if (!d.claimed) mark(d.tile);
   }
   const unseen = new Uint8Array(34);
   for (let k = 0; k < 34; k++) unseen[k] = Math.max(0, 4 - seen[k]);
   return unseen;
+}
+
+/**
+ * 看得到暗手的別家（看四家手牌時）現在聽哪些牌：打出這些就會讓那家胡。看不到暗手時回傳 null。
+ * @param {Observation} obs @param {number} seat @returns {Set<number>|null}
+ */
+export function opponentWaits(obs, seat) {
+  /** @type {Set<number>|null} */
+  let waits = null;
+  for (const s of obs.seats) {
+    if (s.seat === seat || !Array.isArray(s.hand)) continue;
+    waits ??= new Set();
+    const counts = countsOfIds(s.hand);
+    for (const k of waitingKinds(counts, 5 - s.melds.length)) waits.add(k);
+  }
+  return waits;
 }
 
 /** @param {Observation} obs @param {number} seat */
@@ -116,6 +135,8 @@ export class HeuristicBot {
 
     const unseen = unseenCounts(obs, seat);
     const threatened = obs.seats.some((s) => s.seat !== seat && s.ready.declared);
+    // 看得到別家暗手時：確定會放槍的牌排最後（比向聽數還優先避開）
+    const feeds = opponentWaits(obs, seat);
     /** @type {Map<number, {score:number[], option: {type:'discard', tile:number}}>} */
     const byKind = new Map();
     for (const o of plain) {
@@ -128,7 +149,7 @@ export class HeuristicBot {
       counts[k]++;
       const danger = threatened && this.level === 'standard' && s >= 1 ? unseen[k] : 0;
       // 分數越小越好：向聽、危險度、負的進張、保留價值
-      byKind.set(k, { score: [s, danger, -acceptance, keepValue(counts, k, me.wind, obs.match.roundWind)], option: o });
+      byKind.set(k, { score: [feeds?.has(k) ? 1 : 0, s, danger, -acceptance, keepValue(counts, k, me.wind, obs.match.roundWind)], option: o });
     }
     const ranked = [...byKind.values()].sort((a, b) => {
       for (let i = 0; i < a.score.length; i++) if (a.score[i] !== b.score[i]) return a.score[i] - b.score[i];
