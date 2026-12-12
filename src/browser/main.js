@@ -36,19 +36,25 @@ const STORAGE_KEY = 'omg-sandbox:settings';
  * @property {number} rounds
  * @property {number} overlayOpacity
  * @property {import('../audio/engine.js').SoundSettings} sound
+ * @property {number} [version]
  */
+
+/** 設定的版本：預設值改了、舊值不該沿用時加一 */
+const SETTINGS_VERSION = 2;
 
 /** @returns {Settings} */
 function loadSettings() {
   /** @type {Settings} */
   const defaults = {
-    mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: false, oneToOne: false, videoFx: true,
-    seed: randomSeed(), rounds: 4, overlayOpacity: 40, sound: { ...DEFAULT_SOUND_SETTINGS },
+    mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: true, oneToOne: false, videoFx: true,
+    seed: randomSeed(), rounds: 4, overlayOpacity: 40, sound: { ...DEFAULT_SOUND_SETTINGS }, version: SETTINGS_VERSION,
   };
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    // 第 2 版起單擊就出牌：舊版存下的「單擊出牌」（當時預設關）不沿用
+    if ((saved.version ?? 1) < SETTINGS_VERSION) delete saved.oneClick;
     // 模式與代打不沿用：重新整理後一律從有畫面、自己操作開始
-    return { ...defaults, ...saved, sound: { ...defaults.sound, ...saved.sound }, mode: defaults.mode, autoPlay: defaults.autoPlay };
+    return { ...defaults, ...saved, sound: { ...defaults.sound, ...saved.sound }, mode: defaults.mode, autoPlay: defaults.autoPlay, version: SETTINGS_VERSION };
   } catch {
     return defaults;
   }
