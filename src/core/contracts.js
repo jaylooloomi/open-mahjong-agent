@@ -86,6 +86,7 @@ export const CHAT_STICKERS = Object.freeze([
  * @property {number} tile
  * @property {boolean} claimed        已被吃碰槓胡拿走（畫面上通常不再顯示或淡化）
  * @property {boolean} readyDeclared  打這張時宣告聽牌（畫面可橫放或標記）
+ * @property {boolean} [fromDrawn]   打的是剛摸的那張（摸切）；false = 從手牌裡打（手切，吃碰後打的也算）。畫面上看得到，電腦可以參考
  */
 
 /**
