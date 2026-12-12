@@ -102,7 +102,7 @@
       <label class="check"><input type="checkbox" id="timer" checked> 計時</label>
       <label class="check"><input type="checkbox" id="one-click"> 單擊出牌</label>
       <label class="check" title="打牌特效照影片：出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤（關掉是一般的飛牌與對話框）"><input type="checkbox" id="video-fx" checked> 影片特效</label>
-      <label class="check" title="畫面上翻開別家的手牌與暗槓；電腦與代打仍只看得到自己的牌"><input type="checkbox" id="peek"> 看四家手牌</label>
+      <label class="check" title="畫面上翻開別家的手牌與暗槓；電腦與代打也參考別家的手牌出牌（無畫面也一樣）"><input type="checkbox" id="peek"> 看四家手牌</label>
       <label class="check" title="畫布固定 1150×720，不隨視窗縮放"><input type="checkbox" id="one-to-one"> 1:1</label>
     </div>
 
@@ -189,13 +189,15 @@ define("src/ai/bots.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "unseenCounts": { enumerable: true, get: () => unseenCounts },
+  "opponentWaits": { enumerable: true, get: () => opponentWaits },
   "HeuristicBot": { enumerable: true, get: () => HeuristicBot },
   "RandomBot": { enumerable: true, get: () => RandomBot },
   "createBot": { enumerable: true, get: () => createBot },
 });
 // @ts-check
 /**
- * 電腦玩家。只讀 Observation（看不到別人的暗手），回傳合法動作。
+ * 電腦玩家。只讀 Observation，回傳合法動作。平常看不到別人的暗手；開著「看四家手牌」時
+ * Observation 裡別家的暗手是翻開的，電腦就把它算進看得到的牌，並避開會讓別家胡的牌。
  * 同一個 Agent 介面也給 runtime 的人類玩家與外部程式使用。
  */
 const { effectiveTiles, shanten, waitingKinds } = __require("src/core/analysis.js");
@@ -221,16 +223,34 @@ function unseenCounts(obs, seat) {
     const k = kindOf(id);
     if (k < 34) seen[k]++;
   };
-  const me = obs.seats[seat];
-  for (const id of me.hand ?? []) mark(id);
-  mark(me.drawn);
+  // 自己的暗手，以及看得到的別家暗手（看四家手牌時）
   for (const s of obs.seats) {
-    for (const m of s.melds) for (const id of m.tiles) mark(id);
+    for (const id of s.hand ?? []) mark(id);
+    mark(s.drawn);
+  }
+  for (const s of obs.seats) {
+    for (const m of s.melds) for (const id of m.tiles) if (id !== null) mark(id);
     for (const d of s.discards) if (!d.claimed) mark(d.tile);
   }
   const unseen = new Uint8Array(34);
   for (let k = 0; k < 34; k++) unseen[k] = Math.max(0, 4 - seen[k]);
   return unseen;
+}
+
+/**
+ * 看得到暗手的別家（看四家手牌時）現在聽哪些牌：打出這些就會讓那家胡。看不到暗手時回傳 null。
+ * @param {Observation} obs @param {number} seat @returns {Set<number>|null}
+ */
+function opponentWaits(obs, seat) {
+  /** @type {Set<number>|null} */
+  let waits = null;
+  for (const s of obs.seats) {
+    if (s.seat === seat || !Array.isArray(s.hand)) continue;
+    waits ??= new Set();
+    const counts = countsOfIds(s.hand);
+    for (const k of waitingKinds(counts, 5 - s.melds.length)) waits.add(k);
+  }
+  return waits;
 }
 
 /** @param {Observation} obs @param {number} seat */
@@ -311,6 +331,8 @@ class HeuristicBot {
 
     const unseen = unseenCounts(obs, seat);
     const threatened = obs.seats.some((s) => s.seat !== seat && s.ready.declared);
+    // 看得到別家暗手時：確定會放槍的牌排最後（比向聽數還優先避開）
+    const feeds = opponentWaits(obs, seat);
     /** @type {Map<number, {score:number[], option: {type:'discard', tile:number}}>} */
     const byKind = new Map();
     for (const o of plain) {
@@ -323,7 +345,7 @@ class HeuristicBot {
       counts[k]++;
       const danger = threatened && this.level === 'standard' && s >= 1 ? unseen[k] : 0;
       // 分數越小越好：向聽、危險度、負的進張、保留價值
-      byKind.set(k, { score: [s, danger, -acceptance, keepValue(counts, k, me.wind, obs.match.roundWind)], option: o });
+      byKind.set(k, { score: [feeds?.has(k) ? 1 : 0, s, danger, -acceptance, keepValue(counts, k, me.wind, obs.match.roundWind)], option: o });
     }
     const ranked = [...byKind.values()].sort((a, b) => {
       for (let i = 0; i < a.score.length; i++) if (a.score[i] !== b.score[i]) return a.score[i] - b.score[i];
@@ -19683,6 +19705,19 @@ function emptyStats() {
  * @property {number} elapsedMs
  */
 
+/**
+ * 把四家的暗手、剛摸的牌與暗槓填進某一家的觀察（座位、輪到誰、要做的決定照舊）。看四家手牌用。
+ * @param {Match} match @param {import('../core/contracts.js').Observation} observation
+ */
+function openSeats(match, observation) {
+  const open = match.observe(-1);
+  observation.seats.forEach((s, i) => {
+    s.hand = open.seats[i].hand;
+    s.drawn = open.seats[i].drawn;
+    s.melds = open.seats[i].melds;
+  });
+}
+
 class Session {
   /**
    * @param {Object} deps
@@ -19713,8 +19748,8 @@ class Session {
     this.matchSerial = 0;
     this.autoPlay = config.autoPlay;
     this.speed = config.speed;
-    /** 看四家手牌：只改畫面，電腦與代打仍只看得到自己的牌 */
-    this.peek = false;
+    /** 看四家手牌：畫面翻開別家的暗手，電腦與代打也參考別家的手牌出牌（有畫面、無畫面都一樣） */
+    this.peek = Boolean(/** @type {any} */ (config).peek);
     this.gate = new Gate();
     this.panels = { scoreboard: false, settings: false };
     /** @type {{result: HandResult, countdown: number|null}|null} */
@@ -20291,7 +20326,7 @@ class Session {
     return this.videoFx && this.mode === 'rendered';
   }
 
-  /** 開關「看四家手牌」：畫面上別家的暗手與暗槓翻開，電腦與代打的判斷不受影響 @param {boolean} on */
+  /** 開關「看四家手牌」：畫面上別家的暗手與暗槓翻開，電腦與代打也參考別家的手牌出牌 @param {boolean} on */
   setPeek(on) {
     this.peek = Boolean(on);
     this.notify('peek');
@@ -20318,15 +20353,7 @@ class Session {
   frame() {
     if (!this.match?.hand) return null;
     const observation = this.match.observe(this.config.viewer);
-    if (this.peek && this.config.viewer >= 0) {
-      // 只換畫面看到的牌（座位、輪到誰、要你決定的事照舊）
-      const open = this.match.observe(-1);
-      observation.seats.forEach((s, i) => {
-        s.hand = open.seats[i].hand;
-        s.drawn = open.seats[i].drawn;
-        s.melds = open.seats[i].melds;
-      });
-    }
+    if (this.peek && this.config.viewer >= 0) openSeats(this.match, observation);
     const seat = this.config.humanSeat;
     if (seat !== null) observation.seats[seat].autoPlay = this.autoPlay || this.mode === 'headless';
     const ui = this.ui();
@@ -20655,6 +20682,8 @@ class Session {
     this.check(signal);
     if (hint && !manual) return hint;
     const obs = match.observe(req.seat);
+    // 看四家手牌：電腦（含代打）也看得到別家的暗手
+    if (this.peek) openSeats(match, obs);
     return agent === this.humanAgent && this.humanAgent ? this.humanAgent.decide(obs, req, hint) : agent.decide(obs, req);
   }
 

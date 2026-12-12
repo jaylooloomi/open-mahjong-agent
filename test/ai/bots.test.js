@@ -71,3 +71,24 @@ test('隨機電腦在吃碰回合大多放棄', () => {
   assert.ok(passes > 150);
   assert.throws(() => createBot('genius'), /未知的電腦等級/);
 });
+
+test('看得到別家暗手時，不打會讓別家胡的牌', () => {
+  const id = (/** @type {number} */ kind, copy = 0) => kind * 4 + copy;
+  // 你（西家）：一到九萬、一二三筒、四筒、七筒、東、南，摸一條。東是圈風，平常會先丟南
+  const mine = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 27, 28].map((k) => id(k));
+  const drawn = id(18);
+  // 下家：二三四條、五六七條、七八九條、二三四條、白白白，單吊南
+  const theirs = [19, 20, 21, 22, 23, 24].map((k) => id(k, 1)).concat([24, 25, 26].map((k) => id(k, 2)), [19, 20, 21].map((k) => id(k, 3)), [33, 33, 33].map((k, j) => id(k, j)), [id(28, 1)]);
+  const seatOf = (/** @type {number} */ seat, /** @type {number[]|null} */ hand, /** @type {number|null} */ d) => ({
+    seat, wind: (seat + 2) % 4, melds: [], discards: [], flowers: [], ready: { declared: false }, hand, drawn: d,
+    concealedCount: 16, hasDrawnTile: d !== null,
+  });
+  const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })) };
+  const obsWith = (/** @type {number[]|null} */ other) => ({
+    seats: [seatOf(0, mine, drawn), seatOf(1, other, null), seatOf(2, null, null), seatOf(3, null, null)],
+    match: { roundWind: 0 },
+  });
+  const bot = new HeuristicBot({ seed: 'peek' });
+  assert.equal(kindOf(/** @type {any} */ (bot.decide(/** @type {any} */ (obsWith(null)), /** @type {any} */ (req))).tile), 28, '看不到時丟南');
+  assert.notEqual(kindOf(/** @type {any} */ (bot.decide(/** @type {any} */ (obsWith(theirs)), /** @type {any} */ (req))).tile), 28, '看得到下家單吊南就不丟南');
+});
