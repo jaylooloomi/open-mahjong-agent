@@ -92,3 +92,19 @@ test('看得到別家暗手時，不打會讓別家胡的牌', () => {
   assert.equal(kindOf(/** @type {any} */ (bot.decide(/** @type {any} */ (obsWith(null)), /** @type {any} */ (req))).tile), 28, '看不到時丟南');
   assert.notEqual(kindOf(/** @type {any} */ (bot.decide(/** @type {any} */ (obsWith(theirs)), /** @type {any} */ (req))).tile), 28, '看得到下家單吊南就不丟南');
 });
+
+test('要丟的那種牌手上和剛摸的都有：打剛摸的那張（摸切），畫面不會變成手切', () => {
+  const id = (/** @type {number} */ kind, copy = 0) => kind * 4 + copy;
+  // 同上一個測試的手牌，但摸到的是第二張南：要丟南時打剛摸的那張
+  const mine = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 27, 28].map((k) => id(k));
+  const drawn = id(28, 1);
+  const seat = (/** @type {number} */ s) => ({
+    seat: s, wind: (s + 2) % 4, melds: [], discards: [], flowers: [], ready: { declared: false },
+    hand: s === 0 ? mine : null, drawn: s === 0 ? drawn : null, concealedCount: 16, hasDrawnTile: s === 0,
+  });
+  // 只給兩個選項：手上的南、剛摸的南
+  const req = { kind: 'turn', seat: 0, options: [id(28), drawn].map((tile) => ({ type: 'discard', tile })) };
+  const obs = { seats: [0, 1, 2, 3].map(seat), match: { roundWind: 0 } };
+  const choice = /** @type {any} */ (new HeuristicBot({ seed: 'drawn' }).decide(/** @type {any} */ (obs), /** @type {any} */ (req)));
+  assert.equal(choice.tile, drawn);
+});

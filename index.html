@@ -335,7 +335,9 @@ class HeuristicBot {
     const feeds = opponentWaits(obs, seat);
     /** @type {Map<number, {score:number[], option: {type:'discard', tile:number}}>} */
     const byKind = new Map();
-    for (const o of plain) {
+    // 同一種牌手上也有、剛摸的也有：打剛摸的那張（摸切），不從牌架中間抽一張一樣的出來
+    const drawnFirst = plain.slice().sort((a, b) => Number(b.tile === me.drawn) - Number(a.tile === me.drawn));
+    for (const o of drawnFirst) {
       const k = kindOf(o.tile);
       if (byKind.has(k)) continue;
       counts[k]--;
