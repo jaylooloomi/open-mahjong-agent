@@ -241,8 +241,9 @@ export const CHAT_STICKERS = Object.freeze([
  * @property {{tile:number, move:number, to:[number, number], lift?:number|null, liftX?:number|null}|null} [drag]
  *   你正拖著要打的那張牌：先停在原位上方（牌中心 y = lift、x = liftX，沒有就用預設高度、原位中心），move 是移到放開的地方 to（牌的中心）的進度（0..1）
  * @property {{lifted?:number, spread?:number, closing?:number, prevMain?:number[], prevExtra?:number|null, removed?:number, insert?:number}|null} [handMotion]
- * @property {{seat:number, slot:number, before:{hand:number[]|null, drawn:number|null, concealedCount:number, hasDrawnTile:boolean, meldCount:number}, progress:number}|null} [rackMotion]
- *   別家打出後的牌架：slot 是打出的那張在打之前牌架裡的位置（剛摸的那張排最後），progress 0 = 留空格、1 = 合攏完
+ * @property {{seat:number, slot:number, from?:number[], before:{hand:number[]|null, drawn:number|null, concealedCount:number, hasDrawnTile:boolean, meldCount:number}, progress:number}|null} [rackMotion]
+ *   別家打出後的牌架：slot 是打出的那張在打之前牌架裡的位置（剛摸的那張排最後），progress 0 = 留空格、1 = 合攏完；
+ *   from（重播）：劇本量的起飛位置，有的話改用牌架上離它最近的那一格
  *   手牌的動畫，兩種擇一：lifted = 拖起來那張留下空位、spread 兩邊讓開的進度；
  *   closing = 打出後合攏的進度（prevMain／prevExtra 是打出前的手牌，removed 打出的那張；insert：摸到的那張從另放的位置滑進手牌的進度，畫在手牌底下）
  * @property {{prevMain:number[], prevExtra:number|null, prevMelds:number, slide:number}|null} [meldIn]
