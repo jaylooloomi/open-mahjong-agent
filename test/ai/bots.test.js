@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot, RandomBot, createBot, unseenCounts } from '../../src/ai/bots.js';
+import { HeuristicBot, RandomBot, blindKindDanger, createBot, unseenCounts } from '../../src/ai/bots.js';
 import { HandEngine } from '../../src/core/engine.js';
 import { createRules } from '../../src/core/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
@@ -122,4 +122,45 @@ test('別家打出第四張：能槓就槓，不只碰', () => {
   const obs = { seats: [0, 1, 2, 3].map(seat), match: { roundWind: 0 } };
   const choice = /** @type {any} */ (new HeuristicBot({ seed: 'kong' }).decide(/** @type {any} */ (obs), /** @type {any} */ (req)));
   assert.equal(choice.type, 'kong');
+});
+
+/** 手動組一個看不到別家暗手的 Observation：座位 1 已宣告聽牌，牌河給定 */
+function blindObs({ mine, drawn, opponentDiscards, declared = true }) {
+  const seatOf = (seat, hand, d, discards = [], ready = false) => ({
+    seat, wind: (seat + 2) % 4, melds: [], discards, flowers: [], ready: { declared: ready, earth: false }, hand, drawn: d,
+    concealedCount: 16, hasDrawnTile: d !== null,
+  });
+  return {
+    seats: [seatOf(0, mine, drawn), seatOf(1, null, null, opponentDiscards, declared), seatOf(2, null, null), seatOf(3, null, null)],
+    match: { roundWind: 0, seed: 'blind', handNumber: 1 },
+    wall: { drawable: 40 },
+  };
+}
+
+test('看不到別家暗手：有人宣告聽牌而自己還差很遠時，拆牌打他宣告後摸切過的現物', () => {
+  const id = (kind, copy = 0) => kind * 4 + copy;
+  // 你：一、四、五、七萬，二五八筒，三六九條，東南西北中發，摸白。字牌全是孤張，平常先丟字牌
+  const mine = [0, 3, 4, 6, 10, 13, 16, 20, 23, 26, 27, 28, 29, 30, 31, 32].map((k) => id(k));
+  const drawn = id(33);
+  const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
+  // 下家打三萬宣告聽牌，之後摸切五萬
+  const discards = [{ tile: id(2, 1), claimed: false, readyDeclared: true }, { tile: id(4, 1), claimed: false, readyDeclared: false }];
+  const pick = (declared) => kindOf(new HeuristicBot({ seed: 'blind' }).decide(blindObs({ mine, drawn, opponentDiscards: discards, declared }), req).tile);
+  assert.equal(pick(true), k('5m'), '五萬是現物，拆搭子也打它');
+  assert.ok(pick(false) >= 27, '沒人聽牌時照樣先丟字牌');
+});
+
+test('看不到別家暗手：危險度推測（現物、字牌見張、壁、筋）', () => {
+  const unseen = new Uint8Array(34).fill(4);
+  const threat = (safe = [], discarded = []) => ({ seat: 1, threat: 1, safe: new Set(safe), discarded: new Set(discarded) });
+  assert.equal(blindKindDanger(k('5m'), threat([k('5m')]), unseen), 0, '現物');
+  unseen[k('E')] = 0;
+  assert.equal(blindKindDanger(k('E'), threat(), unseen), 0, '東全見');
+  unseen[k('E')] = 1;
+  assert.ok(blindKindDanger(k('E'), threat(), unseen) < blindKindDanger(k('S'), threat(), unseen), '只剩一張的字牌只可能單吊');
+  assert.ok(blindKindDanger(k('5m'), threat([], [k('2m'), k('8m')]), unseen) < blindKindDanger(k('5m'), threat(), unseen), '筋比較安全');
+  const wall = Uint8Array.from(unseen);
+  wall[k('4m')] = 0;
+  wall[k('6m')] = 0;
+  assert.ok(blindKindDanger(k('5m'), threat(), wall) < blindKindDanger(k('5m'), threat(), unseen) / 2, '四萬六萬都見光（壁）');
 });
