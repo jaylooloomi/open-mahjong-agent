@@ -148,10 +148,12 @@ function emptyStats() {
 /**
  * 把四家的暗手、剛摸的牌與暗槓填進某一家的觀察（座位、輪到誰、要做的決定照舊）。看四家手牌用。
  * @param {Match} match @param {import('../core/contracts.js').Observation} observation
+ * @param {number|null} [only] 只翻開這一家（null = 全部）
  */
-function openSeats(match, observation) {
+function openSeats(match, observation, only = null) {
   const open = match.observe(-1);
   observation.seats.forEach((s, i) => {
+    if (only !== null && i !== only) return;
     s.hand = open.seats[i].hand;
     s.drawn = open.seats[i].drawn;
     s.melds = open.seats[i].melds;
@@ -190,8 +192,11 @@ export class Session {
     this.speed = config.speed;
     /** 看四家手牌：只有畫面翻開別家的暗手；電腦與代打照樣看不到 */
     this.peek = Boolean(/** @type {any} */ (config).peek);
-    /** 電腦也看牌（研究用，scripts/bot-eval.js --peek）：電腦與代打出牌時看得到別家的暗手 */
-    this.botsPeek = Boolean(/** @type {any} */ (config).botsPeek);
+    /**
+     * 電腦也看牌（研究用，scripts/bot-eval.js --peek／--peek-next）：true = 電腦與代打出牌時看得到三家別家的暗手；
+     * 'next' = 只看得到下家的暗手（其餘照看不到時推測） @type {boolean|'next'}
+     */
+    this.botsPeek = /** @type {any} */ (config).botsPeek === 'next' ? 'next' : Boolean(/** @type {any} */ (config).botsPeek);
     this.gate = new Gate();
     this.panels = { scoreboard: false, settings: false };
     /** @type {{result: HandResult, countdown: number|null}|null} */
@@ -1125,7 +1130,7 @@ export class Session {
     if (hint && !manual) return hint;
     const obs = match.observe(req.seat);
     // 只有研究用的 botsPeek 才讓電腦（含代打）看到別家的暗手；畫面上的「看四家手牌」只給你看
-    if (this.botsPeek) openSeats(match, obs);
+    if (this.botsPeek) openSeats(match, obs, this.botsPeek === 'next' ? (req.seat + 1) % 4 : null);
     return agent === this.humanAgent && this.humanAgent ? this.humanAgent.decide(obs, req, hint) : agent.decide(obs, req);
   }
 
