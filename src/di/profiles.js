@@ -9,7 +9,7 @@
  * Session 只拿到 modeProvider(mode)，切換模式時才向容器要該模式的 view / scheduler。
  * 想換掉任何一層（例如自己的 Agent、文字畫面、假時鐘），在 resolve session 之前重新 register 該 token 即可。
  */
-import { createBot } from '../ai/bots.js';
+import { BOT_STYLES, createBot } from '../ai/bots.js';
 import { DEFAULT_NAMES, Match } from '../core/match.js';
 import { createRules } from '../core/rules.js';
 import { InvariantAuditor } from '../runtime/auditor.js';
@@ -33,7 +33,7 @@ import { TOKENS, schedulerToken, viewToken } from './tokens.js';
  * @property {boolean} autoPlay
  * @property {number} speed
  * @property {Record<string, unknown>} rules
- * @property {string[]} bots              四個座位的電腦等級（人類座位那一格是代打用）
+ * @property {string[]} bots              四個座位的電腦：random / basic / standard，或打法 fast（只求聽牌）/ aggressive / cautious（人類座位那一格是代打用）
  * @property {number} turnSeconds
  * @property {number} claimSeconds
  * @property {boolean} oneClickDiscard
@@ -61,7 +61,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   names: [...DEFAULT_NAMES],
 });
 
-const BOT_KINDS = new Set(['standard', 'basic', 'random']);
+const BOT_KINDS = new Set(['standard', 'basic', 'random', ...Object.keys(BOT_STYLES)]);
 
 /**
  * 合併並檢查設定。

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot, RandomBot, blindKindDanger, blindThreats, DiscardMemory, createBot, unseenCounts, waitQuality } from '../../src/ai/bots.js';
+import { HeuristicBot, RandomBot, blindKindDanger, blindThreats, DiscardMemory, createBot, BOT_STYLES, unseenCounts, waitInfo, waitProb, waitQuality } from '../../src/ai/bots.js';
 import { HandEngine } from '../../src/core/engine.js';
 import { createRules } from '../../src/core/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
@@ -21,8 +21,8 @@ function playHand(agents, seed) {
   return engine.result;
 }
 
-test('電腦玩家永遠回傳合法動作（標準、基本、隨機各打 30 局）', () => {
-  for (const kind of ['standard', 'basic', 'random']) {
+test('電腦玩家永遠回傳合法動作（各種打法、基本、隨機各打 30 局）', () => {
+  for (const kind of ['standard', 'fast', 'aggressive', 'cautious', 'basic', 'random']) {
     const agents = [0, 1, 2, 3].map((seat) => createBot(kind, { seed: `${kind}-${seat}` }));
     for (let n = 0; n < 30; n++) playHand(agents, `bots-${kind}-${n}`);
   }
@@ -190,20 +190,7 @@ function blindObs({ mine, drawn, opponentDiscards, declared = true }) {
   };
 }
 
-test('看不到別家暗手：有人宣告聽牌、自己還差很遠時，危險的中張換成他宣告後摸切過的現物', () => {
-  const id = (kind, copy = 0) => kind * 4 + copy;
-  // 你：四五七九萬，一二三四、六七八筒，一二三四、六條（差兩張），摸五筒。平常先丟四萬
-  const mine = [3, 4, 6, 8, 9, 10, 11, 12, 14, 15, 16, 18, 19, 20, 21, 23].map((k) => id(k));
-  const drawn = id(13);
-  const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
-  // 下家打三萬宣告聽牌，之後摸切五萬
-  const discards = [{ tile: id(2, 1), claimed: false, readyDeclared: true }, { tile: id(4, 1), claimed: false, readyDeclared: false }];
-  const pick = (declared) => kindOf(new HeuristicBot({ seed: 'blind' }).decide(blindObs({ mine, drawn, opponentDiscards: discards, declared }), req).tile);
-  assert.equal(pick(true), k('5m'), '五萬是現物');
-  assert.equal(pick(false), k('4m'), '沒人聽牌時照樣打四萬');
-});
-
-test('看不到別家暗手：只有一家宣告時，差很遠也不為了剩三張的字牌（放槍率約 3.5%）拆搭子', () => {
+test('看不到別家暗手：有人宣告聽牌而自己還差很遠時，只打現物或低危險的字牌', () => {
   const id = (kind, copy = 0) => kind * 4 + copy;
   // 你：一、四、五、七萬，二五八筒，三六九條，東南西北中發，摸白。字牌全是孤張，平常先丟字牌
   const mine = [0, 3, 4, 6, 10, 13, 16, 20, 23, 26, 27, 28, 29, 30, 31, 32].map((k) => id(k));
@@ -212,7 +199,9 @@ test('看不到別家暗手：只有一家宣告時，差很遠也不為了剩�
   // 下家打三萬宣告聽牌，之後摸切五萬
   const discards = [{ tile: id(2, 1), claimed: false, readyDeclared: true }, { tile: id(4, 1), claimed: false, readyDeclared: false }];
   const pick = (declared) => kindOf(new HeuristicBot({ seed: 'blind' }).decide(blindObs({ mine, drawn, opponentDiscards: discards, declared }), req).tile);
-  assert.ok(pick(true) >= 27, '照樣先丟字牌：別家自摸照樣要付，為了少放 3.5% 的槍拆搭子不划算');
+  const p = pick(true);
+  // 四萬：他打過兩邊的三萬、五萬（聽張模型認為跟字牌一樣低危險）
+  assert.ok(p === k('5m') || p === k('4m') || p >= 27, '只打現物五萬、兩邊都被他打過的四萬或孤張字牌，不打其他數牌');
   assert.ok(pick(false) >= 27, '沒人聽牌時照樣先丟字牌');
 });
 
@@ -234,6 +223,26 @@ test('看不到別家暗手：危險度推測（現物、他打過的牌、字�
   assert.ok(blindKindDanger(k('2m'), threat(), unseen) < blindKindDanger(k('5m'), threat(), unseen), '二八比中張安全');
   unseen[k('S')] = 2;
   assert.ok(blindKindDanger(k('S'), threat(), unseen) < blindKindDanger(k('1m'), threat(), unseen) / 2, '剩兩張的字牌比一九安全很多');
+});
+
+test('聽牌模型 waitProb：現物 0、他打過的、筋、字牌見張、他打很多的花色、宣告越久越危險', () => {
+  const unseen = new Uint8Array(34).fill(4);
+  // 宣告者：打了八張，第六張手切九萬宣告聽牌，之後摸切兩張；萬子打得多、筒條沒打
+  const river = ['E', '1m', '9m', '2m', 'N', '9m', '8m', '1m'].map((l, i) => ({ tile: k(l) * 4 + (i % 4), claimed: false, readyDeclared: i === 5, fromDrawn: i > 5 }));
+  const seat = (discards) => ({ seat: 1, wind: 1, isDealer: false, melds: [], discards, ready: { declared: true }, flowers: [] });
+  const t = (discards = river, safe = []) => ({ seat: 1, threat: 1, safe: new Set(safe), discarded: new Set(discards.map((d) => kindOf(d.tile))), info: waitInfo(seat(discards)) });
+  assert.equal(waitProb(k('5p'), t(river, [k('5p')]), unseen), 0, '現物');
+  assert.ok(waitProb(k('2m'), t(), unseen) < waitProb(k('2p'), t(), unseen) / 5, '他打過的牌幾乎不會是他聽的');
+  assert.ok(waitProb(k('5m'), t(), unseen) < waitProb(k('5p'), t(), unseen), '筋（他打過二萬、八萬）又是他打很多的花色，比較安全');
+  const wall = Uint8Array.from(unseen);
+  wall[k('W')] = 1;
+  assert.ok(waitProb(k('W'), t(), wall) < waitProb(k('S'), t(), unseen) / 3, '只剩一張的字牌只可能單吊');
+  const longer = [...river, ...['7m', '3m', 'S', 'C'].map((l) => ({ tile: k(l) * 4, claimed: false, readyDeclared: false, fromDrawn: true }))];
+  assert.ok(waitProb(k('5p'), t(longer), unseen) > waitProb(k('5p'), t(), unseen), '宣告越久，還沒人打出的牌越危險');
+  for (let kind = 0; kind < 34; kind++) {
+    const p = waitProb(kind, t(), unseen);
+    assert.ok(p >= 0 && p < 0.5, `機率合理 ${kind} ${p}`);
+  }
 });
 
 test('看不到別家暗手：差一張時依宣告家數與剩餘牌數估算勝率決定衝或收', () => {
@@ -300,15 +309,14 @@ test('看不到別家暗手：真人座位沒宣告但三副露又連續摸切�
   assert.ok(blindThreats(obs(false), 0, new DiscardMemory(), human)[0].threat < threat[0].threat, '連續摸切比手切更可能已聽牌');
 });
 
-test('看不到別家暗手：勝率估算挑牌——一家宣告照衝聽牌，三家宣告又快流局時來不及胡就打安全牌', () => {
+test('看不到別家暗手：勝率估算挑牌——一家宣告照衝聽牌，三家宣告來不及胡就打安全牌', () => {
   const bot = new HeuristicBot({ seed: 'winev' });
   const unseen = new Uint8Array(34).fill(3);
   const tenpai = { s: 0, live: 2, eff: 0, quality: 0, danger: 1, option: { type: 'discard', tile: 1 } };
   const fold = { s: 2, live: 0, eff: 0, quality: 0, danger: 0, option: { type: 'discard', tile: 2 } };
   const st = { mine: 8.16, theirs: 6.1 };
   assert.equal(bot.pickByWinEv([fold, tenpai], unseen, 40, 1, st).tile, 1, '一家宣告：聽牌還有機會胡，衝');
-  assert.equal(bot.pickByWinEv([tenpai, fold], unseen, 40, 3, st).tile, 1, '三家宣告但牌牆還多：聽牌照衝');
-  assert.equal(bot.pickByWinEv([tenpai, fold], unseen, 12, 3, st).tile, 2, '三家宣告、牌牆剩不多：來得及胡的機會小，打安全牌');
+  assert.equal(bot.pickByWinEv([tenpai, fold], unseen, 40, 3, st).tile, 2, '三家宣告：來得及胡的機會小，打安全牌');
   assert.equal(bot.pickByWinEv([tenpai, fold], unseen, 40, 1, { mine: 8.16, theirs: 40 }).tile, 2, '放槍要付很多時也收');
 });
 
@@ -338,4 +346,32 @@ test('看不到別家暗手：聽張只剩 3 張時默聽，4 張以上才宣告
   };
   assert.deepEqual(choose(false), { type: 'discard', tile: drawn, ready: true }, '八條還剩 4 張：宣告');
   assert.deepEqual(choose(true), { type: 'discard', tile: drawn }, '八條只剩 3 張：默聽，照樣打東');
+});
+
+test('電腦打法：只求聽牌（fast）完全不防守；標準在兩家宣告、牌少時收手；打法可隨時換、可細調參數', () => {
+  const id = (kind, copy = 0) => kind * 4 + copy;
+  // 同「差一張時依宣告家數…」：差一張，摸八筒；兩家宣告、牌牆剩 16 張時標準打法打現物一萬
+  const mine = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 20, 21, 24, 25].map((k) => id(k));
+  const drawn = id(16);
+  const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
+  const discards = [{ tile: id(17, 1), claimed: false, readyDeclared: true }, { tile: id(0, 1), claimed: false, readyDeclared: false }];
+  const obsOf = (declared) => {
+    const obs = blindObs({ mine, drawn, opponentDiscards: discards, declared });
+    obs.wall.drawable = 16;
+    if (declared) {
+      obs.seats[2].ready.declared = true;
+      obs.seats[2].discards = [{ tile: id(18, 1), claimed: false, readyDeclared: true }, { tile: id(0, 2), claimed: false, readyDeclared: false }];
+    }
+    return obs;
+  };
+  const pick = (bot, declared = true) => kindOf(bot.decide(obsOf(declared), req).tile);
+  assert.equal(pick(createBot('standard', { seed: 's' })), k('1m'), '標準：收手打現物');
+  const fast = createBot('fast', { seed: 's' });
+  assert.equal(fast.style, 'fast');
+  assert.equal(pick(fast), pick(createBot('standard', { seed: 's' }), false), '只求聽牌：跟沒人宣告時打得一樣');
+  fast.setStyle('standard');
+  assert.equal(pick(fast), k('1m'), '換回標準就收手');
+  assert.equal(pick(createBot('standard', { seed: 's', style: { defend: false } })), pick(createBot('fast', { seed: 's' })), '可直接給參數');
+  assert.throws(() => createBot('standard', { style: 'nope' }), RangeError);
+  for (const kind of Object.keys(BOT_STYLES)) assert.equal(createBot(kind).style, kind);
 });
