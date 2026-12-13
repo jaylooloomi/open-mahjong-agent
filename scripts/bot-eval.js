@@ -149,7 +149,7 @@ export async function runEval({ matches, hands = Infinity, seed, rounds, makers,
     clock: { now: () => performance.now(), setTimeout, clearTimeout },
     config: {
       mode: 'headless', seed, humanSeat: null, viewer: -1, matchLimit: matches,
-      settlementSeconds: 0, matchEndSeconds: 0, autoPlay: false, speed: 1, rules: { rounds }, peek,
+      settlementSeconds: 0, matchEndSeconds: 0, autoPlay: false, speed: 1, rules: { rounds }, peek, botsPeek: peek,
     },
     human: null,
     humanAgent: null,
