@@ -321,18 +321,23 @@ test('看四家手牌：畫面翻開別家的暗手，座位與視角不變', ()
 for (const [label, config, expected] of [
   ['看四家手牌只翻開畫面：電腦與代打照樣看不到別家暗手', { peek: true, matchLimit: 1 }, 0],
   ['研究用 botsPeek：無畫面也照樣跑完一將，電腦拿到的觀察裡別家暗手是翻開的', { botsPeek: true, matchLimit: 1 }, 3],
+  ['研究用 botsPeek next：電腦只看得到下家的暗手', { botsPeek: 'next', matchLimit: 1 }, 1],
 ]) test(label, async () => {
   const { session } = build({ config });
   /** @type {number[]} */
   const visible = [];
+  let onlyNext = true;
   for (const agent of session.agents) {
     const decide = agent.decide.bind(agent);
     agent.decide = (obs, req) => {
-      visible.push(obs.seats.filter((s) => s.seat !== req.seat && Array.isArray(s.hand)).length);
+      const open = obs.seats.filter((s) => s.seat !== req.seat && Array.isArray(s.hand));
+      visible.push(open.length);
+      if (expected === 1 && open[0]?.seat !== (req.seat + 1) % 4) onlyNext = false;
       return decide(obs, req);
     };
   }
   await session.start();
   assert.equal(session.status().stats.matches, 1);
   assert.ok(visible.length > 0 && visible.every((n) => n === expected), `每次決定看得到 ${expected} 家的暗手`);
+  assert.ok(onlyNext, '翻開的是下家');
 });
