@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot, RandomBot, blindKindDanger, blindThreats, DiscardMemory, createBot, unseenCounts, waitQuality } from '../../src/ai/bots.js';
+import { HeuristicBot, RandomBot, blindKindDanger, blindThreats, DiscardMemory, createBot, BOT_STYLES, unseenCounts, waitQuality } from '../../src/ai/bots.js';
 import { HandEngine } from '../../src/core/engine.js';
 import { createRules } from '../../src/core/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
@@ -21,8 +21,8 @@ function playHand(agents, seed) {
   return engine.result;
 }
 
-test('電腦玩家永遠回傳合法動作（標準、基本、隨機各打 30 局）', () => {
-  for (const kind of ['standard', 'basic', 'random']) {
+test('電腦玩家永遠回傳合法動作（各種打法、基本、隨機各打 30 局）', () => {
+  for (const kind of ['standard', 'fast', 'aggressive', 'cautious', 'basic', 'random']) {
     const agents = [0, 1, 2, 3].map((seat) => createBot(kind, { seed: `${kind}-${seat}` }));
     for (let n = 0; n < 30; n++) playHand(agents, `bots-${kind}-${n}`);
   }
@@ -297,4 +297,32 @@ test('看不到別家暗手：勝率估算挑牌——一家宣告照衝聽牌�
   assert.equal(bot.pickByWinEv([fold, tenpai], unseen, 40, 1, st).tile, 1, '一家宣告：聽牌還有機會胡，衝');
   assert.equal(bot.pickByWinEv([tenpai, fold], unseen, 40, 3, st).tile, 2, '三家宣告：來得及胡的機會小，打安全牌');
   assert.equal(bot.pickByWinEv([tenpai, fold], unseen, 40, 1, { mine: 8.16, theirs: 40 }).tile, 2, '放槍要付很多時也收');
+});
+
+test('電腦打法：只求聽牌（fast）完全不防守；標準在兩家宣告、牌少時收手；打法可隨時換、可細調參數', () => {
+  const id = (kind, copy = 0) => kind * 4 + copy;
+  // 同「差一張時依宣告家數…」：差一張，摸八筒；兩家宣告、牌牆剩 16 張時標準打法打現物一萬
+  const mine = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 20, 21, 24, 25].map((k) => id(k));
+  const drawn = id(16);
+  const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
+  const discards = [{ tile: id(17, 1), claimed: false, readyDeclared: true }, { tile: id(0, 1), claimed: false, readyDeclared: false }];
+  const obsOf = (declared) => {
+    const obs = blindObs({ mine, drawn, opponentDiscards: discards, declared });
+    obs.wall.drawable = 16;
+    if (declared) {
+      obs.seats[2].ready.declared = true;
+      obs.seats[2].discards = [{ tile: id(18, 1), claimed: false, readyDeclared: true }, { tile: id(0, 2), claimed: false, readyDeclared: false }];
+    }
+    return obs;
+  };
+  const pick = (bot, declared = true) => kindOf(bot.decide(obsOf(declared), req).tile);
+  assert.equal(pick(createBot('standard', { seed: 's' })), k('1m'), '標準：收手打現物');
+  const fast = createBot('fast', { seed: 's' });
+  assert.equal(fast.style, 'fast');
+  assert.equal(pick(fast), pick(createBot('standard', { seed: 's' }), false), '只求聽牌：跟沒人宣告時打得一樣');
+  fast.setStyle('standard');
+  assert.equal(pick(fast), k('1m'), '換回標準就收手');
+  assert.equal(pick(createBot('standard', { seed: 's', style: { defend: false } })), pick(createBot('fast', { seed: 's' })), '可直接給參數');
+  assert.throws(() => createBot('standard', { style: 'nope' }), RangeError);
+  for (const kind of Object.keys(BOT_STYLES)) assert.equal(createBot(kind).style, kind);
 });
