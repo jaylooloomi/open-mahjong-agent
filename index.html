@@ -545,7 +545,7 @@ function stakeRatio(st) {
 }
 
 const BLIND = {
-  foldWeight: 8,    // 差兩張以上
+  foldWeight: 2.5,  // 差兩張以上（8 收太兇：看得到手牌時有 19% 的收手其實打危險牌也不會放槍）
   nearWeight: 0.3,  // 差一張
   tenpaiWeight: 0,  // 已經聽牌
   lateDraw: 0,      // 牌牆可摸張數少於此值時，差一張改用 lateNear（0 = 不看牌牆，改看別家進度）
