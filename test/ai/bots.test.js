@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot, RandomBot, blindKindDanger, blindThreats, DiscardMemory, createBot, BOT_STYLES, unseenCounts, waitInfo, waitProb, waitQuality } from '../../src/ai/bots.js';
+import { HeuristicBot, RandomBot, blindDanger, blindKindDanger, blindThreats, DiscardMemory, createBot, BOT_STYLES, unseenCounts, waitInfo, waitProb, waitQuality } from '../../src/ai/bots.js';
 import { HandEngine } from '../../src/core/engine.js';
 import { createRules } from '../../src/core/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
@@ -114,7 +114,7 @@ test('看四家手牌：別家都離聽牌很遠才宣告聽牌，有人已經�
   const drawn = tid(30); // 北
   const req = turnReq(tenpaiMine, drawn, [30]);
   const obsWith = (/** @type {number[]} */ other) => ({
-    seats: [seatView(0, tenpaiMine, drawn), seatView(1, other, null), seatView(2, farHand.map((id) => id + 1), null), seatView(3, null, null)],
+    seats: [seatView(0, tenpaiMine, drawn), seatView(1, other, null), seatView(2, farHand.map((id) => id + 1), null), seatView(3, farHand.map((id) => id + 2), null)],
     match: { roundWind: 0 },
   });
   const bot = new HeuristicBot({ seed: 'ready' });
@@ -127,6 +127,37 @@ test('看四家手牌：別家都離聽牌很遠才宣告聽牌，有人已經�
   // 看不到別家手牌時照舊宣告
   const blind = { seats: [seatView(0, tenpaiMine, drawn), seatView(1, null, null), seatView(2, null, null), seatView(3, null, null)], match: { roundWind: 0 } };
   assert.equal(/** @type {any} */ (bot.decide(/** @type {any} */ (blind), /** @type {any} */ (req))).ready, true);
+});
+
+test('只看得到下家：下家宣告聽牌就用他真正聽的牌防守，看不到的別家照推測；吃碰走看不到的打法', () => {
+  const id = (/** @type {number} */ kind, copy = 0) => kind * 4 + copy;
+  // 你：一、四、五、七萬，二五八筒，三六九條，東南西北中發，摸白（離聽牌很遠）
+  const mine = [0, 3, 4, 6, 10, 13, 16, 20, 23, 26, 27, 28, 29, 30, 31, 32].map((k) => id(k));
+  const drawn = id(33);
+  const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
+  // 下家宣告聽牌、暗手翻開：單吊東
+  const theirs = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].map((k) => id(k, 1)).concat([id(27, 1)]);
+  const obs = {
+    seats: [
+      seatView(0, mine, drawn),
+      seatView(1, theirs, null, { ready: { declared: true }, discards: [{ tile: id(8, 1), claimed: false, readyDeclared: true, fromDrawn: false }] }),
+      seatView(2, null, null), seatView(3, null, null),
+    ],
+    match: { roundWind: 0, seed: 'next', handNumber: 1 }, wall: { drawable: 40 },
+  };
+  const bot = new HeuristicBot({ seed: 'next' });
+  const pick = kindOf(/** @type {any} */ (bot.decide(/** @type {any} */ (obs), /** @type {any} */ (req))).tile);
+  assert.notEqual(pick, k('E'), '東是下家真正聽的牌');
+  // 真實聽張的危險度：聽的牌 1/0.11，其他 0
+  const t = { seat: 1, threat: 1, safe: new Set(), discarded: new Set(), trueWaits: new Set([k('E')]) };
+  const unseen = new Uint8Array(34).fill(4);
+  assert.ok(Math.abs(blindDanger(k('E'), [t], unseen) - 1 / 0.11) < 1e-9);
+  assert.equal(blindDanger(k('5m'), [t], unseen), 0);
+  // 吃碰：只看得到一家時走看不到的打法（不會因為看得到下家就改用看牌的吃碰規則）
+  const claimReq = { kind: 'claim', seat: 0, tile: id(33, 1), fromSeat: 3, options: [{ type: 'pong', tile: id(33, 1) }, { type: 'pass' }] };
+  const claimObs = { ...obs, seats: obs.seats.map((s, i) => (i === 0 ? seatView(0, [...mine.slice(0, 15), id(33, 2)], null) : s)) };
+  const claim = /** @type {any} */ (bot.decide(/** @type {any} */ (claimObs), /** @type {any} */ (claimReq)));
+  assert.equal(claim.type, 'pong', '白板是役牌：碰');
 });
 
 test('看四家手牌：別家正好聽這張就不加槓（免得被搶槓）', () => {
