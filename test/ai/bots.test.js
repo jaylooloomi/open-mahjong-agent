@@ -223,21 +223,24 @@ test('看不到別家暗手：危險度推測（現物、他打過的牌、字�
   assert.ok(blindKindDanger(k('S'), threat(), unseen) < blindKindDanger(k('1m'), threat(), unseen) / 2, '剩兩張的字牌比一九安全很多');
 });
 
-test('看不到別家暗手：差一張時前半局照衝，牌牆快摸完就拆牌打現物', () => {
+test('看不到別家暗手：差一張時一家宣告照衝，兩家宣告就拆牌打現物', () => {
   const id = (kind, copy = 0) => kind * 4 + copy;
   // 你：一二三、四五六萬，二三四、五六七筒，三四、七八條（差一張），摸八筒（中張，危險）
   const mine = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 20, 21, 24, 25].map((k) => id(k));
   const drawn = id(16);
   const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
-  // 下家打九筒宣告聽牌，之後摸切一萬
+  // 下家打九筒宣告聽牌，之後摸切一萬；對家（第二家）打一條宣告聽牌，之後也打一萬
   const discards = [{ tile: id(17, 1), claimed: false, readyDeclared: true }, { tile: id(0, 1), claimed: false, readyDeclared: false }];
-  const pick = (drawable) => {
+  const pick = (two) => {
     const obs = blindObs({ mine, drawn, opponentDiscards: discards });
-    obs.wall.drawable = drawable;
+    if (two) {
+      obs.seats[2].ready.declared = true;
+      obs.seats[2].discards = [{ tile: id(18, 1), claimed: false, readyDeclared: true }, { tile: id(0, 2), claimed: false, readyDeclared: false }];
+    }
     return kindOf(new HeuristicBot({ seed: 'late' }).decide(obs, req).tile);
   };
-  assert.notEqual(pick(60), k('1m'), '前半局保持差一張，不拆順子');
-  assert.equal(pick(10), k('1m'), '後半局一萬是現物，拆順子也打它');
+  assert.notEqual(pick(false), k('1m'), '一家宣告：保持差一張，不拆順子');
+  assert.equal(pick(true), k('1m'), '兩家宣告：一萬是兩家的現物，拆順子也打它');
 });
 
 test('看不到別家暗手：聽牌時挑聽張多的打法', () => {
