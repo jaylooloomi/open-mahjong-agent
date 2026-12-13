@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot, RandomBot, blindDanger, blindKindDanger, blindThreats, DiscardMemory, createBot, BOT_STYLES, unseenCounts, waitInfo, waitProb, waitQuality } from '../../src/ai/bots.js';
+import { HeuristicBot, RandomBot, blindDanger, blindKindDanger, blindThreats, DiscardMemory, createBot, BOT_STYLES, unseenCounts, waitInfo, waitProb, waitQuality, twoStepAcceptance } from '../../src/ai/bots.js';
 import { HandEngine } from '../../src/core/engine.js';
 import { createRules } from '../../src/core/rules.js';
-import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
+import { countsOfIds, kindFromLabel, kindOf } from '../../src/core/tiles.js';
 import { checkInvariants, newHand } from '../core/helpers.js';
 
 const k = (label) => kindFromLabel(label);
@@ -307,6 +307,22 @@ test('看不到別家暗手：聽牌時挑聽張多的打法', () => {
   const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
   const choice = new HeuristicBot({ seed: 'wait' }).decide(blindObs({ mine, drawn, opponentDiscards: [], declared: false }), req);
   assert.equal(kindOf(choice.tile), k('9s'));
+});
+
+test('差兩張以上：進張數一樣時往下看兩步（twoStepAcceptance），挑進了之後還好進的打法', () => {
+  const labels = '1m 2m 4m 6m 7m 7m 9m 7p 9p 9p 3s 5s 6s 8s 9s E E'.split(' ');
+  const copies = new Map();
+  const ids = labels.map((l) => { const kd = k(l); const n = copies.get(kd) ?? 0; copies.set(kd, n + 1); return kd * 4 + n; });
+  const mine = ids.slice(0, 16);
+  const drawn = ids[16];
+  const req = { kind: 'turn', seat: 0, options: ids.map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
+  const pick = (twoFar) => kindOf(createBot('fast', { seed: 'two', style: { defend: false, twoFar } }).decide(blindObs({ mine, drawn, opponentDiscards: [], declared: false }), req).tile);
+  const c = countsOfIds(ids);
+  const unseen = new Uint8Array(34).map((_, kd) => 4 - c[kd]);
+  const after = (kd) => { c[kd]--; const q = twoStepAcceptance(c, 5, unseen); c[kd]++; return q; };
+  assert.ok(after(k('1m')) > after(k('9m')), '打一萬之後，進張進來還能再進的比打九萬多');
+  assert.equal(pick(0), k('9m'), '只比進張數（一樣多）時同分打九萬');
+  assert.equal(pick(50), k('1m'), '看兩步打一萬');
 });
 
 test('waitQuality：差一張的手，摸進來後能聽越多張分數越高', () => {
