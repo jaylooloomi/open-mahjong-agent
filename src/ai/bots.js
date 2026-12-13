@@ -371,6 +371,9 @@ export const BLIND = {
   damaMinP: 0.02,   // 沒宣告的別家默聽機率達此值才當成威脅（見 DAMA_TENPAI）
   claimEqual: 2,    // 吃碰後向聽數不變、但打完一張的進張變成原本的這麼多倍以上時也吃碰（差兩張以內）；0 = 不做
   waitScale: 0.6,   // 聽張模型的機率乘這個倍數（模型本身校準過，但配合 winEv 與收手權重，打折後胡牌與放槍都較好）
+  twoFar: 50,       // 差兩張以上時，進張最多的幾張改比「往下看兩步」的進張（twoStepAcceptance ÷ 此值）；0 = 只比進張數。
+                    // 一對三配對（共 17 萬局）：聽牌率 +0.2～0.8、胡牌率約 +0.2 個百分點、放槍率不變，每局合計約 +3.6±1.5
+  twoFarTop: 5,     // 只替進張數前幾名算兩步（全部都算太慢；前 5 名跟全部算挑到同一張的比例 99.8%）
   waitModel: 1,     // 1 = 對已宣告者用聽張模型 waitProb（邏輯迴歸）代替 blindKindDanger 查表；0 = 查表
   defend: true,     // false = 完全不防守，只打最快聽牌的牌（看得到四家手牌時也不避開別家要胡的牌）
 };
@@ -416,6 +419,29 @@ export function waitQuality(c, need, unseen) {
     }
     c[t]--;
     q += unseen[t] * bestLive;
+  }
+  return q;
+}
+
+/**
+ * 差兩張以上的手牌往下看兩步：每一種進張摸進來後，打掉一張（向聽數不變）最多還有幾張進張；依進張張數加權加總。
+ * 只比進張數時，「進張多但進了之後很難再進」的打法會排在前面。
+ * @param {Uint8Array} c @param {number} need @param {Uint8Array} unseen
+ */
+export function twoStepAcceptance(c, need, unseen) {
+  let q = 0;
+  for (const t of effectiveTiles(c, need, unseen).kinds) {
+    c[t]++;
+    const base = shanten(c, need);
+    let best = 0;
+    for (let j = 0; j < 34; j++) {
+      if (!c[j]) continue;
+      c[j]--;
+      if (shanten(c, need) === base) best = Math.max(best, effectiveTiles(c, need, unseen).count);
+      c[j]++;
+    }
+    c[t]--;
+    q += unseen[t] * best;
   }
   return q;
 }
@@ -689,6 +715,21 @@ export class HeuristicBot {
       counts[k]++;
       const danger = maxThreat > 0 ? blindDanger(k, threats, unseen, this.blind) : 0;
       cands.push({ k, s, acceptance, live, eff, quality, danger, keep: keepValue(counts, k, me.wind, obs.match.roundWind), option: o });
+    }
+    if (this.blind.twoFar) {
+      // 差兩張以上：先比進張數，只替進張最多的幾張往下看兩步
+      // 其餘的照進張數 × 前幾名「兩步 ÷ 進張」的最小比值估算，分數尺度跟全部都算時一樣（防守的取捨不變）
+      const far = cands.filter((c) => c.s >= 2 && c.s <= current).sort((a, b) => b.acceptance - a.acceptance);
+      let ratio = Infinity;
+      for (const c of far.slice(0, this.blind.twoFarTop)) {
+        counts[c.k]--;
+        const q = twoStepAcceptance(counts, need, unseen);
+        counts[c.k]++;
+        if (c.acceptance > 0) ratio = Math.min(ratio, q / c.acceptance);
+        c.acceptance = q / this.blind.twoFar;
+      }
+      if (!Number.isFinite(ratio)) ratio = 0;
+      for (const c of far.slice(this.blind.twoFarTop)) c.acceptance = (c.acceptance * ratio) / this.blind.twoFar;
     }
     const best = Math.min(...cands.map((c) => c.s));
     // 危險度換算成幾向聽：離聽牌越遠越不值得冒險；兩家以上宣告聽牌時差一張也收手（看別家進度，不看牌牆剩幾張）
