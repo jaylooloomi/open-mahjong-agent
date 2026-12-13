@@ -13,6 +13,7 @@ import { countsOfIds, isDragonKind, isHonorKind, isTerminalKind, kindOf } from '
 /** @typedef {import('../core/contracts.js').Action} Action */
 /** @typedef {import('../core/contracts.js').Observation} Observation */
 /** @typedef {import('../core/contracts.js').DecisionRequest} DecisionRequest */
+/** @typedef {import('../core/contracts.js').SeatView} SeatView */
 
 /**
  * @typedef {Object} Agent
@@ -189,12 +190,45 @@ export function blindDanger(k, threats, unseen) {
  * 但牌牆剩不多時（後半局差一張也不太胡得到）改成跟差兩張一樣收手；聽牌照衝
  * （這套計分胡一把約抵 1.7 次放槍，太保守反而輸）。
  */
+/** 副露裡的役牌刻（三元、門風、圈風）數 @param {SeatView} seatView @param {number} roundWind */
+function valuablePongs(seatView, roundWind) {
+  let n = 0;
+  for (const m of seatView.melds) {
+    const id = m.tiles.find((x) => x !== null);
+    if (id === undefined || id === null || m.type === 'chow') continue;
+    const k = kindOf(id);
+    if (isDragonKind(k) || k === 27 + seatView.wind || k === 27 + roundWind) n++;
+  }
+  return n;
+}
+
+/**
+ * 輸贏大小的比值（相對一般情況）：放槍給已宣告聽牌者要付多少 ÷ 自己胡了值多少。單位是台，底算 2.5 台；
+ * 自己胡：平均 1.6 台＋莊家台（自己是莊）＋門清＋役牌刻，再 ×1.6（約三成是自摸三家付）；
+ * 放槍：平均 3.6 台（含聽牌）＋莊家台（他或自己是莊）＋他的役牌刻。一般情況（6.1 ÷ 8.16）= 1。
+ * @param {Observation} obs @param {number} seat @param {BlindThreat[]} threats
+ */
+function stakeRatio(obs, seat, threats) {
+  const me = obs.seats[seat];
+  const dealerTai = 1 + 2 * (obs.match.dealerStreak ?? 0);
+  const mine = (2.5 + 1.6 + (me.isDealer ? dealerTai : 0) + (me.melds.length === 0 ? 1 : 0) + valuablePongs(me, obs.match.roundWind)) * 1.6;
+  let theirs = 0;
+  for (const t of threats) {
+    if (t.threat < 1) continue;
+    const o = obs.seats[t.seat];
+    theirs = Math.max(theirs, 2.5 + 3.6 + (o.isDealer || me.isDealer ? dealerTai : 0) + valuablePongs(o, obs.match.roundWind));
+  }
+  return theirs > 0 ? (theirs / mine) / (6.1 / (5.1 * 1.6)) : 1;
+}
+
 export const BLIND = {
   foldWeight: 8,    // 差兩張以上
   nearWeight: 0.3,  // 差一張
   tenpaiWeight: 0,  // 已經聽牌
-  lateDraw: 25,     // 牌牆可摸張數少於此值時，差一張改用 lateNear
-  lateNear: 3,      // 後半局差一張的權重
+  lateDraw: 0,      // 牌牆可摸張數少於此值時，差一張改用 lateNear（0 = 不看牌牆，改看別家進度）
+  lateDeclared: 2,  // 已宣告聽牌的別家達這麼多家時，差一張改用 lateNear
+  lateNear: 3,      // 收手時差一張的權重
+  valueExp: 2,      // 依輸贏大小調整防守：權重 × (放槍要付的 ÷ 自己胡的，相對一般情況)^valueExp；0 = 不看
   accW: 0.004,      // 每張有效進張折抵多少向聽
   twoStepDiv: 1,    // 差一張時改看「聽牌品質」（waitQuality ÷ 此值）代替進張數；0 = 只看進張數
   waitHonor: 0.5,   // 挑聽張時，字牌聽張每張多算這麼多（別人收手時常打字牌）
@@ -450,9 +484,13 @@ export class HeuristicBot {
       cands.push({ k, s, acceptance, danger, keep: keepValue(counts, k, me.wind, obs.match.roundWind), option: o });
     }
     const best = Math.min(...cands.map((c) => c.s));
-    // 危險度換算成幾向聽：離聽牌越遠越不值得冒險；後半局差一張也收手
-    const near = (obs.wall?.drawable ?? Infinity) < BLIND.lateDraw ? BLIND.lateNear : BLIND.nearWeight;
-    const weight = maxThreat === 0 ? 0 : best >= 2 ? BLIND.foldWeight : best === 1 ? near : BLIND.tenpaiWeight;
+    // 危險度換算成幾向聽：離聽牌越遠越不值得冒險；兩家以上宣告聽牌時差一張也收手（看別家進度，不看牌牆剩幾張）
+    const declared = threats.filter((t) => t.threat >= 1).length;
+    const late = (obs.wall?.drawable ?? Infinity) < BLIND.lateDraw || declared >= BLIND.lateDeclared;
+    const near = late ? BLIND.lateNear : BLIND.nearWeight;
+    let weight = maxThreat === 0 ? 0 : best >= 2 ? BLIND.foldWeight : best === 1 ? near : BLIND.tenpaiWeight;
+    // 放槍要付得多（對方或自己是莊、對方有役牌刻）就收得更兇；自己這手值錢（莊家、門清、役牌）就衝
+    if (maxThreat > 0 && BLIND.valueExp) weight *= Math.pow(stakeRatio(obs, seat, threats), BLIND.valueExp);
     const cost = (/** @type {typeof cands[number]} */ c) => c.s + weight * c.danger - c.acceptance * BLIND.accW;
     cands.sort((a, b) => cost(a) - cost(b) || a.keep - b.keep);
     const pick = cands[0].option;
