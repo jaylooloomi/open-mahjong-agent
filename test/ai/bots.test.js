@@ -200,7 +200,8 @@ test('看不到別家暗手：有人宣告聽牌而自己還差很遠時，只�
   const discards = [{ tile: id(2, 1), claimed: false, readyDeclared: true }, { tile: id(4, 1), claimed: false, readyDeclared: false }];
   const pick = (declared) => kindOf(new HeuristicBot({ seed: 'blind' }).decide(blindObs({ mine, drawn, opponentDiscards: discards, declared }), req).tile);
   const p = pick(true);
-  assert.ok(p === k('5m') || p >= 27, '只打現物五萬或孤張字牌（字牌對宣告者危險度低），不打其他數牌');
+  // 四萬：他打過兩邊的三萬、五萬（聽張模型認為跟字牌一樣低危險）
+  assert.ok(p === k('5m') || p === k('4m') || p >= 27, '只打現物五萬、兩邊都被他打過的四萬或孤張字牌，不打其他數牌');
   assert.ok(pick(false) >= 27, '沒人聽牌時照樣先丟字牌');
 });
 

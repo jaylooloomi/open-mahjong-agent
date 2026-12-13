@@ -419,6 +419,7 @@ function waitInfo(s) {
  * 聽張模型（邏輯迴歸）的係數：依牌類（H 字牌、E0 一九、E1 二八、E2 三七、E3 四六、E4 五）分開，b 是常數項。
  * 用 scripts/deal-lab.js 的快照庫（lab20k 第 10000～15999 局，四家目前電腦看不到暗手重打，約 106 萬筆非現物候選牌）訓練，
  * 第 16000～19999 局驗證：AUC 0.702（原本查表 0.648），打最安全的兩成牌放槍 0.97%（原本 1.59%）。
+ * 實戰（BLIND.waitScale 0.6，labB 2 萬局同一副牌配對，對查表）：每局 +9.1±2.3、胡牌率 +0.22±0.06、放槍率 −0.15±0.09 個百分點。
  */
 const WAIT_LR = {
   H: { b: -4.965, disc: -1.407, hdrag: 0.22, hon_lateDecl: -0.151, honmeld: -0.154, hu2: 1.178, hu3: 1.552, ndb: -0.151, nm: -0.004, since: 0.391 },
@@ -495,7 +496,7 @@ function blindDanger(k, threats, unseen) {
   let safeAll = 1;
   if (BLIND.waitModel) {
     // 聽張模型給的是機率，合併後再換成危險度單位（÷0.11）；沒宣告的（默聽）仍用查表
-    for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * (t.info ? waitProb(k, t, unseen) : blindKindDanger(k, t, unseen) * 0.11);
+    for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * (t.info ? waitProb(k, t, unseen) * BLIND.waitScale : blindKindDanger(k, t, unseen) * 0.11);
     return (1 - safeAll) / 0.11;
   }
   for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * blindKindDanger(k, t, unseen);
@@ -563,7 +564,8 @@ const BLIND = {
   damaScale: 3,     // 真人比電腦常默聽：默聽機率表（電腦對手的統計）乘這個倍數
   damaMinP: 0.02,   // 沒宣告的別家默聽機率達此值才當成威脅（見 DAMA_TENPAI）
   claimEqual: 2,    // 吃碰後向聽數不變、但打完一張的進張變成原本的這麼多倍以上時也吃碰（差兩張以內）；0 = 不做
-  waitModel: 1,     // 1 = 對已宣告者用聽張模型 waitProb（邏輯迴歸）代替 blindKindDanger 查表（同一批牌：放槍率 −0.7 個百分點，胡牌率不變）；0 = 查表
+  waitScale: 0.6,   // 聽張模型的機率乘這個倍數（模型本身校準過，但配合 winEv 與收手權重，打折後胡牌與放槍都較好）
+  waitModel: 1,     // 1 = 對已宣告者用聽張模型 waitProb（邏輯迴歸）代替 blindKindDanger 查表；0 = 查表
 };
 
 /**
