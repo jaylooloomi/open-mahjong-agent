@@ -20,7 +20,7 @@ const HELP = `用法：node src/cli/sim.js [選項]
   --matches N      跑幾將（預設 10）
   --rounds N       每將幾圈 1..4（預設 1）
   --seed TEXT      種子（預設 sim）
-  --bots A,B,C,D   四家電腦等級 standard|basic|random（預設全部 standard）
+  --bots A,B,C,D   四家電腦 standard|fast|aggressive|cautious|basic|random（預設全部 standard；fast = 只求聽牌不防守）
   --log FILE       把事件寫成 NDJSON
   --audit          每一步檢查牌數守恆與輸贏總和
   --view text      注入文字畫面（輸出每局結果）；預設 none

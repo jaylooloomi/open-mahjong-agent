@@ -115,7 +115,7 @@ export class DiscardMemory {
  * @param {Observation} obs @param {number} seat @param {DiscardMemory} memory @param {Set<number>|null} [damaSeats]
  * @returns {BlindThreat[]}
  */
-export function blindThreats(obs, seat, memory, damaSeats = null) {
+export function blindThreats(obs, seat, memory, damaSeats = null, blind = BLIND) {
   memory.update(obs, seat);
   /** @type {BlindThreat[]} */
   const out = [];
@@ -136,8 +136,8 @@ export function blindThreats(obs, seat, memory, damaSeats = null) {
     if (s.seat === seat || s.ready.declared || !damaSeats?.has(s.seat) || s.discards.length < 8) continue;
     let streak = 0;
     for (let j = s.discards.length - 1; j >= 0 && s.discards[j].fromDrawn; j--) streak++;
-    const p = Math.min(1, DAMA_TENPAI[Math.min(s.melds.length, 3)][Math.min(streak, 3)] * BLIND.damaScale);
-    if (p < BLIND.damaMinP) continue;
+    const p = Math.min(1, DAMA_TENPAI[Math.min(s.melds.length, 3)][Math.min(streak, 3)] * blind.damaScale);
+    if (p < blind.damaMinP) continue;
     out.push({ seat: s.seat, threat: p, safe: new Set(), discarded: new Set(s.discards.map((d) => kindOf(d.tile))) });
   }
   return out;
@@ -285,12 +285,12 @@ export function waitProb(k, t, unseen) {
   return 1 / (1 + Math.exp(-z));
 }
 
-/** 打出 kind 的總危險度 @param {number} k @param {BlindThreat[]} threats @param {Uint8Array} unseen */
-export function blindDanger(k, threats, unseen) {
+/** 打出 kind 的總危險度 @param {number} k @param {BlindThreat[]} threats @param {Uint8Array} unseen @param {typeof BLIND} [blind] */
+export function blindDanger(k, threats, unseen, blind = BLIND) {
   let safeAll = 1;
-  if (BLIND.waitModel) {
+  if (blind.waitModel) {
     // 聽張模型給的是機率，合併後再換成危險度單位（÷0.11）；沒宣告的（默聽）仍用查表
-    for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * (t.info ? waitProb(k, t, unseen) * BLIND.waitScale : blindKindDanger(k, t, unseen) * 0.11);
+    for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * (t.info ? waitProb(k, t, unseen) * blind.waitScale : blindKindDanger(k, t, unseen) * 0.11);
     return (1 - safeAll) / 0.11;
   }
   for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * blindKindDanger(k, t, unseen);
@@ -360,7 +360,27 @@ export const BLIND = {
   claimEqual: 2,    // 吃碰後向聽數不變、但打完一張的進張變成原本的這麼多倍以上時也吃碰（差兩張以內）；0 = 不做
   waitScale: 0.6,   // 聽張模型的機率乘這個倍數（模型本身校準過，但配合 winEv 與收手權重，打折後胡牌與放槍都較好）
   waitModel: 1,     // 1 = 對已宣告者用聽張模型 waitProb（邏輯迴歸）代替 blindKindDanger 查表；0 = 查表
+  defend: true,     // false = 完全不防守，只打最快聽牌的牌（看得到四家手牌時也不避開別家要胡的牌）
 };
+
+/**
+ * 電腦的打法（個性）：每一種是對 BLIND 的覆寫，沒寫到的參數照 BLIND。
+ * 要調整某一隻電腦的個性，可以用 createBot(kind, { style: { foldWeight: 1, ... } }) 再細調任何 BLIND 參數。
+ * - standard 標準：目前的打法（最快聽牌＋依別家進度與勝率估算攻守）
+ * - fast 只求聽牌：完全不防守，永遠打最快聽牌、進張最多的牌
+ * - aggressive 進攻：差兩張以上也不太收，兩家宣告也照衝，只有三家宣告才收手
+ * - cautious 保守：有人宣告就收手，差一張也收
+ * @type {Readonly<Record<string, Readonly<Partial<typeof BLIND>>>>}
+ */
+export const BOT_STYLES = Object.freeze({
+  standard: Object.freeze({}),
+  fast: Object.freeze({ defend: false }),
+  aggressive: Object.freeze({ foldWeight: 1, lateDeclared: 3, winSurvive: 1, winSurviveDecay: 0.8 }),
+  cautious: Object.freeze({ foldWeight: 8, lateDeclared: 1, winSurvive: 0.7, winSurviveDecay: 0.4 }),
+});
+
+/** 打法的中文名稱（畫面與報表用） */
+export const BOT_STYLE_NAMES = Object.freeze({ standard: '標準', fast: '只求聽牌', aggressive: '進攻', cautious: '保守' });
 
 /**
  * 差一張（3n+1 張）的手牌的聽牌品質：每一種進張摸進來後，打掉一張最多能聽幾張；依進張張數加權加總。
@@ -487,9 +507,11 @@ export class HeuristicBot {
    * @param {number} [options.readyThreshold]   聽張剩餘張數達此值才宣告聽牌
    * @param {Partial<typeof DEFAULT_TACTICS>} [options.tactics]  打法細節（統計與實驗用）
    * @param {number[]} [options.humanSeats]  真人座位：看不到暗手時，這些人沒宣告也從摸切手切防默聽
+   * @param {string|Partial<typeof BLIND>} [options.style]  打法（個性）：BOT_STYLES 的名稱，或直接給要覆寫的 BLIND 參數
    */
-  constructor({ name = '電腦', level = 'standard', seed = 'bot', readyThreshold = 3, tactics = {}, humanSeats = [] } = {}) {
+  constructor({ name = '電腦', level = 'standard', seed = 'bot', readyThreshold = 3, tactics = {}, humanSeats = [], style = 'standard' } = {}) {
     this.name = name;
+    this.setStyle(style);
     this.level = level;
     this.rng = new Rng(seed);
     this.readyThreshold = readyThreshold;
@@ -497,6 +519,18 @@ export class HeuristicBot {
     this.damaSeats = new Set(humanSeats);
     /** 看不到別家暗手時記牌河（找現物）用 */
     this.memory = new DiscardMemory();
+  }
+
+  /**
+   * 換打法（隨時可換，下一次決策就生效）。
+   * @param {string|Partial<typeof BLIND>} style BOT_STYLES 的名稱，或要覆寫的 BLIND 參數
+   */
+  setStyle(style) {
+    const over = typeof style === 'string' ? BOT_STYLES[style] : style;
+    if (!over) throw new RangeError(`未知的電腦打法：${style}`);
+    /** 這隻電腦的參數：沒覆寫的照 BLIND（用原型鏈，BLIND 之後改了也跟著變） @type {typeof BLIND} */
+    this.blind = Object.assign(Object.create(BLIND), over);
+    this.style = typeof style === 'string' ? style : 'custom';
   }
 
   /** @param {Observation} obs @param {DecisionRequest} req @returns {Action} */
@@ -544,7 +578,7 @@ export class HeuristicBot {
     const threatened = obs.seats.some((s) => s.seat !== seat && s.ready.declared);
     // 看得到別家暗手時：確定會放槍的牌排最後（比向聽數還優先避開）
     const feeds = opponents ? new Set(opponents.flatMap((s) => s.waits)) : null;
-    if (!feeds && this.level === 'standard') return this.discardBlind(obs, seat, counts, current, need, plain, discards, unseen);
+    if ((!feeds || !this.blind.defend) && this.level === 'standard') return this.discardBlind(obs, seat, counts, current, need, plain, discards, unseen);
     /** @type {Map<number, {score:number[], option: {type:'discard', tile:number}}>} */
     const byKind = new Map();
     // 同一種牌手上也有、剛摸的也有：打剛摸的那張（摸切），不從牌架中間抽一張一樣的出來
@@ -582,7 +616,7 @@ export class HeuristicBot {
    */
   discardBlind(obs, seat, counts, current, need, plain, discards, unseen) {
     const me = obs.seats[seat];
-    const threats = blindThreats(obs, seat, this.memory, this.damaSeats);
+    const threats = this.blind.defend ? blindThreats(obs, seat, this.memory, this.damaSeats, this.blind) : [];
     const maxThreat = threats.reduce((m, t) => Math.max(m, t.threat), 0);
     /** @type {Array<{k:number, s:number, acceptance:number, live:number, eff:number, quality:number, danger:number, keep:number, option:{type:'discard', tile:number}}>} */
     const cands = [];
@@ -602,35 +636,35 @@ export class HeuristicBot {
       if (s === 0) {
         // 聽牌：比聽張張數，字牌聽張多算一點
         for (const w of waitingKinds(counts, need)) {
-          acceptance += unseen[w] * (w >= 27 ? 1 + BLIND.waitHonor : 1);
+          acceptance += unseen[w] * (w >= 27 ? 1 + this.blind.waitHonor : 1);
           live += unseen[w];
         }
       } else if (s <= current) {
-        if (s === 1 && BLIND.twoStepDiv) {
+        if (s === 1 && this.blind.twoStepDiv) {
           quality = waitQuality(counts, need, unseen);
-          acceptance = quality / BLIND.twoStepDiv;
-          if (BLIND.winEv && maxThreat >= 1) eff = effectiveTiles(counts, need, unseen).count;
+          acceptance = quality / this.blind.twoStepDiv;
+          if (this.blind.winEv && maxThreat >= 1) eff = effectiveTiles(counts, need, unseen).count;
         } else {
           acceptance = effectiveTiles(counts, need, unseen).count;
         }
       }
       counts[k]++;
-      const danger = maxThreat > 0 ? blindDanger(k, threats, unseen) : 0;
+      const danger = maxThreat > 0 ? blindDanger(k, threats, unseen, this.blind) : 0;
       cands.push({ k, s, acceptance, live, eff, quality, danger, keep: keepValue(counts, k, me.wind, obs.match.roundWind), option: o });
     }
     const best = Math.min(...cands.map((c) => c.s));
     // 危險度換算成幾向聽：離聽牌越遠越不值得冒險；兩家以上宣告聽牌時差一張也收手（看別家進度，不看牌牆剩幾張）
     const declared = threats.filter((t) => t.threat >= 1).length;
-    const late = (obs.wall?.drawable ?? Infinity) < BLIND.lateDraw || declared >= BLIND.lateDeclared;
-    const near = late ? BLIND.lateNear : BLIND.nearWeight;
-    let weight = maxThreat === 0 ? 0 : best >= 2 ? BLIND.foldWeight : best === 1 ? near : BLIND.tenpaiWeight;
+    const late = (obs.wall?.drawable ?? Infinity) < this.blind.lateDraw || declared >= this.blind.lateDeclared;
+    const near = late ? this.blind.lateNear : this.blind.nearWeight;
+    let weight = maxThreat === 0 ? 0 : best >= 2 ? this.blind.foldWeight : best === 1 ? near : this.blind.tenpaiWeight;
     const st = stakes(obs, seat, threats);
     // 放槍要付得多（對方或自己是莊、對方有役牌刻）就收得更兇；自己這手值錢（莊家、門清、役牌）就衝
-    if (maxThreat > 0 && BLIND.valueExp) weight *= Math.pow(stakeRatio(st), BLIND.valueExp);
-    const cost = (/** @type {typeof cands[number]} */ c) => c.s + weight * c.danger - c.acceptance * BLIND.accW;
+    if (maxThreat > 0 && this.blind.valueExp) weight *= Math.pow(stakeRatio(st), this.blind.valueExp);
+    const cost = (/** @type {typeof cands[number]} */ c) => c.s + weight * c.danger - c.acceptance * this.blind.accW;
     cands.sort((a, b) => cost(a) - cost(b) || a.keep - b.keep);
     let pick = cands[0].option;
-    if (BLIND.winEv && declared > 0 && best <= 1 && st.theirs > 0) pick = this.pickByWinEv(cands, unseen, obs.wall?.drawable ?? Infinity, declared, st);
+    if (this.blind.winEv && declared > 0 && best <= 1 && st.theirs > 0) pick = this.pickByWinEv(cands, unseen, obs.wall?.drawable ?? Infinity, declared, st);
     const readyOption = discards.find((o) => o.ready && o.tile === pick.tile);
     // 宣告聽牌照原本的規則（統計上不宣告、或有人聽了就不宣告都比較差）
     if (readyOption && this.shouldDeclare(obs, seat, counts, kindOf(pick.tile), need)) return readyOption;
@@ -649,11 +683,11 @@ export class HeuristicBot {
     let total = 0;
     for (let x = 0; x < 34; x++) total += unseen[x];
     const turns = Math.max(1, drawable / 4);
-    const survive = BLIND.winSurvive * Math.pow(BLIND.winSurviveDecay, Math.max(0, declared - 1));
+    const survive = this.blind.winSurvive * Math.pow(this.blind.winSurviveDecay, Math.max(0, declared - 1));
     const hit = (/** @type {number} */ n, /** @type {number} */ tries) => 1 - Math.pow(1 - n / total, tries);
     const winP = (/** @type {typeof cands[number]} */ c) => {
-      if (c.s === 0) return survive * hit(c.live, turns * BLIND.winDrawMul);
-      if (c.s === 1 && c.eff > 0) return survive * hit(c.eff, turns * BLIND.winStepMul) * 0.5 * hit(c.quality / c.eff, turns * BLIND.winDrawMul / 2);
+      if (c.s === 0) return survive * hit(c.live, turns * this.blind.winDrawMul);
+      if (c.s === 1 && c.eff > 0) return survive * hit(c.eff, turns * this.blind.winStepMul) * 0.5 * hit(c.quality / c.eff, turns * this.blind.winDrawMul / 2);
       return 0;
     };
     let pick = cands[0].option;
@@ -687,8 +721,8 @@ export class HeuristicBot {
         if (!after[k]) continue;
         after[k]--;
         const s = shanten(after, left);
-        if (s < bestS || (s === bestS && BLIND.claimEqual)) {
-          const acc = BLIND.claimEqual ? effectiveTiles(after, left, unseen).count : 0;
+        if (s < bestS || (s === bestS && this.blind.claimEqual)) {
+          const acc = this.blind.claimEqual ? effectiveTiles(after, left, unseen).count : 0;
           if (s < bestS || acc > bestAcc) bestAcc = acc;
           bestS = Math.min(bestS, s);
         }
@@ -713,7 +747,7 @@ export class HeuristicBot {
     const isPong = chosen.action.type === 'pong' || chosen.action.type === 'kong';
     const gain = current - chosen.after;
     let take = (isPong && valuable && gain >= 0) || gain >= 1;
-    if (!take && BLIND.claimEqual && gain === 0 && current <= 2) take = chosen.acc > effectiveTiles(counts, need, unseen).count * BLIND.claimEqual;
+    if (!take && this.blind.claimEqual && gain === 0 && current <= 2) take = chosen.acc > effectiveTiles(counts, need, unseen).count * this.blind.claimEqual;
     // 能槓就不只碰（同 decideClaim）：槓完跟碰完丟第四張一樣，還多補一張
     const kong = req.options.find((o) => o.type === 'kong');
     if (kong) {
@@ -825,6 +859,8 @@ export class RandomBot {
  */
 export function createBot(kind, options = {}) {
   if (kind === 'random') return new RandomBot(options);
-  if (kind === 'basic' || kind === 'standard') return new HeuristicBot({ ...options, level: kind });
+  if (kind === 'basic') return new HeuristicBot({ ...options, level: kind });
+  // standard 以及各種打法（fast / aggressive / cautious）都是 standard 等級，只是個性不同
+  if (kind in BOT_STYLES) return new HeuristicBot({ style: kind, ...options, level: 'standard' });
   throw new RangeError(`未知的電腦等級：${kind}`);
 }
