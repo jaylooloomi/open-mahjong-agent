@@ -320,6 +320,34 @@ test('看不到別家暗手：勝率估算挑牌——一家宣告照衝聽牌�
   assert.equal(bot.pickByWinEv([tenpai, fold], unseen, 40, 1, { mine: 8.16, theirs: 40 }).tile, 2, '放槍要付很多時也收');
 });
 
+test('看不到別家暗手：聽張一樣多時，挑別家看起來安全的聽張（自己打過的牌，這套規則沒有振聽）', () => {
+  const id = (kind, copy = 0) => kind * 4 + copy;
+  // 一二三、四五六萬，二三四、五六七筒，東東，二四條，摸六條；之前打過一張三條。
+  // 打六條聽三條（剩 3 張，但別家看三條是你打過的牌，常會打出來）；打二條聽五條（剩 4 張）
+  const mine = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 27, 27, 19, 21].map((kind, i) => id(kind, kind === 27 ? i - 12 : 0));
+  const drawn = id(23);
+  const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
+  const obs = blindObs({ mine, drawn, opponentDiscards: [], declared: false });
+  obs.seats[0].discards = [{ tile: id(20, 1), claimed: false, readyDeclared: false, fromDrawn: true }];
+  assert.equal(kindOf(new HeuristicBot({ seed: 'trap' }).decide(obs, req).tile), k('6s'));
+});
+
+test('看不到別家暗手：聽張只剩 3 張時默聽，4 張以上才宣告', () => {
+  const id = (kind, copy = 0) => kind * 4 + copy;
+  // 一二三、四五六萬，二三四、五六七筒，五五條，七九條，摸東：打東聽八條
+  const mine = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 22, 22, 24, 26].map((kind, i) => id(kind, i === 13 ? 1 : 0));
+  const drawn = id(27);
+  const options = [...mine, drawn].map((tile) => ({ type: 'discard', tile }));
+  options.push({ type: 'discard', tile: drawn, ready: true });
+  const req = { kind: 'turn', seat: 0, options, tile: null, fromSeat: null, forbiddenDiscards: [] };
+  const choose = (seenEight) => {
+    const obs = blindObs({ mine, drawn, opponentDiscards: seenEight ? [{ tile: id(25, 1), claimed: false, readyDeclared: false }] : [], declared: false });
+    return /** @type {any} */ (new HeuristicBot({ seed: 'dama' }).decide(obs, req));
+  };
+  assert.deepEqual(choose(false), { type: 'discard', tile: drawn, ready: true }, '八條還剩 4 張：宣告');
+  assert.deepEqual(choose(true), { type: 'discard', tile: drawn }, '八條只剩 3 張：默聽，照樣打東');
+});
+
 test('電腦打法：只求聽牌（fast）完全不防守；標準在兩家宣告、牌少時收手；打法可隨時換、可細調參數', () => {
   const id = (kind, copy = 0) => kind * 4 + copy;
   // 同「差一張時依宣告家數…」：差一張，摸八筒；兩家宣告、牌牆剩 16 張時標準打法打現物一萬
