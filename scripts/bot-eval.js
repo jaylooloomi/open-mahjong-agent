@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * 電腦打法評估（無畫面；預設看不到別家暗手，--peek 開著看四家手牌）：四家電腦跑 N 將，統計每家輸贏、胡牌率、自摸率、
+ * 電腦打法評估（無畫面；預設看不到別家暗手，--peek 開著看四家手牌，--peek-next 只看得到下家的暗手）：四家電腦跑 N 將，統計每家輸贏、胡牌率、自摸率、
  * 放槍率、流局率、平均台數、平均幾巡胡、宣告聽牌與吃碰的成效。
  *
  *   node scripts/bot-eval.js --hands 100 --seed eval
  *   node scripts/bot-eval.js --hands 100 --seed eval --peek
+ *   node scripts/bot-eval.js --hands 100 --seed eval --peek-next
  *   node scripts/bot-eval.js --hands 100 --old ./old-bots.js --mix new,old,new,old --rotate
  *
  * --hands 只統計前 N 局（預設 100；--matches 是最多跑幾將）。
@@ -135,7 +136,7 @@ function watch(bot, log) {
 }
 
 /**
- * @param {{matches:number, hands?:number, seed:string, rounds:number, makers:Array<(seat:number)=>any>, labels:string[], peek?:boolean}} o
+ * @param {{matches:number, hands?:number, seed:string, rounds:number, makers:Array<(seat:number)=>any>, labels:string[], peek?:boolean|'next'}} o
  */
 export async function runEval({ matches, hands = Infinity, seed, rounds, makers, labels, peek = false }) {
   const log = new StatsLog(labels);
@@ -149,7 +150,7 @@ export async function runEval({ matches, hands = Infinity, seed, rounds, makers,
     clock: { now: () => performance.now(), setTimeout, clearTimeout },
     config: {
       mode: 'headless', seed, humanSeat: null, viewer: -1, matchLimit: matches,
-      settlementSeconds: 0, matchEndSeconds: 0, autoPlay: false, speed: 1, rules: { rounds }, peek, botsPeek: peek,
+      settlementSeconds: 0, matchEndSeconds: 0, autoPlay: false, speed: 1, rules: { rounds }, peek: peek === true, botsPeek: peek,
     },
     human: null,
     humanAgent: null,
@@ -218,6 +219,7 @@ async function main() {
       rotate: { type: 'boolean', default: false },
       'by-seat': { type: 'boolean', default: false },
       peek: { type: 'boolean', default: false },
+      'peek-next': { type: 'boolean', default: false },
     },
   });
   const versions = { new: HeuristicBot, old: HeuristicBot };
@@ -229,7 +231,7 @@ async function main() {
     const versionsOf = [0, 1, 2, 3].map((s) => mix[(s + shift) % 4]);
     const labels = values['by-seat'] ? versionsOf.map((v, s) => `${v}@${s}`) : versionsOf;
     const makers = versionsOf.map((label) => (/** @type {number} */ seat) => new versions[/** @type {'new'|'old'} */ (label)]({ name: `${label}${seat}`, seed: `bot-${seat}` }));
-    logs.push(await runEval({ matches: Number(values.matches), hands: Number(values.hands), seed: String(values.seed), rounds: Number(values.rounds), makers, labels, peek: values.peek }));
+    logs.push(await runEval({ matches: Number(values.matches), hands: Number(values.hands), seed: String(values.seed), rounds: Number(values.rounds), makers, labels, peek: values['peek-next'] ? 'next' : values.peek }));
   }
   process.stdout.write(`${report(aggregate(logs))}\n`);
 }

@@ -67,7 +67,7 @@ export function opponentWaits(obs, seat) {
  *   - 數牌看能湊成兩面、嵌張、邊張的另外兩張還剩幾張（壁）；他打過相隔三的牌（筋）時兩面的機會減半。
  *   - 字牌看還剩幾張：全見就安全，只剩一張只可能單吊。
  *   - 他自己打過的牌比較不可能是他聽的牌。
- * @typedef {{seat:number, threat:number, safe:Set<number>, discarded:Set<number>, info?:WaitInfo}} BlindThreat
+ * @typedef {{seat:number, threat:number, safe:Set<number>, discarded:Set<number>, info?:WaitInfo, trueWaits?:Set<number>}} BlindThreat
  */
 
 /**
@@ -288,6 +288,16 @@ export function waitProb(k, t, unseen) {
 /** 打出 kind 的總危險度 @param {number} k @param {BlindThreat[]} threats @param {Uint8Array} unseen @param {typeof BLIND} [blind] */
 export function blindDanger(k, threats, unseen, blind = BLIND) {
   let safeAll = 1;
+  // 看得到這家暗手（只看得到部分別家時）：直接用他真正聽的牌
+  if (threats.some((t) => t.trueWaits)) {
+    for (const t of threats) {
+      if (t.threat <= 0) continue;
+      const p = t.trueWaits ? (t.trueWaits.has(k) ? 1 : 0)
+        : blind.waitModel && t.info ? waitProb(k, t, unseen) * blind.waitScale : blindKindDanger(k, t, unseen) * 0.11;
+      safeAll *= 1 - t.threat * p;
+    }
+    return (1 - safeAll) / 0.11;
+  }
   if (blind.waitModel) {
     // 聽張模型給的是機率，合併後再換成危險度單位（÷0.11）；沒宣告的（默聽）仍用查表
     for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * (t.info ? waitProb(k, t, unseen) * blind.waitScale : blindKindDanger(k, t, unseen) * 0.11);
@@ -452,6 +462,26 @@ export function opponentStates(obs, seat) {
   return states;
 }
 
+/** 三家別家的暗手都看得到（看四家手牌） @param {Observation} obs @param {number} seat */
+function allOpen(obs, seat) {
+  return obs.seats.every((s) => s.seat === seat || Array.isArray(s.hand));
+}
+
+/**
+ * 只看得到部分別家暗手時：看得到的那幾家改用真實狀況當威脅——已宣告的用他真正聽的牌，
+ * 沒宣告但其實已經聽牌的也當成威脅（真實聽張），沒聽牌的不防。看不到的別家照 blindThreats 推測。
+ * @param {BlindThreat[]} threats @param {NonNullable<ReturnType<typeof opponentStates>>} open
+ */
+function addOpenThreats(threats, open) {
+  for (const o of open) {
+    const i = threats.findIndex((t) => t.seat === o.seat);
+    const t = i >= 0 ? threats[i] : null;
+    if (t && t.threat >= 1) { t.trueWaits = new Set(o.waits); continue; }
+    if (i >= 0) threats.splice(i, 1);
+    if (o.shanten === 0) threats.push({ seat: o.seat, threat: 1, safe: new Set(), discarded: new Set(), trueWaits: new Set(o.waits) });
+  }
+}
+
 /**
  * 打出 k 之後，有幾家能碰（任何人）或吃（只有下家）這張而變成聽牌。
  * @param {NonNullable<ReturnType<typeof opponentStates>>} opponents @param {number} seat @param {number} k
@@ -573,14 +603,15 @@ export class HeuristicBot {
     if (plain.length === 1) {
       const only = plain[0];
       const ready = discards.find((o) => o.ready && o.tile === only.tile);
-      return ready && this.shouldDeclare(obs, seat, counts, kindOf(only.tile), need, opponents) ? ready : only;
+      return ready && this.shouldDeclare(obs, seat, counts, kindOf(only.tile), need, allOpen(obs, seat) ? opponents : null) ? ready : only;
     }
 
     const unseen = unseenCounts(obs, seat);
     const threatened = obs.seats.some((s) => s.seat !== seat && s.ready.declared);
     // 看得到別家暗手時：確定會放槍的牌排最後（比向聽數還優先避開）
     const feeds = opponents ? new Set(opponents.flatMap((s) => s.waits)) : null;
-    if ((!feeds || !this.blind.defend) && this.level === 'standard') return this.discardBlind(obs, seat, counts, current, need, plain, discards, unseen);
+    // 只看得到部分別家（例如只看下家）時也走看不到的打法：看得到的那家用真實聽張，其餘照推測防守
+    if ((!feeds || !this.blind.defend || !allOpen(obs, seat)) && this.level === 'standard') return this.discardBlind(obs, seat, counts, current, need, plain, discards, unseen);
     /** @type {Map<number, {score:number[], option: {type:'discard', tile:number}}>} */
     const byKind = new Map();
     // 同一種牌手上也有、剛摸的也有：打剛摸的那張（摸切），不從牌架中間抽一張一樣的出來
@@ -619,6 +650,8 @@ export class HeuristicBot {
   discardBlind(obs, seat, counts, current, need, plain, discards, unseen) {
     const me = obs.seats[seat];
     const threats = this.blind.defend ? blindThreats(obs, seat, this.memory, this.damaSeats, this.blind) : [];
+    const open = this.blind.defend ? opponentStates(obs, seat) : null;
+    if (open) addOpenThreats(threats, open);
     const maxThreat = threats.reduce((m, t) => Math.max(m, t.threat), 0);
     /** @type {Array<{k:number, s:number, acceptance:number, live:number, eff:number, quality:number, danger:number, keep:number, option:{type:'discard', tile:number}}>} */
     const cands = [];
@@ -793,7 +826,7 @@ export class HeuristicBot {
 
   /** @private @param {Observation} obs @param {DecisionRequest} req @returns {Action} */
   decideClaim(obs, req) {
-    if (this.level === 'standard' && !obs.seats.some((s) => s.seat !== req.seat && Array.isArray(s.hand))) return this.claimBlind(obs, req);
+    if (this.level === 'standard' && !allOpen(obs, req.seat)) return this.claimBlind(obs, req);
     const seat = req.seat;
     const me = obs.seats[seat];
     const need = 5 - me.melds.length;
