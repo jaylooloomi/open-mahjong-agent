@@ -8,6 +8,7 @@ import { LiveSound, ReplaySound } from '../audio/director.js';
 import { AudioEngine, DEFAULT_SOUND_SETTINGS } from '../audio/engine.js';
 import { ScriptGuide, scriptMatchOptions, scriptSteps } from '../core/script.js';
 import { SCRIPTS, scriptById } from '../core/scripts/index.js';
+import { BOT_STYLES, BOT_STYLE_NAMES } from '../ai/bots.js';
 import { buildWall } from '../core/wall.js';
 import { Container } from '../di/container.js';
 import { registerCore, registerHeadless, registerRendered } from '../di/profiles.js';
@@ -32,6 +33,7 @@ const STORAGE_KEY = 'omg-sandbox:settings';
  * @property {boolean} oneClick
  * @property {boolean} oneToOne
  * @property {boolean} peek       畫面上看四家手牌
+ * @property {string} botStyle   另外三家電腦的打法（BOT_STYLES 的名稱）
  * @property {boolean} videoFx    打牌特效照影片（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）
  * @property {string} seed
  * @property {number} rounds
@@ -47,7 +49,7 @@ const SETTINGS_VERSION = 2;
 function loadSettings() {
   /** @type {Settings} */
   const defaults = {
-    mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: true, oneToOne: false, peek: false, videoFx: true,
+    mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: true, oneToOne: false, peek: false, botStyle: 'standard', videoFx: true,
     seed: randomSeed(), rounds: 4, overlayOpacity: 40, sound: { ...DEFAULT_SOUND_SETTINGS }, version: SETTINGS_VERSION,
   };
   try {
@@ -56,6 +58,7 @@ function loadSettings() {
     if ((saved.version ?? 1) < SETTINGS_VERSION) delete saved.oneClick;
     // 模式與代打不沿用：重新整理後一律從有畫面、自己操作開始
     // 種子不沿用：每次打開都換一副新牌（要重打同一將，在種子欄輸入那個種子再按「新的一將」）
+    if (!((saved.botStyle ?? 'standard') in BOT_STYLES)) delete saved.botStyle;
     return { ...defaults, ...saved, sound: { ...defaults.sound, ...saved.sound }, mode: defaults.mode, autoPlay: defaults.autoPlay, seed: defaults.seed, version: SETTINGS_VERSION };
   } catch {
     return defaults;
@@ -125,6 +128,8 @@ registerCore(container, {
   autoPlay: settings.autoPlay,
   oneClickDiscard: settings.oneClick,
   rules: { rounds: settings.rounds },
+  // 你的座位那一格是代打（照標準打法），另外三家照選的打法
+  bots: [0, 1, 2, 3].map((seat) => (seat === 0 ? 'standard' : settings.botStyle)),
 });
 registerHeadless(container);
 registerRendered(container, {
@@ -170,6 +175,7 @@ const oneClickBox = /** @type {HTMLInputElement} */ ($('one-click'));
 const oneToOneBox = /** @type {HTMLInputElement} */ ($('one-to-one'));
 const videoFxBox = /** @type {HTMLInputElement} */ ($('video-fx'));
 const peekBox = /** @type {HTMLInputElement} */ ($('peek'));
+const botStyleSelect = /** @type {HTMLSelectElement} */ ($('bot-style'));
 const seedInput = /** @type {HTMLInputElement} */ ($('seed'));
 const roundsSelect = /** @type {HTMLSelectElement} */ ($('rounds'));
 const overlayFile = /** @type {HTMLInputElement} */ ($('overlay-file'));
@@ -189,6 +195,8 @@ oneClickBox.checked = settings.oneClick;
 oneToOneBox.checked = settings.oneToOne;
 videoFxBox.checked = settings.videoFx;
 peekBox.checked = settings.peek;
+for (const [value, label] of Object.entries(BOT_STYLE_NAMES)) botStyleSelect.add(new Option(label, value));
+botStyleSelect.value = settings.botStyle;
 seedInput.value = settings.seed;
 roundsSelect.value = String(settings.rounds);
 overlayOpacity.value = String(settings.overlayOpacity);
@@ -255,6 +263,16 @@ oneClickBox.addEventListener('change', () => {
 videoFxBox.addEventListener('change', () => {
   settings.videoFx = videoFxBox.checked;
   session.setVideoFx(settings.videoFx);
+  saveSettings(settings);
+});
+botStyleSelect.addEventListener('change', () => {
+  settings.botStyle = botStyleSelect.value;
+  // 另外三家電腦馬上換打法（下一次出牌就生效）；你的代打不變
+  /** @type {Array<{setStyle?: (style: string) => void}>} */
+  const agents = container.resolve(TOKENS.agents);
+  agents.forEach((agent, seat) => {
+    if (seat !== 0) agent.setStyle?.(settings.botStyle);
+  });
   saveSettings(settings);
 });
 peekBox.addEventListener('change', () => {
