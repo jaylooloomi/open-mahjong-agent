@@ -3,7 +3,7 @@
  * 電腦玩家。只讀 Observation，回傳合法動作。平常看不到別人的暗手；開著「看四家手牌」時
  * Observation 裡別家的暗手是翻開的，電腦就把它算進看得到的牌，避開會讓別家胡的牌、
  * 避開讓別家吃碰後就聽牌的牌、不加槓給人搶，並且只在別家都還沒聽牌時才宣告聽牌（宣告後手牌鎖住容易被迫放槍）。
- * 看不到時（standard）從牌河推測危險牌（discardBlind、claimBlind、blindThreats），參數在 BLIND。
+ * 看不到時（standard）從牌河推測危險牌（discardBlind、claimBlind、blindThreats；對已宣告者用聽張模型 waitProb），參數在 BLIND。
  * 同一個 Agent 介面也給 runtime 的人類玩家與外部程式使用。
  */
 import { effectiveTiles, shanten, waitingKinds } from '../core/analysis.js';
@@ -67,7 +67,7 @@ export function opponentWaits(obs, seat) {
  *   - 數牌看能湊成兩面、嵌張、邊張的另外兩張還剩幾張（壁）；他打過相隔三的牌（筋）時兩面的機會減半。
  *   - 字牌看還剩幾張：全見就安全，只剩一張只可能單吊。
  *   - 他自己打過的牌比較不可能是他聽的牌。
- * @typedef {{seat:number, threat:number, safe:Set<number>, discarded:Set<number>}} BlindThreat
+ * @typedef {{seat:number, threat:number, safe:Set<number>, discarded:Set<number>, info?:WaitInfo}} BlindThreat
  */
 
 /**
@@ -129,7 +129,7 @@ export function blindThreats(obs, seat, memory, damaSeats = null, blind = BLIND)
         for (let i = Math.max(0, snap[x.seat]); i < x.discards.length; i++) safe.add(kindOf(x.discards[i].tile));
       }
     }
-    out.push({ seat: s.seat, threat: 1, safe, discarded });
+    out.push({ seat: s.seat, threat: 1, safe, discarded, info: waitInfo(s) });
   }
   // 沒宣告的別家（真人）：副露多、又連續摸切時可能已經默聽（看得到四家手牌的資料：三副露且連續摸切三張以上約 10% 已聽牌、94% 一進聽以內）
   for (const s of obs.seats) {
@@ -177,9 +177,122 @@ export function blindKindDanger(k, t, unseen) {
   return p / 0.11;
 }
 
-/** 打出 kind 的總危險度 @param {number} k @param {BlindThreat[]} threats @param {Uint8Array} unseen */
-export function blindDanger(k, threats, unseen) {
+/**
+ * @typedef {{nd:number, di:number, declK:number, declH:number, early:Set<number>, lastH:number[], suit:number[], ns:number,
+ *   msuit:number[], nm:number, mhon:number, meldKinds:number[]}} WaitInfo
+ */
+
+/** 已宣告者牌河與副露的摘要，給 waitProb 用 @param {SeatView} s @returns {WaitInfo} */
+
+export function waitInfo(s) {
+  const d = s.discards;
+  const nd = d.length;
+  let di = d.findIndex((x) => x.readyDeclared);
+  if (di < 0) di = nd - 1;
+  const kinds = d.map((x) => kindOf(x.tile));
+  const early = new Set(kinds.slice(0, Math.max(3, di >> 1)));
+  const lastH = [];
+  for (let j = 0; j < di; j++) if (!d[j].fromDrawn) lastH.push(kinds[j]);
+  const suit = [0, 0, 0];
+  for (const k of kinds) if (k < 27) suit[(k / 9) | 0]++;
+  const msuit = [0, 0, 0];
+  let mhon = 0;
+  /** @type {number[]} */
+  const meldKinds = [];
+  for (const m of s.melds) {
+    const ids = m.tiles.filter((x) => x !== null).map((x) => kindOf(/** @type {number} */ (x)));
+    if (!ids.length) continue;
+    if (ids[0] < 27) msuit[(ids[0] / 9) | 0]++; else mhon++;
+    meldKinds.push(...ids);
+  }
+  return { nd, di, declK: kinds[di] ?? -1, declH: d[di] && !d[di].fromDrawn ? 1 : 0, early, lastH: lastH.slice(-3), suit,
+    ns: Math.max(1, suit[0] + suit[1] + suit[2]), msuit, nm: s.melds.length, mhon, meldKinds };
+}
+
+/**
+ * 聽張模型（邏輯迴歸）的係數：依牌類（H 字牌、E0 一九、E1 二八、E2 三七、E3 四六、E4 五）分開，b 是常數項。
+ * 用 scripts/deal-lab.js 的快照庫（lab20k 第 10000～15999 局，四家目前電腦看不到暗手重打，約 106 萬筆非現物候選牌）訓練，
+ * 第 16000～19999 局驗證：AUC 0.702（原本查表 0.648），打最安全的兩成牌放槍 0.97%（原本 1.59%）。
+ * 實戰（BLIND.waitScale 0.6，labB 2 萬局同一副牌配對，對查表）：每局 +9.1±2.3、胡牌率 +0.22±0.06、放槍率 −0.15±0.09 個百分點。
+ */
+const WAIT_LR = {
+  H: { b: -4.965, disc: -1.407, hdrag: 0.22, hon_lateDecl: -0.151, honmeld: -0.154, hu2: 1.178, hu3: 1.552, ndb: -0.151, nm: -0.004, since: 0.391 },
+  E0: { b: -3.918, decl1: 0.458, decl2: 0.125, decl3: -0.389, declH_near: 0.588, disc: -2.984, early_nb: -0.563, kabe: -0.569, lastH_near: -0.349, late_nb: -0.34, meldnb: -0.557, nb1low: -0.262, nbsum: 0.783, ndb: 1.311, nm: -0.13, offsuit: 0.127, onesuit: 0.017, othermeld: 0.17, since: 1.33, suitfrac: 0.262, suitfrac2: -0.521, suitmeld: 0.012, suji0: -1.511, u0: -0.577, u1: -0.475, u2: -0.347 },
+  E1: { b: -3.755, decl1: -0.022, decl2: 0.064, decl3: -0.435, declH_near: 0.063, disc: -3.551, early_nb: -0.608, kabe: -0.12, kabe2: -0.09, lastH_near: -0.468, late_nb: -0.033, meldnb: -0.755, nb1low: 0.008, nbsum: 0.624, ndb: 1.286, nm: 0.042, offsuit: -0.076, onesuit: -0.162, othermeld: 0.067, since: 1.321, suitfrac: 0.163, suitfrac2: -0.232, suitmeld: 0.055, suji1: -0.92, u0: -0.607, u1: -0.475, u2: -0.18 },
+  E2: { b: -3.102, decl1: -0.226, decl2: 0.045, decl3: 0.083, declH_near: -0.181, disc: -3.982, early_nb: -0.244, kabe: -0.279, kabe2: -0.392, lastH_near: -0.325, late_nb: 0.032, meldnb: -0.774, nb1low: -0.194, nbsum: 0.374, ndb: 1.114, nm: -0.005, offsuit: -0.073, onesuit: 0.082, othermeld: 0.154, since: 1.322, suitfrac: -0.075, suitfrac2: -0.744, suitmeld: -0.003, suji2: -0.479, u0: -0.435, u1: -0.137, u2: -0.052 },
+  E3: { b: -3.139, decl1: 0.007, decl2: 0.034, decl3: 0.414, declH_near: 0.049, disc: -3.411, early_nb: -0.237, kabe: -0.289, kabe2: -0.103, lastH_near: -0.412, late_nb: -0.097, meldnb: -0.333, nb1low: -0.199, nbsum: 0.269, ndb: 1.079, nm: 0.056, offsuit: -0.004, onesuit: -0.256, othermeld: 0.112, since: 0.987, suitfrac: 0.421, suitfrac2: -0.919, suitmeld: -0.104, sujiBoth: -1.171, sujiOne: -0.48, u0: -0.212, u1: -0.176, u2: -0.084 },
+  E4: { b: -3.46, decl1: 0.111, decl2: -0.031, decl3: 0.229, declH_near: -0.052, disc: -3.387, early_nb: -0.322, kabe: -0.205, kabe2: 0.005, lastH_near: -0.311, late_nb: 0.092, meldnb: -0.23, nb1low: -0.077, nbsum: 0.447, ndb: 1.222, nm: 0.032, offsuit: 0.104, onesuit: -0.126, othermeld: 0.06, since: 0.949, suitfrac: -0.055, suitfrac2: -0.455, suitmeld: -0.073, sujiBoth: -0.98, sujiOne: -0.376, u0: -0.505, u1: -0.206, u2: -0.093 },
+};
+
+/**
+ * 打出 kind 給一個已宣告聽牌者胡的機率（聽張模型）：除了筋、壁、剩幾張，還看他打過的花色多寡（少打的花色危險）、
+ * 宣告那張與宣告前手切的牌附近（宣告牌旁邊危險、宣告前手切牌附近較安全）、早巡打過的鄰張、副露的牌、
+ * 宣告多久了（宣告後越久還沒人打出的牌越危險）。現物 0。
+ * @param {number} k @param {BlindThreat} t @param {Uint8Array} unseen
+ */
+export function waitProb(k, t, unseen) {
+  if (t.safe.has(k)) return 0;
+  const i = /** @type {WaitInfo} */ (t.info);
+  const disc = t.discarded.has(k) ? 1 : 0;
+  const since = Math.min(i.nd - i.di - 1, 10) / 10;
+  const ndb = i.di / 10;
+  let z;
+  if (k >= 27) {
+    const w = WAIT_LR.H;
+    const u = unseen[k];
+    z = w.b + w.disc * disc + w.hu3 * (u >= 3 ? 1 : 0) + w.hu2 * (u === 2 ? 1 : 0) + w.hdrag * (k >= 31 ? 1 : 0)
+      + w.honmeld * i.mhon + (w.hon_lateDecl + w.ndb) * ndb + w.nm * i.nm + w.since * since;
+  } else {
+    const r = k % 9;
+    const s = (k / 9) | 0;
+    const e = Math.min(r, 8 - r);
+    const w = /** @type {Record<string, number>} */ (/** @type {any} */ (WAIT_LR)[`E${e}`]);
+    const nb = (/** @type {number} */ d) => (r + d >= 0 && r + d <= 8 ? unseen[k + d] : -1);
+    const m1 = nb(-1), p1 = nb(1), m2 = nb(-2), p2 = nb(2);
+    const sl = r >= 3 && t.discarded.has(k - 3);
+    const sh = r <= 5 && t.discarded.has(k + 3);
+    const u = unseen[k];
+    const near = (/** @type {number} */ d) => (i.declK < 27 && ((i.declK / 9) | 0) === s && Math.abs(i.declK - k) === d ? 1 : 0);
+    const msum = i.msuit[0] + i.msuit[1] + i.msuit[2];
+    const frac = i.suit[s] / i.ns;
+    let earlyNb = 0, lateNb = 0;
+    for (const d of [-2, -1, 1, 2]) {
+      if (r + d < 0 || r + d > 8) continue;
+      if (i.early.has(k + d)) earlyNb++;
+      else if (t.discarded.has(k + d)) lateNb++;
+    }
+    /** @type {Record<string, number>} */
+    const f = {
+      disc,
+      u0: u === 0 ? 1 : 0, u1: u === 1 ? 1 : 0, u2: u === 2 ? 1 : 0,
+      kabe: m1 === 0 || p1 === 0 ? 1 : 0, kabe2: m1 === 0 && p1 === 0 ? 1 : 0,
+      nbsum: [m1, p1, m2, p2].reduce((a, x) => a + Math.max(0, x), 0) / 8,
+      nb1low: (m1 >= 0 && m1 <= 1 ? 1 : 0) + (p1 >= 0 && p1 <= 1 ? 1 : 0),
+      suitfrac: frac, suitfrac2: frac * frac, suitmeld: i.msuit[s], othermeld: msum - i.msuit[s],
+      onesuit: i.nm >= 2 && i.msuit[s] === i.nm - i.mhon && i.msuit[s] >= 2 ? 1 : 0,
+      offsuit: i.nm >= 2 && i.msuit[s] === 0 && msum >= 2 ? 1 : 0,
+      decl1: near(1), decl2: near(2), decl3: near(3), declH_near: (near(1) + near(2)) * i.declH,
+      lastH_near: i.lastH.some((x) => x < 27 && ((x / 9) | 0) === s && Math.abs(x - k) <= 2) ? 1 : 0,
+      early_nb: earlyNb, late_nb: lateNb,
+      meldnb: i.meldKinds.some((x) => x < 27 && ((x / 9) | 0) === s && Math.abs(x - k) <= 2) ? 1 : 0,
+      nm: i.nm, since, ndb,
+    };
+    if (e <= 2) f[`suji${e}`] = sl || sh ? 1 : 0;
+    else { f.sujiOne = sl !== sh ? 1 : 0; f.sujiBoth = sl && sh ? 1 : 0; }
+    z = w.b;
+    for (const key in f) if (f[key] && w[key] !== undefined) z += w[key] * f[key];
+  }
+  return 1 / (1 + Math.exp(-z));
+}
+
+/** 打出 kind 的總危險度 @param {number} k @param {BlindThreat[]} threats @param {Uint8Array} unseen @param {typeof BLIND} [blind] */
+export function blindDanger(k, threats, unseen, blind = BLIND) {
   let safeAll = 1;
+  if (blind.waitModel) {
+    // 聽張模型給的是機率，合併後再換成危險度單位（÷0.11）；沒宣告的（默聽）仍用查表
+    for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * (t.info ? waitProb(k, t, unseen) * blind.waitScale : blindKindDanger(k, t, unseen) * 0.11);
+    return (1 - safeAll) / 0.11;
+  }
   for (const t of threats) if (t.threat > 0) safeAll *= 1 - t.threat * blindKindDanger(k, t, unseen);
   return 1 - safeAll;
 }
@@ -245,6 +358,8 @@ export const BLIND = {
   damaScale: 3,     // 真人比電腦常默聽：默聽機率表（電腦對手的統計）乘這個倍數
   damaMinP: 0.02,   // 沒宣告的別家默聽機率達此值才當成威脅（見 DAMA_TENPAI）
   claimEqual: 2,    // 吃碰後向聽數不變、但打完一張的進張變成原本的這麼多倍以上時也吃碰（差兩張以內）；0 = 不做
+  waitScale: 0.6,   // 聽張模型的機率乘這個倍數（模型本身校準過，但配合 winEv 與收手權重，打折後胡牌與放槍都較好）
+  waitModel: 1,     // 1 = 對已宣告者用聽張模型 waitProb（邏輯迴歸）代替 blindKindDanger 查表；0 = 查表
   defend: true,     // false = 完全不防守，只打最快聽牌的牌（看得到四家手牌時也不避開別家要胡的牌）
 };
 
@@ -534,7 +649,7 @@ export class HeuristicBot {
         }
       }
       counts[k]++;
-      const danger = maxThreat > 0 ? blindDanger(k, threats, unseen) : 0;
+      const danger = maxThreat > 0 ? blindDanger(k, threats, unseen, this.blind) : 0;
       cands.push({ k, s, acceptance, live, eff, quality, danger, keep: keepValue(counts, k, me.wind, obs.match.roundWind), option: o });
     }
     const best = Math.min(...cands.map((c) => c.s));
