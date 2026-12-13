@@ -242,7 +242,8 @@ test('聽牌模型 waitProb：現物 0、他打過的、筋、字牌見張、他
     assert.ok(p >= 0 && p < 0.5, `機率合理 ${kind} ${p}`);
   }
 });
-test('看不到別家暗手：差一張時一家宣告照衝，兩家宣告就拆牌打現物', () => {
+
+test('看不到別家暗手：差一張時依宣告家數與剩餘牌數估算勝率決定衝或收', () => {
   const id = (kind, copy = 0) => kind * 4 + copy;
   // 你：一二三、四五六萬，二三四、五六七筒，三四、七八條（差一張），摸八筒（中張，危險）
   const mine = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 20, 21, 24, 25].map((k) => id(k));
@@ -250,16 +251,18 @@ test('看不到別家暗手：差一張時一家宣告照衝，兩家宣告就�
   const req = { kind: 'turn', seat: 0, options: [...mine, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
   // 下家打九筒宣告聽牌，之後摸切一萬；對家（第二家）打一條宣告聽牌，之後也打一萬
   const discards = [{ tile: id(17, 1), claimed: false, readyDeclared: true }, { tile: id(0, 1), claimed: false, readyDeclared: false }];
-  const pick = (two) => {
+  const pick = (two, drawable = 60) => {
     const obs = blindObs({ mine, drawn, opponentDiscards: discards });
+    obs.wall.drawable = drawable;
     if (two) {
       obs.seats[2].ready.declared = true;
       obs.seats[2].discards = [{ tile: id(18, 1), claimed: false, readyDeclared: true }, { tile: id(0, 2), claimed: false, readyDeclared: false }];
     }
     return kindOf(new HeuristicBot({ seed: 'late' }).decide(obs, req).tile);
   };
-  assert.notEqual(pick(false), k('1m'), '一家宣告：保持差一張，不拆順子');
-  assert.equal(pick(true), k('1m'), '兩家宣告：一萬是兩家的現物，拆順子也打它');
+  assert.notEqual(pick(false, 16), k('1m'), '一家宣告、牌牆剩 16 張：還來得及胡，保持差一張');
+  assert.equal(pick(true, 16), k('1m'), '兩家宣告、牌牆剩 16 張：來得及胡的機會減半，一萬是兩家的現物，拆順子也打它');
+  assert.notEqual(pick(true, 60), k('1m'), '兩家宣告但牌牆還很多：差一張照衝');
 });
 
 test('看不到別家暗手：聽牌時挑聽張多的打法', () => {
@@ -302,4 +305,15 @@ test('看不到別家暗手：真人座位沒宣告但三副露又連續摸切�
   assert.ok(threat[0].threat > 0.25 && threat[0].threat < 0.4, `默聽機率 ${threat[0].threat}`);
   assert.equal(blindThreats(obs(false), 0, new DiscardMemory(), human).length, 1, '手切的三副露也有一點威脅（5.8%）');
   assert.ok(blindThreats(obs(false), 0, new DiscardMemory(), human)[0].threat < threat[0].threat, '連續摸切比手切更可能已聽牌');
+});
+
+test('看不到別家暗手：勝率估算挑牌——一家宣告照衝聽牌，三家宣告來不及胡就打安全牌', () => {
+  const bot = new HeuristicBot({ seed: 'winev' });
+  const unseen = new Uint8Array(34).fill(3);
+  const tenpai = { s: 0, live: 2, eff: 0, quality: 0, danger: 1, option: { type: 'discard', tile: 1 } };
+  const fold = { s: 2, live: 0, eff: 0, quality: 0, danger: 0, option: { type: 'discard', tile: 2 } };
+  const st = { mine: 8.16, theirs: 6.1 };
+  assert.equal(bot.pickByWinEv([fold, tenpai], unseen, 40, 1, st).tile, 1, '一家宣告：聽牌還有機會胡，衝');
+  assert.equal(bot.pickByWinEv([tenpai, fold], unseen, 40, 3, st).tile, 2, '三家宣告：來得及胡的機會小，打安全牌');
+  assert.equal(bot.pickByWinEv([tenpai, fold], unseen, 40, 1, { mine: 8.16, theirs: 40 }).tile, 2, '放槍要付很多時也收');
 });
