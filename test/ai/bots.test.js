@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot, RandomBot, blindKindDanger, blindThreats, DiscardMemory, createBot, unseenCounts, waitQuality } from '../../src/ai/bots.js';
+import { HeuristicBot, RandomBot, blindKindDanger, blindThreats, DiscardMemory, createBot, unseenCounts, waitInfo, waitProb, waitQuality } from '../../src/ai/bots.js';
 import { HandEngine } from '../../src/core/engine.js';
 import { createRules } from '../../src/core/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
@@ -223,6 +223,25 @@ test('看不到別家暗手：危險度推測（現物、他打過的牌、字�
   assert.ok(blindKindDanger(k('S'), threat(), unseen) < blindKindDanger(k('1m'), threat(), unseen) / 2, '剩兩張的字牌比一九安全很多');
 });
 
+test('聽牌模型 waitProb：現物 0、他打過的、筋、字牌見張、他打很多的花色、宣告越久越危險', () => {
+  const unseen = new Uint8Array(34).fill(4);
+  // 宣告者：打了八張，第六張手切九萬宣告聽牌，之後摸切兩張；萬子打得多、筒條沒打
+  const river = ['E', '1m', '9m', '2m', 'N', '9m', '8m', '1m'].map((l, i) => ({ tile: k(l) * 4 + (i % 4), claimed: false, readyDeclared: i === 5, fromDrawn: i > 5 }));
+  const seat = (discards) => ({ seat: 1, wind: 1, isDealer: false, melds: [], discards, ready: { declared: true }, flowers: [] });
+  const t = (discards = river, safe = []) => ({ seat: 1, threat: 1, safe: new Set(safe), discarded: new Set(discards.map((d) => kindOf(d.tile))), info: waitInfo(seat(discards)) });
+  assert.equal(waitProb(k('5p'), t(river, [k('5p')]), unseen), 0, '現物');
+  assert.ok(waitProb(k('2m'), t(), unseen) < waitProb(k('2p'), t(), unseen) / 5, '他打過的牌幾乎不會是他聽的');
+  assert.ok(waitProb(k('5m'), t(), unseen) < waitProb(k('5p'), t(), unseen), '筋（他打過二萬、八萬）又是他打很多的花色，比較安全');
+  const wall = Uint8Array.from(unseen);
+  wall[k('W')] = 1;
+  assert.ok(waitProb(k('W'), t(), wall) < waitProb(k('S'), t(), unseen) / 3, '只剩一張的字牌只可能單吊');
+  const longer = [...river, ...['7m', '3m', 'S', 'C'].map((l) => ({ tile: k(l) * 4, claimed: false, readyDeclared: false, fromDrawn: true }))];
+  assert.ok(waitProb(k('5p'), t(longer), unseen) > waitProb(k('5p'), t(), unseen), '宣告越久，還沒人打出的牌越危險');
+  for (let kind = 0; kind < 34; kind++) {
+    const p = waitProb(kind, t(), unseen);
+    assert.ok(p >= 0 && p < 0.5, `機率合理 ${kind} ${p}`);
+  }
+});
 test('看不到別家暗手：差一張時一家宣告照衝，兩家宣告就拆牌打現物', () => {
   const id = (kind, copy = 0) => kind * 4 + copy;
   // 你：一二三、四五六萬，二三四、五六七筒，三四、七八條（差一張），摸八筒（中張，危險）
