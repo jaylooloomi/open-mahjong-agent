@@ -227,7 +227,7 @@ function stakeRatio(st) {
 }
 
 export const BLIND = {
-  foldWeight: 8,    // 差兩張以上
+  foldWeight: 2,    // 差兩張以上（8 收得太兇：別家自摸照樣要付，躲掉放槍常只是改付自摸；一對三配對 2 萬局 2 → 每局約 +4）
   nearWeight: 0.3,  // 差一張
   tenpaiWeight: 0,  // 已經聽牌
   lateDraw: 0,      // 牌牆可摸張數少於此值時，差一張改用 lateNear（0 = 不看牌牆，改看別家進度）
@@ -236,12 +236,14 @@ export const BLIND = {
   valueExp: 0,      // 依輸贏大小調整防守：權重 × (放槍要付的 ÷ 自己胡的，相對一般情況)^valueExp；0 = 不看（改用 winEv）
   winEv: true,      // 有人宣告、自己差一張以內時，改用「胡牌機率 × 胡了值多少 − 放槍機率 × 要付多少」挑牌
   winSurvive: 0.9,  // 只有一家宣告時，自己還來得及胡的比例
-  winSurviveDecay: 0.5, // 每多一家宣告，來得及胡的比例再打這個折（看別家進度收手）
+  winSurviveDecay: 0.8, // 每多一家宣告，來得及胡的比例再打這個折（看別家進度收手）
   winDrawMul: 2,    // 自己摸之外，別家打出的也能胡：聽牌時每巡當成摸這麼多張
   winStepMul: 1.5,  // 差一張時，吃碰也能進張：每巡當成摸這麼多張
   accW: 0.004,      // 每張有效進張折抵多少向聽
   twoStepDiv: 1,    // 差一張時改看「聽牌品質」（waitQuality ÷ 此值）代替進張數；0 = 只看進張數
   waitHonor: 0.5,   // 挑聽張時，字牌聽張每張多算這麼多（別人收手時常打字牌）
+  waitTrap: 0.5,    // 挑聽張時，在別家眼中越安全的聽張（自己打過的牌、筋、一九）多算這麼多（別家照危險度挑牌，這種牌常被打出來；這套規則沒有振聽）
+  readyLive: 4,     // 聽張剩這麼多張以上才宣告聽牌（只剩 3 張時默聽：少 1 台，但手牌不鎖、別家也不防，一對三每局約 +3、胡牌率 +0.4、放槍率 −0.4 個百分點）
   damaScale: 3,     // 真人比電腦常默聽：默聽機率表（電腦對手的統計）乘這個倍數
   damaMinP: 0.02,   // 沒宣告的別家默聽機率達此值才當成威脅（見 DAMA_TENPAI）
   claimEqual: 2,    // 吃碰後向聽數不變、但打完一張的進張變成原本的這麼多倍以上時也吃碰（差兩張以內）；0 = 不做
@@ -486,8 +488,11 @@ export class HeuristicBot {
       let quality = 0; // 差一張時的聽牌品質
       if (s === 0) {
         // 聽牌：比聽張張數，字牌聽張多算一點
+        // 別家看自己（假如宣告了）的危險度：自己打過的牌（含這張）在別家眼中幾乎是安全牌
+        const mine = { seat, threat: 1, safe: new Set(), discarded: new Set([...me.discards.map((d) => kindOf(d.tile)), k]) };
         for (const w of waitingKinds(counts, need)) {
-          acceptance += unseen[w] * (w >= 27 ? 1 + BLIND.waitHonor : 1);
+          const trap = BLIND.waitTrap * Math.max(0, 1 - blindKindDanger(w, mine, unseen));
+          acceptance += unseen[w] * ((w >= 27 ? 1 + BLIND.waitHonor : 1) + trap);
           live += unseen[w];
         }
       } else if (s <= current) {
@@ -625,7 +630,9 @@ export class HeuristicBot {
     if (!waits.length) return false;
     const unseen = unseenCounts(obs, seat);
     const live = waits.reduce((sum, k) => sum + unseen[k], 0);
-    if (live < this.readyThreshold) return false;
+    // 看不到別家暗手（standard）時聽張要多一點才宣告：只剩 3 張時默聽（見 BLIND.readyLive）
+    const blind = this.level === 'standard' && !obs.seats.some((s) => s.seat !== seat && Array.isArray(s.hand));
+    if (live < (blind ? Math.max(this.readyThreshold, BLIND.readyLive) : this.readyThreshold)) return false;
     if (opponents && this.level === 'standard') {
       const mode = this.tactics.peekReady;
       if (mode === 'never') return false;
