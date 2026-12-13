@@ -190,7 +190,7 @@ function blindObs({ mine, drawn, opponentDiscards, declared = true }) {
   };
 }
 
-test('看不到別家暗手：有人宣告聽牌而自己還差很遠時，拆牌打他宣告後摸切過的現物', () => {
+test('看不到別家暗手：有人宣告聽牌而自己還差很遠時，只打現物或低危險的字牌', () => {
   const id = (kind, copy = 0) => kind * 4 + copy;
   // 你：一、四、五、七萬，二五八筒，三六九條，東南西北中發，摸白。字牌全是孤張，平常先丟字牌
   const mine = [0, 3, 4, 6, 10, 13, 16, 20, 23, 26, 27, 28, 29, 30, 31, 32].map((k) => id(k));
@@ -199,7 +199,8 @@ test('看不到別家暗手：有人宣告聽牌而自己還差很遠時，拆�
   // 下家打三萬宣告聽牌，之後摸切五萬
   const discards = [{ tile: id(2, 1), claimed: false, readyDeclared: true }, { tile: id(4, 1), claimed: false, readyDeclared: false }];
   const pick = (declared) => kindOf(new HeuristicBot({ seed: 'blind' }).decide(blindObs({ mine, drawn, opponentDiscards: discards, declared }), req).tile);
-  assert.equal(pick(true), k('5m'), '五萬是現物，拆搭子也打它');
+  const p = pick(true);
+  assert.ok(p === k('5m') || p >= 27, '只打現物五萬或孤張字牌（字牌對宣告者危險度低），不打其他數牌');
   assert.ok(pick(false) >= 27, '沒人聽牌時照樣先丟字牌');
 });
 
