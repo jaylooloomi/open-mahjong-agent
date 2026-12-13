@@ -407,12 +407,12 @@ function valuablePongs(seatView, roundWind) {
 }
 
 /**
- * 輸贏大小的比值（相對一般情況）：放槍給已宣告聽牌者要付多少 ÷ 自己胡了值多少。單位是台，底算 2.5 台；
+ * 輸贏大小（單位是台，底算 2.5 台）：mine = 自己胡了值多少，theirs = 放槍給已宣告聽牌者要付多少（沒人宣告為 0）。
  * 自己胡：平均 1.6 台＋莊家台（自己是莊）＋門清＋役牌刻，再 ×1.6（約三成是自摸三家付）；
- * 放槍：平均 3.6 台（含聽牌）＋莊家台（他或自己是莊）＋他的役牌刻。一般情況（6.1 ÷ 8.16）= 1。
+ * 放槍：平均 3.6 台（含聽牌）＋莊家台（他或自己是莊）＋他的役牌刻。
  * @param {Observation} obs @param {number} seat @param {BlindThreat[]} threats
  */
-function stakeRatio(obs, seat, threats) {
+function stakes(obs, seat, threats) {
   const me = obs.seats[seat];
   const dealerTai = 1 + 2 * (obs.match.dealerStreak ?? 0);
   const mine = (2.5 + 1.6 + (me.isDealer ? dealerTai : 0) + (me.melds.length === 0 ? 1 : 0) + valuablePongs(me, obs.match.roundWind)) * 1.6;
@@ -422,7 +422,12 @@ function stakeRatio(obs, seat, threats) {
     const o = obs.seats[t.seat];
     theirs = Math.max(theirs, 2.5 + 3.6 + (o.isDealer || me.isDealer ? dealerTai : 0) + valuablePongs(o, obs.match.roundWind));
   }
-  return theirs > 0 ? (theirs / mine) / (6.1 / (5.1 * 1.6)) : 1;
+  return { mine, theirs };
+}
+
+/** 輸贏大小的比值（放槍要付的 ÷ 自己胡的），相對一般情況（6.1 ÷ 8.16）= 1 @param {{mine:number, theirs:number}} st */
+function stakeRatio(st) {
+  return st.theirs > 0 ? (st.theirs / st.mine) / (6.1 / (5.1 * 1.6)) : 1;
 }
 
 const BLIND = {
@@ -432,7 +437,12 @@ const BLIND = {
   lateDraw: 0,      // 牌牆可摸張數少於此值時，差一張改用 lateNear（0 = 不看牌牆，改看別家進度）
   lateDeclared: 2,  // 已宣告聽牌的別家達這麼多家時，差一張改用 lateNear
   lateNear: 3,      // 收手時差一張的權重
-  valueExp: 2,      // 依輸贏大小調整防守：權重 × (放槍要付的 ÷ 自己胡的，相對一般情況)^valueExp；0 = 不看
+  valueExp: 0,      // 依輸贏大小調整防守：權重 × (放槍要付的 ÷ 自己胡的，相對一般情況)^valueExp；0 = 不看（改用 winEv）
+  winEv: true,      // 有人宣告、自己差一張以內時，改用「胡牌機率 × 胡了值多少 − 放槍機率 × 要付多少」挑牌
+  winSurvive: 0.9,  // 只有一家宣告時，自己還來得及胡的比例
+  winSurviveDecay: 0.5, // 每多一家宣告，來得及胡的比例再打這個折（看別家進度收手）
+  winDrawMul: 2,    // 自己摸之外，別家打出的也能胡：聽牌時每巡當成摸這麼多張
+  winStepMul: 1.5,  // 差一張時，吃碰也能進張：每巡當成摸這麼多張
   accW: 0.004,      // 每張有效進張折抵多少向聽
   twoStepDiv: 1,    // 差一張時改看「聽牌品質」（waitQuality ÷ 此值）代替進張數；0 = 只看進張數
   waitHonor: 0.5,   // 挑聽張時，字牌聽張每張多算這麼多（別人收手時常打字牌）
@@ -663,7 +673,7 @@ class HeuristicBot {
     const me = obs.seats[seat];
     const threats = blindThreats(obs, seat, this.memory, this.damaSeats);
     const maxThreat = threats.reduce((m, t) => Math.max(m, t.threat), 0);
-    /** @type {Array<{k:number, s:number, acceptance:number, danger:number, keep:number, option:{type:'discard', tile:number}}>} */
+    /** @type {Array<{k:number, s:number, acceptance:number, live:number, eff:number, quality:number, danger:number, keep:number, option:{type:'discard', tile:number}}>} */
     const cands = [];
     const seen = new Set();
     // 同一種牌手上也有、剛摸的也有：打剛摸的那張（摸切）
@@ -675,17 +685,27 @@ class HeuristicBot {
       counts[k]--;
       const s = shanten(counts, need);
       let acceptance = 0;
+      let live = 0; // 聽牌時聽張還剩幾張
+      let eff = 0; // 差一張時的進張數（winEv 用）
+      let quality = 0; // 差一張時的聽牌品質
       if (s === 0) {
         // 聽牌：比聽張張數，字牌聽張多算一點
-        for (const w of waitingKinds(counts, need)) acceptance += unseen[w] * (w >= 27 ? 1 + BLIND.waitHonor : 1);
+        for (const w of waitingKinds(counts, need)) {
+          acceptance += unseen[w] * (w >= 27 ? 1 + BLIND.waitHonor : 1);
+          live += unseen[w];
+        }
       } else if (s <= current) {
-        acceptance = s === 1 && BLIND.twoStepDiv
-          ? waitQuality(counts, need, unseen) / BLIND.twoStepDiv
-          : effectiveTiles(counts, need, unseen).count;
+        if (s === 1 && BLIND.twoStepDiv) {
+          quality = waitQuality(counts, need, unseen);
+          acceptance = quality / BLIND.twoStepDiv;
+          if (BLIND.winEv && maxThreat >= 1) eff = effectiveTiles(counts, need, unseen).count;
+        } else {
+          acceptance = effectiveTiles(counts, need, unseen).count;
+        }
       }
       counts[k]++;
       const danger = maxThreat > 0 ? blindDanger(k, threats, unseen) : 0;
-      cands.push({ k, s, acceptance, danger, keep: keepValue(counts, k, me.wind, obs.match.roundWind), option: o });
+      cands.push({ k, s, acceptance, live, eff, quality, danger, keep: keepValue(counts, k, me.wind, obs.match.roundWind), option: o });
     }
     const best = Math.min(...cands.map((c) => c.s));
     // 危險度換算成幾向聽：離聽牌越遠越不值得冒險；兩家以上宣告聽牌時差一張也收手（看別家進度，不看牌牆剩幾張）
@@ -693,14 +713,44 @@ class HeuristicBot {
     const late = (obs.wall?.drawable ?? Infinity) < BLIND.lateDraw || declared >= BLIND.lateDeclared;
     const near = late ? BLIND.lateNear : BLIND.nearWeight;
     let weight = maxThreat === 0 ? 0 : best >= 2 ? BLIND.foldWeight : best === 1 ? near : BLIND.tenpaiWeight;
+    const st = stakes(obs, seat, threats);
     // 放槍要付得多（對方或自己是莊、對方有役牌刻）就收得更兇；自己這手值錢（莊家、門清、役牌）就衝
-    if (maxThreat > 0 && BLIND.valueExp) weight *= Math.pow(stakeRatio(obs, seat, threats), BLIND.valueExp);
+    if (maxThreat > 0 && BLIND.valueExp) weight *= Math.pow(stakeRatio(st), BLIND.valueExp);
     const cost = (/** @type {typeof cands[number]} */ c) => c.s + weight * c.danger - c.acceptance * BLIND.accW;
     cands.sort((a, b) => cost(a) - cost(b) || a.keep - b.keep);
-    const pick = cands[0].option;
+    let pick = cands[0].option;
+    if (BLIND.winEv && declared > 0 && best <= 1 && st.theirs > 0) pick = this.pickByWinEv(cands, unseen, obs.wall?.drawable ?? Infinity, declared, st);
     const readyOption = discards.find((o) => o.ready && o.tile === pick.tile);
     // 宣告聽牌照原本的規則（統計上不宣告、或有人聽了就不宣告都比較差）
     if (readyOption && this.shouldDeclare(obs, seat, counts, kindOf(pick.tile), need)) return readyOption;
+    return pick;
+  }
+
+  /**
+   * 有人宣告聽牌、自己差一張以內時的挑牌：估算打每張後「胡牌機率 × 胡了值多少 − 放槍機率 × 要付多少」，挑最大的。
+   * 胡牌機率：自己還能摸 drawable/4 張（別家打出的也算，乘 winDrawMul），聽張剩 live 張；差一張時先算進張機率再算聽牌後的；
+   * 再乘「來得及胡」的比例（winSurvive，每多一家宣告打 winSurviveDecay 折）。放槍機率 = 危險度 × 0.11（校準時的平均放槍率）。
+   * @private
+   * @param {Array<{s:number, live:number, eff:number, quality:number, danger:number, option:{type:'discard', tile:number}}>} cands 已照 cost 排好
+   * @param {Uint8Array} unseen @param {number} drawable @param {number} declared @param {{mine:number, theirs:number}} st
+   */
+  pickByWinEv(cands, unseen, drawable, declared, st) {
+    let total = 0;
+    for (let x = 0; x < 34; x++) total += unseen[x];
+    const turns = Math.max(1, drawable / 4);
+    const survive = BLIND.winSurvive * Math.pow(BLIND.winSurviveDecay, Math.max(0, declared - 1));
+    const hit = (/** @type {number} */ n, /** @type {number} */ tries) => 1 - Math.pow(1 - n / total, tries);
+    const winP = (/** @type {typeof cands[number]} */ c) => {
+      if (c.s === 0) return survive * hit(c.live, turns * BLIND.winDrawMul);
+      if (c.s === 1 && c.eff > 0) return survive * hit(c.eff, turns * BLIND.winStepMul) * 0.5 * hit(c.quality / c.eff, turns * BLIND.winDrawMul / 2);
+      return 0;
+    };
+    let pick = cands[0].option;
+    let bestEv = -Infinity;
+    for (const c of cands) {
+      const ev = winP(c) * st.mine - c.danger * 0.11 * st.theirs;
+      if (ev > bestEv + 1e-9) { bestEv = ev; pick = c.option; }
+    }
     return pick;
   }
 
