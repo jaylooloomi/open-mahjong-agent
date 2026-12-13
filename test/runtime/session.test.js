@@ -318,8 +318,11 @@ test('看四家手牌：畫面翻開別家的暗手，座位與視角不變', ()
   assert.equal(open.observation.viewer, 0, '座位與視角不變');
 });
 
-test('看四家手牌：無畫面也照樣跑完一將，電腦拿到的觀察裡別家暗手是翻開的', async () => {
-  const { session } = build({ config: { peek: true, matchLimit: 1 } });
+for (const [label, config, expected] of [
+  ['看四家手牌只翻開畫面：電腦與代打照樣看不到別家暗手', { peek: true, matchLimit: 1 }, 0],
+  ['研究用 botsPeek：無畫面也照樣跑完一將，電腦拿到的觀察裡別家暗手是翻開的', { botsPeek: true, matchLimit: 1 }, 3],
+]) test(label, async () => {
+  const { session } = build({ config });
   /** @type {number[]} */
   const visible = [];
   for (const agent of session.agents) {
@@ -331,5 +334,5 @@ test('看四家手牌：無畫面也照樣跑完一將，電腦拿到的觀察�
   }
   await session.start();
   assert.equal(session.status().stats.matches, 1);
-  assert.ok(visible.length > 0 && visible.every((n) => n === 3), '每次決定都看得到另外三家的暗手');
+  assert.ok(visible.length > 0 && visible.every((n) => n === expected), `每次決定看得到 ${expected} 家的暗手`);
 });
