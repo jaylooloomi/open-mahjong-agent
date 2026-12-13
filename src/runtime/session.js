@@ -188,8 +188,10 @@ export class Session {
     this.matchSerial = 0;
     this.autoPlay = config.autoPlay;
     this.speed = config.speed;
-    /** 看四家手牌：畫面翻開別家的暗手，電腦與代打也參考別家的手牌出牌（有畫面、無畫面都一樣） */
+    /** 看四家手牌：只有畫面翻開別家的暗手；電腦與代打照樣看不到 */
     this.peek = Boolean(/** @type {any} */ (config).peek);
+    /** 電腦也看牌（研究用，scripts/bot-eval.js --peek）：電腦與代打出牌時看得到別家的暗手 */
+    this.botsPeek = Boolean(/** @type {any} */ (config).botsPeek);
     this.gate = new Gate();
     this.panels = { scoreboard: false, settings: false };
     /** @type {{result: HandResult, countdown: number|null}|null} */
@@ -766,7 +768,7 @@ export class Session {
     return this.videoFx && this.mode === 'rendered';
   }
 
-  /** 開關「看四家手牌」：畫面上別家的暗手與暗槓翻開，電腦與代打也參考別家的手牌出牌 @param {boolean} on */
+  /** 開關「看四家手牌」：畫面上別家的暗手與暗槓翻開（只給你看；電腦與代打照樣看不到） @param {boolean} on */
   setPeek(on) {
     this.peek = Boolean(on);
     this.notify('peek');
@@ -1122,8 +1124,8 @@ export class Session {
     this.check(signal);
     if (hint && !manual) return hint;
     const obs = match.observe(req.seat);
-    // 看四家手牌：電腦（含代打）也看得到別家的暗手
-    if (this.peek) openSeats(match, obs);
+    // 只有研究用的 botsPeek 才讓電腦（含代打）看到別家的暗手；畫面上的「看四家手牌」只給你看
+    if (this.botsPeek) openSeats(match, obs);
     return agent === this.humanAgent && this.humanAgent ? this.humanAgent.decide(obs, req, hint) : agent.decide(obs, req);
   }
 
