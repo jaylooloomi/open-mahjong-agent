@@ -4,17 +4,18 @@
  * 零依賴的本機靜態伺服器：提供專案根目錄
  * （/ → index.html 單檔版，/dev.html → 直接載入 src/ 模組的開發版，/preview.html → 畫面預覽）。
  *
- *   node scripts/serve.js [--port 8790] [--host 127.0.0.1] [--overlay <圖片路徑或資料夾>] [--video <影片路徑或資料夾>]
+ *   node scripts/serve.js [--port 8790] [--host 127.0.0.1] [--overlay <圖片路徑或資料夾>] [--video <影片路徑或資料夾>] [--collect <資料夾>]
  *
  * --overlay 只供比例校準：把指定的圖片放在 /__overlay.png，預覽頁可半透明疊在畫面上比對。
  * --video 只供比對：把參考影片放在 /__video（支援分段讀取，瀏覽器才能拖時間軸），
  *   重播時可並排、疊圖，或逐秒打分（見 docs/compare.md）。
  * 圖片與影片都直接從原路徑讀取，不會複製進專案。給資料夾時取裡面檔名排序第一個相符的檔案
  *（例如 --video doc --overlay doc：doc/ 裡的影片與參考圖，不必寫出檔名）。
+ * --collect 只供畫面辨識收樣本：瀏覽器 POST /__collect/<檔名> 的內容存進該資料夾（檔名只能是英數字、-、_、.）。
  */
 import http from 'node:http';
 import { createReadStream } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,6 +46,9 @@ export const MIME = Object.freeze({
 
 const OVERLAY_PATH = '/__overlay.png';
 const VIDEO_PATH = '/__video';
+const COLLECT_PREFIX = '/__collect/';
+/** 收樣本時一個檔案的上限 */
+const COLLECT_MAX = 32 * 1024 * 1024;
 
 /** --video 給資料夾時找的副檔名 */
 export const VIDEO_EXTS = Object.freeze(['.mp4', '.webm']);
@@ -78,13 +82,13 @@ export async function resolveMedia(target, exts) {
 const mimeOf = (file) => MIME[/** @type {keyof typeof MIME} */ (path.extname(file).toLowerCase())] ?? 'application/octet-stream';
 
 /**
- * @param {{root?: string, overlay?: string|null, video?: string|null}} [options]
+ * @param {{root?: string, overlay?: string|null, video?: string|null, collect?: string|null}} [options]
  * @returns {http.Server}
  */
-export function createStaticServer({ root = ROOT, overlay = null, video = null } = {}) {
+export function createStaticServer({ root = ROOT, overlay = null, video = null, collect = null } = {}) {
   const base = path.resolve(root);
   return http.createServer((req, res) => {
-    serve(req, res, base, { overlay, video }).catch((err) => {
+    serve(req, res, base, { overlay, video, collect }).catch((err) => {
       if (!res.headersSent) send(res, 500, `伺服器錯誤：${err instanceof Error ? err.message : String(err)}`);
       else res.destroy();
     });
@@ -95,9 +99,13 @@ export function createStaticServer({ root = ROOT, overlay = null, video = null }
  * @param {http.IncomingMessage} req
  * @param {http.ServerResponse} res
  * @param {string} base
- * @param {{overlay: string|null, video: string|null}} extras
+ * @param {{overlay: string|null, video: string|null, collect?: string|null}} extras
  */
-async function serve(req, res, base, { overlay, video }) {
+async function serve(req, res, base, { overlay, video, collect = null }) {
+  if (req.method === 'POST' && collect && (req.url ?? '').startsWith(COLLECT_PREFIX)) {
+    await saveCollected(req, res, collect);
+    return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.setHeader('Allow', 'GET, HEAD');
     send(res, 405, '只支援 GET／HEAD');
@@ -155,6 +163,32 @@ async function serve(req, res, base, { overlay, video }) {
     return;
   }
   await sendFile(req, res, file);
+}
+
+/**
+ * --collect：把 POST 內容存成 <資料夾>/<檔名>。
+ * @param {http.IncomingMessage} req @param {http.ServerResponse} res @param {string} dir
+ */
+async function saveCollected(req, res, dir) {
+  const name = (req.url ?? '').slice(COLLECT_PREFIX.length);
+  if (!/^[\w.-]{1,100}$/.test(name) || name.startsWith('.')) {
+    send(res, 400, '檔名只能是英數字、-、_、.');
+    return;
+  }
+  /** @type {Buffer[]} */
+  const parts = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > COLLECT_MAX) {
+      send(res, 413, '檔案太大');
+      return;
+    }
+    parts.push(chunk);
+  }
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, name), Buffer.concat(parts));
+  send(res, 200, 'ok');
 }
 
 /**
@@ -236,7 +270,7 @@ function send(res, status, message) {
 
 /** @param {string[]} argv */
 export function parseArgs(argv) {
-  const options = { port: 8790, host: '127.0.0.1', overlay: /** @type {string|null} */ (null), video: /** @type {string|null} */ (null) };
+  const options = { port: 8790, host: '127.0.0.1', overlay: /** @type {string|null} */ (null), video: /** @type {string|null} */ (null), collect: /** @type {string|null} */ (null) };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const value = () => {
@@ -248,8 +282,9 @@ export function parseArgs(argv) {
     else if (arg === '--host') options.host = value();
     else if (arg === '--overlay') options.overlay = path.resolve(value());
     else if (arg === '--video') options.video = path.resolve(value());
+    else if (arg === '--collect') options.collect = path.resolve(value());
     else if (arg === '--help' || arg === '-h') {
-      console.log('用法：node scripts/serve.js [--port 8790] [--host 127.0.0.1] [--overlay <圖片路徑或資料夾>] [--video <影片路徑或資料夾>]');
+      console.log('用法：node scripts/serve.js [--port 8790] [--host 127.0.0.1] [--overlay <圖片路徑或資料夾>] [--video <影片路徑或資料夾>] [--collect <資料夾>]');
       process.exit(0);
     } else throw new Error(`不認得的參數：${arg}`);
   }
@@ -267,7 +302,7 @@ async function main() {
     console.error(err instanceof Error ? err.message : String(err));
     process.exit(2);
   }
-  const server = createStaticServer({ overlay: options.overlay, video: options.video });
+  const server = createStaticServer({ overlay: options.overlay, video: options.video, collect: options.collect });
   server.on('error', (err) => {
     const code = /** @type {NodeJS.ErrnoException} */ (err).code;
     console.error(code === 'EADDRINUSE' ? `連接埠 ${options.port} 已被占用，改用 --port 指定其他連接埠` : `伺服器錯誤：${err.message}`);
@@ -282,6 +317,7 @@ async function main() {
     console.log(`畫面預覽：http://${host}:${port}/preview.html`);
     if (options.overlay) console.log(`參考圖：${options.overlay} → /__overlay.png（只供校準）`);
     if (options.video) console.log(`參考影片：${options.video} → /__video（只供比對）`);
+    if (options.collect) console.log(`收樣本：POST /__collect/<檔名> → ${options.collect}`);
   });
   const stop = () => {
     server.close(() => process.exit(0));

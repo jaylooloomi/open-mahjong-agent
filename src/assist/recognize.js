@@ -1,0 +1,444 @@
+// @ts-check
+/**
+ * 從一張畫面（只有像素）辨識出牌局看得到的部分：你的手牌、副露、花，四家牌河、別家副露與花、放大圈裡的牌。
+ *
+ * 做法：每一格的位置照版面公式（geometry.js），把牌面取樣成小格向量，跟「樣板」比相關係數，最像的就是那張牌；
+ * 最像的也不夠像就當作那裡沒有牌。樣板由 scripts/assist-train.js 從沙盒自己的畫面學來（templates.json）。
+ */
+import { dot, normalize, sampleGrid } from './image.js';
+import * as G from './geometry.js';
+import * as L from '../view/layout.js';
+import { DISCARD_POP } from '../view/layout.js';
+
+/** @typedef {import('./image.js').Image} Image */
+/** @typedef {import('./geometry.js').Slot} Slot */
+/** @typedef {{sx:number, sy:number, ox?:number, oy?:number}} PixelMap  像素 = 邏輯 × s + o */
+
+/** 取樣格數（牌面圖案正向） */
+export const GRID = Object.freeze({ w: 10, h: 14 });
+
+/**
+ * 樣板分組：同一組的牌畫法與大小一樣。
+ * hand 你的暗手、meld0 你的副露、kong0 你的槓疊上去那張、river 牌河、flower0 你的花、
+ * meld2 對家副露、flower2 對家的花、side1／side3 下家／上家的副露（平躺）、flower1／flower3 下家／上家的花、pop 放大圈
+ */
+export const GROUPS = Object.freeze(['hand', 'meld0', 'kong0', 'river', 'flower0', 'meld2', 'flower2', 'side1', 'side3', 'flower1', 'flower3', 'pop']);
+
+/**
+ * @param {Image} img @param {Slot} slot @param {PixelMap} map
+ * @returns {Float32Array} 正規化過的向量
+ */
+export function sampleSlot(img, slot, map) {
+  return normalize(sampleGrid(img, (u, v) => G.facePoint(slot, u, v), map, GRID.w, GRID.h));
+}
+
+/**
+ * 樣板：每組每種牌一個平均向量。
+ */
+export class Templates {
+  /** @param {Record<string, {labels:string[], vecs:Float32Array[], w?:number, h?:number}>} groups */
+  constructor(groups) {
+    this.groups = groups;
+  }
+
+  /**
+   * @param {string} group @param {Float32Array} vec
+   * @returns {{label:string|null, score:number, second:number}}
+   */
+  classify(group, vec) {
+    const g = this.groups[group];
+    if (!g) return { label: null, score: 0, second: 0 };
+    let best = -2;
+    let second = -2;
+    let label = null;
+    for (let i = 0; i < g.labels.length; i++) {
+      const s = dot(g.vecs[i], vec);
+      if (s > best) {
+        second = best;
+        best = s;
+        label = g.labels[i];
+      } else if (s > second) second = s;
+    }
+    return { label, score: best, second };
+  }
+
+  /** @returns {object} 可存成 JSON：向量量化成 int8、base64 */
+  toJSON() {
+    /** @type {Record<string, {labels:string[], data:string}>} */
+    const out = {};
+    for (const [name, g] of Object.entries(this.groups)) {
+      const n = (g.w ?? GRID.w) * (g.h ?? GRID.h) * 3;
+      const bytes = new Int8Array(g.labels.length * n);
+      g.vecs.forEach((v, i) => {
+        for (let k = 0; k < n; k++) bytes[i * n + k] = Math.max(-127, Math.min(127, Math.round(v[k] * 127 * 8)));
+      });
+      out[name] = { labels: g.labels, data: toBase64(new Uint8Array(bytes.buffer)), ...(g.w ? { w: g.w, h: g.h } : {}) };
+    }
+    return { grid: GRID, groups: out };
+  }
+
+  /** @param {{grid:{w:number,h:number}, groups:Record<string, {labels:string[], data:string, w?:number, h?:number}>}} json */
+  static fromJSON(json) {
+    if (json.grid.w !== GRID.w || json.grid.h !== GRID.h) throw new Error('樣板的取樣格數跟程式不同，請重新產生 templates.json');
+    /** @type {Record<string, {labels:string[], vecs:Float32Array[], w?:number, h?:number}>} */
+    const groups = {};
+    for (const [name, g] of Object.entries(json.groups)) {
+      const n = (g.w ?? GRID.w) * (g.h ?? GRID.h) * 3;
+      const bytes = new Int8Array(fromBase64(g.data).buffer);
+      const vecs = g.labels.map((_, i) => normalize(Float32Array.from(bytes.subarray(i * n, (i + 1) * n), (b) => b / (127 * 8))));
+      groups[name] = { labels: g.labels, vecs, ...(g.w ? { w: g.w, h: g.h } : {}) };
+    }
+    return new Templates(groups);
+  }
+}
+
+/** @param {Uint8Array} bytes */
+function toBase64(bytes) {
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+}
+
+/** @param {string} text */
+function fromBase64(text) {
+  const s = atob(text);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+/**
+ * 固定位置的標記（不是牌）：莊家標記、動作鈕。每個是一塊固定的框、自己的取樣格數，
+ * 樣板的名稱就是標準答案的文字（沒有就是 EMPTY）。
+ * @typedef {{group:string, rect:{x:number, y:number, w:number, h:number}, w:number, h:number}} Mark
+ * @type {Record<string, Mark>}
+ */
+export const MARKS = (() => {
+  /** @type {Record<string, Mark>} */
+  const out = {};
+  L.DEALER_MARKER.spots.forEach((s, p) => {
+    out[`dealer${p}`] = { group: 'dealer', rect: { x: s.cx - L.DEALER_MARKER.w / 2, y: s.cy - L.DEALER_MARKER.h / 2, w: L.DEALER_MARKER.w, h: L.DEALER_MARKER.h }, w: 8, h: 6 };
+  });
+  const A = L.ACTION_BAR;
+  const button = (/** @type {string} */ name, /** @type {number} */ cx) => {
+    out[name] = { group: 'button', rect: { x: cx - A.radius * 0.7, y: A.centerY - A.radius * 0.7, w: A.radius * 1.4, h: A.radius * 1.4 }, w: 8, h: 8 };
+  };
+  for (const k of A.order) button(`btn.${k}`, A.x[/** @type {'chow'} */ (k)]);
+  for (const k of A.order) button(`hint.${k}`, A.hintLayout.x[/** @type {'chow'} */ (k)]);
+  button('late.ready', A.late.x.ready);
+  button('late.kong', A.late.x.kong);
+  out.cancel = { group: 'cancel', rect: { x: A.cancel.cx - A.cancel.w / 2, y: A.cancel.cy - A.cancel.h / 2, w: A.cancel.w, h: A.cancel.h }, w: 10, h: 5 };
+  return out;
+})();
+
+/**
+ * @param {Image} img @param {Mark} m @param {PixelMap} map
+ */
+export function sampleMark(img, m, map) {
+  return normalize(sampleGrid(img, (u, v) => [m.rect.x + u * m.rect.w, m.rect.y + v * m.rect.h], map, m.w, m.h));
+}
+
+/** 有牌的門檻：最像的樣板相關係數要到這個值 */
+export const PRESENT = 0.6;
+/** 樣板裡「空格」的名稱 */
+export const EMPTY = '·';
+/** 被放大圈蓋住、看不清楚的牌 */
+export const HIDDEN = '?';
+
+/**
+ * @typedef {Object} ScreenState  一張畫面看得到的牌（畫面位置 0 下 1 右 2 上 3 左）
+ * @property {string[]} hand          你的暗手（左→右，不含另放的那張）
+ * @property {string|null} drawn      另放的那張（剛摸到或吃碰後待打）
+ * @property {string[][]} melds       每個位置的副露，每組一個字串陣列（槓 4 張）
+ * @property {string[][]} flowers     每個位置的花
+ * @property {string[][]} rivers      每個位置的牌河（打出順序）
+ * @property {{position:number, label:string}|null} pop  放大圈（可吃碰的那張或剛打出的牌）
+ * @property {number} minScore        所有判定為有牌的格子裡最低的相關係數（低代表可能認錯）
+ * @property {Record<string, string>} marks  每個固定標記辨識出的文字（MARKS 的名稱 → 樣板名稱）
+ */
+
+/**
+ * @param {Image} img @param {PixelMap} map @param {Templates} T
+ * @returns {ScreenState}
+ */
+export function recognize(img, map, T) {
+  let minScore = 1;
+  const look = (/** @type {string} */ group, /** @type {Slot} */ slot) => {
+    const r = T.classify(group, sampleSlot(img, slot, map));
+    return r;
+  };
+  const take = (/** @type {{label:string|null, score:number}} */ r) => {
+    if (r.label === HIDDEN) return HIDDEN;
+    minScore = Math.min(minScore, r.score);
+    return /** @type {string} */ (r.label);
+  };
+  const present = (/** @type {{label:string|null, score:number}} */ r) => r.label !== EMPTY && r.score >= PRESENT;
+
+  // 你的副露與暗手：副露 m 組時暗手是右邊 16 − 3m 張，副露佔左邊 3m 格（比手牌低一截）。
+  // 第 k 組算有副露：那三格用副露樣板比，比用手牌樣板比（同一段 x 的第 3k..3k+2 格手牌）更像
+  const fullHand = G.handSlots(0, 16);
+  let m = 0;
+  /** @type {Array<Array<{label:string|null, score:number}>>} */
+  const meldRs = [];
+  for (let k = 0; k < 5; k++) {
+    const rs = readMeld((j) => look(j === 3 ? 'kong0' : 'meld0', G.bottomMeldSlot(k, j)), present);
+    if (!rs) break;
+    const asHand = [0, 1, 2].map((j) => (fullHand[3 * k + j] ? look('hand', fullHand[3 * k + j]) : { label: EMPTY, score: 0 }));
+    const meldMean = rs.slice(0, 3).reduce((t, r) => t + r.score, 0) / 3;
+    const handMean = asHand.reduce((t, r) => t + (present(r) ? r.score : 0), 0) / 3;
+    if (meldMean <= handMean) break;
+    meldRs.push(rs);
+    m++;
+  }
+  const handRs = G.handSlots(m, 16 - 3 * m).map((slot) => look('hand', slot));
+  let nHand = 0;
+  for (let i = handRs.length - 1; i >= 0 && present(handRs[i]); i--) nHand++;
+  // 暗手一張都沒有（發牌前、面板）就不算有副露
+  const bestFit = nHand === 0 ? { m: 0, melds: [], hand: [] } : { m, melds: meldRs, hand: handRs.slice(handRs.length - nHand) };
+  /** @type {string[][]} */
+  const melds = [[], [], [], []];
+  for (let k = 0; k < bestFit.m; k++) melds[0].push(bestFit.melds[k].map(take));
+  const hand = bestFit.hand.map(take);
+  const dr = look('hand', G.drawnSlot());
+  const drawn = present(dr) ? take(dr) : null;
+
+  // 花：你的花決定你牌河第二排從哪裡起，所以先看
+  /** @type {string[][]} */
+  const flowers = [[], [], [], []];
+  flowers[0] = countRun((n) => Array.from({ length: n }, (_, i) => G.bottomFlowerSlot(i, n)), 'flower0', 8, look, take);
+  for (const position of [1, 2, 3]) {
+    flowers[position] = countRun((n) => Array.from({ length: n }, (_, i) => G.opponentFlowerSlot(position, i, n)), `flower${position}`, 8, look, take);
+  }
+
+  // 別家副露
+  for (const position of [1, 2, 3]) {
+    const group = position === 2 ? 'meld2' : `side${position}`;
+    for (let k = 0; k < 5; k++) {
+      const rs = readMeld((j) => look(group, G.opponentMeldSlot(position, k, j)), present);
+      if (!rs) break;
+      melds[position].push(rs.map(take));
+    }
+  }
+
+  /** @type {Record<string, string>} */
+  const marks = {};
+  /** @type {Record<string, number>} */
+  const markScores = {};
+  for (const [name, m] of Object.entries(MARKS)) {
+    const r = T.classify(m.group, sampleMark(img, m, map));
+    marks[name] = r.label ?? EMPTY;
+    markScores[name] = r.score;
+  }
+  // 動作鈕有三種排法，位置互相重疊：取整排最像的那一種，其他兩種當作沒有
+  const layouts = { btn: L.ACTION_BAR.order.map((k) => `btn.${k}`), hint: L.ACTION_BAR.order.map((k) => `hint.${k}`), late: ['late.ready', 'late.kong'] };
+  const fit = (/** @type {string[]} */ keys) => keys.reduce((sum, k) => sum + (marks[k] === EMPTY ? 0 : markScores[k]), 0) / keys.length;
+  const bestLayout = /** @type {'btn'|'hint'|'late'} */ (Object.entries(layouts).sort((x, y) => fit(y[1]) - fit(x[1]))[0][0]);
+  for (const [name, keys] of Object.entries(layouts)) if (name !== bestLayout || fit(keys) < 0.5) for (const k of keys) marks[k] = EMPTY;
+  const actionBar = marks.cancel !== EMPTY || Object.entries(marks).some(([k, v]) => /^(btn|hint|late)\./.test(k) && v !== EMPTY);
+  // 聽牌圓章（你的那個在動作列出現時被胡鈕蓋住，不看）與剩餘張數
+  for (let p = 0; p < 4; p++) marks[`badge${p}`] = (p !== 0 || !actionBar) && badgeVisible(img, map, p) ? '聽' : EMPTY;
+  const digits = readCounter(img, map, T);
+  marks.counter = digits ?? EMPTY;
+
+  // 放大圈（先看：它會蓋住附近的牌河）
+  /** @type {{position:number, label:string}|null} */
+  let pop = null;
+  for (let position = 0; position < 4; position++) {
+    if (!discVisible(img, map, position)) continue;
+    const r = look('pop', G.popSlot(position));
+    pop = { position, label: r.score >= PRESENT && r.label !== EMPTY ? take(r) : HIDDEN };
+    break;
+  }
+  const disc = pop ? popDisc(pop.position) : null;
+  const hidden = (/** @type {Slot} */ s) => {
+    if (s.kind !== 'rect') return false;
+    // 動作列的暗帶與按鈕蓋住你的牌河
+    if (actionBar && s.y + s.h > L.ACTION_BAR.top && s.y < L.ACTION_BAR.bottom) return true;
+    if (!disc) return false;
+    const cx = Math.max(s.x, Math.min(disc.cx, s.x + s.w));
+    const cy = Math.max(s.y, Math.min(disc.cy, s.y + s.h));
+    return Math.hypot(cx - disc.cx, cy - disc.cy) < disc.r;
+  };
+  const lookRiver = (/** @type {string} */ group, /** @type {Slot} */ slot) => (hidden(slot) ? { label: HIDDEN, score: 1 } : look(group, slot));
+
+  // 牌河：試每個張數，取所有格子都有牌的最大張數（被放大圈蓋住的格子當作有牌、內容不明）
+  /** @type {string[][]} */
+  const rivers = [0, 1, 2, 3].map((position) => countRun((n) => G.riverSlots(position, n, flowers[0].length), 'river', 30, lookRiver, take));
+  return { hand, drawn, melds, flowers, rivers, pop, minScore, marks };
+}
+
+/**
+ * 一排會依張數改版面的牌（牌河、花）：找最大的 n，使得照 n 張的版面每一格都有牌。
+ * @param {(n:number) => Slot[]} layout @param {string} group @param {number} max
+ * @param {(group:string, slot:Slot) => {label:string|null, score:number}} look
+ * @param {(r:{label:string|null, score:number}) => string} take
+ * @returns {string[]}
+ */
+function countRun(layout, group, max, look, take) {
+  /** @type {Array<{label:string|null, score:number}>} */
+  let best = [];
+  for (let n = 1; n <= max; n++) {
+    const rs = layout(n).map((s) => look(group, s));
+    if (rs.every((r) => r.label !== EMPTY && r.score >= PRESENT)) best = rs;
+  }
+  return best.map(take);
+}
+
+/** 放大圈的黑色圓盤（含外光）。 @param {number} position */
+function popDisc(position) {
+  const s = DISCARD_POP.spots[position];
+  return { cx: s.cx, cy: s.cy, r: DISCARD_POP.r + 10 };
+}
+
+/**
+ * 放大圈停在那個位置：圓盤外緣那圈亮黃色框線（#ffe972）在一圈取樣點上大多看得到。
+ * @param {Image} img @param {PixelMap} map @param {number} position
+ */
+export function discVisible(img, map, position) {
+  const s = DISCARD_POP.spots[position];
+  const r = DISCARD_POP.r - 2;
+  let hit = 0;
+  const N = 36;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const px = Math.round((s.cx + r * Math.cos(a)) * map.sx + (map.ox ?? 0));
+    const py = Math.round((s.cy + r * Math.sin(a)) * map.sy + (map.oy ?? 0));
+    if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue;
+    // 框線只有 3 px 寬，縮小後可能落在相鄰像素：看 3×3 裡有沒有亮黃
+    let yellow = false;
+    for (let dy = -1; dy <= 1 && !yellow; dy++) {
+      for (let dx = -1; dx <= 1 && !yellow; dx++) {
+        const x = Math.min(img.width - 1, Math.max(0, px + dx));
+        const y = Math.min(img.height - 1, Math.max(0, py + dy));
+        const o = (y * img.width + x) * 4;
+        const [R, Gc, B] = [img.data[o], img.data[o + 1], img.data[o + 2]];
+        if (R > 200 && Gc > 170 && B < 160 && R - B > 90) yellow = true;
+      }
+    }
+    if (yellow) hit++;
+  }
+  return hit >= N * 0.6;
+}
+
+/**
+ * 聽牌圓章：青綠色圓面（外圈白框）佔了圓心附近大部分。
+ * @param {Image} img @param {PixelMap} map @param {number} position
+ */
+export function badgeVisible(img, map, position) {
+  const s = L.READY_BADGE.spots[position];
+  const r = L.READY_BADGE.r * 0.8;
+  let teal = 0;
+  let total = 0;
+  for (let j = -6; j <= 6; j++) {
+    for (let i = -6; i <= 6; i++) {
+      if (i * i + j * j > 36) continue;
+      const [R, Gc, B] = pixel(img, (s.cx + (i / 6) * r) * map.sx + (map.ox ?? 0), (s.cy + (j / 6) * r) * map.sy + (map.oy ?? 0));
+      total++;
+      if (R < 90 && Gc > 90 && B > 100 && B >= Gc - 25) teal++;
+    }
+  }
+  return teal / total > 0.4;
+}
+
+/** @param {Image} img @param {number} x @param {number} y @returns {[number, number, number]} */
+function pixel(img, x, y) {
+  const xi = Math.max(0, Math.min(img.width - 1, Math.round(x)));
+  const yi = Math.max(0, Math.min(img.height - 1, Math.round(y)));
+  const o = (yi * img.width + xi) * 4;
+  return [img.data[o], img.data[o + 1], img.data[o + 2]];
+}
+
+/** 剩餘張數的數字範圍（邏輯座標）：框右半邊 */
+export const COUNTER_DIGITS = Object.freeze({ x: L.TOP_BAR.counter.x + 30, y: L.TOP_BAR.counter.y + 6, w: L.TOP_BAR.counter.w - 33, h: L.TOP_BAR.counter.h - 12 });
+/** 每個數字取樣的格數 */
+export const DIGIT_GRID = Object.freeze({ w: 7, h: 11 });
+
+/**
+ * 把剩餘張數那塊切成一個個數字：以邏輯座標每 0.5 px 取樣，青藍色字的欄位連成一段就是一個數字。
+ * @param {Image} img @param {PixelMap} map
+ * @returns {Float32Array[]}  每個數字的正規化向量（左→右）
+ */
+export function counterGlyphs(img, map) {
+  const R = COUNTER_DIGITS;
+  const step = 0.5;
+  const cols = Math.round(R.w / step);
+  const rows = Math.round(R.h / step);
+  const ink = (/** @type {number} */ i, /** @type {number} */ j) => {
+    const [r, g, b] = pixel(img, (R.x + i * step) * map.sx + (map.ox ?? 0), (R.y + j * step) * map.sy + (map.oy ?? 0));
+    return b > 140 && g > 120 && r < 160 && b - r > 60 ? 1 : 0;
+  };
+  /** @type {number[][]} */
+  const grid = Array.from({ length: rows }, (_, j) => Array.from({ length: cols }, (_, i) => ink(i, j)));
+  const colInk = Array.from({ length: cols }, (_, i) => grid.reduce((n, row) => n + row[i], 0));
+  /** @type {Array<[number, number]>} */
+  const runs = [];
+  let start = -1;
+  for (let i = 0; i <= cols; i++) {
+    const on = i < cols && colInk[i] > 0;
+    if (on && start < 0) start = i;
+    if (!on && start >= 0) {
+      if (i - start >= 3) runs.push([start, i]);
+      start = -1;
+    }
+  }
+  return runs.map(([a, b]) => {
+    let top = rows;
+    let bottom = 0;
+    for (let j = 0; j < rows; j++) for (let i = a; i < b; i++) if (grid[j][i]) { top = Math.min(top, j); bottom = Math.max(bottom, j + 1); }
+    const v = new Float32Array(DIGIT_GRID.w * DIGIT_GRID.h * 3);
+    for (let y = 0; y < DIGIT_GRID.h; y++) {
+      for (let x = 0; x < DIGIT_GRID.w; x++) {
+        const i0 = a + Math.floor((x * (b - a)) / DIGIT_GRID.w);
+        const i1 = a + Math.max(1, Math.floor(((x + 1) * (b - a)) / DIGIT_GRID.w));
+        const j0 = top + Math.floor((y * (bottom - top)) / DIGIT_GRID.h);
+        const j1 = top + Math.max(1, Math.floor(((y + 1) * (bottom - top)) / DIGIT_GRID.h));
+        let n = 0;
+        let c = 0;
+        for (let j = j0; j < Math.max(j1, j0 + 1); j++) for (let i = i0; i < Math.max(i1, i0 + 1); i++) { n += grid[j]?.[i] ?? 0; c++; }
+        v[(y * DIGIT_GRID.w + x) * 3] = n / c;
+      }
+    }
+    return normalize(v);
+  });
+}
+
+/**
+ * 剩餘張數（字串）；看不出來時 null。
+ * @param {Image} img @param {PixelMap} map @param {Templates} T
+ */
+export function readCounter(img, map, T) {
+  const glyphs = counterGlyphs(img, map);
+  if (!glyphs.length || glyphs.length > 3 || !T.groups.digit) return null;
+  let text = '';
+  for (const g of glyphs) {
+    const r = T.classify('digit', g);
+    if (r.score < 0.6 || r.label == null) return null;
+    text += r.label;
+  }
+  return text;
+}
+
+/**
+ * 一組副露的三張（或槓的四張）。槓的第四張疊在中間那張上面、把它蓋住：中間那張認不出來但兩邊與疊上去的那張一樣時，
+ * 中間那張就是同一種牌。暗槓蓋著的三張是牌背。
+ * @param {(j:number) => {label:string|null, score:number}} at  第 j 張（3 = 疊上去那張）
+ * @param {(r:{label:string|null, score:number}) => boolean} present
+ * @returns {Array<{label:string|null, score:number}>|null}
+ */
+function readMeld(at, present) {
+  const rs = [0, 1, 2].map(at);
+  const top = at(3);
+  const kongTop = present(top) && top.label !== 'back';
+  if (rs.every(present)) {
+    const same = rs[0].label === rs[2].label;
+    if (kongTop && (rs[1].label === top.label || (same && rs[0].label === top.label) || rs.every((r) => r.label === 'back'))) return [...rs, top];
+    return rs;
+  }
+  // 疊上去的那張蓋住中間（左右兩家平躺的槓還會蓋到旁邊那張的一部分）：看得到的幾張都跟疊上去的一樣就是槓
+  if (kongTop) {
+    const seen = rs.filter((r) => r.score >= 0.4);
+    const match = seen.filter((r) => r.label === top.label || r.label === 'back');
+    if (match.length >= 2 && match.length === seen.length) return [0, 1, 2].map((j) => (rs[j].label === 'back' ? rs[j] : { label: top.label, score: Math.max(rs[j].score, top.score) })).concat([top]);
+  }
+  return null;
+}

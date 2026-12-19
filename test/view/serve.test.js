@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createStaticServer, parseArgs, resolveMedia, ROOT, VIDEO_EXTS, IMAGE_EXTS } from '../../scripts/serve.js';
@@ -122,13 +122,37 @@ test('參考影片 /__video：分段讀取（拖時間軸）、HEAD、超出範�
   assert.equal(none.status, 404);
 });
 
+test('--collect：POST /__collect/<檔名> 存進資料夾；檔名不合規則 400；沒指定時不收', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mahjong-collect-'));
+  const server = createStaticServer({ root: dir, collect: path.join(dir, 'samples') });
+  const bare = createStaticServer({ root: dir });
+  const base = await listen(server);
+  const bareBase = await listen(bare);
+  t.after(async () => {
+    await close(server);
+    await close(bare);
+    await rm(dir, { recursive: true, force: true });
+  });
+  const ok = await fetch(`${base}/__collect/a_0001.json`, { method: 'POST', body: '{"x":1}' });
+  await ok.text();
+  assert.equal(ok.status, 200);
+  assert.equal(await readFile(path.join(dir, 'samples', 'a_0001.json'), 'utf8'), '{"x":1}');
+  const bad = await fetch(`${base}/__collect/..%2Fx.json`, { method: 'POST', body: 'x' });
+  await bad.text();
+  assert.equal(bad.status, 400);
+  const off = await fetch(`${bareBase}/__collect/a.json`, { method: 'POST', body: 'x' });
+  await off.text();
+  assert.equal(off.status, 405);
+});
+
 test('命令列參數', () => {
-  assert.deepEqual(parseArgs([]), { port: 8790, host: '127.0.0.1', overlay: null, video: null });
-  const o = parseArgs(['--port', '9000', '--host', '0.0.0.0', '--overlay', 'x.png', '--video', 'v.mp4']);
+  assert.deepEqual(parseArgs([]), { port: 8790, host: '127.0.0.1', overlay: null, video: null, collect: null });
+  const o = parseArgs(['--port', '9000', '--host', '0.0.0.0', '--overlay', 'x.png', '--video', 'v.mp4', '--collect', 'out']);
   assert.equal(o.port, 9000);
   assert.equal(o.host, '0.0.0.0');
   assert.equal(o.overlay, path.resolve('x.png'));
   assert.equal(o.video, path.resolve('v.mp4'));
+  assert.equal(o.collect, path.resolve('out'));
   assert.throws(() => parseArgs(['--port']), /缺少值/);
   assert.throws(() => parseArgs(['--port', 'abc']), /--port/);
   assert.throws(() => parseArgs(['--what']), /不認得/);
