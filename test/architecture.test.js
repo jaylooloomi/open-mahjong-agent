@@ -25,6 +25,8 @@ const ALLOWED = {
   di: ['core', 'ai', 'runtime', 'view'],
   // 比對：影片與重播畫面的逐元素比對（純像素運算，不碰牌局）
   compare: [],
+  // 看畫面給建議：只看像素，用版面公式找牌、用電腦打法判斷（不碰引擎、DI、執行期）
+  assist: ['core', 'ai', 'view'],
   browser: ['core', 'ai', 'runtime', 'view', 'di', 'audio', 'compare'],
   cli: ['core', 'ai', 'runtime', 'view', 'di'],
 };
