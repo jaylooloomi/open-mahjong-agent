@@ -1,0 +1,225 @@
+// @ts-check
+/**
+ * 把一張張辨識出來的畫面（ScreenState）串成一局牌：誰打了什麼（含後來被吃碰拿走的）、誰宣告聽牌、
+ * 剩幾張、誰坐莊，最後組成跟引擎一樣格式的 Observation，交給電腦打法判斷。
+ *
+ * 只看畫面，所以只知道畫面看得到的：別家暗手不知道；摸切手切目前看不出來（一律當手切）。
+ * 畫面位置 0 下（你）1 右 2 上 3 左；你的座位固定當作 0，所以座位 = 畫面位置。
+ */
+import { EMPTY, HIDDEN } from './recognize.js';
+import { LABELS } from '../core/tiles.js';
+
+/** @typedef {import('./recognize.js').ScreenState} ScreenState */
+/** @typedef {import('../core/contracts.js').Observation} Observation */
+
+const kindOfLabel = (/** @type {string} */ l) => LABELS.indexOf(l);
+
+/**
+ * @typedef {Object} SeenDiscard
+ * @property {number} kind
+ * @property {boolean} claimed
+ * @property {boolean} readyDeclared
+ */
+
+export class Tracker {
+  constructor() {
+    this.handNumber = 0;
+    this.reset();
+  }
+
+  /** 新的一局 */
+  reset() {
+    this.handNumber++;
+    /** @type {SeenDiscard[][]} 各家打過的牌（含被拿走的），依打出順序 */
+    this.discards = [[], [], [], []];
+    /** @type {string[][][]} 各家副露（畫面上看到的） */
+    this.melds = [[], [], [], []];
+    /** @type {Array<Array<{claimed:number, from:number}|null>>} 各家每組副露拿的是哪張、誰打的（看得出來才有） */
+    this.meldSource = [[], [], [], []];
+    /** @type {string[][]} */
+    this.flowers = [[], [], [], []];
+    this.ready = [false, false, false, false];
+    /** @type {number|null} */
+    this.drawable = null;
+    this.dealer = 0;
+    /** @type {string[]} */
+    this.hand = [];
+    /** @type {string|null} */
+    this.drawn = null;
+    /** @type {ScreenState|null} */
+    this.last = null;
+    /** 你最近一次打牌之後有沒有吃碰（決定吃碰後不能打哪些牌） @type {{kind:'chow'|'pong', claimed:number, base:number}|null} */
+    this.myClaim = null;
+  }
+
+  /**
+   * 吃進一張穩定的畫面。
+   * @param {ScreenState} s
+   */
+  update(s) {
+    const shown = s.rivers.map((r) => r.length);
+    const tracked = this.discards.map((d) => d.filter((x) => !x.claimed).length);
+    // 新的一局：四家牌河都空了、剩餘張數變多，或牌河整體少了好幾張（中間漏看了換局）
+    const count = Number.parseInt(s.marks.counter ?? '', 10);
+    const sum = (/** @type {number[]} */ a) => a.reduce((x, y) => x + y, 0);
+    const hidden = s.rivers.some((r) => r.includes(HIDDEN));
+    if (this.last && ((shown.every((n) => n === 0) && sum(tracked) > 0)
+      || (Number.isFinite(count) && this.drawable != null && count > this.drawable + 3)
+      || (!hidden && sum(shown) + 2 < sum(tracked)))) this.reset();
+
+    // 副露：新多出來的一組，拿的是某家牌河最後一張（那張從牌河消失）
+    for (let p = 0; p < 4; p++) {
+      const before = this.melds[p].length;
+      const now = s.melds[p];
+      if (now.length > before) {
+        for (let k = before; k < now.length; k++) {
+          const source = this.claimSource(now[k], s, p);
+          this.meldSource[p][k] = source;
+          if (source && p === 0) {
+            const kinds = now[k].slice(0, 3).map(kindOfLabel);
+            const same = kinds.every((x) => x === kinds[0]);
+            this.myClaim = same ? { kind: 'pong', claimed: source.claimed, base: kinds[0] } : { kind: 'chow', claimed: source.claimed, base: Math.min(...kinds) };
+          }
+        }
+      }
+      this.melds[p] = now.map((m) => [...m]);
+    }
+
+    // 牌河：畫面上（沒被拿走的）比記錄的多，就把多的補上
+    for (let p = 0; p < 4; p++) {
+      const river = s.rivers[p];
+      const known = this.discards[p].filter((x) => !x.claimed);
+      // 放大圈裡是這家剛打的牌（還沒落進牌河）
+      const list = s.pop && s.pop.position === p && s.pop.label !== HIDDEN ? [...river, s.pop.label] : river;
+      for (let i = known.length; i < list.length; i++) {
+        const label = list[i];
+        if (label === HIDDEN) break;
+        this.discards[p].push({ kind: kindOfLabel(label), claimed: false, readyDeclared: false });
+        if (p === 0) this.myClaim = null;
+      }
+      // 記錄的比畫面多（認錯或漏看）：照畫面修正
+      const unclaimed = this.discards[p].filter((x) => !x.claimed);
+      if (unclaimed.length > list.length && !list.includes(HIDDEN)) {
+        let extra = unclaimed.length - list.length;
+        for (let i = this.discards[p].length - 1; i >= 0 && extra > 0; i--) {
+          if (!this.discards[p][i].claimed) {
+            this.discards[p].splice(i, 1);
+            extra--;
+          }
+        }
+      }
+      // 畫面上的牌跟記錄不同（之前認錯）：照畫面
+      const fresh = this.discards[p].filter((x) => !x.claimed);
+      list.forEach((label, i) => {
+        if (label !== HIDDEN && fresh[i] && fresh[i].kind !== kindOfLabel(label)) fresh[i].kind = kindOfLabel(label);
+      });
+    }
+
+    // 聽牌：圓章剛出現，那家最近打的那張就是宣告時打的
+    for (let p = 0; p < 4; p++) {
+      const on = s.marks[`badge${p}`] !== undefined && s.marks[`badge${p}`] !== EMPTY;
+      if (on && !this.ready[p]) {
+        const own = this.discards[p];
+        if (own.length) own[own.length - 1].readyDeclared = true;
+      }
+      if (on) this.ready[p] = true;
+    }
+
+    if (Number.isFinite(count)) this.drawable = count;
+    // 莊家標記：剛好一個位置有才算（面板蓋住時會亂認）
+    const dealers = [0, 1, 2, 3].filter((p) => s.marks[`dealer${p}`] && s.marks[`dealer${p}`] !== EMPTY);
+    if (dealers.length === 1) this.dealer = dealers[0];
+    this.flowers = s.flowers.map((f) => [...f]);
+    this.hand = [...s.hand];
+    this.drawn = s.drawn;
+    this.last = s;
+  }
+
+  /**
+   * 新的一組副露是從哪家牌河拿的：那張牌（組裡跟別家牌河最後一張相同的）。
+   * @param {string[]} meld @param {ScreenState} s @param {number} p 吃碰的人
+   * @returns {{claimed:number, from:number}|null}
+   */
+  claimSource(meld, s, p) {
+    for (let d = 1; d <= 3; d++) {
+      const from = (p + 4 - d) % 4;
+      const own = this.discards[from];
+      const lastIdx = own.length - 1;
+      if (lastIdx < 0 || own[lastIdx].claimed) continue;
+      const k = own[lastIdx].kind;
+      if (!meld.map(kindOfLabel).includes(k)) continue;
+      // 畫面上那家牌河少了最後一張才算
+      const shownNow = s.rivers[from].length;
+      const known = own.filter((x) => !x.claimed).length;
+      if (shownNow < known) {
+        own[lastIdx].claimed = true;
+        return { claimed: k, from };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 組成引擎格式的 Observation（viewer = 0）。牌的實體 id 依牌種分配（每種 4 張，0..135；花 136..143）。
+   * @param {{request?: import('../core/contracts.js').DecisionRequest|null}} [o]
+   * @returns {Observation}
+   */
+  observation({ request = null } = {}) {
+    const used = new Map();
+    const idOf = (/** @type {number} */ kind) => {
+      if (kind >= 34) return 136 + (kind - 34);
+      const n = used.get(kind) ?? 0;
+      used.set(kind, n + 1);
+      return kind * 4 + Math.min(3, n);
+    };
+    const dealer = this.dealer;
+    /** @type {any[]} */
+    const seats = [0, 1, 2, 3].map((p) => {
+      const discards = this.discards[p].map((d) => ({ tile: idOf(d.kind), claimed: d.claimed, readyDeclared: d.readyDeclared, fromDrawn: false }));
+      const melds = this.melds[p].map((m, k) => {
+        // 暗槓蓋著的牌：看得到的那張就是這組的牌（你自己的暗槓在畫面上也蓋著）
+        const face = m.find((l) => l !== 'back');
+        const concealed = m.includes('back');
+        const kinds = m.map((l) => kindOfLabel(l === 'back' && face ? face : l));
+        const tiles = kinds.map((x, j) => (m[j] === 'back' && p !== 0 ? null : x < 0 ? null : idOf(x)));
+        const same = kinds.slice(0, 3).every((x) => x === kinds[0]);
+        const src = this.meldSource[p][k];
+        const claimedTile = src ? tiles[kinds.indexOf(src.claimed)] ?? null : null;
+        return { type: m.length === 4 ? 'kong' : same ? 'pong' : 'chow', kong: m.length === 4 ? (concealed ? 'concealed' : src ? 'exposed' : 'added') : null, tiles, claimedTile, fromSeat: src ? src.from : null };
+      });
+      const flowers = this.flowers[p].map((l) => idOf(kindOfLabel(l)));
+      const concealed = p === 0 ? this.hand.length + (this.drawn ? 1 : 0) : 16 - 3 * melds.length;
+      return {
+        seat: p, name: '', wind: (p - dealer + 4) % 4, isDealer: p === dealer, score: 0, concealedCount: concealed,
+        hand: null, drawn: null, hasDrawnTile: false, melds, flowers, discards, ready: { declared: this.ready[p], earth: false }, autoPlay: false,
+      };
+    });
+    const me = seats[0];
+    me.hand = this.hand.map((l) => idOf(kindOfLabel(l))).sort((a, b) => a - b);
+    me.drawn = this.drawn ? idOf(kindOfLabel(this.drawn)) : null;
+    me.hasDrawnTile = this.drawn != null;
+    // 最近一張還在牌河上的捨牌：畫面上有放大圈就是那張
+    let lastDiscard = null;
+    const pop = this.last?.pop;
+    if (pop && pop.label !== HIDDEN) {
+      const own = seats[pop.position].discards;
+      const d = own[own.length - 1];
+      if (d) lastDiscard = { seat: pop.position, tile: d.tile };
+    }
+    const drawable = this.drawable ?? 60;
+    return /** @type {Observation} */ ({
+      viewer: 0,
+      phase: request ? request.kind : 'turn',
+      turnSeat: request?.kind === 'turn' ? 0 : pop ? pop.position : 0,
+      wall: { remaining: drawable + 16, drawable, reserve: 16, total: 144, head: 0, tail: 0, dice: [], breakSeat: 0, breakStack: 0 },
+      seats,
+      lastDiscard,
+      request,
+      result: null,
+      match: {
+        names: ['', '', '', ''], scores: [0, 0, 0, 0], netScores: [0, 0, 0, 0], startingChips: 0, handNumber: this.handNumber,
+        roundWind: 0, roundHand: 0, dealer, dealerStreak: 0, base: 500, perTai: 200, roundsTotal: 4, seed: 'screen',
+      },
+    });
+  }
+}
