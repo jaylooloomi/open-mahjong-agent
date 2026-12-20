@@ -1,0 +1,98 @@
+// @ts-check
+/**
+ * 只給「驗證」用：開一個自己的 Edge／Chrome 視窗（遠端除錯埠），用 Chrome DevTools Protocol 讀沙盒的 window.sandbox。
+ * 建議本身絕對不能用到這裡的資料——它只拿來比對、以及在驗證模式替你按下真實的決定讓牌局繼續。
+ * 用 Node 內建的 fetch 與 WebSocket，不裝套件。
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync } from 'node:fs';
+
+const BROWSERS = [
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+];
+
+const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+
+export class Browser {
+  /**
+   * @param {{url: string, port?: number, profile: string, x?: number, y?: number, w?: number, h?: number, exe?: string}} o
+   */
+  static async launch({ url, port = 9333, profile, x = 40, y = 40, w = 1280, h = 860, exe }) {
+    const path = exe ?? BROWSERS.find((p) => existsSync(p));
+    if (!path) throw new Error('找不到 Edge 或 Chrome');
+    mkdirSync(profile, { recursive: true });
+    const proc = spawn(path, [
+      `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+      '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+      '--force-device-scale-factor=1', `--window-position=${x},${y}`, `--window-size=${w},${h}`, `--app=${url}`,
+    ], { stdio: 'ignore' });
+    for (let i = 0; i < 100; i++) {
+      await sleep(200);
+      try {
+        const list = /** @type {any[]} */ (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json());
+        const page = list.find((t) => t.type === 'page' && String(t.url).startsWith(url.split('?')[0]));
+        if (page) {
+          const b = new Browser(proc, page.webSocketDebuggerUrl);
+          await b.opened;
+          return b;
+        }
+      } catch {}
+    }
+    proc.kill();
+    throw new Error('瀏覽器沒有開起來');
+  }
+
+  /** @param {import('node:child_process').ChildProcess} proc @param {string} ws */
+  constructor(proc, ws) {
+    this.proc = proc;
+    this.id = 0;
+    /** @type {Map<number, {resolve: (v: any) => void, reject: (e: Error) => void}>} */
+    this.pending = new Map();
+    this.ws = new WebSocket(ws);
+    this.opened = new Promise((resolve, reject) => {
+      this.ws.onopen = resolve;
+      this.ws.onerror = () => reject(new Error('連不上瀏覽器'));
+    });
+    this.ws.onmessage = (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      const p = this.pending.get(msg.id);
+      if (!p) return;
+      this.pending.delete(msg.id);
+      if (msg.error) p.reject(new Error(msg.error.message));
+      else p.resolve(msg.result);
+    };
+  }
+
+  /** @param {string} method @param {object} [params] */
+  call(method, params = {}) {
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  /** 在頁面裡跑一段運算式，回傳 JSON 值。 @param {string} expression */
+  async eval(expression) {
+    const r = await this.call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  }
+
+  /** 等到頁面上的 window.sandbox 可以用。 */
+  async waitSandbox() {
+    for (let i = 0; i < 100; i++) {
+      if (await this.eval('!!(window.sandbox && window.sandbox.session)').catch(() => false)) return;
+      await sleep(200);
+    }
+    throw new Error('頁面沒有 window.sandbox');
+  }
+
+  close() {
+    try { this.ws.close(); } catch {}
+    try { this.proc.kill(); } catch {}
+  }
+}

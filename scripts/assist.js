@@ -1,0 +1,277 @@
+// @ts-check
+/**
+ * 看畫面打牌（第一版：只顯示建議）。
+ *
+ *   node scripts/assist.js                      找標題含「台灣十六張麻將沙盒」的視窗，持續截圖給建議（置頂透明視窗畫框寫字）
+ *   node scripts/assist.js --verify             驗證模式：自己開伺服器與瀏覽器視窗，同時用 window.sandbox 的真實狀態比對建議
+ *
+ * 截圖預設跟著遊戲視窗：用 PrintWindow 直接截那個視窗的內容，被別的視窗蓋住也截得到；
+ * 視窗移動、改大小時自動重找畫布、移動建議框。最小化時暫停。
+ *
+ * 選項：
+ *   --fps N           每秒幾張（預設 4）
+ *   --window 標題      要看的視窗（標題含這段文字，預設「台灣十六張麻將沙盒」）
+ *   --screen          改成截整個螢幕找畫布（畫布被蓋住就看不到）
+ *   --rect x,y,w,h    搭配 --screen：直接指定畫布在螢幕上的位置（實體像素），不自動找
+ *   --no-overlay      不開建議視窗（只印在主控台）
+ *   --verify 選項：--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
+ *
+ * 建議只來自截圖（advisor.look）；--verify 讀到的真實狀態只拿來比對、以及在你的回合替你按下「直接接後端的電腦」的決定讓牌局繼續。
+ * 只在 Windows 上能用（截圖與建議視窗用內建的 PowerShell）。
+ */
+import { spawn } from 'node:child_process';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Advisor, describe } from '../src/assist/advisor.js';
+import { locateCanvas } from '../src/assist/locate.js';
+import { Templates } from '../src/assist/recognize.js';
+import { createBot } from '../src/ai/bots.js';
+import { kindOf } from '../src/core/tiles.js';
+import { Browser } from './assist/cdp.js';
+import { Overlay } from './assist/overlay.js';
+import { Screen } from './assist/screen.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const argv = process.argv.slice(2);
+const has = (/** @type {string} */ k) => argv.includes(k);
+const opt = (/** @type {string} */ k, /** @type {string} */ d) => {
+  const i = argv.indexOf(k);
+  return i >= 0 && i + 1 < argv.length ? argv[i + 1] : d;
+};
+const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+
+const fps = Number(opt('--fps', '4'));
+const verify = has('--verify');
+const T = Templates.fromJSON(JSON.parse(readFileSync(path.join(ROOT, 'src/assist/templates.json'), 'utf8')));
+
+/** @typedef {{x:number, y:number, w:number, h:number, sx:number, sy:number}} Canvas  螢幕實體像素 */
+
+/** 動作比對用的鍵（同 assist-train replay） @param {any} a */
+export const actionKey = (a) => (a.type === 'discard' ? `d${kindOf(a.tile)}${a.ready ? 'r' : ''}` : a.type === 'chow' ? `c${a.base}` : a.type);
+
+/**
+ * 畫面來源：跟著視窗（預設）或截整個螢幕。grab() 回傳影像、影像左上角在螢幕上的位置。
+ * @param {Screen} screen
+ */
+function makeSource(screen) {
+  if (has('--screen')) {
+    /** @type {{x:number, y:number, w:number, h:number}|null} */
+    let area = null;
+    const fixed = opt('--rect', '');
+    return {
+      label: '整個螢幕',
+      async grab(/** @type {boolean} */ full) {
+        if (fixed) {
+          const [x, y, w, h] = fixed.split(',').map(Number);
+          return { img: await screen.capture({ x, y, w, h }), origin: { x, y }, fixed: { x: 0, y: 0, w, h, sx: w / 1150, sy: h / 720 } };
+        }
+        const r = full || !area ? await screen.bounds() : area;
+        return { img: await screen.capture(r), origin: { x: r.x, y: r.y }, fixed: null };
+      },
+      /** 之後只截畫布那塊 @param {{x:number, y:number, w:number, h:number}} r */
+      narrow(r) { area = r; },
+    };
+  }
+  const title = opt('--window', '台灣十六張麻將沙盒');
+  let hwnd = 0;
+  return {
+    label: `視窗「${title}」`,
+    async grab() {
+      if (!hwnd) hwnd = await screen.findWindow(title);
+      if (!hwnd) return null;
+      try {
+        const { img, client } = await screen.captureWindow(hwnd);
+        return { img, origin: { x: client.x, y: client.y }, fixed: null };
+      } catch (e) {
+        if (/gone/.test(String(e))) hwnd = 0;
+        return null;
+      }
+    },
+    narrow() {},
+  };
+}
+
+const state = {
+  /** @type {import('../src/assist/advisor.js').Advice|null} */
+  advice: null,
+  stableAt: 0,
+  frames: 0,
+  stop: false,
+};
+
+async function main() {
+  /** @type {Browser|null} */
+  let browser = null;
+  /** @type {import('node:child_process').ChildProcess|null} */
+  let server = null;
+  const screen = new Screen();
+  const overlay = has('--no-overlay') ? null : new Overlay();
+  const cleanup = () => {
+    state.stop = true;
+    screen.close();
+    overlay?.close();
+    browser?.close();
+    server?.kill();
+  };
+  process.on('SIGINT', () => { cleanup(); process.exit(0); });
+
+  try {
+    if (verify) {
+      const port = Number(opt('--port', '8791'));
+      server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve.js'), '--port', String(port)], { stdio: 'ignore' });
+      await sleep(800);
+      browser = await Browser.launch({ url: `http://127.0.0.1:${port}/dev.html`, port: Number(opt('--cdp', '9333')), profile: path.join(ROOT, 'output/assist/browser-profile') });
+      await browser.waitSandbox();
+      await sleep(1500);
+    }
+
+    const verifying = verify && browser ? runVerify(browser) : null;
+    await Promise.race([lookLoop(makeSource(screen), overlay), verifying ?? new Promise(() => {})]);
+    state.stop = true;
+    if (verifying) await verifying;
+  } finally {
+    cleanup();
+  }
+}
+
+/**
+ * 截圖 → advisor.look() → 有新建議就更新視窗。畫布位置（相對截圖）在第一次、截圖大小改變、或連續很多張不穩定時重找。
+ * @param {ReturnType<typeof makeSource>} source @param {Overlay|null} overlay
+ */
+async function lookLoop(source, overlay) {
+  const advisor = new Advisor(T);
+  /** @type {Canvas|null} 畫布在截圖裡的位置 */
+  let canvas = null;
+  let size = '';
+  let area = '';
+  let unstable = 0;
+  let lastText = '';
+  let spent = 0;
+  let warned = false;
+  while (!state.stop) {
+    const t0 = Date.now();
+    const shot = await source.grab(!canvas);
+    if (!shot) {
+      if (!warned) console.log(`找不到${source.label}（沒開、已關閉或最小化），等它出現…`);
+      warned = true;
+      await overlay?.clear();
+      canvas = null;
+      await sleep(1000);
+      continue;
+    }
+    const { img, origin } = shot;
+    const sizeNow = `${img.width}x${img.height}`;
+    if (!canvas || sizeNow !== size || unstable > 40) {
+      canvas = shot.fixed ?? locateCanvas(img);
+      unstable = 0;
+      size = sizeNow;
+      if (!canvas) {
+        if (!warned) console.log(`${source.label}裡找不到牌桌畫布，1 秒後再找`);
+        warned = true;
+        await overlay?.clear();
+        await sleep(1000);
+        continue;
+      }
+      warned = false;
+      console.log(`畫布：螢幕 (${origin.x + canvas.x}, ${origin.y + canvas.y}) ${canvas.w}×${canvas.h}，縮放 ${canvas.sx.toFixed(3)}`);
+      if (has('--screen') && !shot.fixed) {
+        source.narrow({ x: origin.x + canvas.x, y: origin.y + canvas.y, w: canvas.w, h: canvas.h });
+        canvas = { ...canvas, x: 0, y: 0 };
+        size = `${canvas.w}x${canvas.h}`;
+        continue;
+      }
+    }
+    // 畫布在螢幕上的位置（視窗移動時跟著動）
+    const sc = { x: origin.x + canvas.x, y: origin.y + canvas.y, w: canvas.w, h: canvas.h };
+    const areaNow = `${sc.x},${sc.y},${sc.w},${sc.h}`;
+    if (areaNow !== area) {
+      area = areaNow;
+      await overlay?.area(sc);
+      overlay && (overlay.last = '');
+    }
+    const r = advisor.look(img, { sx: canvas.sx, sy: canvas.sy, ox: canvas.x, oy: canvas.y });
+    state.frames++;
+    unstable = r.stable ? 0 : unstable + 1;
+    if (r.stable) {
+      state.stableAt = Date.now();
+      state.advice = r.advice;
+      const a = r.advice;
+      if (a) {
+        const t = a.target;
+        const box = t ? { x: sc.x + t.x * canvas.sx, y: sc.y + t.y * canvas.sy, w: t.w * canvas.sx, h: t.h * canvas.sy } : null;
+        await overlay?.show(box, a.text);
+      } else {
+        await overlay?.clear();
+      }
+      const text = a ? a.text : '';
+      if (text !== lastText && !verify) console.log(text ? `建議：${text}` : '（沒有建議）');
+      lastText = text;
+    }
+    const dt = Date.now() - t0;
+    spent += dt;
+    if (state.frames % 50 === 0) console.log(`  …${state.frames} 張，平均每張 ${(spent / state.frames).toFixed(0)} ms`);
+    await sleep(Math.max(0, 1000 / fps - dt));
+  }
+}
+
+/**
+ * 驗證：照真實狀態找出「等你決定」的時刻，等看畫面這邊有穩定的新畫面後比對，再替你按下直接接後端的電腦的決定。
+ * @param {Browser} browser
+ */
+async function runVerify(browser) {
+  const limit = Number(opt('--prompts', '100'));
+  const seed = opt('--seed', `assist-${Date.now()}`);
+  const log = path.join(ROOT, 'output/assist', `verify-${Date.now()}.ndjson`);
+  mkdirSync(path.dirname(log), { recursive: true });
+  await browser.eval(`(sandbox.setAutoPlay(false), sandbox.setSpeed(${Number(opt('--speed', '1'))}), sandbox.newMatch({seed: ${JSON.stringify(seed)}, rounds: 4}), true)`);
+  let total = 0;
+  let same = 0;
+  let none = 0;
+  while (!state.stop && total < limit) {
+    await sleep(200);
+    /** @type {any} */
+    const st = await browser.eval('sandbox.getState()');
+    if (!st.status.running && !st.status.waitingForHuman) {
+      await browser.eval(`(sandbox.newMatch({seed: ${JSON.stringify(`${seed}-${total}`)}, rounds: 4}), true)`);
+      continue;
+    }
+    if (!st.status.waitingForHuman) continue;
+    const obs = st.frame?.observation;
+    if (!(obs?.request && obs.request.seat === obs.viewer)) {
+      await browser.eval("(sandbox.act({type: 'pass'}), true)");
+      continue;
+    }
+    // 等你決定：至少等 1.2 秒，再等一張在那之後的穩定畫面（最多 5 秒）
+    const tPrompt = Date.now();
+    await sleep(1200);
+    while (state.stableAt < tPrompt + 1000 && Date.now() - tPrompt < 5000) await sleep(100);
+    const truth = createBot('standard').decide(obs, obs.request);
+    const advice = state.stableAt >= tPrompt + 1000 ? state.advice : null;
+    total++;
+    const ok = !!advice && actionKey(advice.action) === actionKey(truth);
+    if (!advice) none++;
+    else if (ok) same++;
+    const line = { n: total, kind: obs.request.kind, truth: describe(truth, obs.request), advice: advice?.text ?? null, ok, hand: obs.handNumber ?? null };
+    appendFileSync(log, `${JSON.stringify(line)}\n`);
+    console.log(`${String(total).padStart(3)} ${ok ? '✓' : advice ? '✗' : '－'} 後端：${line.truth}｜看畫面：${line.advice ?? '（沒有建議）'}`);
+    // 牌局可能已經被別的事件改變：用最新的 request 決定再按
+    /** @type {any} */
+    const st2 = await browser.eval('sandbox.getState()');
+    const o2 = st2.frame?.observation;
+    if (st2.status.waitingForHuman && o2?.request && o2.request.seat === o2.viewer) {
+      const act = createBot('standard').decide(o2, o2.request);
+      await browser.eval(`(sandbox.act(${JSON.stringify(act)}), true)`);
+    }
+  }
+  const pct = (/** @type {number} */ n) => `${((100 * n) / Math.max(1, total)).toFixed(1)}%`;
+  console.log(`\n驗證 ${total} 次：建議一致 ${same}（${pct(same)}）、不一致 ${total - same - none}（${pct(total - same - none)}）、沒給建議 ${none}（${pct(none)}）；看了 ${state.frames} 張`);
+  console.log(`紀錄：${path.relative(ROOT, log)}`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+}
