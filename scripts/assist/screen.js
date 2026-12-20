@@ -70,6 +70,14 @@ export class Screen {
     return { client: { x, y, w, h }, img: this.read(w, h) };
   }
 
+  /**
+   * 在視窗內容區 (x, y)（實體像素）點一下。post：送訊息進視窗，不動到滑鼠、被蓋住也點得到；real：真的移動滑鼠點。
+   * @param {number} hwnd @param {number} x @param {number} y @param {'post'|'real'} [mode]
+   */
+  async click(hwnd, x, y, mode = 'post') {
+    await this.send(`click ${hwnd} ${Math.round(x)} ${Math.round(y)} ${mode}`);
+  }
+
   /** 讀暫存檔的 BGRA，轉成 RGBA。 @param {number} w @param {number} h */
   read(w, h) {
     const data = readFileSync(this.file);
