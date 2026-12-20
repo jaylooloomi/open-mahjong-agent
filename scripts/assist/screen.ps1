@@ -36,6 +36,8 @@ public static class OmgCap {
   [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr h, POINT p, uint flags);
   [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
@@ -51,6 +53,18 @@ public static class OmgCap {
     for (int r = 0; r < h; r++) Marshal.Copy(d.Scan0 + r * d.Stride, buf, r * w * 4, w * 4);
     bmp.UnlockBits(d);
     System.IO.File.WriteAllBytes(path, buf);
+  }
+  // 螢幕上這塊區域（中心與四角往內一點）有幾個點最上面是這個視窗（0～5）：判斷遊戲畫面有沒有被別的視窗蓋住
+  public static int Visible(long hwnd, int x, int y, int w, int h) {
+    var target = GetAncestor(new IntPtr(hwnd), 2);
+    int[][] pts = { new[] { x + w / 2, y + h / 2 }, new[] { x + w / 8, y + h / 8 }, new[] { x + w * 7 / 8, y + h / 8 }, new[] { x + w / 8, y + h * 7 / 8 }, new[] { x + w * 7 / 8, y + h * 7 / 8 } };
+    int n = 0;
+    foreach (var q in pts) {
+      var p = new POINT { X = q[0], Y = q[1] };
+      var top = WindowFromPoint(p);
+      if (top != IntPtr.Zero && GetAncestor(top, 2) == target) n++;
+    }
+    return n;
   }
   public static void Cap(int x, int y, int w, int h, string path) {
     using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
@@ -142,6 +156,8 @@ while ($true) {
     } elseif ($p[0] -eq 'click') {
       $mode = 'post'; if ($p.Length -ge 5) { $mode = $p[4] }
       [Console]::Out.WriteLine([OmgCap]::Click([long]$p[1], [int]$p[2], [int]$p[3], $mode))
+    } elseif ($p[0] -eq 'vis') {
+      [Console]::Out.WriteLine([OmgCap]::Visible([long]$p[1], [int]$p[2], [int]$p[3], [int]$p[4], [int]$p[5]))
     } elseif ($p[0] -eq 'wcap') {
       [Console]::Out.WriteLine([OmgCap]::WinCap([long]$p[1], $line.Substring($p[0].Length + $p[1].Length + 2)))
     } else { [Console]::Out.WriteLine("err unknown") }
