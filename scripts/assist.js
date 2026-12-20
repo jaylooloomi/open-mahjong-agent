@@ -14,7 +14,10 @@
  *   --screen          改成截整個螢幕找畫布（畫布被蓋住就看不到）
  *   --rect x,y,w,h    搭配 --screen：直接指定畫布在螢幕上的位置（實體像素），不自動找
  *   --no-overlay      不開建議視窗（只印在主控台）
- *   --verify 選項：--dump（沒給建議或不一致時存截圖與狀態到 output/assist/verify-dump）、--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
+ *   --auto            第二版：照建議自動點擊（要搭配跟著視窗的截圖；預設用 PostMessage 送進視窗，不動到你的滑鼠）
+ *   --real-mouse      搭配 --auto：改成真的移動滑鼠點（PostMessage 沒反應的程式用）
+ *   --delay N         搭配 --auto：看到穩定的新建議後等幾毫秒再點（預設 400）
+ *   --verify 選項：--scenario JSON（固定第一局配牌，同 sandbox.newMatch 的 scenario，例如測自摸）、--dump（沒給建議或不一致時存截圖與狀態到 output/assist/verify-dump）、--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
  *
  * 建議只來自截圖（advisor.look）；--verify 讀到的真實狀態只拿來比對、以及在你的回合替你按下「直接接後端的電腦」的決定讓牌局繼續。
  * 只在 Windows 上能用（截圖與建議視窗用內建的 PowerShell）。
@@ -24,6 +27,8 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Advisor, describe } from '../src/assist/advisor.js';
+import { clickPlan } from '../src/assist/click.js';
+import { litButtons } from '../src/assist/legal.js';
 import { locateCanvas } from '../src/assist/locate.js';
 import { Templates } from '../src/assist/recognize.js';
 import { createBot } from '../src/ai/bots.js';
@@ -44,6 +49,8 @@ const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)
 
 const fps = Number(opt('--fps', '4'));
 const verify = has('--verify');
+const auto = has('--auto');
+const clickDelay = Number(opt('--delay', '400'));
 const T = Templates.fromJSON(JSON.parse(readFileSync(path.join(ROOT, 'src/assist/templates.json'), 'utf8')));
 
 /** @typedef {{x:number, y:number, w:number, h:number, sx:number, sy:number}} Canvas  螢幕實體像素 */
@@ -72,6 +79,8 @@ function makeSource(screen) {
       },
       /** 之後只截畫布那塊 @param {{x:number, y:number, w:number, h:number}} r */
       narrow(r) { area = r; },
+      /** @type {null|((x:number, y:number) => Promise<void>)} 截整個螢幕時不支援自動點擊 */
+      click: null,
     };
   }
   const title = opt('--window', '台灣十六張麻將沙盒');
@@ -90,6 +99,10 @@ function makeSource(screen) {
       }
     },
     narrow() {},
+    /** 在截圖（視窗內容區）座標 (x, y) 點一下 @param {number} x @param {number} y */
+    click: async (x, y) => {
+      if (hwnd) await screen.click(hwnd, x, y, has('--real-mouse') ? 'real' : 'post');
+    },
   };
 }
 
@@ -97,6 +110,8 @@ const state = {
   /** @type {import('../src/assist/advisor.js').Advice|null} */
   advice: null,
   stableAt: 0,
+  /** @type {{action: any, at: number}|null} 最近一次自動點擊的動作 */
+  lastAuto: null,
   /** @type {{img: import('../src/assist/image.js').Image, canvas: Canvas, advisor: Advisor}|null} 最近一張（驗證時存檔查錯用） */
   last: null,
   frames: 0,
@@ -152,6 +167,12 @@ async function lookLoop(source, overlay) {
   let lastText = '';
   let spent = 0;
   let warned = false;
+  if (auto && !source.click) console.log('自動點擊要用跟著視窗的截圖（不要加 --screen），這次只給建議');
+  // 自動點擊：同一個決定（建議＋當時的畫面）只點一次；1.5 秒後畫面還一樣就再點，最多 3 次
+  let actKey = '';
+  let actAt = 0;
+  let tries = 0;
+  let firstSeen = 0;
   while (!state.stop) {
     const t0 = Date.now();
     const shot = await source.grab(!canvas);
@@ -209,8 +230,34 @@ async function lookLoop(source, overlay) {
         await overlay?.clear();
       }
       const text = a ? a.text : '';
-      if (text !== lastText && !verify) console.log(text ? `建議：${text}` : '（沒有建議）');
+      if (text !== lastText && (!verify || auto)) console.log(text ? `  建議：${text}` : '（沒有建議）');
       lastText = text;
+      if (auto && a && source.click) {
+        const key = JSON.stringify([actionKey(a.action), a.state.hand, a.state.drawn, a.state.pop, [...litButtons(a.state)].sort()]);
+        if (key !== actKey) {
+          actKey = key;
+          tries = 0;
+          actAt = 0;
+          firstSeen = Date.now();
+        }
+        const due = tries === 0 ? Date.now() - firstSeen >= clickDelay : Date.now() - actAt >= 1500;
+        if (due && tries < 3) {
+          const plan = clickPlan(a.action, a.request, a.state);
+          if (plan) {
+            tries++;
+            actAt = Date.now();
+            state.lastAuto = { action: a.action, at: actAt };
+            console.log(`  點擊：${plan.map((p) => p.what).join(' → ')}${tries > 1 ? `（第 ${tries} 次）` : ''}`);
+            for (const [i, p] of plan.entries()) {
+              if (i > 0) await sleep(p.what.startsWith('variant') ? 700 : 350); // 選項框、聽牌模式要等畫面切過去
+              await source.click(canvas.x + p.x * canvas.sx, canvas.y + p.y * canvas.sy);
+            }
+          } else if (tries === 0) {
+            tries = 3;
+            console.log(`  點不了：畫面上找不到「${a.text}」要點的地方`);
+          }
+        }
+      }
     }
     const dt = Date.now() - t0;
     spent += dt;
@@ -244,7 +291,7 @@ async function runVerify(browser) {
   const seed = opt('--seed', `assist-${Date.now()}`);
   const log = path.join(ROOT, 'output/assist', `verify-${Date.now()}.ndjson`);
   mkdirSync(path.dirname(log), { recursive: true });
-  await browser.eval(`(sandbox.setAutoPlay(false), sandbox.setSpeed(${Number(opt('--speed', '1'))}), sandbox.newMatch({seed: ${JSON.stringify(seed)}, rounds: 4}), true)`);
+  await browser.eval(`(sandbox.setAutoPlay(false), sandbox.setSpeed(${Number(opt('--speed', '1'))}), sandbox.newMatch({seed: ${JSON.stringify(seed)}, rounds: 4${has('--scenario') ? `, scenario: ${opt('--scenario', '{}')}` : ''}}), true)`);
   let total = 0;
   let same = 0;
   let none = 0;
@@ -262,8 +309,44 @@ async function runVerify(browser) {
       await browser.eval("(sandbox.act({type: 'pass'}), true)");
       continue;
     }
-    // 等你決定：至少等 1.2 秒，再等一張在那之後的穩定畫面（最多 5 秒）
     const tPrompt = Date.now();
+    // 已宣告聽牌、只能打剛摸那張：沙盒會自己打掉，不用點（等它過去）
+    const plain = obs.request.options.filter((/** @type {any} */ o) => o.type === 'discard' && !o.ready);
+    if (auto && obs.request.kind === 'turn' && obs.seats[0].ready.declared && plain.length === 1 && obs.request.options.length === 1) {
+      await sleep(1500);
+      continue;
+    }
+    if (auto) {
+      // 自動點擊：不替你按，等看畫面的那邊自己點；10 秒內沒解決就算沒點成，改由這裡按下真實的決定
+      const promptKey = JSON.stringify(obs.request);
+      const truth = createBot('standard').decide(obs, obs.request);
+      let resolved = false;
+      while (Date.now() - tPrompt < 10000) {
+        await sleep(150);
+        /** @type {any} */
+        const now = await browser.eval('sandbox.getState()');
+        const o = now.frame?.observation;
+        if (!now.status.waitingForHuman || !o?.request || JSON.stringify(o.request) !== promptKey) {
+          if (process.env.OMG_DEBUG) console.log('  [debug] 結束於', Date.now() - tPrompt, 'ms', now.status.waitingForHuman, JSON.stringify(o?.request)?.slice(0, 200), '原本', promptKey.slice(0, 200));
+          resolved = true;
+          break;
+        }
+      }
+      const did = state.lastAuto && state.lastAuto.at >= tPrompt - 500 ? state.lastAuto.action : null;
+      total++;
+      const ok = resolved && !!did && actionKey(did) === actionKey(truth);
+      if (!resolved) none++;
+      else if (ok) same++;
+      const line = { n: total, kind: obs.request.kind, truth: describe(truth, obs.request), clicked: did ? describe(did, obs.request) : null, resolved, ok };
+      appendFileSync(log, `${JSON.stringify(line)}\n`);
+      console.log(`${String(total).padStart(3)} ${ok ? '✓' : resolved ? '✗' : '－'} 後端：${line.truth}｜自動點：${resolved ? (line.clicked ?? '（不明）') : '（10 秒內沒點成）'}`);
+      if (!ok && has('--dump')) dump(path.join(path.dirname(log), 'verify-dump', `${path.basename(log, '.ndjson')}-${String(total).padStart(3, '0')}`), obs, truth);
+      if (!resolved) {
+        await browser.eval(`(sandbox.act(${JSON.stringify(truth)}), true)`).catch(() => {});
+      }
+      continue;
+    }
+    // 等你決定：至少等 1.2 秒，再等一張在那之後的穩定畫面（最多 5 秒）
     await sleep(1200);
     while (state.stableAt < tPrompt + 1000 && Date.now() - tPrompt < 5000) await sleep(100);
     const truth = createBot('standard').decide(obs, obs.request);
@@ -286,6 +369,11 @@ async function runVerify(browser) {
     }
   }
   const pct = (/** @type {number} */ n) => `${((100 * n) / Math.max(1, total)).toFixed(1)}%`;
+  if (auto) {
+    console.log(`\n自動點擊 ${total} 次：點成而且跟直接接後端一樣 ${same}（${pct(same)}）、點成但不一樣 ${total - same - none}（${pct(total - same - none)}）、沒點成 ${none}（${pct(none)}）；看了 ${state.frames} 張`);
+    console.log(`紀錄：${path.relative(ROOT, log)}`);
+    return;
+  }
   console.log(`\n驗證 ${total} 次：建議一致 ${same}（${pct(same)}）、不一致 ${total - same - none}（${pct(total - same - none)}）、沒給建議 ${none}（${pct(none)}）；看了 ${state.frames} 張`);
   console.log(`紀錄：${path.relative(ROOT, log)}`);
 }
