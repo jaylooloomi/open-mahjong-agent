@@ -23,6 +23,8 @@ import { ACTION_BAR } from '../view/layout.js';
  * @property {Action} action
  * @property {string} text                     給人看的建議，例如「打 五萬」「碰」「不要」
  * @property {{x:number, y:number, w:number, h:number}|null} target  要點的地方（邏輯座標）：手牌那張或動作鈕
+ * @property {DecisionRequest} request         從畫面推出的合法動作（自動點擊依它找選項框第幾個）
+ * @property {ScreenState} state               給這個建議時的畫面
  */
 
 /** 兩張辨識結果是不是一樣（只比會影響判斷的部分） @param {ScreenState} a @param {ScreenState} b */
@@ -82,11 +84,17 @@ export class Advisor {
       if (last) req = claimRequest(obs0, last.seat, last.tile);
     } else {
       req = turnRequest(obs0, this.tracker.myClaim);
+      // 自摸時剛摸的那張有特效（歪一邊、不在固定位置），常認不出來、張數對不上：自摸鈕亮著就直接建議自摸
+      if (!req && Object.values(s.marks).includes('自摸')) {
+        const tsumo = /** @type {Action} */ ({ type: 'tsumo' });
+        req = /** @type {DecisionRequest} */ ({ kind: 'turn', seat: 0, options: [tsumo], tile: null, fromSeat: null, forbiddenDiscards: [] });
+        return { kind: 'turn', action: tsumo, text: describe(tsumo, req), target: targetOf(tsumo, s), request: req, state: s };
+      }
     }
     if (!req) return null;
     const obs = this.tracker.observation({ request: req });
     const action = this.bot.decide(obs, req);
-    return { kind: req.kind === 'claim' ? 'claim' : 'turn', action, text: describe(action, req), target: targetOf(action, s) };
+    return { kind: req.kind === 'claim' ? 'claim' : 'turn', action, text: describe(action, req), target: targetOf(action, s), request: req, state: s };
   }
 }
 
