@@ -153,3 +153,19 @@ test('Tracker：吃碰前那張沒進過穩定畫面的牌河，用最後看到�
   assert.deepEqual(obs.seats[1].discards.map((d) => [kindOf(d.tile), d.claimed]), [[kindFromLabel('E'), false], [kindFromLabel('5m'), true]]);
   assert.equal(obs.seats[2].melds[0].fromSeat, 1);
 });
+
+test('Tracker：換局後莊家還是同一家就連莊加 1，換莊歸 0；圈風讀狀態列第一個字', () => {
+  const t = new Tracker();
+  const frame = (/** @type {number} */ dealer, /** @type {number} */ counter, /** @type {string[][]} */ rivers) => /** @type {any} */ ({
+    hand: [], drawn: null, melds: [[], [], [], []], flowers: [[], [], [], []], rivers, pop: null, minScore: 1,
+    marks: { counter: String(counter), 'round.wind': '南', dealer0: dealer === 0 ? '莊' : EMPTY, dealer1: dealer === 1 ? '莊' : EMPTY, dealer2: EMPTY, dealer3: EMPTY },
+  });
+  t.update(frame(1, 40, [['E'], ['S'], [], []]));
+  assert.equal(t.observation().match.dealerStreak, 0);
+  assert.equal(t.observation().match.roundWind, 1);
+  t.update(frame(1, 60, [[], [], [], []])); // 換局，同一家坐莊
+  assert.equal(t.observation().match.dealerStreak, 1);
+  t.update(frame(1, 30, [['E'], [], [], []]));
+  t.update(frame(0, 60, [[], [], [], []])); // 換局，換莊
+  assert.equal(t.observation().match.dealerStreak, 0);
+});

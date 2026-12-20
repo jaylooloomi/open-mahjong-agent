@@ -531,7 +531,9 @@ async function runMatches(browser) {
       const ok = resolved && !!did && actionKey(did) === actionKey(truth);
       const canWin = obs.request.options.some((/** @type {any} */ o) => o.type === 'win');
       const ms = did ? state.lastAuto.first - tPrompt : null;
-      const line = { t: 'prompt', seed: s, hand: obs.handNumber ?? null, kind: obs.request.kind, canWin, ms, endMs: Date.now() - tPrompt, tries: did ? state.lastAuto.tries : 0, how: did ? state.lastAuto.how : null, truth: describe(truth, obs.request), clicked: did ? describe(did, obs.request) : null, resolved, ok, advice: state.advice?.text ?? null };
+      const seenMatch = state.last?.advisor.tracker.observation().match;
+      const table = { wind: [seenMatch?.roundWind, obs.match?.roundWind], streak: [seenMatch?.dealerStreak, obs.match?.dealerStreak] };
+      const line = { t: 'prompt', seed: s, table, hand: obs.handNumber ?? null, kind: obs.request.kind, canWin, ms, endMs: Date.now() - tPrompt, tries: did ? state.lastAuto.tries : 0, how: did ? state.lastAuto.how : null, truth: describe(truth, obs.request), clicked: did ? describe(did, obs.request) : null, resolved, ok, advice: state.advice?.text ?? null };
       appendFileSync(log, `${JSON.stringify(line)}\n`);
       times.push(resolved && ms != null ? ms : 10000);
       if (line.how) hows[line.how] = (hows[line.how] ?? 0) + 1;
