@@ -16,7 +16,7 @@
  *   --no-overlay      不開建議視窗（只印在主控台）
  *   --auto            第二版：照建議自動點擊（要搭配跟著視窗的截圖；預設用 PostMessage 送進視窗，不動到你的滑鼠）
  *   --real-mouse      搭配 --auto：改成真的移動滑鼠點（PostMessage 沒反應的程式用）
- *   --delay N         搭配 --auto：看到穩定的新建議後等幾毫秒再點（預設 400）
+ *   --delay N         搭配 --auto：看到穩定的新建議後等幾毫秒再點（預設 250）；沒反應 0.7 秒後再點，最多 4 次
  *   --verify 選項：--scenario JSON（固定第一局配牌，同 sandbox.newMatch 的 scenario，例如測自摸）、--dump（沒給建議或不一致時存截圖與狀態到 output/assist/verify-dump）、--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
  *   --verify --auto --match N：整將自己打，同一個種子先讓直接接後端的電腦（無畫面代打）打一將，再讓看畫面的電腦全程自己點；--rounds N（每將幾圈，預設 1）。紀錄在 output/assist/match-*.ndjson
  *
@@ -51,7 +51,7 @@ const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)
 const fps = Number(opt('--fps', '4'));
 const verify = has('--verify');
 const auto = has('--auto');
-const clickDelay = Number(opt('--delay', '400'));
+const clickDelay = Number(opt('--delay', '250'));
 const T = Templates.fromJSON(JSON.parse(readFileSync(path.join(ROOT, 'src/assist/templates.json'), 'utf8')));
 
 /** @typedef {{x:number, y:number, w:number, h:number, sx:number, sy:number}} Canvas  螢幕實體像素 */
@@ -111,7 +111,7 @@ const state = {
   /** @type {import('../src/assist/advisor.js').Advice|null} */
   advice: null,
   stableAt: 0,
-  /** @type {{action: any, at: number}|null} 最近一次自動點擊的動作 */
+  /** @type {{action: any, at: number, first: number, tries: number, how: string}|null} 最近一次自動點擊的動作（first：這個決定第一次點的時間） */
   lastAuto: null,
   /** @type {{img: import('../src/assist/image.js').Image, canvas: Canvas, advisor: Advisor}|null} 最近一張（驗證時存檔查錯用） */
   last: null,
@@ -174,6 +174,13 @@ async function lookLoop(source, overlay) {
   let actAt = 0;
   let tries = 0;
   let firstSeen = 0;
+  let waitSince = 0;
+  let relocated = false;
+  let relocate = false;
+  let emptySince = 0;
+  /** @type {Set<number>} 這手牌點了沒反應的牌種 */
+  const ban = new Set();
+  let banKey = '';
   while (!state.stop) {
     const t0 = Date.now();
     const shot = await source.grab(!canvas);
@@ -187,7 +194,8 @@ async function lookLoop(source, overlay) {
     }
     const { img, origin } = shot;
     const sizeNow = `${img.width}x${img.height}`;
-    if (!canvas || sizeNow !== size || unstable > 40) {
+    if (!canvas || sizeNow !== size || unstable > 40 || relocate) {
+      relocate = false;
       canvas = shot.fixed ?? locateCanvas(img);
       unstable = 0;
       size = sizeNow;
@@ -219,10 +227,35 @@ async function lookLoop(source, overlay) {
     state.last = { img, canvas, advisor };
     state.frames++;
     unstable = r.stable ? 0 : unstable + 1;
+    // 連手牌都認不到 2 秒：畫布多半找錯了（例如找到整頁），重找
+    if (r.state.hand.length === 0 && !r.state.drawn) {
+      if (!emptySince) emptySince = Date.now();
+      else if (Date.now() - emptySince >= 2000) {
+        emptySince = 0;
+        relocate = true;
+      }
+    } else emptySince = 0;
     if (r.stable) {
       state.stableAt = Date.now();
-      state.advice = r.advice;
-      const a = r.advice;
+      // 3 秒內一定要有決定：畫面在等你、卻給不出建議時，1 秒後放寬張數重新判斷（並重找畫布），2 秒後用保守做法
+      let a = r.advice;
+      // 同一手牌之前點了沒反應的牌，繼續排除
+      if (a && a.action.type === 'discard' && ban.size && JSON.stringify([a.state.hand, a.state.drawn]) === banKey && ban.has(kindOf(a.action.tile))) {
+        const b = advisor.decide(a.state, { ban }) ?? advisor.decide(a.state, { ban, loose: true });
+        if (b) a = { ...b, how: 'ban' };
+      }
+      if (!a && Advisor.waiting(r.state)) {
+        if (!waitSince) waitSince = Date.now();
+        const waited = Date.now() - waitSince;
+        if (waited >= 1000 && !relocated) {
+          relocated = true;
+          relocate = true;
+        }
+        if (waited >= 1000) a = advisor.decide(r.state, { loose: true });
+        if (!a && waited >= 2000) a = advisor.fallback(r.state);
+      } else waitSince = 0;
+      if (r.advice) relocated = false;
+      state.advice = a;
       if (a) {
         const t = a.target;
         const box = t ? { x: sc.x + t.x * canvas.sx, y: sc.y + t.y * canvas.sy, w: t.w * canvas.sx, h: t.h * canvas.sy } : null;
@@ -235,26 +268,40 @@ async function lookLoop(source, overlay) {
       lastText = text;
       if (auto && a && source.click) {
         const key = JSON.stringify([actionKey(a.action), a.state.hand, a.state.drawn, a.state.pop, [...litButtons(a.state)].sort()]);
-        if (key !== actKey) {
-          actKey = key;
+        // 打牌點了兩次畫面都沒變：那張多半是灰的（規則不准打），排除它重新判斷
+        if (key === actKey && tries >= 2 && a.action.type === 'discard' && Date.now() - actAt >= 700) {
+          const handKey = JSON.stringify([a.state.hand, a.state.drawn]);
+          if (handKey !== banKey) ban.clear();
+          banKey = handKey;
+          ban.add(kindOf(a.action.tile));
+          const b = advisor.decide(a.state, { ban }) ?? advisor.decide(a.state, { ban, loose: true });
+          if (b && b.action.type === 'discard' && !ban.has(kindOf(b.action.tile))) {
+            console.log(`  ${a.text} 點了沒反應（可能不准打），改成：${b.text}`);
+            a = { ...b, how: 'ban' };
+            state.advice = a;
+          }
+        }
+        const key2 = JSON.stringify([actionKey(a.action), a.state.hand, a.state.drawn, a.state.pop, [...litButtons(a.state)].sort()]);
+        if (key2 !== actKey) {
+          actKey = key2;
           tries = 0;
           actAt = 0;
           firstSeen = Date.now();
         }
-        const due = tries === 0 ? Date.now() - firstSeen >= clickDelay : Date.now() - actAt >= 1500;
-        if (due && tries < 3) {
+        const due = tries === 0 ? Date.now() - firstSeen >= clickDelay : Date.now() - actAt >= 700;
+        if (due && tries < 4) {
           const plan = clickPlan(a.action, a.request, a.state);
           if (plan) {
             tries++;
             actAt = Date.now();
-            state.lastAuto = { action: a.action, at: actAt };
-            console.log(`  點擊：${plan.map((p) => p.what).join(' → ')}${tries > 1 ? `（第 ${tries} 次）` : ''}`);
+            state.lastAuto = { action: a.action, at: actAt, first: tries === 1 ? actAt : (state.lastAuto?.first ?? actAt), tries, how: a.how ?? 'normal' };
+            console.log(`  點擊：${plan.map((p) => p.what).join(' → ')}${tries > 1 ? `（第 ${tries} 次）` : ''}${a.how && a.how !== 'normal' ? `［${a.how === 'loose' ? '重新判斷' : '保守做法'}］` : ''}`);
             for (const [i, p] of plan.entries()) {
               if (i > 0) await sleep(p.what.startsWith('variant') ? 700 : 350); // 選項框、聽牌模式要等畫面切過去
               await source.click(canvas.x + p.x * canvas.sx, canvas.y + p.y * canvas.sy);
             }
           } else if (tries === 0) {
-            tries = 3;
+            tries = 4;
             console.log(`  點不了：畫面上找不到「${a.text}」要點的地方`);
           }
         }
@@ -420,6 +467,10 @@ async function runMatches(browser) {
   let prompts = 0;
   let missed = 0;
   let differ = 0;
+  /** @type {number[]} 每次決定從輪到你到第一次點下去的毫秒（沒點成算 10000） */
+  const times = [];
+  /** @type {Record<string, number>} */
+  const hows = {};
   for (let i = 0; i < count && !state.stop; i++) {
     const s = `${seed}-${i}`;
     // 直接接後端：無畫面＋代打，跑完讀紀錄
@@ -472,8 +523,11 @@ async function runMatches(browser) {
       const did = state.lastAuto && state.lastAuto.at >= tPrompt - 500 ? state.lastAuto.action : null;
       const ok = resolved && !!did && actionKey(did) === actionKey(truth);
       const canWin = obs.request.options.some((/** @type {any} */ o) => o.type === 'win');
-      const line = { t: 'prompt', seed: s, hand: obs.handNumber ?? null, kind: obs.request.kind, canWin, truth: describe(truth, obs.request), clicked: did ? describe(did, obs.request) : null, resolved, ok, advice: state.advice?.text ?? null };
+      const ms = did ? state.lastAuto.first - tPrompt : null;
+      const line = { t: 'prompt', seed: s, hand: obs.handNumber ?? null, kind: obs.request.kind, canWin, ms, endMs: Date.now() - tPrompt, tries: did ? state.lastAuto.tries : 0, how: did ? state.lastAuto.how : null, truth: describe(truth, obs.request), clicked: did ? describe(did, obs.request) : null, resolved, ok, advice: state.advice?.text ?? null };
       appendFileSync(log, `${JSON.stringify(line)}\n`);
+      times.push(resolved && ms != null ? ms : 10000);
+      if (line.how) hows[line.how] = (hows[line.how] ?? 0) + 1;
       if (!ok || canWin) console.log(`  ${ok ? '✓' : resolved ? '✗' : '－'}${canWin ? '［可胡］' : ''} 後端：${line.truth}｜自動點：${resolved ? (line.clicked ?? '（不明）') : '（10 秒內沒點成）'}｜建議：${line.advice ?? '（沒有）'}`);
       if (!ok && has('--dump')) dump(path.join(path.dirname(log), 'match-dump', `${path.basename(log, '.ndjson')}-${String(prompts).padStart(4, '0')}`), obs, truth);
       if (!resolved) {
@@ -502,6 +556,10 @@ async function runMatches(browser) {
   }
   console.log(`差（看畫面−後端）：每將 ${mean.toFixed(1)} ± ${(1.96 * sd / Math.sqrt(n)).toFixed(1)} 分（${n} 將）`);
   console.log(`看畫面這邊 ${prompts} 次決定：沒點成 ${missed}、點的跟後端不同 ${differ}`);
+  const sorted = times.slice().sort((a, b) => a - b);
+  const q = (/** @type {number} */ p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
+  console.log(`反應時間（輪到你→第一次點）：中位數 ${q(0.5)} ms、90% ${q(0.9)} ms、最慢 ${q(1)} ms；3 秒內 ${pct(times.filter((t) => t <= 3000).length, times.length)}`);
+  console.log(`怎麼決定的：${Object.entries(hows).map(([k, v]) => `${k === 'normal' ? '正常' : k === 'loose' ? '重新判斷' : k === 'ban' ? '排除不准打的牌' : '保守做法'} ${v}`).join('、')}`);
   console.log(`紀錄：${path.relative(ROOT, log)}`);
 }
 
