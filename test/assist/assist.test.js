@@ -142,3 +142,14 @@ test('Tracker：可以碰時，最後一張捨牌是放大圈上的牌（就算�
   const req = claimRequest(obs, 2, /** @type {any} */ (obs.lastDiscard).tile);
   assert.ok(req && req.options.some((o) => o.type === 'pong'));
 });
+
+test('Tracker：吃碰前那張沒進過穩定畫面的牌河，用最後看到的放大圈補進去並標成被拿走', () => {
+  const t = new Tracker();
+  const base = (/** @type {any} */ o) => ({ hand: [], drawn: null, melds: [[], [], [], []], flowers: [[], [], [], []], rivers: [[], ['E'], [], []], pop: null, minScore: 1, marks: { counter: '50' }, ...o });
+  t.update(/** @type {any} */ (base({})));
+  t.seePop(/** @type {any} */ (base({ pop: { position: 1, label: '5m' } })));
+  t.update(/** @type {any} */ (base({ melds: [[], [], [['5m', '5m', '5m']], []] })));
+  const obs = t.observation();
+  assert.deepEqual(obs.seats[1].discards.map((d) => [kindOf(d.tile), d.claimed]), [[kindFromLabel('E'), false], [kindFromLabel('5m'), true]]);
+  assert.equal(obs.seats[2].melds[0].fromSeat, 1);
+});

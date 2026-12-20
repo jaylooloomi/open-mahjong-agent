@@ -58,6 +58,7 @@ export class Advisor {
    */
   look(img, map) {
     const state = recognize(img, map, this.templates);
+    this.tracker.seePop(state);
     const stable = this.prev != null && sameState(this.prev, state);
     this.prev = state;
     if (stable) {

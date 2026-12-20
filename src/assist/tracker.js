@@ -50,6 +50,8 @@ export class Tracker {
     this.last = null;
     /** 你最近一次打牌之後有沒有吃碰（決定吃碰後不能打哪些牌） @type {{kind:'chow'|'pong', claimed:number, base:number}|null} */
     this.myClaim = null;
+    /** 最後看到別家打出、在放大圈裡的那張（每張畫面都看） @type {{position:number, kind:number}|null} */
+    this.lastPop = null;
   }
 
   /**
@@ -136,6 +138,15 @@ export class Tracker {
   }
 
   /**
+   * 每張畫面（不論穩不穩定）都看一下放大圈：記下最後看到別家打出的那張。
+   * 吃碰常在畫面還沒穩定前就發生，那張牌可能從沒進過穩定畫面的牌河。
+   * @param {ScreenState} s
+   */
+  seePop(s) {
+    if (s.pop && s.pop.label !== HIDDEN && kindOfLabel(s.pop.label) >= 0) this.lastPop = { position: s.pop.position, kind: kindOfLabel(s.pop.label) };
+  }
+
+  /**
    * 新的一組副露是從哪家牌河拿的：那張牌（組裡跟別家牌河最後一張相同的）。
    * @param {string[]} meld @param {ScreenState} s @param {number} p 吃碰的人
    * @returns {{claimed:number, from:number}|null}
@@ -155,6 +166,16 @@ export class Tracker {
         own[lastIdx].claimed = true;
         return { claimed: k, from };
       }
+    }
+    // 牌河裡找不到：用最後看到的放大圈那張（打出到被拿走之間沒有穩定畫面），補進那家牌河、標成被拿走
+    const lp = this.lastPop;
+    if (lp && lp.position !== p && meld.map(kindOfLabel).includes(lp.kind)) {
+      const own = this.discards[lp.position];
+      const last = own[own.length - 1];
+      if (last && last.kind === lp.kind && !last.claimed) last.claimed = true;
+      else own.push({ kind: lp.kind, claimed: true, readyDeclared: false });
+      this.lastPop = null;
+      return { claimed: lp.kind, from: lp.position };
     }
     return null;
   }

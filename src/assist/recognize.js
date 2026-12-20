@@ -168,6 +168,8 @@ export function sampleMark(img, m, map) {
 
 /** 有牌的門檻：最像的樣板相關係數要到這個值 */
 export const PRESENT = 0.6;
+/** 一排裡容許一格低於 PRESENT 的下限（被標記壓到的那格） */
+const WEAK = 0.3;
 /** 樣板裡「空格」的名稱 */
 export const EMPTY = '·';
 /** 被放大圈蓋住、看不清楚的牌 */
@@ -296,7 +298,18 @@ export function recognize(img, map, T) {
     const cy = Math.max(s.y, Math.min(disc.cy, s.y + s.h));
     return Math.hypot(cx - disc.cx, cy - disc.cy) < disc.r;
   };
-  const lookRiver = (/** @type {string} */ group, /** @type {Slot} */ slot) => (hidden(slot) ? { label: HIDDEN, score: 1 } : look(group, slot));
+  // 倒數的圓盤／鬧鐘（各家牌河前、你的在桌面中下）會蓋住牌河：在那附近、又認不清楚的格子當作有牌、內容不明
+  const underTimer = (/** @type {Slot} */ s) => s.kind === 'rect' && TIMER_SPOTS.some((t) => {
+    const cx = Math.max(s.x, Math.min(t.cx, s.x + s.w));
+    const cy = Math.max(s.y, Math.min(t.cy, s.y + s.h));
+    return Math.hypot(cx - t.cx, cy - t.cy) < t.r;
+  });
+  const lookRiver = (/** @type {string} */ group, /** @type {Slot} */ slot) => {
+    if (hidden(slot)) return { label: HIDDEN, score: 1 };
+    const r = look(group, slot);
+    if ((r.label === EMPTY || r.score < PRESENT) && underTimer(slot) && r.score < 0.9) return { label: HIDDEN, score: 1, timer: true };
+    return r;
+  };
 
   // 牌河：試每個張數，取所有格子都有牌的最大張數（被放大圈蓋住的格子當作有牌、內容不明）
   /** @type {string[][]} */
@@ -312,14 +325,21 @@ export function recognize(img, map, T) {
  * @returns {string[]}
  */
 function countRun(layout, group, max, look, take) {
-  /** @type {Array<{label:string|null, score:number}>} */
+  /** @type {Array<{label:string|null, score:number, timer?:boolean}>} */
   let best = [];
   for (let n = 1; n <= max; n++) {
     const rs = layout(n).map((s) => look(group, s));
-    if (rs.every((r) => r.label !== EMPTY && r.score >= PRESENT)) best = rs;
+    // 容許中間一格分數偏低（宣告聽牌那張上面有紅色箭頭、或被別的標記壓到），只要它不像空位；最後一格不行（會多認一張）
+    const weak = rs.filter((r) => r.label === EMPTY || r.score < PRESENT);
+    if (weak.length === 0 || (weak.length === 1 && weak[0] !== rs[rs.length - 1] && weak[0].label !== EMPTY && weak[0].score >= WEAK)) best = rs;
   }
+  // 最後面被倒數蓋住、看不清的格子不算（後面沒有認得到的牌，多半是空位）
+  while (best.length && /** @type {any} */ (best[best.length - 1]).timer) best = best.slice(0, -1);
   return best.map(take);
 }
+
+/** 倒數圓盤與鬧鐘的範圍（鬧鐘的鈴、閃電往上伸，半徑取大一點） */
+const TIMER_SPOTS = [...L.TURN_TIMER.spots.map((p, i) => ({ cx: p.cx, cy: p.cy - (i === 0 ? 12 : 0), r: i === 0 ? 62 : 46 })), { cx: L.TURN_TIMER.raised.cx, cy: L.TURN_TIMER.raised.cy - 12, r: 62 }];
 
 /** 放大圈的黑色圓盤（含外光）。 @param {number} position */
 function popDisc(position) {
