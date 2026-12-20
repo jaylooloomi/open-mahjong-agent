@@ -18,6 +18,7 @@
  *   --real-mouse      搭配 --auto：改成真的移動滑鼠點（PostMessage 沒反應的程式用）
  *   --delay N         搭配 --auto：看到穩定的新建議後等幾毫秒再點（預設 400）
  *   --verify 選項：--scenario JSON（固定第一局配牌，同 sandbox.newMatch 的 scenario，例如測自摸）、--dump（沒給建議或不一致時存截圖與狀態到 output/assist/verify-dump）、--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
+ *   --verify --auto --match N：整將自己打，同一個種子先讓直接接後端的電腦（無畫面代打）打一將，再讓看畫面的電腦全程自己點；--rounds N（每將幾圈，預設 1）。紀錄在 output/assist/match-*.ndjson
  *
  * 建議只來自截圖（advisor.look）；--verify 讀到的真實狀態只拿來比對、以及在你的回合替你按下「直接接後端的電腦」的決定讓牌局繼續。
  * 只在 Windows 上能用（截圖與建議視窗用內建的 PowerShell）。
@@ -144,7 +145,7 @@ async function main() {
       await sleep(1500);
     }
 
-    const verifying = verify && browser ? runVerify(browser) : null;
+    const verifying = verify && browser ? (has('--match') ? runMatches(browser) : runVerify(browser)) : null;
     await Promise.race([lookLoop(makeSource(screen), overlay), verifying ?? new Promise(() => {})]);
     state.stop = true;
     if (verifying) await verifying;
@@ -375,6 +376,132 @@ async function runVerify(browser) {
     return;
   }
   console.log(`\n驗證 ${total} 次：建議一致 ${same}（${pct(same)}）、不一致 ${total - same - none}（${pct(total - same - none)}）、沒給建議 ${none}（${pct(none)}）；看了 ${state.frames} 張`);
+  console.log(`紀錄：${path.relative(ROOT, log)}`);
+}
+
+/** 讀沙盒事件紀錄裡這個種子第一將的局結果與最後分數（開將前先清掉紀錄） @param {Browser} browser @param {string} seed */
+async function matchRecord(browser, seed) {
+  /** @type {string} */
+  const text = await browser.eval('sandbox.session.eventLog.toNdjson()');
+  const lines = text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const end = lines.find((r) => r.t === 'matchEnd' && r.seed === seed);
+  return end ? { scores: end.scores, hands: lines.filter((r) => r.t === 'handEnd' && r.match === end.match && r.seed === seed).map((r) => r.result) } : null;
+}
+
+/** 清掉事件紀錄再開一將 @param {Browser} browser @param {string} seed @param {number} rounds */
+async function startMatch(browser, seed, rounds) {
+  await browser.eval(`(sandbox.session.eventLog.clear(), sandbox.newMatch({seed: ${JSON.stringify(seed)}, rounds: ${rounds}}), true)`);
+}
+
+/** 一將裡你的統計 @param {{scores:number[], hands:any[]}} r */
+const seatStats = (r) => ({
+  score: r.scores[0],
+  hands: r.hands.length,
+  win: r.hands.filter((h) => h.winner === 0).length,
+  tsumo: r.hands.filter((h) => h.winner === 0 && h.winType === 'tsumo').length,
+  dealIn: r.hands.filter((h) => h.loser === 0).length,
+  tai: r.hands.filter((h) => h.winner === 0).reduce((a, h) => a + h.tai, 0),
+});
+
+/**
+ * 比戰績：同一個種子先讓直接接後端的電腦（代打、無畫面）打一將，再讓看畫面的電腦自己點完同一將，比較你的分數。
+ * 看畫面這邊整將都由截圖與點擊決定；10 秒內沒點成的那一步才由這裡按下後端的決定（算進「沒點成」）。
+ * @param {Browser} browser
+ */
+async function runMatches(browser) {
+  const count = Number(opt('--match', '4'));
+  const rounds = Number(opt('--rounds', '1'));
+  const seed = opt('--seed', `match-${Date.now()}`);
+  const log = path.join(ROOT, 'output/assist', `match-${Date.now()}.ndjson`);
+  mkdirSync(path.dirname(log), { recursive: true });
+  await browser.eval(`(sandbox.setSpeed(${Number(opt('--speed', '1'))}), true)`);
+  /** @type {{backend: any, screen: any}[]} */
+  const rows = [];
+  let prompts = 0;
+  let missed = 0;
+  let differ = 0;
+  for (let i = 0; i < count && !state.stop; i++) {
+    const s = `${seed}-${i}`;
+    // 直接接後端：無畫面＋代打，跑完讀紀錄
+    await browser.eval("(sandbox.setMode('headless'), sandbox.setAutoPlay(true), true)");
+    await startMatch(browser, s, rounds);
+    /** @type {any} */
+    let backend = null;
+    while (!backend && !state.stop) {
+      await sleep(300);
+      backend = await matchRecord(browser, s);
+    }
+    if (!backend) break;
+    // 看畫面：有畫面、不代打，整將交給自動點擊
+    await browser.eval("(sandbox.setAutoPlay(false), sandbox.setMode('rendered'), true)");
+    await startMatch(browser, s, rounds);
+    /** @type {any} */
+    let screen = null;
+    while (!screen && !state.stop) {
+      await sleep(200);
+      screen = await matchRecord(browser, s);
+      if (screen) break;
+      /** @type {any} */
+      const st = await browser.eval('sandbox.getState()');
+      const obs = st.frame?.observation;
+      if (!st.status.waitingForHuman || !obs?.request) continue;
+      if (obs.request.seat !== obs.viewer) {
+        await browser.eval("(sandbox.act({type: 'pass'}), true)");
+        continue;
+      }
+      const tPrompt = Date.now();
+      const plain = obs.request.options.filter((/** @type {any} */ o) => o.type === 'discard' && !o.ready);
+      if (obs.request.kind === 'turn' && obs.seats[0].ready.declared && plain.length === 1 && obs.request.options.length === 1) {
+        await sleep(1500);
+        continue;
+      }
+      const key = JSON.stringify(obs.request);
+      const truth = createBot('standard').decide(obs, obs.request);
+      let resolved = false;
+      while (Date.now() - tPrompt < 10000 && !state.stop) {
+        await sleep(150);
+        /** @type {any} */
+        const now = await browser.eval('sandbox.getState()');
+        const o = now.frame?.observation;
+        if (!now.status.waitingForHuman || !o?.request || JSON.stringify(o.request) !== key) {
+          resolved = true;
+          break;
+        }
+      }
+      prompts++;
+      const did = state.lastAuto && state.lastAuto.at >= tPrompt - 500 ? state.lastAuto.action : null;
+      const ok = resolved && !!did && actionKey(did) === actionKey(truth);
+      const canWin = obs.request.options.some((/** @type {any} */ o) => o.type === 'win');
+      const line = { t: 'prompt', seed: s, hand: obs.handNumber ?? null, kind: obs.request.kind, canWin, truth: describe(truth, obs.request), clicked: did ? describe(did, obs.request) : null, resolved, ok, advice: state.advice?.text ?? null };
+      appendFileSync(log, `${JSON.stringify(line)}\n`);
+      if (!ok || canWin) console.log(`  ${ok ? '✓' : resolved ? '✗' : '－'}${canWin ? '［可胡］' : ''} 後端：${line.truth}｜自動點：${resolved ? (line.clicked ?? '（不明）') : '（10 秒內沒點成）'}｜建議：${line.advice ?? '（沒有）'}`);
+      if (!ok && has('--dump')) dump(path.join(path.dirname(log), 'match-dump', `${path.basename(log, '.ndjson')}-${String(prompts).padStart(4, '0')}`), obs, truth);
+      if (!resolved) {
+        missed++;
+        await browser.eval(`(sandbox.act(${JSON.stringify(truth)}), true)`).catch(() => {});
+      } else if (!ok) differ++;
+    }
+    if (!screen) break;
+    const row = { seed: s, backend: seatStats(backend), screen: seatStats(screen) };
+    rows.push(row);
+    appendFileSync(log, `${JSON.stringify({ ...row, backendScores: backend.scores, screenScores: screen.scores })}\n`);
+    console.log(`第 ${i + 1} 將（${s}）：後端 ${row.backend.score}｜看畫面 ${row.screen.score}（差 ${row.screen.score - row.backend.score}）；胡 ${row.backend.win}/${row.screen.win}、放槍 ${row.backend.dealIn}/${row.screen.dealIn}`);
+  }
+  const n = rows.length;
+  if (!n) return;
+  const sum = (/** @type {(r: any) => number} */ f) => rows.reduce((a, r) => a + f(r), 0);
+  const hb = sum((r) => r.backend.hands);
+  const hs = sum((r) => r.screen.hands);
+  const diffs = rows.map((r) => r.screen.score - r.backend.score);
+  const mean = diffs.reduce((a, b) => a + b, 0) / n;
+  const sd = Math.sqrt(diffs.reduce((a, d) => a + (d - mean) ** 2, 0) / Math.max(1, n - 1));
+  const pct = (/** @type {number} */ a, /** @type {number} */ b) => `${((100 * a) / Math.max(1, b)).toFixed(1)}%`;
+  for (const [name, k, h] of /** @type {const} */ ([['直接接後端', 'backend', hb], ['看畫面', 'screen', hs]])) {
+    const win = sum((r) => r[k].win);
+    console.log(`${name}：每將 ${(sum((r) => r[k].score) / n).toFixed(1)} 分、${h} 局、胡 ${pct(win, h)}、自摸 ${pct(sum((r) => r[k].tsumo), h)}、放槍 ${pct(sum((r) => r[k].dealIn), h)}、平均台 ${(sum((r) => r[k].tai) / Math.max(1, win)).toFixed(2)}`);
+  }
+  console.log(`差（看畫面−後端）：每將 ${mean.toFixed(1)} ± ${(1.96 * sd / Math.sqrt(n)).toFixed(1)} 分（${n} 將）`);
+  console.log(`看畫面這邊 ${prompts} 次決定：沒點成 ${missed}、點的跟後端不同 ${differ}`);
   console.log(`紀錄：${path.relative(ROOT, log)}`);
 }
 
