@@ -7,7 +7,7 @@ import { createBot } from '../ai/bots.js';
 import { LABELS, NAMES, kindOf } from '../core/tiles.js';
 import * as G from './geometry.js';
 import { claimRequest, litButtons, turnRequest } from './legal.js';
-import { HIDDEN, recognize } from './recognize.js';
+import { EMPTY, HIDDEN, recognize } from './recognize.js';
 import { Tracker } from './tracker.js';
 import { ACTION_BAR } from '../view/layout.js';
 
@@ -25,6 +25,7 @@ import { ACTION_BAR } from '../view/layout.js';
  * @property {{x:number, y:number, w:number, h:number}|null} target  要點的地方（邏輯座標）：手牌那張或動作鈕
  * @property {DecisionRequest} request         從畫面推出的合法動作（自動點擊依它找選項框第幾個）
  * @property {ScreenState} state               給這個建議時的畫面
+ * @property {'normal'|'loose'|'fallback'|'ban'} [how] 正常判斷／等太久後放寬張數重新判斷／保守做法／排除點了沒反應的牌後重判
  */
 
 /** 兩張辨識結果是不是一樣（只比會影響判斷的部分） @param {ScreenState} a @param {ScreenState} b */
@@ -72,9 +73,10 @@ export class Advisor {
 
   /**
    * @param {ScreenState} s
+   * @param {{loose?: boolean, ban?: Set<number>}} [o]  ban：這次不能打的牌種
    * @returns {Advice|null}
    */
-  decide(s) {
+  decide(s, { loose = false, ban = new Set() } = {}) {
     const lit = litButtons(s);
     const obs0 = this.tracker.observation();
     /** @type {DecisionRequest|null} */
@@ -92,7 +94,7 @@ export class Advisor {
         return { kind: 'claim', action: ron, text: describe(ron, req), target: targetOf(ron, s), request: req, state: s };
       }
     } else {
-      req = turnRequest(obs0, this.tracker.myClaim);
+      req = turnRequest(obs0, this.tracker.myClaim, { loose });
       // 自摸時剛摸的那張有特效（歪一邊、不在固定位置），常認不出來、張數對不上：自摸鈕亮著就直接建議自摸
       if (!req && Object.values(s.marks).includes('自摸')) {
         const tsumo = /** @type {Action} */ ({ type: 'tsumo' });
@@ -101,9 +103,45 @@ export class Advisor {
       }
     }
     if (!req) return null;
+    // 輪到你時，畫面上沒亮的鈕（槓、自摸）不能按：不列進選項，免得建議了點不到
+    if (req.kind === 'turn') {
+      const options = req.options.filter((o) => !((o.type === 'concealedKong' || o.type === 'addedKong') && !lit.has('kong')) && !(o.type === 'tsumo' && !lit.has('win')));
+      // ban：點了沒反應的牌（畫面上變灰、規則不准打），這次不打它
+      const allowed = options.filter((o) => !(o.type === 'discard' && ban.has(kindOf(o.tile))));
+      if (allowed.some((o) => o.type === 'discard')) req = { ...req, options: allowed };
+      else if (options.some((o) => o.type === 'discard')) req = { ...req, options };
+    }
     const obs = this.tracker.observation({ request: req });
     const action = this.bot.decide(obs, req);
-    return { kind: req.kind === 'claim' ? 'claim' : 'turn', action, text: describe(action, req), target: targetOf(action, s), request: req, state: s };
+    return { kind: req.kind === 'claim' ? 'claim' : 'turn', action, text: describe(action, req), target: targetOf(action, s), request: req, state: s, how: loose ? 'loose' : 'normal' };
+  }
+
+  /**
+   * 畫面上明顯在等你決定，卻一直給不出建議時的保守做法：
+   * 胡鈕亮著就胡（decide 已處理）；別家的牌能吃碰槓就按取消；輪到你打牌（看得到剛摸那張）就打剛摸那張。
+   * @param {ScreenState} s @returns {Advice|null}
+   */
+  fallback(s) {
+    const lit = litButtons(s);
+    const othersTile = s.pop && s.pop.position !== 0;
+    /** @type {Action|null} */
+    let action = null;
+    /** @type {DecisionRequest} */
+    let req;
+    if (othersTile && lit.has('cancel') && (lit.has('chow') || lit.has('pong') || lit.has('kong'))) {
+      action = { type: 'pass' };
+      req = /** @type {DecisionRequest} */ ({ kind: 'claim', seat: 0, options: [action], tile: null, fromSeat: null, forbiddenDiscards: [] });
+    } else if (!othersTile && s.drawn && LABELS.includes(s.drawn) && !lit.has('chow') && !lit.has('pong')) {
+      action = /** @type {Action} */ ({ type: 'discard', tile: LABELS.indexOf(s.drawn) * 4 });
+      req = /** @type {DecisionRequest} */ ({ kind: 'turn', seat: 0, options: [action], tile: null, fromSeat: null, forbiddenDiscards: [] });
+    } else return null;
+    return { kind: req.kind === 'claim' ? 'claim' : 'turn', action, text: describe(action, req), target: targetOf(action, s), request: req, state: s, how: 'fallback' };
+  }
+
+  /** 畫面上是不是在等你決定（看得到剛摸那張，或動作鈕亮著） @param {ScreenState} s */
+  static waiting(s) {
+    const lit = litButtons(s);
+    return (s.drawn != null && s.drawn !== EMPTY && s.drawn !== HIDDEN) || lit.size > 0;
   }
 }
 
