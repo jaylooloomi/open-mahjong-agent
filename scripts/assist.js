@@ -82,6 +82,8 @@ function makeSource(screen) {
       narrow(r) { area = r; },
       /** @type {null|((x:number, y:number) => Promise<void>)} 截整個螢幕時不支援自動點擊 */
       click: null,
+      /** @type {null|((r: {x:number, y:number, w:number, h:number}) => Promise<boolean>)} 截整個螢幕時看到的就是最上面那層 */
+      visible: null,
     };
   }
   const title = opt('--window', '台灣十六張麻將沙盒');
@@ -104,6 +106,8 @@ function makeSource(screen) {
     click: async (x, y) => {
       if (hwnd) await screen.click(hwnd, x, y, has('--real-mouse') ? 'real' : 'post');
     },
+    /** 畫布這塊（螢幕座標）有沒有露在最上面：五個取樣點至少三個是遊戲視窗 @param {{x:number, y:number, w:number, h:number}} r */
+    visible: async (r) => !hwnd || (await screen.visible(hwnd, r)) >= 3,
   };
 }
 
@@ -256,7 +260,9 @@ async function lookLoop(source, overlay) {
       } else waitSince = 0;
       if (r.advice) relocated = false;
       state.advice = a;
-      if (a) {
+      // 遊戲視窗被別的視窗蓋住時不畫框（框會畫在蓋住它的視窗上）；自動點擊照常
+      const shown = !source.visible || (await source.visible(sc));
+      if (a && shown) {
         const t = a.target;
         const box = t ? { x: sc.x + t.x * canvas.sx, y: sc.y + t.y * canvas.sy, w: t.w * canvas.sx, h: t.h * canvas.sy } : null;
         await overlay?.show(box, a.text);
