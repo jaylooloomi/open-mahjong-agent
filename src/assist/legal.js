@@ -34,13 +34,15 @@ export function litButtons(s) {
  * 輪到你打牌時的合法動作。
  * @param {Observation} obs
  * @param {{kind:'chow'|'pong', claimed:number, base:number}|null} myClaim 你剛吃碰（還沒打牌）
+ * @param {{loose?: boolean}} [o]
  * @returns {DecisionRequest|null}
  */
-export function turnRequest(obs, myClaim) {
+export function turnRequest(obs, myClaim, { loose = false } = {}) {
   const me = obs.seats[0];
   const hand = /** @type {number[]} */ (me.hand);
   const all = me.drawn != null ? [...hand, me.drawn] : [...hand];
-  if (all.length !== 17 - 3 * me.melds.length) return null;
+  // loose：張數對不上也照認到的手牌給選項（看畫面等太久時的重新判斷；只會有打牌選項多或少）
+  if (all.length !== 17 - 3 * me.melds.length && !(loose && all.length > 0 && all.length % 3 === 2)) return null;
   const counts = countsOfIds(all);
   const need = 5 - me.melds.length;
   /** @type {Action[]} */
