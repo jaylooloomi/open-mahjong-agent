@@ -12,7 +12,7 @@
 - 技術：使用者選了**全部用 JS**（不要 Python）。截圖、點擊、置頂視窗計畫用 Windows 內建的 PowerShell 小程式，不裝任何套件（專案零依賴）。
 - 驗收標準：最後讓「看畫面打的電腦」對「直接接後端的電腦」比戰績，每局輸贏要在誤差內。
 
-## 現況一覽（2026-12-19）
+## 現況一覽（2026-12-20）
 
 | 階段 | 內容 | 狀態 |
 |---|---|---|
@@ -20,8 +20,9 @@
 | 1 | 單張畫面辨識（手牌、副露、花、牌河、放大圈、動作鈕、莊家、聽牌圓章、剩餘張數） | ✅ 可用，準確率見下表 |
 | 2 | 連續畫面串成牌局（Tracker）＋合法動作（legal） | ✅ 初版 |
 | 3 | 接電腦打法給建議（Advisor），離線重播比對 | ✅ 初版，**建議一致率 72.7%** |
-| 4 | **真的截螢幕**：找出瀏覽器裡畫布的位置與縮放、持續截圖 | ❌ 還沒做 |
-| 5 | **顯示建議**：置頂透明視窗，在建議的牌上畫框、寫字 | ❌ 還沒做 |
+| 4 | **真的截圖**：跟著遊戲視窗截（被蓋住也截得到）、找出畫布的位置與縮放 | ✅ 完成 |
+| 5 | **顯示建議**：置頂透明、點穿、截圖看不到的視窗，在建議的牌上畫框、寫字 | ✅ 完成 |
+| 5b | **即時驗證**：`--verify` 同時讀 `window.sandbox` 比對 | ✅ 完成，見下方數字 |
 | 6 | 自動點擊 | ❌ 還沒做 |
 | 7 | 看畫面的電腦 vs 直接接後端的電腦，比戰績 | ❌ 還沒做 |
 
@@ -39,6 +40,12 @@
 | `scripts/assist-train.js` | `train` 學樣板、`eval` 辨識準確率、`replay` 建議一致率 |
 | `scripts/assist-collect.browser.js` | 在瀏覽器裡跑的收樣本腳本 |
 | `scripts/serve.js` | 新增 `--collect <資料夾>`：瀏覽器 POST `/__collect/<檔名>` 存檔 |
+| `src/assist/locate.js` | 在截圖裡找牌桌畫布（位置、縮放），只看像素 |
+| `scripts/assist.js` | **主程式**：截圖 → `advisor.look()` → 更新建議視窗；`--verify` 即時驗證 |
+| `scripts/assist/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗，或 `CopyFromScreen` 截螢幕；回傳 RGBA |
+| `scripts/assist/overlay.ps1`、`overlay.js` | 常駐 PowerShell WinForms 建議視窗 |
+| `scripts/assist/cdp.js` | **只給驗證用**：開自己的 Edge／Chrome（遠端除錯埠），用 DevTools Protocol 讀 `window.sandbox` |
+| `test/assist/locate.test.js` | 找畫布的單元測試 |
 | `test/assist/assist.test.js` | 單元測試（PNG、geometry、Templates、Tracker、legal） |
 | `test/architecture.test.js` | 新增 `assist` 層：只能 import `core`、`ai`、`view` |
 
@@ -70,7 +77,33 @@ node scripts/assist-train.js replay --prefix c3
 - `eval`：只用像素辨識，跟 `obs` 比。只比「靜止」的畫面（所有牌都在算出的位置）。
 - `replay`：照順序看樣本，在每張 `prompt` 比「看畫面的建議」和「拿真實 `obs` 的同一隻電腦」是否相同。
 
-## 目前數字（約 410 張樣本，**用訓練資料自己測**，所以偏樂觀）
+### 3. 即時給建議（第一版）
+
+```
+node scripts/serve.js            # 另開瀏覽器到 http://127.0.0.1:8790/dev.html
+node scripts/assist.js           # 找標題含「台灣十六張麻將沙盒」的視窗，每秒 4 張
+node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
+```
+
+- 預設**跟著遊戲視窗**截圖（`--window 標題` 可換）：用 `PrintWindow`（`PW_RENDERFULLCONTENT`）直接截視窗內容，**被別的視窗蓋住也截得到**；
+  視窗移動、改大小時自動重找畫布並移動建議框；最小化時暫停。`--screen` 改成截整個螢幕（舊做法，被蓋住就看不到）。
+- 建議視窗：紅框框住要點的牌或按鈕，上面黃字寫建議。`OMG_OVERLAY_VISIBLE=1` 讓建議視窗也會被截到（除錯截圖用）。
+- `--verify`：自己開伺服器（8791）與一個瀏覽器 app 視窗（`output/assist/browser-profile`），每次「等你決定」時，
+  比對看畫面的建議與「拿真實 Observation 的同一隻電腦」，然後替你按下真實的決定讓牌局繼續；結果寫到 `output/assist/verify-*.ndjson`。
+
+## 即時驗證數字（2026-12-20，`--verify --prompts 30 --seed t1`，每秒 4 張）
+
+| 項目 | 數字 |
+|---|---|
+| 建議一致 | 17／30（56.7%） |
+| 不一致 | 1／30（3.3%） |
+| 沒給建議 | 12／30（40.0%） |
+| **有給建議時的一致率** | **17／18（94.4%）** |
+| 每張（截視窗＋辨識，畫布 1053×659） | 約 178 ms（截視窗約 60 ms） |
+
+主要問題是「沒給建議」：取消（不要）的 4 次全部沒給，以及一局後段連續好幾手沒給（Tracker 跟丟後沒有恢復）。
+
+## 離線數字（約 410 張樣本，**用訓練資料自己測**，所以偏樂觀）
 
 | 項目 | 準確率 |
 |---|---|
@@ -90,6 +123,15 @@ node scripts/assist-train.js replay --prefix c3
 `replay` 偏悲觀：樣本每 0.7 秒才一張，Tracker 會漏看很多打牌（真實使用時每秒 3～5 張就不會）。
 
 ## 重要的設計與踩過的坑
+
+（第一版即時部分）
+- **PowerShell 5.1 讀沒有 BOM 的 .ps1 會用 ANSI 解碼**，中文註解會吃掉程式碼：`.ps1` 一律存成 UTF-8 **含 BOM**；stdin 傳中文標題要設 `[Console]::InputEncoding = UTF8`。
+- **建議視窗會被截到**：用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`，截圖（`CopyFromScreen` 與 `PrintWindow`）都看不到它，紅框不會干擾辨識。
+- **DPI**：截圖與建議視窗兩個程序都設成 Per-Monitor DPI aware，座標一律是實體像素；驗證用的瀏覽器加 `--force-device-scale-factor=1`。多螢幕時虛擬螢幕的 x 可能是負的。
+- **找畫布**：dev.html 畫布兩側的底色是 (7,27,34)，跟畫布外圍幾乎同色，畫布中段的列看不到邊；只有頂列、狀態列看得到完整寬度。
+  所以用「出現最多次的左右端點」當候選、往下串到最後一列相同端點；底色不寫死（試最常見的 6 種顏色），而且底色要真的夾住畫布（左右或上下）。
+  整個頁面內容區有時也剛好接近 1150:720：**包住別的候選的不算**。截整個螢幕時同一列可能有別的視窗更長的段，每列要保留所有夠長的段，不能只取最長。
+- **Chromium 的 app 視窗**：`GetClientRect` 的內容區包含它自己畫的標題列（約 31 px），所以畫布位置一律從截圖找，不要用 `getBoundingClientRect` 推。
 
 1. **截圖跟標準答案要同一刻取**：用 `session.view.groundTruth()`（畫布上次畫的場景）與 `view.frame`，
    **不要**用 `sandbox.getGroundTruth()`（那是 session 最新狀態，動畫中跟畫面不同，第一批樣本因此全部作廢）。
@@ -119,14 +161,9 @@ node scripts/assist-train.js replay --prefix c3
 
 ## 下一步（照順序）
 
-1. **截螢幕（Windows）**：開一個常駐的 PowerShell 子程序，用 `System.Drawing.Graphics.CopyFromScreen` 截圖、把 BGRA 原始像素寫到暫存檔或 stdout，
-   Node 讀進來轉成 `{width, height, data}`（RGBA）。只截畫布那塊以節省時間。
-2. **找畫布**：畫布是 1150×720 等比例縮放、置中（`layout.js` 的 letterbox）。第一次截全螢幕，用頂列或牌桌外框找出畫布的左上角與縮放，
-   得到 `{sx, sy, ox, oy}`（`recognize` 的 `PixelMap` 已經支援位移 `ox`、`oy`）。注意 Windows 顯示縮放（DPI）。
-3. **建議視窗**：PowerShell WinForms 開一個置頂、無邊框、可點穿（`WS_EX_TRANSPARENT | WS_EX_LAYERED`）的透明視窗，
-   在 `Advice.target`（邏輯座標，換成螢幕座標）畫框、旁邊寫 `Advice.text`。
-4. **主程式** `scripts/assist.js`：迴圈「截圖 → `advisor.look()` → 有新建議就更新視窗」，每秒 3～5 張。
-5. **驗證**：在沙盒裡同時讀 `window.sandbox` 的真實狀態，記錄建議跟直接接後端的差異（只用來驗證，建議本身不能讀後端）。
+1～5（截圖、找畫布、建議視窗、主程式、即時驗證）已完成，見上方。
+5a. **沒給建議**（即時驗證 40%）：先看 `取消` 的情形（可吃碰時的放大圈／動作列）與 Tracker 跟丟後不恢復；用 `--verify` 的紀錄配合存下當時的截圖查。
+5b. 建議視窗目前永遠置頂：遊戲視窗被蓋住時框會畫在蓋住它的視窗上，之後可以只在遊戲視窗在前景時顯示。
 6. **自動點擊**：`SetCursorPos` ＋ `mouse_event`。打牌是點那張牌（沙盒預設「點一下就打」`oneClick`，否則要點兩下或拖）；
    吃有多種吃法時會出現選項框（`ACTION_BAR.variants`），要再點一次。點完確認畫面真的變了，沒變就重試。
 7. **比戰績**：讓看畫面的電腦在沙盒裡打 N 將，對直接接後端的電腦，報告每局輸贏、胡牌、放槍（照 `CLAUDE.md` 的回報格式）。
