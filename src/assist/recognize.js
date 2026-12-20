@@ -62,6 +62,19 @@ export class Templates {
     return { label, score: best, second };
   }
 
+  /**
+   * 每個樣板的相關係數（樣板名稱 → 分數）。
+   * @param {string} group @param {Float32Array} vec
+   * @returns {Map<string, number>}
+   */
+  scores(group, vec) {
+    const g = this.groups[group];
+    /** @type {Map<string, number>} */
+    const out = new Map();
+    if (g) g.labels.forEach((l, i) => out.set(l, dot(g.vecs[i], vec)));
+    return out;
+  }
+
   /** @returns {object} 可存成 JSON：向量量化成 int8、base64 */
   toJSON() {
     /** @type {Record<string, {labels:string[], data:string}>} */
@@ -88,6 +101,18 @@ export class Templates {
       const vecs = g.labels.map((_, i) => normalize(Float32Array.from(bytes.subarray(i * n, (i + 1) * n), (b) => b / (127 * 8))));
       groups[name] = { labels: g.labels, vecs, ...(g.w ? { w: g.w, h: g.h } : {}) };
     }
+    // 樣本裡沒出現過的牌種，借相近組的樣板（牌面一樣，取樣時已正規化成同樣格數）：
+    // 你的副露只學過一部分牌種，沒學過的會比不贏「當成手牌」而整組副露漏掉，牌數對不上就不給建議
+    for (const [name, from] of Object.entries(BORROW)) {
+      const g = groups[name];
+      const src = groups[from];
+      if (!g || !src || (g.w ?? GRID.w) !== (src.w ?? GRID.w) || (g.h ?? GRID.h) !== (src.h ?? GRID.h)) continue;
+      src.labels.forEach((label, i) => {
+        if (label === EMPTY || g.labels.includes(label)) return;
+        g.labels = [...g.labels, label];
+        g.vecs = [...g.vecs, src.vecs[i]];
+      });
+    }
     return new Templates(groups);
   }
 }
@@ -106,6 +131,9 @@ function fromBase64(text) {
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
   return out;
 }
+
+/** 沒學過的牌種向哪一組借樣板（依序：槓疊上去那張先借副露的，再借手牌的） */
+const BORROW = Object.freeze({ meld0: 'hand', kong0: 'meld0' });
 
 /**
  * 固定位置的標記（不是牌）：莊家標記、動作鈕。每個是一塊固定的框、自己的取樣格數，
@@ -181,7 +209,12 @@ export function recognize(img, map, T) {
   /** @type {Array<Array<{label:string|null, score:number}>>} */
   const meldRs = [];
   for (let k = 0; k < 5; k++) {
-    const rs = readMeld((j) => look(j === 3 ? 'kong0' : 'meld0', G.bottomMeldSlot(k, j)), present);
+    let rs = readMeld((j) => look(j === 3 ? 'kong0' : 'meld0', G.bottomMeldSlot(k, j)), present);
+    // 不是槓：整組一起比（刻子或順子），比逐張各自挑準，借來的樣板分數較低時也撐得住
+    if (!rs || rs.length === 3) {
+      const fit = fitMeld([0, 1, 2].map((j) => T.scores('meld0', sampleSlot(img, G.bottomMeldSlot(k, j), map))));
+      if (fit && fit.mean >= MELD_FIT) rs = fit.rs;
+    }
     if (!rs) break;
     const asHand = [0, 1, 2].map((j) => (fullHand[3 * k + j] ? look('hand', fullHand[3 * k + j]) : { label: EMPTY, score: 0 }));
     const meldMean = rs.slice(0, 3).reduce((t, r) => t + r.score, 0) / 3;
@@ -214,7 +247,11 @@ export function recognize(img, map, T) {
   for (const position of [1, 2, 3]) {
     const group = position === 2 ? 'meld2' : `side${position}`;
     for (let k = 0; k < 5; k++) {
-      const rs = readMeld((j) => look(group, G.opponentMeldSlot(position, k, j)), present);
+      let rs = readMeld((j) => look(group, G.opponentMeldSlot(position, k, j)), present);
+      if (!rs || rs.length === 3) {
+        const fit = fitMeld([0, 1, 2].map((j) => T.scores(group, sampleSlot(img, G.opponentMeldSlot(position, k, j), map))));
+        if (fit && fit.mean >= MELD_FIT) rs = fit.rs;
+      }
       if (!rs) break;
       melds[position].push(rs.map(take));
     }
@@ -416,6 +453,41 @@ export function readCounter(img, map, T) {
     text += r.label;
   }
   return text;
+}
+
+/** 整組副露比對：三格平均相關係數到這個值才算有一組 */
+const MELD_FIT = 0.5;
+
+/** 所有可能的副露：刻子與順子（照牌名） */
+const MELD_SHAPES = (() => {
+  const names = ['1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m', '1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p', '1s', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', 'E', 'S', 'W', 'N', 'C', 'F', 'P'];
+  /** @type {string[][]} */
+  const out = names.map((n) => [n, n, n]);
+  for (let suit = 0; suit < 3; suit++) {
+    for (let r = 0; r < 7; r++) {
+      const [a, b, c] = [r, r + 1, r + 2].map((x) => names[suit * 9 + x]);
+      out.push([a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]);
+    }
+  }
+  return out;
+})();
+
+/**
+ * 三格各自對每個樣板的分數 → 最像的那組刻子或順子。
+ * @param {Map<string, number>[]} sc
+ * @returns {{rs: {label:string, score:number}[], mean:number}|null}
+ */
+function fitMeld(sc) {
+  let best = null;
+  const empty = sc.map((m) => m.get(EMPTY) ?? -1);
+  for (const shape of MELD_SHAPES) {
+    const v = shape.map((l, j) => sc[j].get(l));
+    // 每一格都要比「空格」更像
+    if (v.some((x, j) => x === undefined || x <= empty[j])) continue;
+    const mean = (/** @type {number[]} */ (v)).reduce((a, b) => a + b, 0) / 3;
+    if (!best || mean > best.mean) best = { rs: shape.map((label, j) => ({ label, score: /** @type {number} */ (v[j]) })), mean };
+  }
+  return best;
 }
 
 /**
