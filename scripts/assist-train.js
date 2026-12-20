@@ -185,8 +185,12 @@ function seatPos(g, _gt) {
   return best;
 }
 
+/** 只用這些前綴的樣本（--only c2,c3；train／eval／replay 都適用，用來分開訓練集與測試集） */
+const only = opt('--only', '').split(',').filter(Boolean);
+
 function names() {
-  return readdirSync(samplesDir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
+  return readdirSync(samplesDir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))
+    .filter((n) => !only.length || only.some((p) => n.startsWith(p.includes("_") ? p : `${p}_`))).sort();
 }
 
 function train() {

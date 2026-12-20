@@ -201,10 +201,9 @@ export class Tracker {
     // 最近一張還在牌河上的捨牌：畫面上有放大圈就是那張
     let lastDiscard = null;
     const pop = this.last?.pop;
-    if (pop && pop.label !== HIDDEN) {
-      const own = seats[pop.position].discards;
-      const d = own[own.length - 1];
-      if (d) lastDiscard = { seat: pop.position, tile: d.tile };
+    // 直接用放大圈上的牌：那張可能還沒記進牌河（剛打出、或前幾張畫面沒看到），牌河最後一張會是前一張
+    if (pop && pop.label !== HIDDEN && pop.position !== 0 && kindOfLabel(pop.label) >= 0) {
+      lastDiscard = { seat: pop.position, tile: idOf(kindOfLabel(pop.label)) };
     }
     const drawable = this.drawable ?? 60;
     return /** @type {Observation} */ ({
