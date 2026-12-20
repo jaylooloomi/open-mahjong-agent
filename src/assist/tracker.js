@@ -152,7 +152,12 @@ export class Tracker {
     // 圈風：狀態列「東風南局」的第一個字
     const wind = '東南西北'.indexOf(s.marks['round.wind'] ?? '');
     if (wind >= 0) this.roundWind = wind;
-    this.flowers = s.flowers.map((f) => [...f]);
+    // 花：同一局只會變多；畫面上變少（被動作列蓋住、疊在一起看不清）就保留之前看到的
+    // 只收真的是花的牌（認不清的「?」或認成別的牌會變成不合法的 id，讓電腦決定出錯）
+    this.flowers = s.flowers.map((f, p) => {
+      const ok = f.filter((l) => kindOfLabel(l) >= 34);
+      return ok.length >= this.flowers[p].length ? ok : this.flowers[p];
+    });
     this.hand = [...s.hand];
     this.drawn = s.drawn;
     this.last = s;
@@ -229,7 +234,7 @@ export class Tracker {
         const claimedTile = src ? tiles[kinds.indexOf(src.claimed)] ?? null : null;
         return { type: m.length === 4 ? 'kong' : same ? 'pong' : 'chow', kong: m.length === 4 ? (concealed ? 'concealed' : src ? 'exposed' : 'added') : null, tiles, claimedTile, fromSeat: src ? src.from : null };
       });
-      const flowers = this.flowers[p].map((l) => idOf(kindOfLabel(l)));
+      const flowers = this.flowers[p].filter((l) => kindOfLabel(l) >= 34).map((l) => idOf(kindOfLabel(l)));
       const concealed = p === 0 ? this.hand.length + (this.drawn ? 1 : 0) : 16 - 3 * melds.length;
       return {
         seat: p, name: '', wind: (p - dealer + 4) % 4, isDealer: p === dealer, score: 0, concealedCount: concealed,
