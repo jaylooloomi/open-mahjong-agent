@@ -79,9 +79,18 @@ export class Advisor {
     const obs0 = this.tracker.observation();
     /** @type {DecisionRequest|null} */
     let req = null;
-    if (s.pop && s.pop.position !== 0 && s.pop.label !== HIDDEN && (lit.has('chow') || lit.has('pong') || lit.has('kong') || lit.has('win'))) {
+    const othersTile = s.pop && s.pop.position !== 0 && s.pop.label !== HIDDEN;
+    // 搶槓的「胡」是發光的粉紅鈕，認成暗的；別家的牌亮著大圖、只剩「取消」亮著時，能做的只有胡
+    const robKong = othersTile && lit.size === 1 && lit.has('cancel');
+    if (othersTile && (robKong || lit.has('chow') || lit.has('pong') || lit.has('kong') || lit.has('win'))) {
       const last = obs0.lastDiscard;
-      if (last) req = claimRequest(obs0, last.seat, last.tile);
+      if (last && !robKong) req = claimRequest(obs0, last.seat, last.tile);
+      // 胡鈕亮著，但手牌、副露沒認準而算不出能胡：照畫面直接建議胡（同自摸）
+      if ((lit.has('win') || robKong) && !req?.options.some((o) => o.type === 'ron')) {
+        const ron = /** @type {Action} */ ({ type: 'ron' });
+        req = /** @type {DecisionRequest} */ ({ kind: robKong ? 'robKong' : 'claim', seat: 0, options: [ron, { type: 'pass' }], tile: last?.tile ?? null, fromSeat: last?.seat ?? null, forbiddenDiscards: [] });
+        return { kind: 'claim', action: ron, text: describe(ron, req), target: targetOf(ron, s), request: req, state: s };
+      }
     } else {
       req = turnRequest(obs0, this.tracker.myClaim);
       // 自摸時剛摸的那張有特效（歪一邊、不在固定位置），常認不出來、張數對不上：自摸鈕亮著就直接建議自摸

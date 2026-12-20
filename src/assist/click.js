@@ -33,6 +33,8 @@ export function buttonCenter(s, name) {
     if (!/^(btn|hint|late)\./.test(key) || label === EMPTY || label.endsWith('-')) continue;
     if (BUTTON_NAMES[/** @type {keyof typeof BUTTON_NAMES} */ (label)] === name) return center(MARKS[key].rect);
   }
+  // 搶槓的「胡」是發光的粉紅鈕，會認成暗的「胡-」：要胡時照樣點它
+  if (name === 'win' && s.marks['btn.win'] === '胡-') return center(MARKS['btn.win'].rect);
   return null;
 }
 

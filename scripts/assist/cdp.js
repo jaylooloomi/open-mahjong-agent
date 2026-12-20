@@ -1,17 +1,18 @@
 // @ts-check
 /**
- * 只給「驗證」用：開一個自己的 Edge／Chrome 視窗（遠端除錯埠），用 Chrome DevTools Protocol 讀沙盒的 window.sandbox。
+ * 只給「驗證」用：開一個自己的 Chrome（沒有才用 Edge）視窗（遠端除錯埠），用 Chrome DevTools Protocol 讀沙盒的 window.sandbox。
  * 建議本身絕對不能用到這裡的資料——它只拿來比對、以及在驗證模式替你按下真實的決定讓牌局繼續。
  * 用 Node 內建的 fetch 與 WebSocket，不裝套件。
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 
+// Chrome 優先，沒有才用 Edge
 const BROWSERS = [
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
 ];
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));

@@ -54,3 +54,9 @@ test('clickPlan：不要是按取消；自摸、胡按胡那顆', () => {
   assert.deepEqual(clickPlan({ type: 'pass' }, /** @type {any} */ ({ kind: 'claim', options: [] }), s)?.map((p) => p.what), ['cancel']);
   assert.deepEqual(clickPlan({ type: 'tsumo' }, /** @type {any} */ ({ kind: 'turn', options: [] }), s)?.map((p) => p.what), ['win']);
 });
+
+test('clickPlan：搶槓的發光胡鈕認成暗的（胡-）時，要胡照樣點它', () => {
+  const s = screen({ marks: { 'btn.win': '胡-', cancel: '取消' } });
+  const req = /** @type {any} */ ({ kind: 'robKong', options: [{ type: 'ron' }, { type: 'pass' }] });
+  assert.deepEqual(clickPlan({ type: 'ron' }, req, s)?.map((p) => p.what), ['win']);
+});
