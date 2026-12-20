@@ -5,6 +5,9 @@
 #   find 標題               → 找標題含這段文字、看得見的視窗，印出 hwnd（找不到印 0）
 #   wcap hwnd 檔案          → 用 PrintWindow 截那個視窗的內容區（被別的視窗蓋住也截得到），
 #                             印出「x y w h」：內容區在螢幕上的位置與大小；最小化或已關閉印 err
+#   click hwnd x y [mode]   → 在視窗內容區的 (x,y)（實體像素，相對內容區左上角）點一下滑鼠左鍵，印出「ok」。
+#                             mode=post（預設）：PostMessage 送進視窗，不動到你的滑鼠，視窗被蓋住也點得到；
+#                             mode=real：真的移動滑鼠並按下（SendInput），點完把滑鼠移回原處
 #   quit                    → 結束
 # 行程設成 DPI aware：座標一律是實體像素，不受 Windows 顯示縮放影響。
 $ErrorActionPreference = 'Stop'
@@ -29,6 +32,12 @@ public static class OmgCap {
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr h, POINT p, uint flags);
+  [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   public static void Aware() {
@@ -59,6 +68,41 @@ public static class OmgCap {
       return true;
     }, IntPtr.Zero);
     return found.ToInt64();
+  }
+  static IntPtr Lp(int x, int y) { return new IntPtr((y << 16) | (x & 0xFFFF)); }
+  public static string Click(long hwnd, int x, int y, string mode) {
+    var top = new IntPtr(hwnd);
+    if (!IsWindow(top)) return "err gone";
+    var p = new POINT(); p.X = x; p.Y = y;
+    if (mode == "real") {
+      var sp = new POINT(); sp.X = x; sp.Y = y;
+      ClientToScreen(top, ref sp);
+      POINT old; GetCursorPos(out old);
+      SetCursorPos(sp.X, sp.Y);
+      System.Threading.Thread.Sleep(30);
+      mouse_event(0x2, 0, 0, 0, UIntPtr.Zero);
+      System.Threading.Thread.Sleep(40);
+      mouse_event(0x4, 0, 0, 0, UIntPtr.Zero);
+      System.Threading.Thread.Sleep(30);
+      SetCursorPos(old.X, old.Y);
+      return "ok";
+    }
+    // 找點下去那個位置最深的子視窗（Chromium 的畫面在 Chrome_RenderWidgetHostHWND），座標換成它的內容區
+    var target = top;
+    var cp = p;
+    for (int i = 0; i < 8; i++) {
+      var child = ChildWindowFromPointEx(target, cp, 0x1 | 0x4); // SKIPINVISIBLE | SKIPTRANSPARENT
+      if (child == IntPtr.Zero || child == target) break;
+      var sp = cp; ClientToScreen(target, ref sp);
+      cp = sp; ScreenToClient(child, ref cp);
+      target = child;
+    }
+    PostMessage(target, 0x0200, IntPtr.Zero, Lp(cp.X, cp.Y));              // WM_MOUSEMOVE
+    System.Threading.Thread.Sleep(30);
+    PostMessage(target, 0x0201, new IntPtr(1), Lp(cp.X, cp.Y));            // WM_LBUTTONDOWN
+    System.Threading.Thread.Sleep(50);
+    PostMessage(target, 0x0202, IntPtr.Zero, Lp(cp.X, cp.Y));              // WM_LBUTTONUP
+    return "ok";
   }
   public static string WinCap(long hwnd, string path) {
     var h = new IntPtr(hwnd);
@@ -95,6 +139,9 @@ while ($true) {
       [Console]::Out.WriteLine('ok')
     } elseif ($p[0] -eq 'find') {
       [Console]::Out.WriteLine([OmgCap]::Find($line.Substring(5)))
+    } elseif ($p[0] -eq 'click') {
+      $mode = 'post'; if ($p.Length -ge 5) { $mode = $p[4] }
+      [Console]::Out.WriteLine([OmgCap]::Click([long]$p[1], [int]$p[2], [int]$p[3], $mode))
     } elseif ($p[0] -eq 'wcap') {
       [Console]::Out.WriteLine([OmgCap]::WinCap([long]$p[1], $line.Substring($p[0].Length + $p[1].Length + 2)))
     } else { [Console]::Out.WriteLine("err unknown") }
