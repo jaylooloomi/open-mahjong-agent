@@ -29,8 +29,10 @@ import { ACTION_BAR } from '../view/layout.js';
  */
 
 /** 兩張辨識結果是不是一樣（只比會影響判斷的部分） @param {ScreenState} a @param {ScreenState} b */
-function sameState(a, b) {
-  const key = (/** @type {ScreenState} */ s) => JSON.stringify([s.hand, s.drawn, s.melds, s.rivers, s.pop, s.flowers.map((f) => f.length), s.marks]);
+export function sameState(a, b) {
+  // 連莊字、圈風字不比：沒有莊家的角落，連莊字會在「1」與空白之間跳，畫面就永遠不穩定
+  const marks = (/** @type {ScreenState} */ s) => Object.entries(s.marks).filter(([k]) => !k.startsWith('streak') && !k.startsWith('round.'));
+  const key = (/** @type {ScreenState} */ s) => JSON.stringify([s.hand, s.drawn, s.melds, s.rivers, s.pop, s.flowers.map((f) => f.length), marks(s)]);
   return key(a) === key(b);
 }
 

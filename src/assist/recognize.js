@@ -146,6 +146,9 @@ export const MARKS = (() => {
   const out = {};
   L.DEALER_MARKER.spots.forEach((s, p) => {
     out[`dealer${p}`] = { group: 'dealer', rect: { x: s.cx - L.DEALER_MARKER.w / 2, y: s.cy - L.DEALER_MARKER.h / 2, w: L.DEALER_MARKER.w, h: L.DEALER_MARKER.h }, w: 8, h: 6 };
+    // 連莊：莊家方塊右下的黃字「X1」「X2」…（樣板標籤是連莊數）
+    const K = L.DEALER_MARKER.streak;
+    out[`streak${p}`] = { group: 'streak', rect: { x: s.cx + K.dx - 1, y: s.cy + K.dy - 10, w: 26, h: 20 }, w: 10, h: 8 };
   });
   const A = L.ACTION_BAR;
   const button = (/** @type {string} */ name, /** @type {number} */ cx) => {
@@ -155,6 +158,9 @@ export const MARKS = (() => {
   for (const k of A.order) button(`hint.${k}`, A.hintLayout.x[/** @type {'chow'} */ (k)]);
   button('late.ready', A.late.x.ready);
   button('late.kong', A.late.x.kong);
+  // 狀態列「東風南局」：第一個字是圈風（字大 24.5，從 x 24 開始）
+  const S = L.STATUS_BAR;
+  out['round.wind'] = { group: 'round', rect: { x: 24, y: S.cy - 13, w: 25, h: 26 }, w: 8, h: 8 };
   out.cancel = { group: 'cancel', rect: { x: A.cancel.cx - A.cancel.w / 2, y: A.cancel.cy - A.cancel.h / 2, w: A.cancel.w, h: A.cancel.h }, w: 10, h: 5 };
   return out;
 })();

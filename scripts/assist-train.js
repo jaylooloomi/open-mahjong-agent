@@ -155,12 +155,14 @@ function confirmed(t, gt) {
 
 /**
  * 每個固定標記在這張畫面的標準答案：框的中心附近有沒有對應的元素、上面寫什麼。
- * @param {any[]} gt @returns {Record<string, string>}
+ * @param {any[]} gt @param {any} [obs] 圈風從牌局資料拿（狀態列文字沒有 gt）
+ * @returns {Record<string, string>}
  */
-export function markTruth(gt) {
+export function markTruth(gt, obs) {
   /** @type {Record<string, string>} */
   const out = {};
   for (const [name, m] of Object.entries(MARKS)) {
+    if (m.group === 'round' || m.group === 'streak') continue;
     const cx = m.rect.x + m.rect.w / 2;
     const cy = m.rect.y + m.rect.h / 2;
     const types = m.group === 'badge' ? ['badge'] : m.group === 'dealer' ? ['dealer'] : m.group === 'counter' ? ['counter'] : ['button'];
@@ -171,6 +173,14 @@ export function markTruth(gt) {
   }
   for (let p = 0; p < 4; p++) out[`badge${p}`] = gt.some((g) => g.area === 'readyBadge' && g.seat != null && seatPos(g, gt) === p) ? '聽' : EMPTY;
   out.counter = gt.find((g) => g.type === 'counter')?.label ?? EMPTY;
+  // 狀態列有畫（看得到幣／分／戰）才有圈風字
+  const bar = gt.some((g) => g.type === 'status' && g.area === 'statusBar');
+  out['round.wind'] = bar && obs?.match ? '東南西北'[obs.match.roundWind] ?? EMPTY : EMPTY;
+  // 連莊字：只在桌上的莊家方塊有畫、而且連莊數 > 0 時才有（位置 = 莊家座位，畫面視角是座位 0）
+  for (let p = 0; p < 4; p++) {
+    const shown = out[`dealer${p}`] !== EMPTY && obs?.match?.dealer === p && (obs.match.dealerStreak ?? 0) > 0;
+    out[`streak${p}`] = shown ? String(obs.match.dealerStreak) : EMPTY;
+  }
   return out;
 }
 
@@ -229,7 +239,7 @@ function train() {
       }
     }
     // 固定標記：被面板或放大圈蓋住的不學
-    const truth = markTruth(meta.gt);
+    const truth = markTruth(meta.gt, meta.obs);
     for (const [name, m] of Object.entries(MARKS)) {
       const slot = /** @type {Slot} */ ({ kind: 'rect', ...m.rect, edge: 0 });
       if (covered(slot, meta.gt.filter((/** @type {any} */ g) => g.type !== 'button' && g.type !== 'badge' && g.type !== 'counter'))) continue;
@@ -310,7 +320,7 @@ function evaluate() {
       bump(field, ok);
       if (!ok && misses.length < 30 && (!show || field.startsWith(show))) misses.push(`${name} ${field}：認成 ${a.join(' ')}｜應為 ${b.join(' ')}`);
     };
-    const truth = markTruth(meta.gt);
+    const truth = markTruth(meta.gt, meta.obs);
     for (const [k, v] of Object.entries(truth)) {
       // 你的圓章在動作列出現時看不到
       if (k === 'badge0' && got.marks.cancel !== EMPTY) continue;

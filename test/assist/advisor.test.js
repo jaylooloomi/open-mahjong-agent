@@ -1,7 +1,7 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Advisor } from '../../src/assist/advisor.js';
+import { Advisor, sameState } from '../../src/assist/advisor.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
 
 const EMPTY = '·';
@@ -49,4 +49,12 @@ test('Advisor：ban 的牌種不建議打', () => {
   const banned = kindOf(/** @type {any} */ (d.action).tile);
   const d2 = a.decide(s, { ban: new Set([banned]) });
   assert.ok(d2 && d2.action.type === 'discard' && kindOf(/** @type {any} */ (d2.action).tile) !== banned);
+});
+
+test('sameState：連莊字、圈風字跳動不影響「畫面穩定」，按鈕變了就不穩定', () => {
+  const base = screen({});
+  const s1 = { ...base, marks: { ...base.marks, streak2: '1', 'round.wind': '東' } };
+  const s2 = { ...base, marks: { ...base.marks, streak2: EMPTY, 'round.wind': '南' } };
+  assert.equal(sameState(s1, s2), true);
+  assert.equal(sameState(s1, { ...s1, marks: { ...s1.marks, cancel: '取消' } }), false);
 });
