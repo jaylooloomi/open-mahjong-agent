@@ -84,6 +84,12 @@ export class Advisor {
       if (last) req = claimRequest(obs0, last.seat, last.tile);
     } else {
       req = turnRequest(obs0, this.tracker.myClaim);
+      // 自摸時剛摸的那張有特效（歪一邊、不在固定位置），常認不出來、張數對不上：自摸鈕亮著就直接建議自摸
+      if (!req && Object.values(s.marks).includes('自摸')) {
+        const tsumo = /** @type {Action} */ ({ type: 'tsumo' });
+        req = /** @type {DecisionRequest} */ ({ kind: 'turn', seat: 0, options: [tsumo], tile: null, fromSeat: null, forbiddenDiscards: [] });
+        return { kind: 'turn', action: tsumo, text: describe(tsumo, req), target: targetOf(tsumo, s), request: req, state: s };
+      }
     }
     if (!req) return null;
     const obs = this.tracker.observation({ request: req });

@@ -17,7 +17,7 @@
  *   --auto            第二版：照建議自動點擊（要搭配跟著視窗的截圖；預設用 PostMessage 送進視窗，不動到你的滑鼠）
  *   --real-mouse      搭配 --auto：改成真的移動滑鼠點（PostMessage 沒反應的程式用）
  *   --delay N         搭配 --auto：看到穩定的新建議後等幾毫秒再點（預設 400）
- *   --verify 選項：--dump（沒給建議或不一致時存截圖與狀態到 output/assist/verify-dump）、--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
+ *   --verify 選項：--scenario JSON（固定第一局配牌，同 sandbox.newMatch 的 scenario，例如測自摸）、--dump（沒給建議或不一致時存截圖與狀態到 output/assist/verify-dump）、--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
  *
  * 建議只來自截圖（advisor.look）；--verify 讀到的真實狀態只拿來比對、以及在你的回合替你按下「直接接後端的電腦」的決定讓牌局繼續。
  * 只在 Windows 上能用（截圖與建議視窗用內建的 PowerShell）。
@@ -291,7 +291,7 @@ async function runVerify(browser) {
   const seed = opt('--seed', `assist-${Date.now()}`);
   const log = path.join(ROOT, 'output/assist', `verify-${Date.now()}.ndjson`);
   mkdirSync(path.dirname(log), { recursive: true });
-  await browser.eval(`(sandbox.setAutoPlay(false), sandbox.setSpeed(${Number(opt('--speed', '1'))}), sandbox.newMatch({seed: ${JSON.stringify(seed)}, rounds: 4}), true)`);
+  await browser.eval(`(sandbox.setAutoPlay(false), sandbox.setSpeed(${Number(opt('--speed', '1'))}), sandbox.newMatch({seed: ${JSON.stringify(seed)}, rounds: 4${has('--scenario') ? `, scenario: ${opt('--scenario', '{}')}` : ''}}), true)`);
   let total = 0;
   let same = 0;
   let none = 0;
@@ -310,6 +310,12 @@ async function runVerify(browser) {
       continue;
     }
     const tPrompt = Date.now();
+    // 已宣告聽牌、只能打剛摸那張：沙盒會自己打掉，不用點（等它過去）
+    const plain = obs.request.options.filter((/** @type {any} */ o) => o.type === 'discard' && !o.ready);
+    if (auto && obs.request.kind === 'turn' && obs.seats[0].ready.declared && plain.length === 1 && obs.request.options.length === 1) {
+      await sleep(1500);
+      continue;
+    }
     if (auto) {
       // 自動點擊：不替你按，等看畫面的那邊自己點；10 秒內沒解決就算沒點成，改由這裡按下真實的決定
       const promptKey = JSON.stringify(obs.request);
@@ -336,7 +342,6 @@ async function runVerify(browser) {
       console.log(`${String(total).padStart(3)} ${ok ? '✓' : resolved ? '✗' : '－'} 後端：${line.truth}｜自動點：${resolved ? (line.clicked ?? '（不明）') : '（10 秒內沒點成）'}`);
       if (!ok && has('--dump')) dump(path.join(path.dirname(log), 'verify-dump', `${path.basename(log, '.ndjson')}-${String(total).padStart(3, '0')}`), obs, truth);
       if (!resolved) {
-        if (false) dump(path.join(path.dirname(log), 'verify-dump', `${path.basename(log, '.ndjson')}-${String(total).padStart(3, '0')}`), obs, truth);
         await browser.eval(`(sandbox.act(${JSON.stringify(truth)}), true)`).catch(() => {});
       }
       continue;
