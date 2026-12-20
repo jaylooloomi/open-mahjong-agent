@@ -24,12 +24,21 @@ const kindOfLabel = (/** @type {string} */ l) => LABELS.indexOf(l);
 export class Tracker {
   constructor() {
     this.handNumber = 0;
+    /** 圈風（0 東～3 北，狀態列第一個字；跨局保留） */
+    this.roundWind = 0;
+    /** 連莊數：換局後莊家標記還在同一家就加 1，換莊歸 0（從中途開始看時第一局當 0） */
+    this.dealerStreak = 0;
+    /** @type {number|null} 上一局的莊家 */
+    this.prevDealer = null;
+    this.dealerKnown = false;
     this.reset();
   }
 
   /** 新的一局 */
   reset() {
     this.handNumber++;
+    if (this.dealerKnown) this.prevDealer = this.dealer;
+    this.dealerKnown = false;
     /** @type {SeenDiscard[][]} 各家打過的牌（含被拿走的），依打出順序 */
     this.discards = [[], [], [], []];
     /** @type {string[][][]} 各家副露（畫面上看到的） */
@@ -130,7 +139,19 @@ export class Tracker {
     if (Number.isFinite(count)) this.drawable = count;
     // 莊家標記：剛好一個位置有才算（面板蓋住時會亂認）
     const dealers = [0, 1, 2, 3].filter((p) => s.marks[`dealer${p}`] && s.marks[`dealer${p}`] !== EMPTY);
-    if (dealers.length === 1) this.dealer = dealers[0];
+    if (dealers.length === 1) {
+      this.dealer = dealers[0];
+      if (!this.dealerKnown) {
+        this.dealerKnown = true;
+        this.dealerStreak = this.prevDealer === this.dealer ? this.dealerStreak + 1 : 0;
+      }
+      // 莊家方塊旁邊的「X 連莊數」讀得到就以它為準；方塊在、字沒有就是沒連莊
+      const st = s.marks[`streak${this.dealer}`];
+      if (st != null) this.dealerStreak = st === EMPTY ? 0 : Number(st) || this.dealerStreak;
+    }
+    // 圈風：狀態列「東風南局」的第一個字
+    const wind = '東南西北'.indexOf(s.marks['round.wind'] ?? '');
+    if (wind >= 0) this.roundWind = wind;
     this.flowers = s.flowers.map((f) => [...f]);
     this.hand = [...s.hand];
     this.drawn = s.drawn;
@@ -238,7 +259,7 @@ export class Tracker {
       result: null,
       match: {
         names: ['', '', '', ''], scores: [0, 0, 0, 0], netScores: [0, 0, 0, 0], startingChips: 0, handNumber: this.handNumber,
-        roundWind: 0, roundHand: 0, dealer, dealerStreak: 0, base: 500, perTai: 200, roundsTotal: 4, seed: 'screen',
+        roundWind: this.roundWind, roundHand: 0, dealer, dealerStreak: this.dealerStreak, base: 500, perTai: 200, roundsTotal: 4, seed: 'screen',
       },
     });
   }
