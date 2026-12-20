@@ -7,7 +7,7 @@ import { decodePng, dot, normalize } from '../../src/assist/image.js';
 import { claimRequest, litButtons, turnRequest } from '../../src/assist/legal.js';
 import { EMPTY, Templates } from '../../src/assist/recognize.js';
 import { Tracker } from '../../src/assist/tracker.js';
-import { kindFromLabel } from '../../src/core/tiles.js';
+import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
 import * as L from '../../src/view/layout.js';
 
 /** 做一張 RGBA PNG（不壓縮的濾波 0） @param {number} w @param {number} h @param {(x:number, y:number) => number[]} px */
@@ -130,4 +130,15 @@ test('claimRequest：上家打的牌才能吃，碰要有兩張', () => {
 test('litButtons：只算亮著的鈕', () => {
   const lit = litButtons(screen({ marks: { 'btn.chow': '吃-', 'btn.pong': '碰', 'btn.win': '胡-', cancel: '取消' } }));
   assert.deepEqual([...lit].sort(), ['cancel', 'pong']);
+});
+
+test('Tracker：可以碰時，最後一張捨牌是放大圈上的牌（就算還沒記進牌河）', () => {
+  const t = new Tracker();
+  const hand = ['1m', '2m', '4m', '7m', '8m', '9m', '3p', '4p', '5p', '6p', '1s', '2s', '8s', '9s', 'N', 'N'];
+  t.update(screen({ hand, rivers: [[], [], ['W'], []] }));
+  t.update(screen({ hand, rivers: [[], [], ['W'], []], pop: { position: 2, label: 'N' } }));
+  const obs = t.observation();
+  assert.deepEqual(obs.lastDiscard && { seat: obs.lastDiscard.seat, kind: kindOf(obs.lastDiscard.tile) }, { seat: 2, kind: kindFromLabel('N') });
+  const req = claimRequest(obs, 2, /** @type {any} */ (obs.lastDiscard).tile);
+  assert.ok(req && req.options.some((o) => o.type === 'pong'));
 });
