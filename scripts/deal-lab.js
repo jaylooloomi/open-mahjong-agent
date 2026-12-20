@@ -13,7 +13,7 @@
  *       照紀錄重播第 17 局，確認結果一致；--dump 把每一步的完整畫面（旁觀視角＋該座位的決定）寫成 NDJSON。
  *   node scripts/deal-lab.js eval --file output/deals/lab.ndjson [--variant 另一份bots.js] [--set k=v,...] [--jobs 8]
  *       每一局讓新打法輪流坐四個位子（另外三家用目前的電腦），跟四家都用目前電腦打同一副牌的結果逐局配對比較。
- *       --limit N 只用前 N 局。--set 改新打法模組裡 VARIANT／BLIND 的參數（或建構參數 readyThreshold）。
+ *       --limit N 只用前 N 局。--set 改新打法模組裡 VARIANT／BLIND 的參數（或建構參數 readyThreshold；hideFromDrawn=1 讓新打法看不到摸切／手切）。
  *
  * 動作的精簡寫法：[seat, type, tile?/kind?/base?, ready?]，例如 [2,'discard',57,1]。
  */
@@ -165,14 +165,23 @@ async function loadVariant(variant, set) {
   const mod = await import(`${url}?variant`);
   /** @type {Record<string, number>} */
   const ctor = {};
+  let hideFromDrawn = false;
   for (const kv of set.split(',').filter(Boolean)) {
     const [k, v] = kv.split('=');
     if (k === 'readyThreshold') ctor[k] = Number(v);
+    // 看不到摸切／手切（同看畫面打牌：一律當手切），量這個資訊值多少
+    else if (k === 'hideFromDrawn') hideFromDrawn = Number(v) !== 0;
     else if (mod.VARIANT && k in mod.VARIANT) mod.VARIANT[k] = Number(v);
     else if (mod.BLIND && k in mod.BLIND) mod.BLIND[k] = Number(v);
     else throw new RangeError(`不認得的參數 ${k}`);
   }
-  return () => new mod.HeuristicBot({ name: 'variant', seed: 'variant', ...ctor });
+  if (!hideFromDrawn) return () => new mod.HeuristicBot({ name: 'variant', seed: 'variant', ...ctor });
+  return () => {
+    const bot = new mod.HeuristicBot({ name: 'variant', seed: 'variant', ...ctor });
+    const decide = bot.decide.bind(bot);
+    bot.decide = (/** @type {any} */ obs, /** @type {any} */ req) => decide({ ...obs, seats: obs.seats.map((/** @type {any} */ st) => ({ ...st, discards: st.discards.map((/** @type {any} */ d) => ({ ...d, fromDrawn: false })) })) }, req);
+    return bot;
+  };
 }
 
 /** 一個工作程序：評估 deals 中 index % jobs === slice 的那些局 */
