@@ -14,13 +14,13 @@
  *   --screen          改成截整個螢幕找畫布（畫布被蓋住就看不到）
  *   --rect x,y,w,h    搭配 --screen：直接指定畫布在螢幕上的位置（實體像素），不自動找
  *   --no-overlay      不開建議視窗（只印在主控台）
- *   --verify 選項：--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
+ *   --verify 選項：--dump（沒給建議或不一致時存截圖與狀態到 output/assist/verify-dump）、--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
  *
  * 建議只來自截圖（advisor.look）；--verify 讀到的真實狀態只拿來比對、以及在你的回合替你按下「直接接後端的電腦」的決定讓牌局繼續。
  * 只在 Windows 上能用（截圖與建議視窗用內建的 PowerShell）。
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Advisor, describe } from '../src/assist/advisor.js';
@@ -30,6 +30,7 @@ import { createBot } from '../src/ai/bots.js';
 import { kindOf } from '../src/core/tiles.js';
 import { Browser } from './assist/cdp.js';
 import { Overlay } from './assist/overlay.js';
+import { encodePng } from './assist/png.js';
 import { Screen } from './assist/screen.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -96,6 +97,8 @@ const state = {
   /** @type {import('../src/assist/advisor.js').Advice|null} */
   advice: null,
   stableAt: 0,
+  /** @type {{img: import('../src/assist/image.js').Image, canvas: Canvas, advisor: Advisor}|null} 最近一張（驗證時存檔查錯用） */
+  last: null,
   frames: 0,
   stop: false,
 };
@@ -191,6 +194,7 @@ async function lookLoop(source, overlay) {
       overlay && (overlay.last = '');
     }
     const r = advisor.look(img, { sx: canvas.sx, sy: canvas.sy, ox: canvas.x, oy: canvas.y });
+    state.last = { img, canvas, advisor };
     state.frames++;
     unstable = r.stable ? 0 : unstable + 1;
     if (r.stable) {
@@ -213,6 +217,22 @@ async function lookLoop(source, overlay) {
     if (state.frames % 50 === 0) console.log(`  …${state.frames} 張，平均每張 ${(spent / state.frames).toFixed(0)} ms`);
     await sleep(Math.max(0, 1000 / fps - dt));
   }
+}
+
+/**
+ * 沒給建議或不一致時存下：截圖（只有畫布）、辨識結果、Tracker 組出的 Observation、真實的 Observation。
+ * @param {string} base @param {any} obs @param {any} truth
+ */
+function dump(base, obs, truth) {
+  const L = state.last;
+  if (!L) return;
+  mkdirSync(path.dirname(base), { recursive: true });
+  const { img, canvas: c, advisor } = L;
+  const crop = { width: c.w, height: c.h, data: new Uint8Array(c.w * c.h * 4) };
+  for (let y = 0; y < c.h; y++) crop.data.set(img.data.subarray(((y + c.y) * img.width + c.x) * 4, ((y + c.y) * img.width + c.x + c.w) * 4), y * c.w * 4);
+  writeFileSync(`${base}.png`, encodePng(crop));
+  const seen = advisor.tracker.observation();
+  writeFileSync(`${base}.json`, JSON.stringify({ truth: describe(truth, obs.request), request: obs.request, state: advisor.prev, myClaim: advisor.tracker.myClaim, seen, obs }, null, 1));
 }
 
 /**
@@ -254,6 +274,7 @@ async function runVerify(browser) {
     else if (ok) same++;
     const line = { n: total, kind: obs.request.kind, truth: describe(truth, obs.request), advice: advice?.text ?? null, ok, hand: obs.handNumber ?? null };
     appendFileSync(log, `${JSON.stringify(line)}\n`);
+    if (!ok && has('--dump')) dump(path.join(path.dirname(log), 'verify-dump', `${path.basename(log, '.ndjson')}-${String(total).padStart(3, '0')}`), obs, truth);
     console.log(`${String(total).padStart(3)} ${ok ? '✓' : advice ? '✗' : '－'} 後端：${line.truth}｜看畫面：${line.advice ?? '（沒有建議）'}`);
     // 牌局可能已經被別的事件改變：用最新的 request 決定再按
     /** @type {any} */
