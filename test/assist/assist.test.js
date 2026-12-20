@@ -169,3 +169,13 @@ test('Tracker：換局後莊家還是同一家就連莊加 1，換莊歸 0；圈
   t.update(frame(0, 60, [[], [], [], []])); // 換局，換莊
   assert.equal(t.observation().match.dealerStreak, 0);
 });
+
+test('Tracker：花同一局只會變多，畫面上被蓋住變少時保留之前看到的', () => {
+  const t = new Tracker();
+  const frame = (/** @type {string[]} */ f0) => /** @type {any} */ ({
+    hand: [], drawn: null, melds: [[], [], [], []], flowers: [f0, [], [], []], rivers: [['E'], [], [], []], pop: null, minScore: 1, marks: { counter: '50' },
+  });
+  t.update(frame(['f1', 'f6', 'f2']));
+  t.update(frame(['f1']));
+  assert.equal(t.observation().seats[0].flowers.length, 3);
+});
