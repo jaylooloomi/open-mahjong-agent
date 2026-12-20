@@ -18,7 +18,7 @@
  *   --real-mouse      搭配 --auto：改成真的移動滑鼠點（PostMessage 沒反應的程式用）
  *   --delay N         搭配 --auto：看到穩定的新建議後等幾毫秒再點（預設 250）；沒反應 0.7 秒後再點，最多 4 次
  *   --verify 選項：--scenario JSON（固定第一局配牌，同 sandbox.newMatch 的 scenario，例如測自摸）、--dump（沒給建議或不一致時存截圖與狀態到 output/assist/verify-dump）、--prompts N（比對幾次後結束，預設 100）、--seed 文字、--speed N（沙盒速度，預設 1）、--port N（預設 8791）
- *   --verify --auto --match N：整將自己打，同一個種子先讓直接接後端的電腦（無畫面代打）打一將，再讓看畫面的電腦全程自己點；--rounds N（每將幾圈，預設 1）。紀錄在 output/assist/match-*.ndjson
+ *   --verify --auto --match N（--from K 從第 K 將開始）：整將自己打，同一個種子先讓直接接後端的電腦（無畫面代打）打一將，再讓看畫面的電腦全程自己點；--rounds N（每將幾圈，預設 1）。紀錄在 output/assist/match-*.ndjson
  *
  * 建議只來自截圖（advisor.look）；--verify 讀到的真實狀態只拿來比對、以及在你的回合替你按下「直接接後端的電腦」的決定讓牌局繼續。
  * 只在 Windows 上能用（截圖與建議視窗用內建的 PowerShell）。
@@ -274,8 +274,8 @@ async function lookLoop(source, overlay) {
       lastText = text;
       if (auto && a && source.click) {
         const key = JSON.stringify([actionKey(a.action), a.state.hand, a.state.drawn, a.state.pop, [...litButtons(a.state)].sort()]);
-        // 打牌點了兩次畫面都沒變：那張多半是灰的（規則不准打），排除它重新判斷
-        if (key === actKey && tries >= 2 && a.action.type === 'discard' && Date.now() - actAt >= 700) {
+        // 打牌點了三次畫面都沒變：那張多半是灰的（規則不准打），排除它重新判斷（兩次太急：點擊偶爾被吃掉）
+        if (key === actKey && tries >= 3 && a.action.type === 'discard' && Date.now() - actAt >= 700) {
           const handKey = JSON.stringify([a.state.hand, a.state.drawn]);
           if (handKey !== banKey) ban.clear();
           banKey = handKey;
@@ -477,7 +477,8 @@ async function runMatches(browser) {
   const times = [];
   /** @type {Record<string, number>} */
   const hows = {};
-  for (let i = 0; i < count && !state.stop; i++) {
+  const from = Number(opt('--from', '0'));
+  for (let i = from; i < from + count && !state.stop; i++) {
     const s = `${seed}-${i}`;
     // 直接接後端：無畫面＋代打，跑完讀紀錄
     await browser.eval("(sandbox.setMode('headless'), sandbox.setAutoPlay(true), true)");
