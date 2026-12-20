@@ -78,6 +78,14 @@ export class Screen {
     await this.send(`click ${hwnd} ${Math.round(x)} ${Math.round(y)} ${mode}`);
   }
 
+  /**
+   * 螢幕上這塊區域（實體像素）有幾個取樣點（0～5）最上面是這個視窗：被別的視窗蓋住時變少。
+   * @param {number} hwnd @param {{x:number, y:number, w:number, h:number}} r
+   */
+  async visible(hwnd, r) {
+    return Number(await this.send(`vis ${hwnd} ${Math.round(r.x)} ${Math.round(r.y)} ${Math.round(r.w)} ${Math.round(r.h)}`));
+  }
+
   /** 讀暫存檔的 BGRA，轉成 RGBA。 @param {number} w @param {number} h */
   read(w, h) {
     const data = readFileSync(this.file);
