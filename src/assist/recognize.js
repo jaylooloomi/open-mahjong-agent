@@ -188,6 +188,7 @@ export const HIDDEN = '?';
  * @property {string[][]} melds       每個位置的副露，每組一個字串陣列（槓 4 張）
  * @property {string[][]} flowers     每個位置的花
  * @property {string[][]} rivers      每個位置的牌河（打出順序）
+ * @property {number[]} [riverCut]    每個位置的牌河最後面被倒數蓋住、沒算進去的格數（那裡可能還有牌）
  * @property {{position:number, label:string}|null} pop  放大圈（可吃碰的那張或剛打出的牌）
  * @property {number} minScore        所有判定為有牌的格子裡最低的相關係數（低代表可能認錯）
  * @property {Record<string, string>} marks  每個固定標記辨識出的文字（MARKS 的名稱 → 樣板名稱）
@@ -319,8 +320,10 @@ export function recognize(img, map, T) {
 
   // 牌河：試每個張數，取所有格子都有牌的最大張數（被放大圈蓋住的格子當作有牌、內容不明）
   /** @type {string[][]} */
-  const rivers = [0, 1, 2, 3].map((position) => countRun((n) => G.riverSlots(position, n, flowers[0].length), 'river', 30, lookRiver, take));
-  return { hand, drawn, melds, flowers, rivers, pop, minScore, marks };
+  /** @type {number[]} */
+  const riverCut = [0, 0, 0, 0];
+  const rivers = [0, 1, 2, 3].map((position) => countRun((n) => G.riverSlots(position, n, flowers[0].length), 'river', 30, lookRiver, take, (k) => { riverCut[position] = k; }));
+  return { hand, drawn, melds, flowers, rivers, riverCut, pop, minScore, marks };
 }
 
 /**
@@ -328,9 +331,10 @@ export function recognize(img, map, T) {
  * @param {(n:number) => Slot[]} layout @param {string} group @param {number} max
  * @param {(group:string, slot:Slot) => {label:string|null, score:number}} look
  * @param {(r:{label:string|null, score:number}) => string} take
+ * @param {(cut:number) => void} [onCut] 告訴呼叫者最後面拿掉了幾格被倒數蓋住的
  * @returns {string[]}
  */
-function countRun(layout, group, max, look, take) {
+function countRun(layout, group, max, look, take, onCut) {
   /** @type {Array<{label:string|null, score:number, timer?:boolean}>} */
   let best = [];
   for (let n = 1; n <= max; n++) {
@@ -340,7 +344,12 @@ function countRun(layout, group, max, look, take) {
     if (weak.length === 0 || (weak.length === 1 && weak[0] !== rs[rs.length - 1] && weak[0].label !== EMPTY && weak[0].score >= WEAK)) best = rs;
   }
   // 最後面被倒數蓋住、看不清的格子不算（後面沒有認得到的牌，多半是空位）
-  while (best.length && /** @type {any} */ (best[best.length - 1]).timer) best = best.slice(0, -1);
+  let cut = 0;
+  while (best.length && /** @type {any} */ (best[best.length - 1]).timer) {
+    best = best.slice(0, -1);
+    cut++;
+  }
+  onCut?.(cut);
   return best.map(take);
 }
 

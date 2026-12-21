@@ -76,7 +76,7 @@ export class Tracker {
     const hidden = s.rivers.some((r) => r.includes(HIDDEN));
     if (this.last && ((shown.every((n) => n === 0) && sum(tracked) > 0)
       || (Number.isFinite(count) && this.drawable != null && count > this.drawable + 3)
-      || (!hidden && sum(shown) + 2 < sum(tracked)))) this.reset();
+      || (!hidden && sum(shown) + sum(s.riverCut ?? [0]) + 2 < sum(tracked)))) this.reset();
 
     // 副露：新多出來的一組，拿的是某家牌河最後一張（那張從牌河消失）
     for (let p = 0; p < 4; p++) {
@@ -110,7 +110,9 @@ export class Tracker {
       }
       // 記錄的比畫面多（認錯或漏看）：照畫面修正
       const unclaimed = this.discards[p].filter((x) => !x.claimed);
-      if (unclaimed.length > list.length && !list.includes(HIDDEN)) {
+      // 最後面被倒數蓋住的格子可能有牌：記錄多出來的在那範圍內就先不刪
+      const cut = s.riverCut?.[p] ?? 0;
+      if (unclaimed.length > list.length + cut && !list.includes(HIDDEN)) {
         let extra = unclaimed.length - list.length;
         for (let i = this.discards[p].length - 1; i >= 0 && extra > 0; i--) {
           if (!this.discards[p][i].claimed) {
