@@ -185,6 +185,10 @@ async function lookLoop(source, overlay) {
   /** @type {Set<number>} 這手牌點了沒反應的牌種 */
   const ban = new Set();
   let banKey = '';
+  /** 這次要做的事之前，最後點的是不是吃／碰（只有吃碰後才有不准打的牌） */
+  let afterClaim = false;
+  /** 正在點的動作種類 */
+  let actType = '';
   while (!state.stop) {
     const t0 = Date.now();
     const shot = await source.grab(!canvas);
@@ -275,7 +279,8 @@ async function lookLoop(source, overlay) {
       if (auto && a && source.click) {
         const key = JSON.stringify([actionKey(a.action), a.state.hand, a.state.drawn, a.state.pop, [...litButtons(a.state)].sort()]);
         // 打牌點了三次畫面都沒變：那張多半是灰的（規則不准打），排除它重新判斷（兩次太急：點擊偶爾被吃掉）
-        if (key === actKey && tries >= 3 && a.action.type === 'discard' && Date.now() - actAt >= 700) {
+        // 不是剛吃碰完：沒有不准打的牌，多半是點擊被吃掉，繼續點同一張（最多 8 次）
+        if (key === actKey && tries >= 3 && a.action.type === 'discard' && afterClaim && Date.now() - actAt >= 700) {
           const handKey = JSON.stringify([a.state.hand, a.state.drawn]);
           if (handKey !== banKey) ban.clear();
           banKey = handKey;
@@ -289,13 +294,16 @@ async function lookLoop(source, overlay) {
         }
         const key2 = JSON.stringify([actionKey(a.action), a.state.hand, a.state.drawn, a.state.pop, [...litButtons(a.state)].sort()]);
         if (key2 !== actKey) {
+          // 換成新的事要做：上一件點的是吃碰（例如吃了之後輪到你打），這一件就是吃碰後的打牌
+          if (a.how !== 'ban') afterClaim = actType === 'chow' || actType === 'pong';
+          actType = a.action.type;
           actKey = key2;
           tries = 0;
           actAt = 0;
           firstSeen = Date.now();
         }
         const due = tries === 0 ? Date.now() - firstSeen >= clickDelay : Date.now() - actAt >= 700;
-        if (due && tries < 4) {
+        if (due && tries < (a.action.type === 'discard' && !afterClaim ? 8 : 4)) {
           const plan = clickPlan(a.action, a.request, a.state);
           if (plan) {
             tries++;
@@ -307,7 +315,7 @@ async function lookLoop(source, overlay) {
               await source.click(canvas.x + p.x * canvas.sx, canvas.y + p.y * canvas.sy);
             }
           } else if (tries === 0) {
-            tries = 4;
+            tries = 99;
             console.log(`  點不了：畫面上找不到「${a.text}」要點的地方`);
           }
         }

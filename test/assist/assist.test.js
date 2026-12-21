@@ -179,3 +179,12 @@ test('Tracker：花同一局只會變多，畫面上被蓋住變少時保留之�
   t.update(frame(['f1']));
   assert.equal(t.observation().seats[0].flowers.length, 3);
 });
+
+test('Tracker：牌河最後一張被倒數蓋住、少讀一張時，不刪掉記住的牌；沒被蓋住才照畫面刪', () => {
+  const t = new Tracker();
+  t.update(screen({ rivers: [[], ['3s', '7m', 'W'], [], []] }));
+  t.update(screen({ rivers: [[], ['3s', '7m'], [], []], riverCut: [0, 1, 0, 0] }));
+  assert.equal(t.discards[1].length, 3);
+  t.update(screen({ rivers: [[], ['3s', '7m'], [], []], riverCut: [0, 0, 0, 0] }));
+  assert.equal(t.discards[1].length, 2);
+});
