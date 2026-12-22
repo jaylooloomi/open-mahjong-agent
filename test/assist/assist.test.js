@@ -188,3 +188,31 @@ test('Tracker：牌河最後一張被倒數蓋住、少讀一張時，不刪掉�
   t.update(screen({ rivers: [[], ['3s', '7m'], [], []], riverCut: [0, 0, 0, 0] }));
   assert.equal(t.discards[1].length, 2);
 });
+
+test('turnRequest：聽牌後摸到第四張，槓完聽的牌不變就可以暗槓；會改變聽牌就不行', () => {
+  const t = new Tracker();
+  t.update(screen({ hand: ['1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m', '1p', '2p', '3p', 'N', 'N', 'N', '9s'], drawn: 'N' }));
+  const obs = t.observation();
+  obs.seats[0].ready.declared = true;
+  const req = turnRequest(obs, null);
+  assert.ok(req && req.options.some((o) => o.type === 'concealedKong' && o.kind === kindFromLabel('N')));
+  // 3m 4m 5m 5m 5m 聽 3m6m（及 2m5m…）：槓 5m 會改變聽牌
+  const u = new Tracker();
+  u.update(screen({ hand: ['3m', '4m', '5m', '5m', '5m', '1p', '2p', '3p', '4p', '5p', '6p', '7s', '8s', '9s', 'E', 'E'], drawn: '5m' }));
+  const o2 = u.observation();
+  o2.seats[0].ready.declared = true;
+  const r2 = turnRequest(o2, null);
+  assert.ok(r2 && !r2.options.some((o) => o.type === 'concealedKong'));
+});
+
+test('Tracker：吃碰後自家牌河被蓋住看不到打牌，之後看到剛摸的牌就清掉「剛吃碰」', () => {
+  const t = new Tracker();
+  t.update(screen({ hand: ['1m'], rivers: [[], ['E'], [], ['9p']] }));
+  t.update(screen({ hand: ['1m'], rivers: [[], ['E'], [], []], melds: [[['9p', '9p', '9p']], [], [], []] }));
+  assert.ok(t.myClaim);
+  const covered = Array(30).fill('?');
+  t.update(screen({ hand: ['1m'], rivers: [covered, ['E'], [], []], melds: [[['9p', '9p', '9p']], [], [], []] }));
+  assert.ok(t.myClaim, '還沒摸牌前保留');
+  t.update(screen({ hand: ['1m'], drawn: '2m', rivers: [covered, ['E'], [], []], melds: [[['9p', '9p', '9p']], [], [], []] }));
+  assert.equal(t.myClaim, null);
+});
