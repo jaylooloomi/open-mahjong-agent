@@ -59,6 +59,9 @@ export class Tracker {
     this.last = null;
     /** 你最近一次打牌之後有沒有吃碰（決定吃碰後不能打哪些牌） @type {{kind:'chow'|'pong', claimed:number, base:number}|null} */
     this.myClaim = null;
+    /** 剛吃碰時自己的副露組數與暗手（手牌變了就是已經打牌） */
+    this.myClaimMelds = 0;
+    this.myClaimTiles = '';
     /** 最後看到別家打出、在放大圈裡的那張（每張畫面都看） @type {{position:number, kind:number}|null} */
     this.lastPop = null;
   }
@@ -89,11 +92,20 @@ export class Tracker {
           if (source && p === 0) {
             const kinds = now[k].slice(0, 3).map(kindOfLabel);
             const same = kinds.every((x) => x === kinds[0]);
+            this.myClaimMelds = now.length;
+            this.myClaimTiles = '';
             this.myClaim = same ? { kind: 'pong', claimed: source.claimed, base: kinds[0] } : { kind: 'chow', claimed: source.claimed, base: Math.min(...kinds) };
           }
         }
       }
       this.melds[p] = now.map((m) => [...m]);
+    }
+
+    // 吃碰後手牌變了（同樣幾組副露）就是已經打過牌（自家牌河被動作列蓋住時看不到它變長）
+    const tiles = [...s.hand, ...(s.drawn ? [s.drawn] : [])].sort().join();
+    if (this.myClaim && s.melds[0].length === this.myClaimMelds) {
+      if (!this.myClaimTiles) this.myClaimTiles = tiles;
+      else if (tiles !== this.myClaimTiles) this.myClaim = null;
     }
 
     // 牌河：畫面上（沒被拿走的）比記錄的多，就把多的補上

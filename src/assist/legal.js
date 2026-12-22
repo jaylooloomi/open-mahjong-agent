@@ -48,11 +48,21 @@ export function turnRequest(obs, myClaim, { loose = false } = {}) {
   /** @type {Action[]} */
   const options = [];
   if (!myClaim && isComplete(counts, need)) options.push({ type: 'tsumo' });
-  if (!myClaim && obs.wall.drawable >= 2 && !me.ready.declared) {
-    for (let k = 0; k < 34; k++) if (counts[k] === 4) options.push({ type: 'concealedKong', kind: k });
+  // 聽牌後也能槓，只要槓完聽的牌不變（同 engine 的 kongKeepsWaits）
+  const own = countsOfIds([...all, ...me.melds.flatMap((m) => m.tiles).filter((id) => id != null)]);
+  const keepsWaits = (/** @type {number} */ k, /** @type {'concealed'|'added'} */ type) => {
+    if (!me.ready.declared) return true;
+    const before = waitingKinds(countsOfIds(hand), need, own);
+    const after = countsOfIds(all);
+    after[k] -= type === 'concealed' ? 4 : 1;
+    const waits = waitingKinds(after, type === 'concealed' ? need - 1 : need, own);
+    return waits.length > 0 && waits.length === before.length && waits.every((x, i) => x === before[i]);
+  };
+  if (!myClaim && obs.wall.drawable >= 2) {
+    for (let k = 0; k < 34; k++) if (counts[k] === 4 && keepsWaits(k, 'concealed')) options.push({ type: 'concealedKong', kind: k });
     for (const m of me.melds) {
       const k = kindOf(m.tiles[0]);
-      if (m.type === 'pong' && counts[k] >= 1) options.push({ type: 'addedKong', kind: k });
+      if (m.type === 'pong' && counts[k] >= 1 && keepsWaits(k, 'added')) options.push({ type: 'addedKong', kind: k });
     }
   }
   /** @type {Set<number>} */
