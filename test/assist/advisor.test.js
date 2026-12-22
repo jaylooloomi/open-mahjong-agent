@@ -71,3 +71,10 @@ test('Advisor：槓鈕亮著、剛摸那張停在摸牌動畫認不到時，從�
   assert.ok(d, '要給建議');
   assert.ok(d.request.options.some((o) => o.type === 'addedKong' && o.kind === kindFromLabel('N')), JSON.stringify(d.request.options));
 });
+
+test('sameState：牌河某一格認到的牌在跳（被動畫壓到）不算不穩定，張數變了才算', () => {
+  const base = screen({});
+  const a = { ...base, rivers: [[], [], [], ['W', '1p', '4p']] };
+  assert.equal(sameState(a, { ...a, rivers: [[], [], [], ['W', '3m', '4p']] }), true);
+  assert.equal(sameState(a, { ...a, rivers: [[], [], [], ['W', '1p', '4p', 'E']] }), false);
+});

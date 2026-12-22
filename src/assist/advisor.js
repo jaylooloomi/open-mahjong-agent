@@ -32,7 +32,8 @@ import { ACTION_BAR } from '../view/layout.js';
 export function sameState(a, b) {
   // 連莊字、圈風字不比：沒有莊家的角落，連莊字會在「1」與空白之間跳，畫面就永遠不穩定
   const marks = (/** @type {ScreenState} */ s) => Object.entries(s.marks).filter(([k]) => !k.startsWith('streak') && !k.startsWith('round.'));
-  const key = (/** @type {ScreenState} */ s) => JSON.stringify([s.hand, s.drawn, s.melds, s.rivers, s.pop, s.flowers.map((f) => f.length), marks(s)]);
+  // 牌河只比張數：牌河某一格被動畫壓到時，認到的牌會在兩三種之間跳，畫面就一直不穩定、遲遲不點（牌的內容 Tracker 會照畫面修正）
+  const key = (/** @type {ScreenState} */ s) => JSON.stringify([s.hand, s.drawn, s.melds, s.rivers.map((r) => r.length), s.pop, s.flowers.map((f) => f.length), marks(s)]);
   return key(a) === key(b);
 }
 
