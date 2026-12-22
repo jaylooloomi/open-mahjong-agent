@@ -70,6 +70,17 @@ public class OmgOverlay : Form {
     int pen = Math.Max(3, Height / 180);
     if (box.Width > 0) {
       using (var p = new Pen(Color.FromArgb(255, 40, 40), pen)) g.DrawRectangle(p, box.X - pen, box.Y - pen, box.Width + 2 * pen, box.Height + 2 * pen);
+      // 框中間畫一隻小手，像在點那張牌
+      using (var f = new Font("Segoe UI Emoji", Math.Max(18, Math.Min(box.Width, box.Height) * 0.45f), GraphicsUnit.Pixel))
+      using (var b = new SolidBrush(Color.FromArgb(255, 205, 160)))
+      using (var o = new SolidBrush(Color.FromArgb(120, 70, 40))) {
+        // 膚色的手，外面描一圈深棕色邊
+        string hand = char.ConvertFromUtf32(0x1F446);
+        var sz = g.MeasureString(hand, f);
+        float hx = box.X + box.Width / 2f - sz.Width / 2, hy = box.Y + box.Height / 2f - sz.Height / 4;
+        foreach (var d in new[] { new PointF(-2, 0), new PointF(2, 0), new PointF(0, -2), new PointF(0, 2) }) g.DrawString(hand, f, o, hx + d.X, hy + d.Y);
+        g.DrawString(hand, f, b, hx, hy);
+      }
     }
     if (!string.IsNullOrEmpty(text)) {
       using (var f = new Font("Microsoft JhengHei", Math.Max(12, Height / 28), FontStyle.Bold, GraphicsUnit.Pixel)) {
