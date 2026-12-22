@@ -227,6 +227,7 @@ export const CHAT_STICKERS = Object.freeze([
  * @property {string} speedLabel
  * @property {{tile:number, fromSeat:number, progress:number}|null} discardAnimation  捨牌飛行動畫（0..1）
  * @property {{open:boolean, bubbles:Array<{seat:number, text:string}>}} [chat]
+ * @property {boolean} [handAgain]   實戰模式：結算畫面有「再玩一局」，按了才開下一局
  * @property {boolean} [realCounter]  實戰模式：牌牆剩餘張數改成藍底框白字
  * @property {boolean} [claimRaise]   實戰模式：吃碰選單出現時用得到的牌抬高
  * @property {{kind:'ad'|'confirm'}|null} [popup]   實戰模式：開新局前的廣告／確認框（關掉才能繼續）
@@ -303,6 +304,7 @@ export const CHAT_STICKERS = Object.freeze([
  *   {kind:'top', id:'autoPlay'|'scoreboard'|'settings'|'mode'|'pause'} |
  *   {kind:'settlementNext'} |
  *   {kind:'matchEndNext'} |
+ *   {kind:'handAgain'} |
  *   {kind:'popup', button:'close'|'ok'|'cancel'} |
  *   {kind:'matchEndLobby'} |
  *   {kind:'lobbyTable', index:number} |
