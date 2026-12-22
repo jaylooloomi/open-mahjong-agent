@@ -69,33 +69,60 @@ export function read(T, im) {
   return SLOTS.map((x) => { let b = null; for (const dy of [-12, -8, -4, 0]) { const r = classify(T, vec(im, x, dy)); if (!b || r.score > b.score) b = r; } return b; });
 }
 
-// 自己的副露：第 k 組第 j 張（每組 3 張寬 52，組距 176），吃碰來的那張往上凸；另外一套樣板
-export const meldBox = (k, j, dx = 0, dy = 0) => [12 + 176 * k + 52 * j + 6 + dx, 636 + dy, 40, 56];
-export function trainMelds(labels, dir) {
-  const T = {};
-  for (const [f, l] of Object.entries(labels)) {
-    if (!l.melds) continue;
-    const im = load(`${dir}/${f}`);
-    l.melds.forEach((g, k) => g.forEach((lab, j) => {
-      // 凸起來的那張：上下找最像牌面的位置（用跟同組其他張的相似度）
-      for (const dy of [-26, -24, -2, 0, 2]) for (const dx of [-2, 0, 2]) (T[lab] ??= []).push(vec(im, 0, 0, meldBox(k, j, dx, dy)));
-    }));
-  }
-  return T;
-}
-export function readMelds(TM, im) {
-  const out = [];
-  for (let k = 0; k < 5; k++) {
-    const grp = [];
-    for (let j = 0; j < 3; j++) {
-      let b = null;
-      for (const dx of [-3, 0, 3]) for (const dy of [-27, -24, -21, -3, 0, 3]) { const r = classify(TM, vec(im, 0, 0, meldBox(k, j, dx, dy))); if (!b || r.score > b.score) b = r; }
-      grp.push(b);
+// 自己的副露：直接用手牌樣板 T 認（副露的牌比手牌小、而且壓扁：牌面框約 42×52，手牌是 50×82），
+// 不寫死起點和組距：每一組先在預期範圍內掃出最左邊那張，再照牌距（約 52）往右讀 3～4 張。
+// 吃碰來的那張可能往上凸（約 24 像素），或中間蓋了小箭頭；槓是 4 張。只留合理的組。
+// 不看桌面顏色（框裡的向量本來就去掉了整體色調）。
+const MW = 42, MH = 52, MY = 636, PITCH = 52;
+const MDY = [0, -24], MA = 0.7, MK = 3;
+// 找位置用的精簡樣板：每種牌只留約 1/5（訓練時每張牌取了 5 種上下位移，彼此很像），全部種類都比，不會漏掉樣板少的牌
+const LITE = new WeakMap();
+const lite = (T) => { let t = LITE.get(T); if (!t) { t = Object.fromEntries(Object.entries(T).map(([k, vs]) => [k, vs.filter((_, i) => i % MK === 0)])); LITE.set(T, t); } return t; };
+export function trainMelds(labels, dir) { return train(labels, dir); }
+export function readMelds(T, im) {
+  const saved = CLS.top; CLS.top = 0;
+  try {
+    const TL = lite(T);
+    const at = (x, dy) => classify(TL, vec(im, 0, 0, [x, MY + dy, MW, MH]));
+    // 粗找（左右 ±2、平放／凸起），再在最好的位置上下左右微調 1～2 像素
+    const tile = (x) => { let b = null; for (const dy of MDY) { if (b && b.score > 0.85) break; for (const dx of [-2, 0, 2]) { const r = at(x + dx, dy); if (!b || r.score > b.score) b = { ...r, x: x + dx, dy }; } } return full(refine(b)); };
+    const refine = (b) => { for (const [ddx, ddy] of [[-1, 0], [1, 0], [0, -2], [0, 2]]) { const r = at(b.x + ddx, b.dy + ddy); if (r.score > b.score) b = { ...r, x: b.x + ddx, dy: b.dy + ddy }; } return b; };
+    // 找位置用精簡樣板（快）；位置定了再跟全部樣板比一次
+    const full = (b) => { const r = classify(T, vec(im, 0, 0, [b.x, MY + b.dy, MW, MH])); return { ...b, ...r }; };
+    const kindOf = (l) => { const m = /^([1-9])([mps])$/.exec(l); if (m) return 'mps'.indexOf(m[2]) * 9 + +m[1] - 1; const h = ['E', 'S', 'W', 'N', 'C', 'F', 'P'].indexOf(l); return h < 0 ? null : 27 + h; };
+    const legal = (g) => { const k = g.map((t) => kindOf(t.label)); if (k.some((v) => v == null)) return false; if (k.every((v) => v === k[0])) return g.length === 3 || g.length === 4; if (g.length !== 3) return false; const s = [...k].sort((a, b) => a - b); return s[0] < 27 && Math.floor(s[0] / 9) === Math.floor(s[2] / 9) && s[1] === s[0] + 1 && s[2] === s[0] + 2; };
+    const out = []; let from = 0, to = 80;
+    while (out.length < 5) {
+      // 找這一組最左邊那張：每 4 像素看一次（牌面對準時分數高的範圍約 6 像素寬）
+      let b0 = null;
+      for (let x = from; x <= to && !b0; x += 4) for (const dy of MDY) { const r = at(x, dy); if (r.score > MA) { b0 = { ...r, x, dy }; break; } }
+      if (!b0) break;
+      for (const ddx of [-2, 2, 4]) { const r = at(b0.x + ddx, b0.dy); if (r.score > b0.score) b0 = { ...r, x: b0.x + ddx, dy: b0.dy }; }
+      b0 = full(refine(b0)); if (b0.score < 0.86) break;
+      // 第 1、3 張要認得出來；中間那張常被小箭頭蓋住，認不出來就用兩邊推（碰：一樣；吃：中間那張）
+      const t1 = tile(b0.x + PITCH), t2 = tile(b0.x + 2 * PITCH);
+      if (t2.score < 0.75) break;
+      const k0 = kindOf(b0.label), k2 = kindOf(t2.label);
+      // 中間那張常被小箭頭蓋住：碰 → 跟兩邊一樣；吃 → 三張同花色連續（吃來的那張不一定放中間，所以兩邊可能差 1 或 2）
+      let mid = null;
+      const suit = (k) => (k != null && k < 27 ? Math.floor(k / 9) : -1);
+      if (k0 != null && k0 === k2) mid = b0.label;
+      else if (suit(k0) >= 0 && suit(k0) === suit(k2)) {
+        const lo = Math.min(k0, k2), hi = Math.max(k0, k2), name = (k) => `${(k % 9) + 1}${'mps'[suit(k)]}`;
+        const cand = hi - lo === 2 ? [lo + 1] : hi - lo === 1 ? [lo - 1, hi + 1].filter((k) => suit(k) === suit(lo)) : [];
+        const k1 = kindOf(t1.label);
+        mid = cand.includes(k1) ? t1.label : cand.length === 1 && !(t1.score > 0.9) ? name(cand[0]) : null;
+      }
+      if (!mid || (t1.score > 0.9 && t1.label !== mid)) break;
+      const g = [b0, { label: mid, score: t1.label === mid ? t1.score : Math.min(b0.score, t2.score), x: b0.x + PITCH }, t2];
+      // 第 4 張：要跟前三張一樣才算槓（不然是下一組的頭，不拿）
+      if (mid === b0.label) { const t3 = tile(t2.x + PITCH); if (t3.score > 0.86 && t3.label === mid) g.push(t3); }
+      if (!legal(g)) break;
+      out.push(g.map(({ label, score }) => ({ label, score })).sort((a, b) => kindOf(a.label) - kindOf(b.label)));
+      const end = g[g.length - 1].x + PITCH; from = end + 8; to = end + 40;
     }
-    if (grp.some((g) => g.score < 0.85)) break;
-    out.push(grp);
-  }
-  return out;
+    return out;
+  } finally { CLS.top = saved; }
 }
 
 /**

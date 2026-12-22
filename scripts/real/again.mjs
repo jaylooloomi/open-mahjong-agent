@@ -5,12 +5,11 @@ const mask = (im, x0, y0) => { const m = new Uint8Array(W * H); for (let y = 0; 
 let TPL = null;
 export function againScore(im) {
   if (!TPL) TPL = mask(load('output/real/shots/again-end1.png'), X0, Y0);
+  // 按鈕位置會變（有「玩大局」時「再玩一局」往左移）：整條底部橫向粗掃，再在最佳點附近細掃
   let best = { j: 0, x: 0, y: 0 };
-  for (let dy = -24; dy <= 24; dy += 2) for (let dx = -60; dx <= 60; dx += 2) {
-    const m = mask(im, X0 + dx, Y0 + dy); let both = 0, any = 0;
-    for (let i = 0; i < m.length; i++) { if (m[i] && TPL[i]) both++; if (m[i] || TPL[i]) any++; }
-    const j = any ? both / any : 0; if (j > best.j) best = { j, x: X0 + dx, y: Y0 + dy };
-  }
+  const tryAt = (x, y) => { const m = mask(im, x, y); let both = 0, any = 0; for (let i = 0; i < m.length; i++) { if (m[i] && TPL[i]) both++; if (m[i] || TPL[i]) any++; } const j = any ? both / any : 0; if (j > best.j) best = { j, x, y }; };
+  for (let y = Y0 - 24; y <= Y0 + 24; y += 4) for (let x = 20; x <= im.width - W - 10; x += 4) tryAt(x, y);
+  const c = { ...best }; for (let y = c.y - 4; y <= c.y + 4; y++) for (let x = c.x - 4; x <= c.x + 4; x++) tryAt(x, y);
   return best;
 }
 export function findAgain(im) { const b = againScore(im); return b.j > 0.55 ? { x: b.x + W / 2, y: b.y + H / 2 } : null; }
