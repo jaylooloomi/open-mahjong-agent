@@ -33,8 +33,14 @@ const meldWorkers = ['L', 'R', 'T'].map((seat) => { const w = new Worker(new URL
 const readyB = (im) => readyBadgesM(im);
 // 圈風、莊家：左下「東風X局」、右下「門風X」（讀不到就沿用上次）
 import { readRoundWind, readSeatWind, dealerSeat } from './wind.mjs';
-let lastRound = null, lastSeatW = null, lastWindIm = null;
-function windMarks(im, m) { if (im !== lastWindIm) { lastWindIm = im; lastRound = readRoundWind(im) ?? lastRound; lastSeatW = readSeatWind(im) ?? lastSeatW; } if (lastRound) m['round.wind'] = lastRound; const d = dealerSeat(lastSeatW); if (d != null) m[`dealer${d}`] = '莊'; return m; }
+import { EMPTY as EMPTY_MARK } from '../../src/assist/recognize.js';
+// 連莊數：streak.mjs 有就用，只取數字；莊家是誰以門風推算為準（方塊位置對應哪一家跟門風對不上，先不採用）。數字被蓋住（null）就不填、沿用
+let readStreakFn = null;
+try { if (existsSync(new URL('./streak.mjs', import.meta.url))) readStreakFn = (await import('./streak.mjs')).readStreak; } catch (e) { console.log(`連莊模組載入失敗：${e.message}`); }
+function streakOf(im) { try { return readStreakFn ? readStreakFn(im) : null; } catch { return null; } }
+let lastRound = null, lastSeatW = null, lastWindIm = null, lastDealer = null;
+// 莊家：以牌桌上紅色莊家方塊的位置為準（跟遊戲底部「莊」徽章一致）；門風不跟著莊家轉，只在讀不到方塊時備用
+function windMarks(im, m) { if (im !== lastWindIm) { lastWindIm = im; lastRound = readRoundWind(im) ?? lastRound; lastSeatW = readSeatWind(im) ?? lastSeatW; } if (lastRound) m['round.wind'] = lastRound; if (lastSeatW) m['seat.wind'] = lastSeatW; const st0 = streakOf(im); if (st0 && st0.seat != null) lastDealer = st0.seat; const d = lastDealer ?? dealerSeat(lastSeatW); if (d != null) { m[`dealer${d}`] = '莊'; const st = streakOf(im); if (st && typeof st.streak === 'number') m[`streak${d}`] = st.streak > 0 ? String(st.streak) : EMPTY_MARK; } return m; }
 const badgeMarks = (im, m0) => { const m = windMarks(im, m0); readyB(im).forEach((on, p) => { if (on) m[`badge${p}`] = '聽'; }); return m; };
 import { claimRequest } from '../../src/assist/legal.js';
 import { kindFromLabel } from '../../src/core/tiles.js';
@@ -106,6 +112,9 @@ function claimRest(hand, kind, k, base) {
   for (const t of take) { const j = rest.findIndex((x) => kindFromLabel(x) === t); if (j < 0) return null; rest.splice(j, 1); }
   return { tiles: rest.sort((a, b) => kindFromLabel(a) - kindFromLabel(b)), at: Date.now() };
 }
+// 放大圈：剛打出的那張（哪一家、什麼牌），交給 tracker 當「最新一張捨牌」
+import { readPop } from './pop.mjs';
+function popOf(im) { try { const p = readPop(im, T); return p && p.position !== 0 ? { position: p.position, label: p.label } : null; } catch { return null; } }
 function barMarks(bar, im) { const m = { counter: wallStr(im) }; if (bar?.layout === 'turn') { if (bar.ready === 'lit') m['btn.ready'] = '聽'; if (bar.kong === 'lit') m['btn.kong'] = '槓'; if (bar.win === 'lit') m['btn.win'] = '胡'; } return m; }
 let pendingClaim = null, multiChow = 0, chowPick = null;
 // 多種吃法時跳出的選擇框：y=520 一排橘色框，由左到右是順子由小到大
@@ -116,7 +125,8 @@ let knownMelds = [];
 const NAMES34 = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 4p 5p 6p 7p 8p 9p 1s 2s 3s 4s 5s 6s 7s 8s 9s E S W N C F P'.split(' ');
 function ownMelds(melds, m) {
   if (m === 0) knownMelds = [];
-  const ok = melds.filter((g) => !g.includes('?'));
+  // 自己的組全是牌背（暗槓、看不到牌種）不能直接給 tracker（牌會變成空的）：當作沒讀到，改用記得的補
+  const ok = melds.filter((g) => !g.includes('?') && !g.every((x) => x === 'back'));
   if (ok.length >= m) return ok;
   if (knownMelds.length >= m) return knownMelds.slice(0, m);
   // 讀到的組數不夠：讀到的放前面，記得的補後面（記得的通常是剛吃碰的那組）
@@ -219,7 +229,7 @@ for (;;) {
       if (!label) { what = `不要（取消）［看不出是哪張］`; at = [CANCEL.x, CANCEL.y]; }
       else {
         while (melds.length < m) melds.push(['?', '?', '?']);
-        const st = { hand, drawn: null, melds: [ownMelds(melds, m), sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: null, minScore: 1, marks: badgeMarks(im, { counter: wallStr(im) }) };
+        const st = { hand, drawn: null, melds: [ownMelds(melds, m), sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: popOf(im), minScore: 1, marks: badgeMarks(im, { counter: wallStr(im) }) };
         advisor.tracker.update(st);
         const obs0 = advisor.tracker.observation();
         const k = kindFromLabel(label);
@@ -231,7 +241,7 @@ for (;;) {
           req = { ...req, options: req.options.filter((o) => o.type === 'pass' || (o.type === 'pong' && bar.pong === 'lit') || (o.type === 'kong' && bar.kong === 'lit') || (o.type === 'chow' && bar.chow === 'lit')) };
           const act = bot.decide(advisor.tracker.observation({ request: req }), req);
           const chows = req.options.filter((o) => o.type === 'chow');
-          if (act.type === 'kong') { what = `槓 ${label}`; at = [bar.kongX, 550]; pendingClaim = null; }
+          if (act.type === 'kong') { what = `槓 ${label}`; at = [bar.kongX, 550]; pendingClaim = null; knownMelds.push([0, 0, 0, 0].map(() => NAMES34[k])); }
           else if (act.type === 'pong') { what = `碰 ${label}`; at = [bar.pongX, 550]; pendingClaim = { kind: 'pong', claimed: k, base: k }; afterClaim = claimRest(hand, 'pong', k, act.base); }
           else if (act.type === 'chow' && chows.length === 1) { what = `吃 ${label}`; at = [bar.chowX, 550]; pendingClaim = { kind: 'chow', claimed: k, base: act.base }; afterClaim = claimRest(hand, 'chow', k, act.base); }
           else if (act.type === 'chow') { const bases = [...new Set(chows.map((o) => o.base))].sort((a, b) => a - b); chowPick = { idx: bases.indexOf(act.base), n: bases.length }; what = `吃 ${label}（${bases.length} 種，選第 ${chowPick.idx + 1} 種）`; at = [bar.chowX, 550]; pendingClaim = { kind: 'chow', claimed: k, base: act.base }; afterClaim = claimRest(hand, 'chow', k, act.base); multiChow = Date.now(); }
@@ -244,12 +254,18 @@ for (;;) {
       if (pendingClaim && m > 0 && !pendingClaim.noted) { pendingClaim.noted = true; const c = pendingClaim; knownMelds.push(c.kind === 'pong' ? [0, 0, 0].map(() => NAMES34[c.claimed]) : [0, 1, 2].map((d) => NAMES34[c.base + d])); }
       // 輪到你：交給電腦打法（牌河、別家都還看不到）
       while (melds.length < m) melds.push(['?', '?', '?']);
-      const st = { hand, drawn, melds: [ownMelds(melds, m), sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: null, minScore: 1, marks: badgeMarks(im, barMarks(bar, im)) };
+      const st = { hand, drawn, melds: [ownMelds(melds, m), sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: popOf(im), minScore: 1, marks: badgeMarks(im, barMarks(bar, im)) };
       advisor.tracker.update(st);
       if (pendingClaim && m > 0) { advisor.tracker.myClaim = pendingClaim; }
       pendingClaim = null;
       const a = advisor.decide(st, { loose: true });
-      if (a && a.action.type === 'discard') {
+      // 輪到自己：電腦打法要暗槓／加槓，而且槓鈕亮著才按（槓完補一張，下一輪再決定打哪張）
+      if (a && (a.action.type === 'concealedKong' || a.action.type === 'addedKong') && bar && bar.kong === 'lit') {
+        const K = NAMES34[a.action.kind]; what = `${a.action.type === 'concealedKong' ? '暗槓' : '加槓'} ${K}`; at = [bar.kongX, 550];
+        if (a.action.type === 'concealedKong') knownMelds.push([K, 'back', 'back', 'back']);
+        else { const g = knownMelds.find((x) => x.length === 3 && x.every((y) => y === K)); if (g) g.push(K); }
+        lastHand = null;
+      } else if (a && a.action.type === 'discard') {
         const tile = a.action.tile; const lab = st.hand.concat(drawn);
         const kinds = lab.map((x) => x);
         const want = describe(a.action, a.request);
@@ -276,7 +292,7 @@ for (;;) {
       // 吃碰之後輪到你（沒有剛摸的牌）
       const m2 = (17 - hand.length) / 3;
       const ms2 = readMelds(TM, im).slice(0, m2).map((g) => g.map((x) => x.label));
-      const st = { hand, drawn: null, melds: [ms2, sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: null, minScore: 1, marks: badgeMarks(im, { counter: wallStr(im) }) };
+      const st = { hand, drawn: null, melds: [ms2, sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: popOf(im), minScore: 1, marks: badgeMarks(im, { counter: wallStr(im) }) };
       advisor.tracker.update(st);
       advisor.tracker.myClaim = pendingClaim;
       const a = advisor.decide(st, { loose: true });

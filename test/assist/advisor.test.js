@@ -78,3 +78,13 @@ test('sameState：牌河某一格認到的牌在跳（被動畫壓到）不算�
   assert.equal(sameState(a, { ...a, rivers: [[], [], [], ['W', '3m', '4p']] }), true);
   assert.equal(sameState(a, { ...a, rivers: [[], [], [], ['W', '1p', '4p', 'E']] }), false);
 });
+
+test('Tracker：畫面寫了自己的門風（seat.wind），四家門風以它為準、不從莊家推', () => {
+  const a = new Advisor(/** @type {any} */ (null));
+  const s = { ...screen({}), pop: null, hand: ['1m', '2m', '3m', '4p', '5p', '6p', '7s', '8s', '9s', '1p', '1p', '2s', '3s', 'E', 'E', 'N'], drawn: 'F' };
+  s.marks = { ...s.marks, dealer2: '莊', 'seat.wind': '東' };
+  a.tracker.update(s);
+  const seats = a.tracker.observation().seats;
+  assert.deepEqual(seats.map((x) => x.wind), [0, 1, 2, 3]);
+  assert.equal(seats[2].isDealer, true);
+});
