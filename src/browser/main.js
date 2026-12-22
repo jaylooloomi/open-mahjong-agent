@@ -171,7 +171,7 @@ applyRealOptions();
 
 /** 把實戰模式的各項開關套到 session 與人類控制器 */
 function applyRealOptions() {
-  session.setRealMode({ realCounter: settings.realMode, claimRaise: settings.claimRaise, popupChance: settings.popups ? POPUP_CHANCE : 0 });
+  session.setRealMode({ realCounter: settings.realMode, handAgain: settings.realMode, claimRaise: settings.claimRaise, popupChance: settings.popups ? POPUP_CHANCE : 0 });
   human.discardGapMs = settings.discardGap ? DISCARD_GAP_MS : 0;
 }
 

@@ -282,6 +282,8 @@ export class Session {
     this.claimRaise = config.claimRaise ?? false;
     /** 實戰模式：剩餘張數藍底白字 */
     this.realCounter = config.realCounter ?? false;
+    /** 實戰模式：每局結算要按「再玩一局」才開下一局（自己操作時） */
+    this.handAgain = config.handAgain ?? false;
     /** 實戰模式：開新局前跳出廣告／確認框的機率 */
     this.popupChance = config.popupChance ?? 0;
     this.popupRandom = config.popupRandom ?? Math.random;
@@ -480,7 +482,12 @@ export class Session {
         else if (hit.id === 'mode') this.setMode(this.mode === 'rendered' ? 'headless' : 'rendered');
         else if (hit.id === 'pause') this.togglePause();
         return;
+      case 'handAgain':
+        if (this.waitingFor === 'settlement') this.continueWaiter?.();
+        return;
       case 'settlementNext':
+        // 實戰模式：只有「再玩一局」能開下一局
+        if (this.handAgainOn()) return;
         this.continueWaiter?.();
         return;
       case 'settlementView':
@@ -656,6 +663,7 @@ export class Session {
       chat: { open: this.chatOpen, bubbles: this.bubbles.map((b) => ({ seat: b.seat, text: b.text })) },
       claimRaise: this.claimRaise,
       realCounter: this.realCounter,
+      handAgain: this.handAgainOn() && this.settlement != null,
       popup: this.popup ? { ...this.popup } : null,
       ...(this.guide ? { video: videoLook(this.guide.script), turnTimer: this.botTimer ? { ...this.botTimer } : null } : {}),
     };
@@ -801,9 +809,10 @@ export class Session {
 
   /**
    * 實戰模式的幾個開關（有給的才改）。
-   * @param {{claimRaise?: boolean, popupChance?: number, realCounter?: boolean}} options
+   * @param {{claimRaise?: boolean, popupChance?: number, realCounter?: boolean, handAgain?: boolean}} options
    */
-  setRealMode({ claimRaise, popupChance, realCounter } = {}) {
+  setRealMode({ claimRaise, popupChance, realCounter, handAgain } = {}) {
+    if (handAgain !== undefined) this.handAgain = Boolean(handAgain);
     if (realCounter !== undefined) this.realCounter = Boolean(realCounter);
     if (claimRaise !== undefined) this.claimRaise = Boolean(claimRaise);
     if (popupChance !== undefined) this.popupChance = Math.max(0, Math.min(1, Number(popupChance) || 0));
@@ -828,6 +837,11 @@ export class Session {
       this.popup = null;
     }
     this.refresh();
+  }
+
+  /** 實戰模式的「再玩一局」現在要不要生效（有畫面、自己操作） */
+  handAgainOn() {
+    return this.handAgain && this.isManual();
   }
 
   /** 開關影片特效 @param {boolean} on */
@@ -1354,7 +1368,8 @@ export class Session {
   async settle(result, signal) {
     const realtime = this.scheduler.realtime;
     // 代打時不用看結算：只停一下就進下一局
-    const seconds = this.autoPlay ? AUTO_PLAY_SETTLE_SECONDS : this.config.settlementSeconds;
+    // 實戰模式自己操作：不倒數，按「再玩一局」才走；代打照常自動繼續
+    const seconds = this.autoPlay ? AUTO_PLAY_SETTLE_SECONDS : this.handAgainOn() ? 0 : this.config.settlementSeconds;
     this.settlement = { result, countdown: realtime && seconds > 0 ? seconds : null };
     this.settlementView = 'list';
     this.notify('settlement');
