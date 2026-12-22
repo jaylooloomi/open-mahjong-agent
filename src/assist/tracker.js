@@ -27,6 +27,8 @@ export class Tracker {
     this.handNumber = 0;
     /** 圈風（0 東～3 北，狀態列第一個字；跨局保留） */
     this.roundWind = 0;
+    /** @type {number|null} */
+    this.seatWind = null;
     /** 連莊數：換局後莊家標記還在同一家就加 1，換莊歸 0（從中途開始看時第一局當 0） */
     this.dealerStreak = 0;
     /** @type {number|null} 上一局的莊家 */
@@ -167,6 +169,9 @@ export class Tracker {
     // 圈風：狀態列「東風南局」的第一個字
     const wind = '東南西北'.indexOf(s.marks['round.wind'] ?? '');
     if (wind >= 0) this.roundWind = wind;
+    // 自己的門風（有些遊戲的門風不跟著莊家轉，畫面上直接寫「門風X」）：讀得到就以它為準，別家依座位順序往下推
+    const seatWind = '東南西北'.indexOf(s.marks['seat.wind'] ?? '');
+    if (seatWind >= 0) this.seatWind = seatWind;
     // 花：同一局只會變多；畫面上變少（被動作列蓋住、疊在一起看不清）就保留之前看到的
     // 只收真的是花的牌（認不清的「?」或認成別的牌會變成不合法的 id，讓電腦決定出錯）
     this.flowers = s.flowers.map((f, p) => {
@@ -252,7 +257,7 @@ export class Tracker {
       const flowers = this.flowers[p].filter((l) => kindOfLabel(l) >= 34).map((l) => idOf(kindOfLabel(l)));
       const concealed = p === 0 ? this.hand.length + (this.drawn ? 1 : 0) : 16 - 3 * melds.length;
       return {
-        seat: p, name: '', wind: (p - dealer + 4) % 4, isDealer: p === dealer, score: 0, concealedCount: concealed,
+        seat: p, name: '', wind: this.seatWind != null ? (this.seatWind + p) % 4 : (p - dealer + 4) % 4, isDealer: p === dealer, score: 0, concealedCount: concealed,
         hand: null, drawn: null, hasDrawnTile: false, melds, flowers, discards, ready: { declared: this.ready[p], earth: false }, autoPlay: false,
       };
     });

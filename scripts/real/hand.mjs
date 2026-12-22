@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { decodePng } from '../../src/assist/image.js';
+import { backRun } from './backs.mjs';
 export const SLOTS = [...Array.from({ length: 16 }, (_, i) => 8 + 60 * i), 985];
 const GW = 10, GH = 16;
 export function vec(im, x0, dy = 0, box = null, rot = 0){
@@ -91,14 +92,40 @@ export function readMelds(T, im) {
     const full = (b) => { const r = classify(T, vec(im, 0, 0, [b.x, MY + b.dy, MW, MH])); return { ...b, ...r }; };
     const kindOf = (l) => { const m = /^([1-9])([mps])$/.exec(l); if (m) return 'mps'.indexOf(m[2]) * 9 + +m[1] - 1; const h = ['E', 'S', 'W', 'N', 'C', 'F', 'P'].indexOf(l); return h < 0 ? null : 27 + h; };
     const legal = (g) => { const k = g.map((t) => kindOf(t.label)); if (k.some((v) => v == null)) return false; if (k.every((v) => v === k[0])) return g.length === 3 || g.length === 4; if (g.length !== 3) return false; const s = [...k].sort((a, b) => a - b); return s[0] < 27 && Math.floor(s[0] / 9) === Math.floor(s[2] / 9) && s[1] === s[0] + 1 && s[2] === s[0] + 2; };
+    // 暗槓（牌背朝上，backs.mjs 只看形狀、不看顏色）：x 是第一張牌背；
+    // 連續 4 張牌背，或 3 張背＋前／後一張正面，或 2 張背＋前後各一張一樣的正面。牌背回 'back'
+    const cellAt = (x) => (k) => (a, c) => [x + k * PITCH + a * MW, MY + c * MH];
+    const JA = [0.75, 1.45];
+    const backGroup = (x) => {
+      const { n } = backRun(im, cellAt(x), JA, -0.45); if (n < 2) return null;
+      const face = (xx) => { if (xx < 0) return null; const t = tile(xx); return t.score > 0.86 && kindOf(t.label) != null ? t : null; };
+      const B = (k) => Array.from({ length: k }, () => ({ label: 'back', score: 1 }));
+      if (n === 4) return { x0: x, end: x + 3 * PITCH, g: B(4) };
+      const before = face(x - PITCH), after = face(x + n * PITCH), fs = [];
+      if (n === 3) { if (after) fs.push(after); else if (before) fs.push(before); }
+      else if (before && after && before.label === after.label) fs.push(before, after);
+      if (n + fs.length !== 4) return null;
+      const x0 = fs.includes(before) ? x - PITCH : x, end = fs.includes(after) ? x + n * PITCH : x + (n - 1) * PITCH;
+      return { x0, end, g: [...fs.map(({ label, score }) => ({ label, score })), ...B(n)] };
+    };
+    // 在 [x0, x1] 找第一張牌背；找到後取「還算是牌背」那段位置的中間
+    const isBack = (x) => backRun(im, cellAt(x), JA, -0.45).n >= 2;
+    const findBack = (x0, x1) => {
+      for (let x = x0; x <= x1; x += 4) if (isBack(x)) { let e = x; while (e < x + 16 && isBack(e + 2)) e += 2; return backGroup(Math.round((x + e) / 2)); }
+      return null;
+    };
     const out = []; let from = 0, to = 80;
     while (out.length < 5) {
+      // 這一段先有牌背（而且左邊沒有正面的牌）→ 這組是暗槓
+      { const bk = findBack(from, to); if (bk) { let f0 = false; for (let x = from; x < bk.x0 - 8 && !f0; x += 4) for (const dy of MDY) if (at(x, dy).score > MA) { f0 = true; break; } if (!f0) { out.push(bk.g); from = bk.end + PITCH + 8; to = bk.end + PITCH + 40; continue; } } }
       // 找這一組最左邊那張：每 4 像素看一次（牌面對準時分數高的範圍約 6 像素寬）
       let b0 = null;
       for (let x = from; x <= to && !b0; x += 4) for (const dy of MDY) { const r = at(x, dy); if (r.score > MA) { b0 = { ...r, x, dy }; break; } }
       if (!b0) break;
       for (const ddx of [-2, 2, 4]) { const r = at(b0.x + ddx, b0.dy); if (r.score > b0.score) b0 = { ...r, x: b0.x + ddx, dy: b0.dy }; }
       b0 = full(refine(b0)); if (b0.score < 0.86) break;
+      // 正面那張後面接著牌背（暗槓亮一張在最左邊）
+      { let bk = null; for (const d of [0, -4, 4]) if (isBack(b0.x + PITCH + d)) { bk = backGroup(b0.x + PITCH + d); break; } if (bk && bk.x0 < b0.x + PITCH - 20) { out.push(bk.g); from = bk.end + PITCH + 8; to = bk.end + PITCH + 40; continue; } }
       // 第 1、3 張要認得出來；中間那張常被小箭頭蓋住，認不出來就用兩邊推（碰：一樣；吃：中間那張）
       const t1 = tile(b0.x + PITCH), t2 = tile(b0.x + 2 * PITCH);
       if (t2.score < 0.75) break;

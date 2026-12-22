@@ -502,5 +502,340 @@
   "name": "自己副露：沒有副露",
   "file": "output/real/shots/lobby1.png",
   "melds": ""
+ },
+ {
+  "name": "莊家／連莊：自己 連0",
+  "file": "output/real/play/1797952949347.png",
+  "streak": {
+   "seat": 0,
+   "streak": 0
+  }
+ },
+ {
+  "name": "莊家／連莊：下家 連0",
+  "file": "output/real/play/1797953314539.png",
+  "streak": {
+   "seat": 1,
+   "streak": 0
+  }
+ },
+ {
+  "name": "莊家／連莊：對家 連0",
+  "file": "output/real/play/1797953595045.png",
+  "streak": {
+   "seat": 2,
+   "streak": 0
+  }
+ },
+ {
+  "name": "莊家／連莊：上家 連2",
+  "file": "output/real/play/unknown-1797960446287.png",
+  "streak": {
+   "seat": 3,
+   "streak": 2
+  }
+ },
+ {
+  "name": "莊家／連莊：自己 連1",
+  "file": "output/real/play/1797954071501.png",
+  "streak": {
+   "seat": 0,
+   "streak": 1
+  }
+ },
+ {
+  "name": "莊家／連莊：對家 連1",
+  "file": "output/real/play/1797954561291.png",
+  "streak": {
+   "seat": 2,
+   "streak": 1
+  }
+ },
+ {
+  "name": "莊家／連莊：上家 連2",
+  "file": "output/real/play/1797960320496.png",
+  "streak": {
+   "seat": 3,
+   "streak": 2
+  }
+ },
+ {
+  "name": "莊家／連莊：上家 連1",
+  "file": "output/real/shots/s0131.png",
+  "streak": {
+   "seat": 3,
+   "streak": 1
+  }
+ },
+ {
+  "name": "莊家／連莊：胡牌畫面沒有莊家標記",
+  "file": "output/real/play/1797954199027.png",
+  "streak": null
+ },
+ {
+  "name": "放大圈：下家 3m",
+  "file": "output/real/play/1797952985102.png",
+  "pop": {
+   "position": 1,
+   "label": "3m"
+  }
+ },
+ {
+  "name": "放大圈：對家 4s",
+  "file": "output/real/play/1797954136174.png",
+  "pop": {
+   "position": 2,
+   "label": "4s"
+  }
+ },
+ {
+  "name": "放大圈：上家 3m",
+  "file": "output/real/play/1797954755353.png",
+  "pop": {
+   "position": 3,
+   "label": "3m"
+  }
+ },
+ {
+  "name": "放大圈：上家 3s",
+  "file": "output/real/play/1797959987542.png",
+  "pop": {
+   "position": 3,
+   "label": "3s"
+  }
+ },
+ {
+  "name": "放大圈：自己 1s",
+  "file": "output/real/shots/s0476.png",
+  "pop": {
+   "position": 0,
+   "label": "1s"
+  }
+ },
+ {
+  "name": "放大圈：自己 E",
+  "file": "output/real/shots/s0992.png",
+  "pop": {
+   "position": 0,
+   "label": "E"
+  }
+ },
+ {
+  "name": "放大圈：對家 6p",
+  "file": "output/real/play/1797953595045.png",
+  "pop": {
+   "position": 2,
+   "label": "6p"
+  }
+ },
+ {
+  "name": "放大圈：自己 5m",
+  "file": "output/real/shots/s0125.png",
+  "pop": {
+   "position": 0,
+   "label": "5m"
+  }
+ },
+ {
+  "name": "放大圈：下家 ?",
+  "file": "output/real/shots/s0031.png",
+  "pop": {
+   "position": 1,
+   "label": "?"
+  }
+ },
+ {
+  "name": "放大圈：沒有",
+  "file": "output/real/play/1797953314539.png",
+  "pop": null
+ },
+ {
+  "name": "剩餘張數 16＋花：自己 夏梅、下家2、上家2",
+  "file": "output/real/shots/three-s-left1.png",
+  "wallCount": 16,
+  "flowers": [
+   [
+    "f2",
+    "f5"
+   ],
+   [
+    "?",
+    "?"
+   ],
+   [],
+   [
+    "?",
+    "?"
+   ]
+  ]
+ },
+ {
+  "name": "剩餘張數 27＋花：自己 春、下家1、對家2",
+  "file": "output/real/purple/s0018.png",
+  "wallCount": 27,
+  "flowers": [
+   [
+    "f1"
+   ],
+   [
+    "?"
+   ],
+   [
+    "?",
+    "?"
+   ],
+   []
+  ]
+ },
+ {
+  "name": "自己花 秋 菊",
+  "file": "output/real/purple/s0079.png",
+  "flowers": [
+   [
+    "f3",
+    "f8"
+   ],
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "name": "自己花 梅 秋",
+  "file": "output/real/play/1797958708545.png",
+  "flowers": [
+   [
+    "f5",
+    "f3"
+   ],
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "name": "大廳：沒有剩餘張數",
+  "file": "output/real/shots/lobby2.png",
+  "wallCount": null,
+  "flowers": [
+   [],
+   [],
+   [],
+   []
+  ]
+ },
+ {
+  "name": "花：下家3 對家1 上家1",
+  "file": "output/real/shots/lobby1.png",
+  "flowers": [
+   [],
+   [
+    "?",
+    "?",
+    "?"
+   ],
+   [
+    "?"
+   ],
+   [
+    "?"
+   ]
+  ]
+ },
+ {
+  "name": "花：下家3 對家0",
+  "file": "output/real/purple/s0198.png",
+  "flowers": [
+   null,
+   [
+    "?",
+    "?",
+    "?"
+   ],
+   [],
+   null
+  ]
+ },
+ {
+  "name": "花：下家1 對家3",
+  "file": "output/real/play/1797961772124.png",
+  "flowers": [
+   null,
+   [
+    "?"
+   ],
+   [
+    "?",
+    "?",
+    "?"
+   ],
+   null
+  ]
+ },
+ {
+  "name": "花：一般桌 下家3 對家1",
+  "file": "output/real/shots/s0916.png",
+  "flowers": [
+   null,
+   [
+    "?",
+    "?",
+    "?"
+   ],
+   [
+    "?"
+   ],
+   null
+  ]
+ },
+ {
+  "name": "結算框：別家花不誤判",
+  "file": "output/real/shots/again-end1.png",
+  "flowers": [
+   [],
+   [],
+   [],
+   []
+  ]
+ },
+ {
+  "name": "暗槓（合成）自己 4 背",
+  "file": "output/real/synth/own-4back.png",
+  "melds": "back back back back|8m 8m 8m|3p 3p 3p"
+ },
+ {
+  "name": "暗槓（合成）自己 1 面＋3 背",
+  "file": "output/real/synth/own-1back3.png",
+  "melds": "8s back back back|8m 8m 8m|3p 3p 3p"
+ },
+ {
+  "name": "暗槓（合成）對家 4 背",
+  "file": "output/real/synth/top-4back-river1.png",
+  "topMelds": "7s 8s 9s|back back back back"
+ },
+ {
+  "name": "暗槓（合成）對家 3 背＋1 面",
+  "file": "output/real/synth/top-3back1-win1.png",
+  "topMelds": "C C C|W back back back"
+ },
+ {
+  "name": "暗槓（合成）上家 4 背在中間",
+  "file": "output/real/synth/left-4back.png",
+  "leftMelds": "1s 1s 1s|back back back back|3s 3s 3s"
+ },
+ {
+  "name": "暗槓（合成）上家 1 面＋3 背",
+  "file": "output/real/synth/left-3back1.png",
+  "leftMelds": "1s 1s 1s|9p back back back|3s 3s 3s"
+ },
+ {
+  "name": "暗槓（合成）下家 1 面＋3 背",
+  "file": "output/real/synth/right-3back1.png",
+  "rightMelds": "P back back back"
+ },
+ {
+  "name": "暗槓（合成）上家靠手牌那頭不收",
+  "file": "output/real/synth/left-handend.png",
+  "leftMelds": "7m 8m 9m"
  }
 ]
