@@ -4,6 +4,22 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cells as rivCells } from './rivgeo.mjs';
 import { kindFromLabel as kindOf } from '../../src/core/tiles.js';
+import { backRun } from './backs.mjs';
+// 對家副露的牌背：框 [x, 313, 18, 20]，每張約 20.5 像素，往左排（k 越大越左）
+const TP = 20.5;
+const tcell = (x) => (k) => (a, c) => [x - k * TP + a * 18, 313 + c * 20];
+const TJ = [-0.3, 0.1];
+/** 對家副露裡的牌背段：從右往左掃，回 [{ x: 最右邊那張牌背的框左緣, n: 幾張 }] */
+export function topBacks(im) {
+  const out = []; const isB = (x) => backRun(im, tcell(x), TJ, -0.45).n >= 2;
+  for (let x = 740; x >= 440; x--) {
+    if (!isB(x)) continue;
+    let e = x; while (e > x - 8 && isB(e - 1)) e--;
+    const xc = Math.round((x + e) / 2), { n } = backRun(im, tcell(xc), TJ, -0.45);
+    if (n >= 2) { out.push({ x: xc, n }); x = Math.floor(xc - n * TP); } else x = e;
+  }
+  return out;
+}
 export function makeReader(T) {
   // 這一塊像不像一張牌的牌面：一大半是「紙色」（亮、不太飽和），而且有墨跡（亮度起伏大）。
   // 不看桌面是什麼顏色（桌面會換色），桌面是平的、沒有墨跡。
@@ -80,9 +96,27 @@ export function makeReader(T) {
     keep.sort((a, b) => a.x - b.x);
     // 中間那張被東西蓋到（例如出牌的小標記）分數不夠：兩張隔了約兩格，就補讀中間那張
     for (let i = 0; i + 1 < keep.length; i++) { const gap = keep[i + 1].x - keep[i].x; if (gap >= 36 && gap <= 46) { const x = Math.round((keep[i].x + keep[i + 1].x) / 2); let b = null; for (let d = -3; d <= 3; d++) for (const dy of [-2, 0, 2]) { const r = classify(T, vec(im, 0, 0, [x + d, 313 + dy, 18, 20], 180)); if (!b || r.score > b.score) b = r; } keep.splice(i + 1, 0, { x, ...b }); i++; } }
+    // 暗槓（牌背朝上，backs.mjs 只看形狀）：連續 4 張牌背，或 3 張背＋旁邊一張正面，或 2 張背＋兩邊一樣的正面。
+    // 用到的正面、落在牌背上的雜訊都從 keep 拿掉；牌背記 'back'
+    const backGroups = [];
+    for (const bg of topBacks(im)) {
+      const near = (x) => keep.find((k) => Math.abs(k.x - x) <= 5);
+      const right = near(bg.x + TP), left = near(bg.x - bg.n * TP), fs = [];
+      if (bg.n === 3) { if (right) fs.push(right); else if (left) fs.push(left); }
+      else if (bg.n === 2 && right && left && right.label === left.label) fs.push(right, left);
+      if (bg.n + fs.length !== 4) continue;
+      const lo = Math.min(bg.x - (bg.n - 1) * TP, ...fs.map((f) => f.x)) - 8, hi = Math.max(bg.x, ...fs.map((f) => f.x)) + 8;
+      for (let i = keep.length - 1; i >= 0; i--) if (keep[i].x >= lo && keep[i].x <= hi) keep.splice(i, 1);
+      backGroups.push({ x: lo, g: [...fs.map((f) => f.label), ...Array(bg.n).fill('back')] });
+    }
     const groups = []; for (let i = 0; i + 3 <= keep.length; i += 3) groups.push(keep.slice(i, i + 3).map((k) => k.label).sort((a, b) => kindOf(a) - kindOf(b)));
     // 只留合理的一組：三張一樣（碰），或同花色連續三張（吃）；認錯的就不要，免得餵錯資料
-    return groups.filter((g) => { const k = g.map(kindOf); if (k[0] === k[1] && k[1] === k[2]) return true; return k[0] < 27 && Math.floor(k[0] / 9) === Math.floor(k[2] / 9) && k[1] === k[0] + 1 && k[2] === k[0] + 2; });
+    const ok = groups.filter((g) => { const k = g.map(kindOf); if (k[0] === k[1] && k[1] === k[2]) return true; return k[0] < 27 && Math.floor(k[0] / 9) === Math.floor(k[2] / 9) && k[1] === k[0] + 1 && k[2] === k[0] + 2; });
+    if (!backGroups.length) return ok;
+    // 暗槓照畫面位置（左到右）插回去
+    const xs = []; for (let i = 0; i + 3 <= keep.length; i += 3) xs.push(keep[i].x);
+    const all = groups.map((g, i) => ({ x: xs[i], g })).filter((o) => ok.includes(o.g));
+    return [...all, ...backGroups].sort((a, b) => a.x - b.x).map((o) => o.g);
   }
   return { readHand, finishHand, readRivers, readTopMelds };
 }
