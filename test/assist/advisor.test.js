@@ -58,3 +58,16 @@ test('sameState：連莊字、圈風字跳動不影響「畫面穩定」，按�
   assert.equal(sameState(s1, s2), true);
   assert.equal(sameState(s1, { ...s1, marks: { ...s1.marks, cancel: '取消' } }), false);
 });
+
+test('Advisor：槓鈕亮著、剛摸那張停在摸牌動畫認不到時，從碰過的牌推回摸到第四張，給出加槓的選項', () => {
+  const a = new Advisor(/** @type {any} */ (null));
+  const s = {
+    ...screen({ 'btn.kong': '槓', cancel: '取消' }), pop: null, drawn: null,
+    hand: ['4m', '5m', '6m', '3p', '4p', '5p', '6p', '7p', 'W', 'W'],
+    melds: [[['N', 'N', 'N'], ['F', 'F', 'F']], [], [], []],
+  };
+  for (let i = 0; i < 3; i++) a.tracker.update(s);
+  const d = a.decide(s);
+  assert.ok(d, '要給建議');
+  assert.ok(d.request.options.some((o) => o.type === 'addedKong' && o.kind === kindFromLabel('N')), JSON.stringify(d.request.options));
+});
