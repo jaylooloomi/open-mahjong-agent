@@ -837,5 +837,10 @@
   "name": "暗槓（合成）上家靠手牌那頭不收",
   "file": "output/real/synth/left-handend.png",
   "leftMelds": "7m 8m 9m"
+ },
+ {
+  "name": "聽牌後摸到自摸：粉紅「自摸」鈕在第 5 格要認成亮的胡",
+  "file": "output/real/shots/tsumo1.png",
+  "lit": "win"
  }
 ]
