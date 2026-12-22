@@ -136,8 +136,8 @@ test('暗槓後摸槓尾自摸：槓上開花', () => {
   const r = engine.result;
   assert.deepEqual(names(r).sort(), ['門清自摸:3', '東風牌:2', '槓上開花:1', '單吊:1'].sort());
   assert.equal(r.tai, 7);
-  assert.ok(r.payments.every((p) => p.amount === 500 + (7 + 1) * 200), '莊家自摸，三家各付莊家台');
-  assert.equal(r.deltas[0], 3 * 2100);
+  assert.ok(r.payments.every((p) => p.amount === 100 + (7 + 1) * 50), '莊家自摸，三家各付莊家台');
+  assert.equal(r.deltas[0], 3 * 500);
 });
 
 test('加槓可被搶槓；過水在自己打牌後解除', () => {

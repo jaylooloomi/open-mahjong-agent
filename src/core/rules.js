@@ -49,8 +49,8 @@ export const DEFAULT_TAI = Object.freeze({
 });
 
 export const DEFAULT_RULES = Object.freeze({
-  base: 500,                 // 底
-  perTai: 200,               // 每台
+  base: 100,                 // 底（同神來也「馬上玩」100 底 50 台）
+  perTai: 50,                // 每台
   startingChips: 100000,     // 起始籌碼（只影響顯示）
   rounds: 4,                 // 一將幾圈（1 = 只打東風圈）
   reserveTiles: 16,          // 留牌（八墩）
