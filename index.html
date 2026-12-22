@@ -3322,7 +3322,7 @@ applyRealOptions();
 
 /** 把實戰模式的各項開關套到 session 與人類控制器 */
 function applyRealOptions() {
-  session.setRealMode({ realCounter: settings.realMode, claimRaise: settings.claimRaise, popupChance: settings.popups ? POPUP_CHANCE : 0 });
+  session.setRealMode({ realCounter: settings.realMode, handAgain: settings.realMode, claimRaise: settings.claimRaise, popupChance: settings.popups ? POPUP_CHANCE : 0 });
   human.discardGapMs = settings.discardGap ? DISCARD_GAP_MS : 0;
 }
 
@@ -5706,6 +5706,7 @@ const CHAT_STICKERS = Object.freeze([
  * @property {string} speedLabel
  * @property {{tile:number, fromSeat:number, progress:number}|null} discardAnimation  捨牌飛行動畫（0..1）
  * @property {{open:boolean, bubbles:Array<{seat:number, text:string}>}} [chat]
+ * @property {boolean} [handAgain]   實戰模式：結算畫面有「再玩一局」，按了才開下一局
  * @property {boolean} [realCounter]  實戰模式：牌牆剩餘張數改成藍底框白字
  * @property {boolean} [claimRaise]   實戰模式：吃碰選單出現時用得到的牌抬高
  * @property {{kind:'ad'|'confirm'}|null} [popup]   實戰模式：開新局前的廣告／確認框（關掉才能繼續）
@@ -5782,6 +5783,7 @@ const CHAT_STICKERS = Object.freeze([
  *   {kind:'top', id:'autoPlay'|'scoreboard'|'settings'|'mode'|'pause'} |
  *   {kind:'settlementNext'} |
  *   {kind:'matchEndNext'} |
+ *   {kind:'handAgain'} |
  *   {kind:'popup', button:'close'|'ok'|'cancel'} |
  *   {kind:'matchEndLobby'} |
  *   {kind:'lobbyTable', index:number} |
@@ -20719,6 +20721,8 @@ class Session {
     this.claimRaise = config.claimRaise ?? false;
     /** 實戰模式：剩餘張數藍底白字 */
     this.realCounter = config.realCounter ?? false;
+    /** 實戰模式：每局結算要按「再玩一局」才開下一局（自己操作時） */
+    this.handAgain = config.handAgain ?? false;
     /** 實戰模式：開新局前跳出廣告／確認框的機率 */
     this.popupChance = config.popupChance ?? 0;
     this.popupRandom = config.popupRandom ?? Math.random;
@@ -20917,7 +20921,12 @@ class Session {
         else if (hit.id === 'mode') this.setMode(this.mode === 'rendered' ? 'headless' : 'rendered');
         else if (hit.id === 'pause') this.togglePause();
         return;
+      case 'handAgain':
+        if (this.waitingFor === 'settlement') this.continueWaiter?.();
+        return;
       case 'settlementNext':
+        // 實戰模式：只有「再玩一局」能開下一局
+        if (this.handAgainOn()) return;
         this.continueWaiter?.();
         return;
       case 'settlementView':
@@ -21093,6 +21102,7 @@ class Session {
       chat: { open: this.chatOpen, bubbles: this.bubbles.map((b) => ({ seat: b.seat, text: b.text })) },
       claimRaise: this.claimRaise,
       realCounter: this.realCounter,
+      handAgain: this.handAgainOn() && this.settlement != null,
       popup: this.popup ? { ...this.popup } : null,
       ...(this.guide ? { video: videoLook(this.guide.script), turnTimer: this.botTimer ? { ...this.botTimer } : null } : {}),
     };
@@ -21238,9 +21248,10 @@ class Session {
 
   /**
    * 實戰模式的幾個開關（有給的才改）。
-   * @param {{claimRaise?: boolean, popupChance?: number, realCounter?: boolean}} options
+   * @param {{claimRaise?: boolean, popupChance?: number, realCounter?: boolean, handAgain?: boolean}} options
    */
-  setRealMode({ claimRaise, popupChance, realCounter } = {}) {
+  setRealMode({ claimRaise, popupChance, realCounter, handAgain } = {}) {
+    if (handAgain !== undefined) this.handAgain = Boolean(handAgain);
     if (realCounter !== undefined) this.realCounter = Boolean(realCounter);
     if (claimRaise !== undefined) this.claimRaise = Boolean(claimRaise);
     if (popupChance !== undefined) this.popupChance = Math.max(0, Math.min(1, Number(popupChance) || 0));
@@ -21265,6 +21276,11 @@ class Session {
       this.popup = null;
     }
     this.refresh();
+  }
+
+  /** 實戰模式的「再玩一局」現在要不要生效（有畫面、自己操作） */
+  handAgainOn() {
+    return this.handAgain && this.isManual();
   }
 
   /** 開關影片特效 @param {boolean} on */
@@ -21791,7 +21807,8 @@ class Session {
   async settle(result, signal) {
     const realtime = this.scheduler.realtime;
     // 代打時不用看結算：只停一下就進下一局
-    const seconds = this.autoPlay ? AUTO_PLAY_SETTLE_SECONDS : this.config.settlementSeconds;
+    // 實戰模式自己操作：不倒數，按「再玩一局」才走；代打照常自動繼續
+    const seconds = this.autoPlay ? AUTO_PLAY_SETTLE_SECONDS : this.handAgainOn() ? 0 : this.config.settlementSeconds;
     this.settlement = { result, countdown: realtime && seconds > 0 ? seconds : null };
     this.settlementView = 'list';
     this.notify('settlement');
@@ -26323,6 +26340,7 @@ class NullView {
 define("src/view/scene.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
+  "HAND_AGAIN": { enumerable: true, get: () => HAND_AGAIN },
   "POPUP": { enumerable: true, get: () => POPUP },
   "buildScene": { enumerable: true, get: () => buildScene },
   "roundLabel": { enumerable: true, get: () => roundLabel },
@@ -26351,6 +26369,9 @@ const { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, stat
 const { stickerColumn } = __require("src/view/stickers.js");
 const { matchEndOverlay, opponentCardOverlay } = __require("src/view/match-end-scenes.js");
 const { drawOverlay, redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } = __require("src/view/win-scenes.js");
+
+/** 實戰模式結算畫面「再玩一局」的位置（邏輯座標） */
+const HAND_AGAIN = Object.freeze({ x: 497, y: 650, w: 156, h: 50 });
 
 /** 實戰模式開局彈窗的位置（邏輯座標） */
 const POPUP = Object.freeze({
@@ -26679,7 +26700,21 @@ class SceneBuilder {
     // 一將結束（影片特效）：總結算、等待配桌、配桌，蓋在最上面
     matchEndOverlay(this);
     opponentCardOverlay(this);
+    this.handAgainButton();
     this.popupOverlay();
+  }
+
+  /** 實戰模式：每局結算畫面下方的「再玩一局」（按了才開下一局） */
+  handAgainButton() {
+    if (!this.ui.handAgain || !this.ui.settlement) return;
+    const r = HAND_AGAIN;
+    this.push({
+      type: 'roundRect', x: r.x, y: r.y, w: r.w, h: r.h, r: 8,
+      fill: { kind: 'linear', x0: 0, y0: r.y, x1: 0, y1: r.y + r.h, stops: [[0, '#fff4b0'], [0.5, '#f6c840'], [1, '#d88a10']] },
+      stroke: '#7a4500', lineWidth: 2, gt: { type: 'button', label: '再玩一局', area: 'settlement', seat: null, index: 0, enabled: true },
+    });
+    this.text(r.x + r.w / 2, r.y + 34, '再玩一局', { size: 24, weight: 'bold', align: 'center', color: '#4a2400' });
+    this.hit({ shape: 'rect', ...r }, { kind: 'handAgain' });
   }
 
   /**

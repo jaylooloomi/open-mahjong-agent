@@ -18,6 +18,9 @@ import { stickerColumn } from './stickers.js';
 import { matchEndOverlay, opponentCardOverlay } from './match-end-scenes.js';
 import { drawOverlay, redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } from './win-scenes.js';
 
+/** 實戰模式結算畫面「再玩一局」的位置（邏輯座標） */
+export const HAND_AGAIN = Object.freeze({ x: 497, y: 650, w: 156, h: 50 });
+
 /** 實戰模式開局彈窗的位置（邏輯座標） */
 export const POPUP = Object.freeze({
   x: 375, y: 200, w: 400, h: 260,
@@ -345,7 +348,21 @@ class SceneBuilder {
     // 一將結束（影片特效）：總結算、等待配桌、配桌，蓋在最上面
     matchEndOverlay(this);
     opponentCardOverlay(this);
+    this.handAgainButton();
     this.popupOverlay();
+  }
+
+  /** 實戰模式：每局結算畫面下方的「再玩一局」（按了才開下一局） */
+  handAgainButton() {
+    if (!this.ui.handAgain || !this.ui.settlement) return;
+    const r = HAND_AGAIN;
+    this.push({
+      type: 'roundRect', x: r.x, y: r.y, w: r.w, h: r.h, r: 8,
+      fill: { kind: 'linear', x0: 0, y0: r.y, x1: 0, y1: r.y + r.h, stops: [[0, '#fff4b0'], [0.5, '#f6c840'], [1, '#d88a10']] },
+      stroke: '#7a4500', lineWidth: 2, gt: { type: 'button', label: '再玩一局', area: 'settlement', seat: null, index: 0, enabled: true },
+    });
+    this.text(r.x + r.w / 2, r.y + 34, '再玩一局', { size: 24, weight: 'bold', align: 'center', color: '#4a2400' });
+    this.hit({ shape: 'rect', ...r }, { kind: 'handAgain' });
   }
 
   /**

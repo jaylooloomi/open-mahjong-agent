@@ -102,3 +102,36 @@ test('開局彈窗：畫出 X／確定或確定／取消，點了才繼續；機
   assert.equal(closed, true);
   assert.equal(on.popup, null);
 });
+
+test('每局結算「再玩一局」：實戰模式畫出按鈕且點得到；預設沒有', async () => {
+  const { buildFixture } = await import('../../src/view/fixtures.js');
+  const { hitTest } = await import('../../src/view/hit-test.js');
+  const { HAND_AGAIN } = await import('../../src/view/scene.js');
+  const frame = buildFixture('settlement');
+  const on = buildScene({ ...frame, ui: { ...frame.ui, handAgain: true } });
+  assert.deepEqual(hitTest(on, HAND_AGAIN.x + 10, HAND_AGAIN.y + 10), { kind: 'handAgain' });
+  const off = buildScene(frame);
+  assert.ok(!off.hits.some((h) => h.target?.kind === 'handAgain'));
+});
+
+test('每局結算「再玩一局」：自己操作時按了才走、點結算面板不算；代打時不生效', () => {
+  const scheduler = new ImmediateScheduler();
+  const session = new Session({
+    createMatch: ({ seed, rules }) => new Match({ rules: createRules(rules), seed }),
+    agents: [0, 1, 2, 3].map(() => new HeuristicBot()),
+    modeProvider: () => ({ view: { present() {} }, scheduler }),
+    eventLog: new MemoryEventLog(),
+    clock: { now: () => 0, setTimeout, clearTimeout },
+    config: { mode: 'rendered', seed: 'again', humanSeat: 0, viewer: 0, matchLimit: 1, settlementSeconds: 5, matchEndSeconds: 0, autoPlay: false, speed: 1, handAgain: true },
+  });
+  let released = 0;
+  session.waitingFor = 'settlement';
+  session.continueWaiter = () => { released++; };
+  session.handleHit({ kind: 'settlementNext' });
+  assert.equal(released, 0, '點結算面板不算');
+  session.handleHit({ kind: 'handAgain' });
+  assert.equal(released, 1);
+  assert.equal(session.handAgainOn(), true);
+  session.autoPlay = true;
+  assert.equal(session.handAgainOn(), false, '代打時照常自動繼續');
+});
