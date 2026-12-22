@@ -93,6 +93,9 @@ const CLEAR_SECONDS = 0.8;
  * @property {boolean} autoPlay            人類座位是否由電腦代打
  * @property {number} speed                有畫面時的速度倍率
  * @property {Record<string, unknown>} [rules]  規則覆寫（例如 {rounds: 1}）
+ * @property {boolean} [claimRaise]        實戰模式：吃碰選單出現時用得到的牌抬高；預設關
+ * @property {number} [popupChance]        實戰模式：開新局前跳出廣告／確認框的機率（0–1）；預設 0
+ * @property {() => number} [popupRandom]  彈窗用的亂數（測試可注入）
  * @property {boolean} [videoFx]           有畫面時照影片畫打牌特效（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）；預設關（瀏覽器預設開）
  */
 
@@ -237,7 +240,7 @@ export class Session {
     this.abort = new AbortController();
     /** 停止或切換模式時中止，叫醒所有停頓與倒數（每次中止後換新的） */
     this.interrupt = new AbortController();
-    /** @type {'settlement'|'matchEnd'|'lobby'|null} */
+    /** @type {'settlement'|'matchEnd'|'lobby'|'popup'|null} */
     this.waitingFor = null;
     /** 一將結束按了「回大廳」 */
     this.lobbyWanted = false;
@@ -275,6 +278,15 @@ export class Session {
      * fxTime 是特效用的牌局時間（秒）：跟著速度走、暫停時不動。
      */
     this.videoFx = config.videoFx ?? false;
+    /** 實戰模式：吃碰選單時用得到的牌抬高 */
+    this.claimRaise = config.claimRaise ?? false;
+    /** 實戰模式：剩餘張數藍底白字 */
+    this.realCounter = config.realCounter ?? false;
+    /** 實戰模式：開新局前跳出廣告／確認框的機率 */
+    this.popupChance = config.popupChance ?? 0;
+    this.popupRandom = config.popupRandom ?? Math.random;
+    /** @type {{kind:'ad'|'confirm'}|null} 正在顯示的開局彈窗 */
+    this.popup = null;
     this.fx = new LiveEffects();
     this.fxTime = 0;
     this.fxWall = clock.now();
@@ -402,7 +414,7 @@ export class Session {
     this.autoPlay = !!on;
     if (this.autoPlay) void this.humanAgent?.takeover();
     // 結算面板或一將總結算正在倒數：開代打就直接跳過
-    if (this.autoPlay && (this.waitingFor === 'settlement' || this.waitingFor === 'matchEnd')) this.continueWaiter?.();
+    if (this.autoPlay && (this.waitingFor === 'settlement' || this.waitingFor === 'matchEnd' || this.waitingFor === 'popup')) this.continueWaiter?.();
     this.toast(this.autoPlay ? '已開啟代打' : '已關閉代打，下一步起由你操作');
     this.notify('autoPlay');
     this.refresh();
@@ -478,6 +490,10 @@ export class Session {
           this.settlementViewAt = this.fxNow();
           this.refresh();
         }
+        return;
+      case 'popup':
+        // 開局彈窗：按 X、確定或取消都關掉，牌局繼續
+        if (this.waitingFor === 'popup') this.continueWaiter?.();
         return;
       case 'matchEndNext':
         if (this.waitingFor === 'matchEnd') this.continueWaiter?.();
@@ -638,6 +654,9 @@ export class Session {
       speedLabel: `${this.speed}×`,
       discardAnimation: null,
       chat: { open: this.chatOpen, bubbles: this.bubbles.map((b) => ({ seat: b.seat, text: b.text })) },
+      claimRaise: this.claimRaise,
+      realCounter: this.realCounter,
+      popup: this.popup ? { ...this.popup } : null,
       ...(this.guide ? { video: videoLook(this.guide.script), turnTimer: this.botTimer ? { ...this.botTimer } : null } : {}),
     };
   }
@@ -777,6 +796,37 @@ export class Session {
   setPeek(on) {
     this.peek = Boolean(on);
     this.notify('peek');
+    this.refresh();
+  }
+
+  /**
+   * 實戰模式的幾個開關（有給的才改）。
+   * @param {{claimRaise?: boolean, popupChance?: number, realCounter?: boolean}} options
+   */
+  setRealMode({ claimRaise, popupChance, realCounter } = {}) {
+    if (realCounter !== undefined) this.realCounter = Boolean(realCounter);
+    if (claimRaise !== undefined) this.claimRaise = Boolean(claimRaise);
+    if (popupChance !== undefined) this.popupChance = Math.max(0, Math.min(1, Number(popupChance) || 0));
+    this.notify('realMode');
+    this.refresh();
+  }
+
+  /**
+   * 實戰模式：上一局打完、開新局前可能跳出廣告／確認框，要關掉才繼續（只在有畫面、自己操作時）。
+   * @private @param {Match} match @param {AbortSignal} signal
+   */
+  async maybePopup(match, signal) {
+    if (!(this.popupChance > 0) || !match.hand || !this.scheduler.realtime || !this.isManual()) return;
+    if (this.popupRandom() >= this.popupChance) return;
+    this.popup = { kind: this.popupRandom() < 0.5 ? 'ad' : 'confirm' };
+    this.refresh();
+    this.waitingFor = 'popup';
+    try {
+      await this.waitForContinue(0, () => {}, signal);
+    } finally {
+      this.waitingFor = null;
+      this.popup = null;
+    }
     this.refresh();
   }
 
@@ -960,6 +1010,7 @@ export class Session {
     if (!hand || match.handFinished) {
       // 照劇本打的那一局打完了：下一局起照常
       if (this.guide && this.guideHand) this.endGuide();
+      await this.maybePopup(match, signal);
       hand = match.startHand();
       if (this.guide) this.guideHand = hand;
       const opening = await this.flush(match, signal);

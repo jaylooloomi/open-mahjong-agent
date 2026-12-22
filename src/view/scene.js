@@ -18,6 +18,15 @@ import { stickerColumn } from './stickers.js';
 import { matchEndOverlay, opponentCardOverlay } from './match-end-scenes.js';
 import { drawOverlay, redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } from './win-scenes.js';
 
+/** 實戰模式開局彈窗的位置（邏輯座標） */
+export const POPUP = Object.freeze({
+  x: 375, y: 200, w: 400, h: 260,
+  close: Object.freeze({ x: 727, y: 208, w: 40, h: 40 }),
+  center: Object.freeze({ x: 505, y: 380, w: 140, h: 52 }),
+  left: Object.freeze({ x: 415, y: 380, w: 140, h: 52 }),
+  right: Object.freeze({ x: 595, y: 380, w: 140, h: 52 }),
+});
+
 /** @typedef {import('../core/contracts.js').Frame} Frame */
 /** @typedef {import('../core/contracts.js').Observation} Observation */
 /** @typedef {import('../core/contracts.js').UiState} UiState */
@@ -336,6 +345,39 @@ class SceneBuilder {
     // 一將結束（影片特效）：總結算、等待配桌、配桌，蓋在最上面
     matchEndOverlay(this);
     opponentCardOverlay(this);
+    this.popupOverlay();
+  }
+
+  /**
+   * 實戰模式：開新局前跳出的廣告／確認框（只模仿行為：右上關閉 X、確定／取消，要關掉才能繼續）。
+   * ui.popup = {kind:'ad'|'confirm'}；ad 有 X 與確定，confirm 有確定與取消。
+   */
+  popupOverlay() {
+    const p = this.ui.popup;
+    if (!p) return;
+    const P = POPUP;
+    this.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: 'rgba(0,0,0,0.55)' });
+    this.push({
+      type: 'roundRect', x: P.x, y: P.y, w: P.w, h: P.h, r: 14, fill: '#f4efe4', stroke: '#5a4a2a', lineWidth: 3,
+      gt: { type: 'popup', label: p.kind, area: 'popup', seat: null, index: 0 },
+    });
+    const title = p.kind === 'ad' ? '活動公告' : '確認';
+    const body = p.kind === 'ad' ? '關閉這個視窗才能繼續牌局' : '要開始下一局嗎？';
+    this.text(P.x + P.w / 2, P.y + 52, title, { size: 28, weight: 'bold', align: 'center', color: '#3a2a10' });
+    this.text(P.x + P.w / 2, P.y + 130, body, { size: 22, align: 'center', color: '#3a2a10' });
+    /** @param {{x:number, y:number, w:number, h:number}} r @param {string} label @param {string} fill @param {HitTarget} target */
+    const button = (r, label, fill, target) => {
+      this.push({ type: 'roundRect', x: r.x, y: r.y, w: r.w, h: r.h, r: 8, fill, stroke: 'rgba(0,0,0,0.4)', lineWidth: 1, gt: { type: 'button', label, area: 'popup', seat: null, index: 0, enabled: true } });
+      this.text(r.x + r.w / 2, r.y + r.h / 2 + 8, label, { size: 22, weight: 'bold', align: 'center', color: '#ffffff' });
+      this.hit({ shape: 'rect', ...r }, target);
+    };
+    if (p.kind === 'ad') {
+      button(P.close, '✕', '#8a2a2a', { kind: 'popup', button: 'close' });
+      button(P.center, '確定', '#2e8b3a', { kind: 'popup', button: 'ok' });
+    } else {
+      button(P.left, '確定', '#2e8b3a', { kind: 'popup', button: 'ok' });
+      button(P.right, '取消', '#7a7a7a', { kind: 'popup', button: 'cancel' });
+    }
   }
 
   // ── 基本工具 ──────────────────────────────────────────────────────
@@ -478,13 +520,15 @@ class SceneBuilder {
     // 剩餘牌數（開場滑下來之前、空桌時沒有）
     if ((intro && intro.counter == null) || (this.ui.clear ?? 0) >= 1) return;
     const c = intro && intro.counter != null && intro.counter < 1 ? { ...T.counter, y: T.counter.y - (1 - intro.counter) * (T.counter.y + T.counter.h + 4) } : T.counter;
-    this.push({ type: 'roundRect', x: c.x, y: c.y, w: c.w, h: c.h, r: 8, fill: 'rgba(10,16,22,0.88)', stroke: 'rgba(255,255,255,0.25)', lineWidth: 1 });
+    // 實戰模式（ui.realCounter）：藍底框、白色數字，跟實戰的牌牆剩餘張數一樣好認
+    const blue = Boolean(this.ui.realCounter);
+    this.push({ type: 'roundRect', x: c.x, y: c.y, w: c.w, h: c.h, r: 8, fill: blue ? '#1f5fbf' : 'rgba(10,16,22,0.88)', stroke: blue ? '#ffffff' : 'rgba(255,255,255,0.25)', lineWidth: blue ? 2 : 1 });
     this.push({
       type: 'roundRect', x: c.x + 9, y: c.y + 7, w: 19, h: 27, r: 3,
       fill: { kind: 'linear', x0: 0, y0: c.y + 7, x1: 0, y1: c.y + 34, stops: [[0, '#ffd36a'], [1, '#f07c00']] }, stroke: '#ffffff', lineWidth: 1.2,
     });
     this.push({
-      type: 'text', x: c.x + 56, y: c.y + c.h / 2 + 1, text: String(this.obs.wall.drawable), size: 27, color: '#5ee0ff',
+      type: 'text', x: c.x + 56, y: c.y + c.h / 2 + 1, text: String(this.obs.wall.drawable), size: 27, color: blue ? '#ffffff' : '#5ee0ff',
       align: 'center', baseline: 'middle', weight: 'bold', family: 'ui',
     });
     this.push({ type: 'rect', x: c.x, y: c.y, w: c.w, h: c.h, fill: 'rgba(0,0,0,0)', gt: { type: 'counter', label: String(this.obs.wall.drawable), area: 'topBar', seat: null, index: 0 } });
@@ -1284,7 +1328,9 @@ class SceneBuilder {
       const selectable = id != null && this.selectable.has(id);
       const selected = id != null && this.ui.selectedTile === id;
       const hovered = selectable && this.ui.hoverTile === id;
-      const raise = selected ? L.HAND.raise : hovered ? L.HAND.hoverRaise : 0;
+      // 實戰模式：吃碰選單出現時，用得到的牌除了亮著還抬高（ui.claimRaise）
+      const claimLift = this.ui.claimRaise && this.claimUsable != null && id != null && this.claimUsable.has(id);
+      const raise = selected || claimLift ? L.HAND.raise : hovered ? L.HAND.hoverRaise : 0;
       const y = L.HAND.top - raise;
       // 聽牌之後手牌鎖住：整排暗下來（你的回合 150、別家的回合灰上再暗 122；摸到的那張不暗。影片第三局 278.089 起）
       const lockedTile = locked && area === 'hand';

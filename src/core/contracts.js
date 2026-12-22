@@ -227,6 +227,9 @@ export const CHAT_STICKERS = Object.freeze([
  * @property {string} speedLabel
  * @property {{tile:number, fromSeat:number, progress:number}|null} discardAnimation  捨牌飛行動畫（0..1）
  * @property {{open:boolean, bubbles:Array<{seat:number, text:string}>}} [chat]
+ * @property {boolean} [realCounter]  實戰模式：牌牆剩餘張數改成藍底框白字
+ * @property {boolean} [claimRaise]   實戰模式：吃碰選單出現時用得到的牌抬高
+ * @property {{kind:'ad'|'confirm'}|null} [popup]   實戰模式：開新局前的廣告／確認框（關掉才能繼續）
  *   快速聊天：open = 短句選單打開；bubbles = 目前在各家旁邊的對話框（自己說的話、別家吃碰槓聽的喊聲）
  *
  * 以下只有劇本重播（runtime/replay.js）才有：
@@ -300,6 +303,7 @@ export const CHAT_STICKERS = Object.freeze([
  *   {kind:'top', id:'autoPlay'|'scoreboard'|'settings'|'mode'|'pause'} |
  *   {kind:'settlementNext'} |
  *   {kind:'matchEndNext'} |
+ *   {kind:'popup', button:'close'|'ok'|'cancel'} |
  *   {kind:'matchEndLobby'} |
  *   {kind:'lobbyTable', index:number} |
  *   {kind:'lobbySeconds', value:number|null} |
