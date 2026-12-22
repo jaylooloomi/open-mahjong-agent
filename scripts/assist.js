@@ -115,6 +115,10 @@ const state = {
   /** @type {import('../src/assist/advisor.js').Advice|null} */
   advice: null,
   stableAt: 0,
+  /** @type {Array<{t:number, s:number, a:string, h:number, d:number, w:number}>} 每張畫面的狀態變化（查反應慢用） */
+  trace: [],
+  /** @type {any} */
+  prevState: null,
   /** @type {{action: any, at: number, first: number, tries: number, how: string}|null} 最近一次自動點擊的動作（first：這個決定第一次點的時間） */
   lastAuto: null,
   /** @type {{img: import('../src/assist/image.js').Image, canvas: Canvas, advisor: Advisor}|null} 最近一張（驗證時存檔查錯用） */
@@ -235,6 +239,17 @@ async function lookLoop(source, overlay) {
     state.last = { img, canvas, advisor };
     state.frames++;
     unstable = r.stable ? 0 : unstable + 1;
+    {
+      // 跟上一張畫面哪裡不一樣（查畫面一直不穩定）
+      const q = state.prevState;
+      const parts = (/** @type {any} */ x) => ({ hand: x.hand, drawn: x.drawn, melds: x.melds, ...Object.fromEntries(x.rivers.map((rv, i) => [`river${i}`, rv])), pop: x.pop, flowers: x.flowers.map((f) => f.length), ...Object.fromEntries(Object.entries(x.marks).filter(([k]) => !k.startsWith('streak') && !k.startsWith('round.'))) });
+      const diff = q ? Object.entries(parts(r.state)).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(parts(q)[k])).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ') : '';
+      state.prevState = r.state;
+      const e = { t: Date.now(), s: r.stable ? 1 : 0, a: r.advice?.text ?? '', h: r.state.hand.length, d: r.state.drawn ? 1 : 0, w: Advisor.waiting(r.state) ? 1 : 0, diff };
+      const p = state.trace[state.trace.length - 1];
+      if (!p || p.s !== e.s || p.a !== e.a || p.h !== e.h || p.d !== e.d || p.w !== e.w || e.diff) state.trace.push(e);
+      if (state.trace.length > 400) state.trace.splice(0, 200);
+    }
     // 連手牌都認不到 2 秒：畫布多半找錯了（例如找到整頁），重找
     if (r.state.hand.length === 0 && !r.state.drawn) {
       if (!emptySince) emptySince = Date.now();
@@ -545,7 +560,8 @@ async function runMatches(browser) {
         wind: [seenMatch?.roundWind, obs.match?.roundWind], streak: [seenMatch?.dealerStreak, obs.match?.dealerStreak],
         flowers: [seenSeats?.map((x) => x.flowers.length), obs.seats.map((/** @type {any} */ x) => x.flowers.length)],
       };
-      const line = { t: 'prompt', seed: s, table, hand: obs.handNumber ?? null, kind: obs.request.kind, canWin, ms, endMs: Date.now() - tPrompt, tries: did ? state.lastAuto.tries : 0, how: did ? state.lastAuto.how : null, truth: describe(truth, obs.request), clicked: did ? describe(did, obs.request) : null, resolved, ok, advice: state.advice?.text ?? null };
+      const line = { t: 'prompt', seed: s, table, hand: obs.handNumber ?? null, kind: obs.request.kind, canWin, ms, endMs: Date.now() - tPrompt, tries: did ? state.lastAuto.tries : 0, how: did ? state.lastAuto.how : null, truth: describe(truth, obs.request), clicked: did ? describe(did, obs.request) : null, resolved, ok, advice: state.advice?.text ?? null,
+        trace: ms != null && ms > 3000 ? state.trace.filter((e) => e.t >= tPrompt - 1000 && e.t <= tPrompt + ms + 200).map((e) => ({ ...e, t: e.t - tPrompt })) : undefined };
       appendFileSync(log, `${JSON.stringify(line)}\n`);
       times.push(resolved && ms != null ? ms : 10000);
       if (line.how) hows[line.how] = (hows[line.how] ?? 0) + 1;
