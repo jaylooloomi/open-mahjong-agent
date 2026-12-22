@@ -23,6 +23,10 @@ import { VideoComparer, VideoFrames, describe, summarize } from './video-compare
 /** @typedef {import('../runtime/event-log.js').MemoryEventLog} MemoryEventLog */
 
 const STORAGE_KEY = 'omg-sandbox:settings';
+/** 實戰模式：點兩下出牌的最短間隔（毫秒） */
+const DISCARD_GAP_MS = 300;
+/** 實戰模式：開新局前跳出彈窗的機率 */
+const POPUP_CHANCE = 0.3;
 
 /**
  * @typedef {Object} Settings
@@ -35,6 +39,10 @@ const STORAGE_KEY = 'omg-sandbox:settings';
  * @property {boolean} peek       畫面上看四家手牌
  * @property {string} botStyle   另外三家電腦的打法（BOT_STYLES 的名稱）
  * @property {boolean} videoFx    打牌特效照影片（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）
+ * @property {boolean} realMode    實戰模式總開關（一次打開下面幾項，並關掉單擊出牌、打開影片特效）
+ * @property {boolean} claimRaise  吃碰選單時用得到的牌抬高
+ * @property {boolean} discardGap  點兩下出牌，兩下要隔 DISCARD_GAP_MS 以上
+ * @property {boolean} popups      開新局前可能跳出廣告／確認框
  * @property {string} seed
  * @property {number} rounds
  * @property {number} overlayOpacity
@@ -50,6 +58,7 @@ function loadSettings() {
   /** @type {Settings} */
   const defaults = {
     mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: true, oneToOne: false, peek: false, botStyle: 'standard', videoFx: true,
+    realMode: false, claimRaise: false, discardGap: false, popups: false,
     seed: randomSeed(), rounds: 4, overlayOpacity: 40, sound: { ...DEFAULT_SOUND_SETTINGS }, version: SETTINGS_VERSION,
   };
   try {
@@ -158,6 +167,13 @@ const human = container.resolve(TOKENS.human);
 /** @type {MemoryEventLog} */
 const eventLog = container.resolve(TOKENS.eventLog);
 human.setTimersEnabled(settings.timer);
+applyRealOptions();
+
+/** 把實戰模式的各項開關套到 session 與人類控制器 */
+function applyRealOptions() {
+  session.setRealMode({ realCounter: settings.realMode, claimRaise: settings.claimRaise, popupChance: settings.popups ? POPUP_CHANCE : 0 });
+  human.discardGapMs = settings.discardGap ? DISCARD_GAP_MS : 0;
+}
 
 /** 有畫面模式的畫布（還沒建立時為 null） @returns {CanvasView|null} */
 function canvasView() {
@@ -175,6 +191,10 @@ const oneClickBox = /** @type {HTMLInputElement} */ ($('one-click'));
 const oneToOneBox = /** @type {HTMLInputElement} */ ($('one-to-one'));
 const videoFxBox = /** @type {HTMLInputElement} */ ($('video-fx'));
 const peekBox = /** @type {HTMLInputElement} */ ($('peek'));
+const realModeBox = /** @type {HTMLInputElement} */ ($('real-mode'));
+const claimRaiseBox = /** @type {HTMLInputElement} */ ($('claim-raise'));
+const discardGapBox = /** @type {HTMLInputElement} */ ($('discard-gap'));
+const popupsBox = /** @type {HTMLInputElement} */ ($('popups'));
 const botStyleSelect = /** @type {HTMLSelectElement} */ ($('bot-style'));
 const seedInput = /** @type {HTMLInputElement} */ ($('seed'));
 const roundsSelect = /** @type {HTMLSelectElement} */ ($('rounds'));
@@ -195,6 +215,10 @@ oneClickBox.checked = settings.oneClick;
 oneToOneBox.checked = settings.oneToOne;
 videoFxBox.checked = settings.videoFx;
 peekBox.checked = settings.peek;
+realModeBox.checked = settings.realMode;
+claimRaiseBox.checked = settings.claimRaise;
+discardGapBox.checked = settings.discardGap;
+popupsBox.checked = settings.popups;
 for (const [value, label] of Object.entries(BOT_STYLE_NAMES)) botStyleSelect.add(new Option(label, value));
 botStyleSelect.value = settings.botStyle;
 seedInput.value = settings.seed;
@@ -275,6 +299,32 @@ botStyleSelect.addEventListener('change', () => {
   });
   saveSettings(settings);
 });
+realModeBox.addEventListener('change', () => {
+  // 總開關：打開時一次打開各項，並改成點兩下出牌、照影片的動作列（吃碰槓聽胡、吃法選單、再玩一局）；關掉時各項回到預設
+  const on = realModeBox.checked;
+  settings.realMode = on;
+  settings.claimRaise = on;
+  settings.discardGap = on;
+  settings.popups = on;
+  settings.oneClick = !on;
+  if (on) settings.videoFx = true;
+  claimRaiseBox.checked = on;
+  discardGapBox.checked = on;
+  popupsBox.checked = on;
+  oneClickBox.checked = settings.oneClick;
+  videoFxBox.checked = settings.videoFx;
+  human.oneClickDiscard = settings.oneClick;
+  session.setVideoFx(settings.videoFx);
+  applyRealOptions();
+  saveSettings(settings);
+});
+for (const [box, key] of /** @type {const} */ ([[claimRaiseBox, 'claimRaise'], [discardGapBox, 'discardGap'], [popupsBox, 'popups']])) {
+  box.addEventListener('change', () => {
+    settings[key] = box.checked;
+    applyRealOptions();
+    saveSettings(settings);
+  });
+}
 peekBox.addEventListener('change', () => {
   settings.peek = peekBox.checked;
   session.setPeek(settings.peek);
