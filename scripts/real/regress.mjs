@@ -1,0 +1,29 @@
+// 真實截圖回歸測試：node scripts/real/regress.mjs（任何一張錯就 exit 1）
+import { readFileSync } from 'node:fs';
+import { load, train } from './hand.mjs';
+import { makeReader } from './reader.mjs';
+import { buttons } from './buttons.mjs';
+import { findClose, lobbyScore } from './ads.mjs';
+import { readyBadges } from './badges.mjs';
+import { tableScore } from './table.mjs';
+import { readLeftMelds, readRightMelds3 } from './sidemelds.mjs';
+import { findAgain } from './again.mjs';
+const L = JSON.parse(readFileSync('output/real/labels.json', 'utf8'));
+const T = train(L, 'output/real/shots'); const R = makeReader(T);
+const cases = JSON.parse(readFileSync(new URL('./regress.json', import.meta.url), 'utf8'));
+let bad = 0;
+for (const c of cases) {
+  const im = load(c.file); const errs = [];
+  if (c.hand) { const r = R.readHand(im); const got = r.hand.join(' '); if (got !== c.hand) errs.push(`手牌 ${got} ≠ ${c.hand}`); if ('drawn' in c && (r.drawn ?? null) !== c.drawn) errs.push(`摸 ${r.drawn} ≠ ${c.drawn}`); }
+  if ('lit' in c) { const b = buttons(im); const got = b ? ['chow', 'pong', 'kong', 'ready', 'win'].filter((k) => b[k] === 'lit').join(',') : null; if (got !== c.lit) errs.push(`亮鈕 ${got} ≠ ${c.lit}`); }
+  if ('ad' in c) { const a = findClose(im); const ok = c.ad ? a && Math.abs(a.x - c.ad[0]) < 15 && Math.abs(a.y - c.ad[1]) < 15 : !a; if (!ok) errs.push(`廣告 ${a ? `${a.x},${a.y}` : '無'} ≠ ${c.ad}`); }
+  if ('rivers' in c) { const got = R.readRivers(im).map((r) => r.join(' ')); c.rivers.forEach((want, i) => { if (want != null && got[i] !== want) errs.push(`牌河${i} ${got[i]} ≠ ${want}`); }); }
+  if ('topMelds' in c) { const got = R.readTopMelds(im).map((g) => g.join(' ')).join('|'); if (got !== c.topMelds) errs.push(`對家副露 ${got} ≠ ${c.topMelds}`); }
+  for (const [k, fn] of [['leftMelds', readLeftMelds], ['rightMelds', readRightMelds3]]) if (c[k] != null) { const got = fn(T, im).groups.map((g) => g.join(' ')).join('|'); if (got !== c[k]) errs.push(`${k} ${got} ≠ ${c[k]}`); }
+  if ('table' in c && (tableScore(im) > 0.3) !== c.table) errs.push(`牌桌 ${tableScore(im).toFixed(2)}`);
+  if ('badges' in c) { const got = readyBadges(im); if (JSON.stringify(got) !== JSON.stringify(c.badges)) errs.push(`聽標記 ${got} ≠ ${c.badges}`); }
+  if ('lobby' in c && (lobbyScore(im) > 0.6) !== c.lobby) errs.push(`大廳 ${lobbyScore(im).toFixed(2)}`);
+  if ('again' in c) { const a = findAgain(im); const ok = c.again ? a && Math.abs(a.x - c.again[0]) < 15 && Math.abs(a.y - c.again[1]) < 15 : !a; if (!ok) errs.push(`再玩一局 ${a ? `${a.x},${a.y}` : '無'} ≠ ${c.again}`); }
+  console.log(`${errs.length ? '✖' : '✔'} ${c.name}${errs.length ? '：' + errs.join('；') : ''}`); bad += errs.length > 0;
+}
+console.log(`${cases.length - bad}/${cases.length} 通過`); process.exit(bad ? 1 : 0);
