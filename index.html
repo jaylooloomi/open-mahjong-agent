@@ -103,6 +103,10 @@
       <label class="check"><input type="checkbox" id="one-click"> 單擊出牌</label>
       <label class="check" title="打牌特效照影片：出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤（關掉是一般的飛牌與對話框）"><input type="checkbox" id="video-fx" checked> 影片特效</label>
       <label class="check" title="畫面上翻開別家的手牌與暗槓，只給你看；電腦與代打照樣看不到"><input type="checkbox" id="peek"> 看四家手牌</label>
+      <label class="check" title="行為照實戰：點兩下出牌、吃碰牌抬高、開局彈窗、影片動作列（吃碰槓聽胡、吃法選單、再玩一局）"><input type="checkbox" id="real-mode"> 實戰模式</label>
+      <label class="check" title="吃碰選單出現時，用得到的牌抬高"><input type="checkbox" id="claim-raise"> 吃碰牌抬高</label>
+      <label class="check" title="點兩下出牌，兩下要隔 0.3 秒以上（點太快不算）"><input type="checkbox" id="discard-gap"> 出牌點兩下</label>
+      <label class="check" title="開新局前可能跳出廣告／確認框，要關掉才能繼續"><input type="checkbox" id="popups"> 開局彈窗</label>
       <select id="bot-style" aria-label="電腦打法" title="另外三家電腦的打法：標準（最快聽牌＋看別家進度攻守）、只求聽牌（完全不防守）、進攻（少收手）、保守（有人聽就收）"></select>
       <label class="check" title="畫布固定 1150×720，不隨視窗縮放"><input type="checkbox" id="one-to-one"> 1:1</label>
     </div>
@@ -3170,6 +3174,10 @@ const { VideoComparer, VideoFrames, describe, summarize } = __require("src/brows
 /** @typedef {import('../runtime/event-log.js').MemoryEventLog} MemoryEventLog */
 
 const STORAGE_KEY = 'omg-sandbox:settings';
+/** 實戰模式：點兩下出牌的最短間隔（毫秒） */
+const DISCARD_GAP_MS = 300;
+/** 實戰模式：開新局前跳出彈窗的機率 */
+const POPUP_CHANCE = 0.3;
 
 /**
  * @typedef {Object} Settings
@@ -3182,6 +3190,10 @@ const STORAGE_KEY = 'omg-sandbox:settings';
  * @property {boolean} peek       畫面上看四家手牌
  * @property {string} botStyle   另外三家電腦的打法（BOT_STYLES 的名稱）
  * @property {boolean} videoFx    打牌特效照影片（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）
+ * @property {boolean} realMode    實戰模式總開關（一次打開下面幾項，並關掉單擊出牌、打開影片特效）
+ * @property {boolean} claimRaise  吃碰選單時用得到的牌抬高
+ * @property {boolean} discardGap  點兩下出牌，兩下要隔 DISCARD_GAP_MS 以上
+ * @property {boolean} popups      開新局前可能跳出廣告／確認框
  * @property {string} seed
  * @property {number} rounds
  * @property {number} overlayOpacity
@@ -3197,6 +3209,7 @@ function loadSettings() {
   /** @type {Settings} */
   const defaults = {
     mode: 'rendered', speed: 1, autoPlay: false, timer: true, oneClick: true, oneToOne: false, peek: false, botStyle: 'standard', videoFx: true,
+    realMode: false, claimRaise: false, discardGap: false, popups: false,
     seed: randomSeed(), rounds: 4, overlayOpacity: 40, sound: { ...DEFAULT_SOUND_SETTINGS }, version: SETTINGS_VERSION,
   };
   try {
@@ -3305,6 +3318,13 @@ const human = container.resolve(TOKENS.human);
 /** @type {MemoryEventLog} */
 const eventLog = container.resolve(TOKENS.eventLog);
 human.setTimersEnabled(settings.timer);
+applyRealOptions();
+
+/** 把實戰模式的各項開關套到 session 與人類控制器 */
+function applyRealOptions() {
+  session.setRealMode({ realCounter: settings.realMode, claimRaise: settings.claimRaise, popupChance: settings.popups ? POPUP_CHANCE : 0 });
+  human.discardGapMs = settings.discardGap ? DISCARD_GAP_MS : 0;
+}
 
 /** 有畫面模式的畫布（還沒建立時為 null） @returns {CanvasView|null} */
 function canvasView() {
@@ -3322,6 +3342,10 @@ const oneClickBox = /** @type {HTMLInputElement} */ ($('one-click'));
 const oneToOneBox = /** @type {HTMLInputElement} */ ($('one-to-one'));
 const videoFxBox = /** @type {HTMLInputElement} */ ($('video-fx'));
 const peekBox = /** @type {HTMLInputElement} */ ($('peek'));
+const realModeBox = /** @type {HTMLInputElement} */ ($('real-mode'));
+const claimRaiseBox = /** @type {HTMLInputElement} */ ($('claim-raise'));
+const discardGapBox = /** @type {HTMLInputElement} */ ($('discard-gap'));
+const popupsBox = /** @type {HTMLInputElement} */ ($('popups'));
 const botStyleSelect = /** @type {HTMLSelectElement} */ ($('bot-style'));
 const seedInput = /** @type {HTMLInputElement} */ ($('seed'));
 const roundsSelect = /** @type {HTMLSelectElement} */ ($('rounds'));
@@ -3342,6 +3366,10 @@ oneClickBox.checked = settings.oneClick;
 oneToOneBox.checked = settings.oneToOne;
 videoFxBox.checked = settings.videoFx;
 peekBox.checked = settings.peek;
+realModeBox.checked = settings.realMode;
+claimRaiseBox.checked = settings.claimRaise;
+discardGapBox.checked = settings.discardGap;
+popupsBox.checked = settings.popups;
 for (const [value, label] of Object.entries(BOT_STYLE_NAMES)) botStyleSelect.add(new Option(label, value));
 botStyleSelect.value = settings.botStyle;
 seedInput.value = settings.seed;
@@ -3422,6 +3450,32 @@ botStyleSelect.addEventListener('change', () => {
   });
   saveSettings(settings);
 });
+realModeBox.addEventListener('change', () => {
+  // 總開關：打開時一次打開各項，並改成點兩下出牌、照影片的動作列（吃碰槓聽胡、吃法選單、再玩一局）；關掉時各項回到預設
+  const on = realModeBox.checked;
+  settings.realMode = on;
+  settings.claimRaise = on;
+  settings.discardGap = on;
+  settings.popups = on;
+  settings.oneClick = !on;
+  if (on) settings.videoFx = true;
+  claimRaiseBox.checked = on;
+  discardGapBox.checked = on;
+  popupsBox.checked = on;
+  oneClickBox.checked = settings.oneClick;
+  videoFxBox.checked = settings.videoFx;
+  human.oneClickDiscard = settings.oneClick;
+  session.setVideoFx(settings.videoFx);
+  applyRealOptions();
+  saveSettings(settings);
+});
+for (const [box, key] of /** @type {const} */ ([[claimRaiseBox, 'claimRaise'], [discardGapBox, 'discardGap'], [popupsBox, 'popups']])) {
+  box.addEventListener('change', () => {
+    settings[key] = box.checked;
+    applyRealOptions();
+    saveSettings(settings);
+  });
+}
 peekBox.addEventListener('change', () => {
   settings.peek = peekBox.checked;
   session.setPeek(settings.peek);
@@ -5652,6 +5706,9 @@ const CHAT_STICKERS = Object.freeze([
  * @property {string} speedLabel
  * @property {{tile:number, fromSeat:number, progress:number}|null} discardAnimation  捨牌飛行動畫（0..1）
  * @property {{open:boolean, bubbles:Array<{seat:number, text:string}>}} [chat]
+ * @property {boolean} [realCounter]  實戰模式：牌牆剩餘張數改成藍底框白字
+ * @property {boolean} [claimRaise]   實戰模式：吃碰選單出現時用得到的牌抬高
+ * @property {{kind:'ad'|'confirm'}|null} [popup]   實戰模式：開新局前的廣告／確認框（關掉才能繼續）
  *   快速聊天：open = 短句選單打開；bubbles = 目前在各家旁邊的對話框（自己說的話、別家吃碰槓聽的喊聲）
  *
  * 以下只有劇本重播（runtime/replay.js）才有：
@@ -5725,6 +5782,7 @@ const CHAT_STICKERS = Object.freeze([
  *   {kind:'top', id:'autoPlay'|'scoreboard'|'settings'|'mode'|'pause'} |
  *   {kind:'settlementNext'} |
  *   {kind:'matchEndNext'} |
+ *   {kind:'popup', button:'close'|'ok'|'cancel'} |
  *   {kind:'matchEndLobby'} |
  *   {kind:'lobbyTable', index:number} |
  *   {kind:'lobbySeconds', value:number|null} |
@@ -17771,14 +17829,18 @@ class HumanController {
    * @param {number} [options.claimSeconds]  吃碰胡限時，0 = 不限時
    * @param {boolean} [options.oneClickDiscard]  單擊直接出牌（預設先點選再點一次才打出）
    * @param {number} [options.autoDiscardMs]   聽牌後自動摸打前的停頓
+   * @param {number} [options.discardGapMs]    實戰模式：選起牌之後至少隔這麼久再點才打出（點太快不算）；0 = 不限
    */
-  constructor({ seat = 0, clock = systemClock, turnSeconds = 15, claimSeconds = 8, oneClickDiscard = false, autoDiscardMs = 600 } = {}) {
+  constructor({ seat = 0, clock = systemClock, turnSeconds = 15, claimSeconds = 8, oneClickDiscard = false, autoDiscardMs = 600, discardGapMs = 0 } = {}) {
     this.seat = seat;
     this.clock = clock;
     this.turnSeconds = turnSeconds;
     this.claimSeconds = claimSeconds;
     this.oneClickDiscard = oneClickDiscard;
     this.autoDiscardMs = autoDiscardMs;
+    this.discardGapMs = discardGapMs;
+    /** 選起牌的時間（clock 毫秒） */
+    this.selectedAt = 0;
     /** @type {HumanUi} */
     this.ui = idleHumanUi();
     /** @type {{obs: Observation, req: DecisionRequest, done: (action: Action) => void, hint?: Action|null}|null} */
@@ -17933,11 +17995,18 @@ class HumanController {
       else if (active.obs.seats[this.seat]?.ready.declared) this.toast('聽牌後只能打出剛摸到的牌');
       return true;
     }
-    if (this.oneClickDiscard || this.ui.selectedTile === tile) {
+    if (this.oneClickDiscard) {
+      this.finish(option);
+      return true;
+    }
+    if (this.ui.selectedTile === tile) {
+      // 實戰模式：第二下離選起太近不算（跟實戰一樣，連點兩下太快只會選起）
+      if (this.discardGapMs > 0 && this.clock.now() - this.selectedAt < this.discardGapMs) return true;
       this.finish(option);
       return true;
     }
     this.ui.selectedTile = tile;
+    this.selectedAt = this.clock.now();
     this.changed();
     return true;
   }
@@ -20461,6 +20530,9 @@ const CLEAR_SECONDS = 0.8;
  * @property {boolean} autoPlay            人類座位是否由電腦代打
  * @property {number} speed                有畫面時的速度倍率
  * @property {Record<string, unknown>} [rules]  規則覆寫（例如 {rounds: 1}）
+ * @property {boolean} [claimRaise]        實戰模式：吃碰選單出現時用得到的牌抬高；預設關
+ * @property {number} [popupChance]        實戰模式：開新局前跳出廣告／確認框的機率（0–1）；預設 0
+ * @property {() => number} [popupRandom]  彈窗用的亂數（測試可注入）
  * @property {boolean} [videoFx]           有畫面時照影片畫打牌特效（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）；預設關（瀏覽器預設開）
  */
 
@@ -20605,7 +20677,7 @@ class Session {
     this.abort = new AbortController();
     /** 停止或切換模式時中止，叫醒所有停頓與倒數（每次中止後換新的） */
     this.interrupt = new AbortController();
-    /** @type {'settlement'|'matchEnd'|'lobby'|null} */
+    /** @type {'settlement'|'matchEnd'|'lobby'|'popup'|null} */
     this.waitingFor = null;
     /** 一將結束按了「回大廳」 */
     this.lobbyWanted = false;
@@ -20643,6 +20715,15 @@ class Session {
      * fxTime 是特效用的牌局時間（秒）：跟著速度走、暫停時不動。
      */
     this.videoFx = config.videoFx ?? false;
+    /** 實戰模式：吃碰選單時用得到的牌抬高 */
+    this.claimRaise = config.claimRaise ?? false;
+    /** 實戰模式：剩餘張數藍底白字 */
+    this.realCounter = config.realCounter ?? false;
+    /** 實戰模式：開新局前跳出廣告／確認框的機率 */
+    this.popupChance = config.popupChance ?? 0;
+    this.popupRandom = config.popupRandom ?? Math.random;
+    /** @type {{kind:'ad'|'confirm'}|null} 正在顯示的開局彈窗 */
+    this.popup = null;
     this.fx = new LiveEffects();
     this.fxTime = 0;
     this.fxWall = clock.now();
@@ -20770,7 +20851,7 @@ class Session {
     this.autoPlay = !!on;
     if (this.autoPlay) void this.humanAgent?.takeover();
     // 結算面板或一將總結算正在倒數：開代打就直接跳過
-    if (this.autoPlay && (this.waitingFor === 'settlement' || this.waitingFor === 'matchEnd')) this.continueWaiter?.();
+    if (this.autoPlay && (this.waitingFor === 'settlement' || this.waitingFor === 'matchEnd' || this.waitingFor === 'popup')) this.continueWaiter?.();
     this.toast(this.autoPlay ? '已開啟代打' : '已關閉代打，下一步起由你操作');
     this.notify('autoPlay');
     this.refresh();
@@ -20846,6 +20927,10 @@ class Session {
           this.settlementViewAt = this.fxNow();
           this.refresh();
         }
+        return;
+      case 'popup':
+        // 開局彈窗：按 X、確定或取消都關掉，牌局繼續
+        if (this.waitingFor === 'popup') this.continueWaiter?.();
         return;
       case 'matchEndNext':
         if (this.waitingFor === 'matchEnd') this.continueWaiter?.();
@@ -21006,6 +21091,9 @@ class Session {
       speedLabel: `${this.speed}×`,
       discardAnimation: null,
       chat: { open: this.chatOpen, bubbles: this.bubbles.map((b) => ({ seat: b.seat, text: b.text })) },
+      claimRaise: this.claimRaise,
+      realCounter: this.realCounter,
+      popup: this.popup ? { ...this.popup } : null,
       ...(this.guide ? { video: videoLook(this.guide.script), turnTimer: this.botTimer ? { ...this.botTimer } : null } : {}),
     };
   }
@@ -21145,6 +21233,37 @@ class Session {
   setPeek(on) {
     this.peek = Boolean(on);
     this.notify('peek');
+    this.refresh();
+  }
+
+  /**
+   * 實戰模式的幾個開關（有給的才改）。
+   * @param {{claimRaise?: boolean, popupChance?: number, realCounter?: boolean}} options
+   */
+  setRealMode({ claimRaise, popupChance, realCounter } = {}) {
+    if (realCounter !== undefined) this.realCounter = Boolean(realCounter);
+    if (claimRaise !== undefined) this.claimRaise = Boolean(claimRaise);
+    if (popupChance !== undefined) this.popupChance = Math.max(0, Math.min(1, Number(popupChance) || 0));
+    this.notify('realMode');
+    this.refresh();
+  }
+
+  /**
+   * 實戰模式：上一局打完、開新局前可能跳出廣告／確認框，要關掉才繼續（只在有畫面、自己操作時）。
+   * @private @param {Match} match @param {AbortSignal} signal
+   */
+  async maybePopup(match, signal) {
+    if (!(this.popupChance > 0) || !match.hand || !this.scheduler.realtime || !this.isManual()) return;
+    if (this.popupRandom() >= this.popupChance) return;
+    this.popup = { kind: this.popupRandom() < 0.5 ? 'ad' : 'confirm' };
+    this.refresh();
+    this.waitingFor = 'popup';
+    try {
+      await this.waitForContinue(0, () => {}, signal);
+    } finally {
+      this.waitingFor = null;
+      this.popup = null;
+    }
     this.refresh();
   }
 
@@ -21328,6 +21447,7 @@ class Session {
     if (!hand || match.handFinished) {
       // 照劇本打的那一局打完了：下一局起照常
       if (this.guide && this.guideHand) this.endGuide();
+      await this.maybePopup(match, signal);
       hand = match.startHand();
       if (this.guide) this.guideHand = hand;
       const opening = await this.flush(match, signal);
@@ -26203,6 +26323,7 @@ class NullView {
 define("src/view/scene.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
+  "POPUP": { enumerable: true, get: () => POPUP },
   "buildScene": { enumerable: true, get: () => buildScene },
   "roundLabel": { enumerable: true, get: () => roundLabel },
   "groundTruth": { enumerable: true, get: () => groundTruth },
@@ -26230,6 +26351,15 @@ const { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, stat
 const { stickerColumn } = __require("src/view/stickers.js");
 const { matchEndOverlay, opponentCardOverlay } = __require("src/view/match-end-scenes.js");
 const { drawOverlay, redSettlement, revealOverlay, winHandRow, winOverlay, winRowActive } = __require("src/view/win-scenes.js");
+
+/** 實戰模式開局彈窗的位置（邏輯座標） */
+const POPUP = Object.freeze({
+  x: 375, y: 200, w: 400, h: 260,
+  close: Object.freeze({ x: 727, y: 208, w: 40, h: 40 }),
+  center: Object.freeze({ x: 505, y: 380, w: 140, h: 52 }),
+  left: Object.freeze({ x: 415, y: 380, w: 140, h: 52 }),
+  right: Object.freeze({ x: 595, y: 380, w: 140, h: 52 }),
+});
 
 /** @typedef {import('../core/contracts.js').Frame} Frame */
 /** @typedef {import('../core/contracts.js').Observation} Observation */
@@ -26549,6 +26679,39 @@ class SceneBuilder {
     // 一將結束（影片特效）：總結算、等待配桌、配桌，蓋在最上面
     matchEndOverlay(this);
     opponentCardOverlay(this);
+    this.popupOverlay();
+  }
+
+  /**
+   * 實戰模式：開新局前跳出的廣告／確認框（只模仿行為：右上關閉 X、確定／取消，要關掉才能繼續）。
+   * ui.popup = {kind:'ad'|'confirm'}；ad 有 X 與確定，confirm 有確定與取消。
+   */
+  popupOverlay() {
+    const p = this.ui.popup;
+    if (!p) return;
+    const P = POPUP;
+    this.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: 'rgba(0,0,0,0.55)' });
+    this.push({
+      type: 'roundRect', x: P.x, y: P.y, w: P.w, h: P.h, r: 14, fill: '#f4efe4', stroke: '#5a4a2a', lineWidth: 3,
+      gt: { type: 'popup', label: p.kind, area: 'popup', seat: null, index: 0 },
+    });
+    const title = p.kind === 'ad' ? '活動公告' : '確認';
+    const body = p.kind === 'ad' ? '關閉這個視窗才能繼續牌局' : '要開始下一局嗎？';
+    this.text(P.x + P.w / 2, P.y + 52, title, { size: 28, weight: 'bold', align: 'center', color: '#3a2a10' });
+    this.text(P.x + P.w / 2, P.y + 130, body, { size: 22, align: 'center', color: '#3a2a10' });
+    /** @param {{x:number, y:number, w:number, h:number}} r @param {string} label @param {string} fill @param {HitTarget} target */
+    const button = (r, label, fill, target) => {
+      this.push({ type: 'roundRect', x: r.x, y: r.y, w: r.w, h: r.h, r: 8, fill, stroke: 'rgba(0,0,0,0.4)', lineWidth: 1, gt: { type: 'button', label, area: 'popup', seat: null, index: 0, enabled: true } });
+      this.text(r.x + r.w / 2, r.y + r.h / 2 + 8, label, { size: 22, weight: 'bold', align: 'center', color: '#ffffff' });
+      this.hit({ shape: 'rect', ...r }, target);
+    };
+    if (p.kind === 'ad') {
+      button(P.close, '✕', '#8a2a2a', { kind: 'popup', button: 'close' });
+      button(P.center, '確定', '#2e8b3a', { kind: 'popup', button: 'ok' });
+    } else {
+      button(P.left, '確定', '#2e8b3a', { kind: 'popup', button: 'ok' });
+      button(P.right, '取消', '#7a7a7a', { kind: 'popup', button: 'cancel' });
+    }
   }
 
   // ── 基本工具 ──────────────────────────────────────────────────────
@@ -26691,13 +26854,15 @@ class SceneBuilder {
     // 剩餘牌數（開場滑下來之前、空桌時沒有）
     if ((intro && intro.counter == null) || (this.ui.clear ?? 0) >= 1) return;
     const c = intro && intro.counter != null && intro.counter < 1 ? { ...T.counter, y: T.counter.y - (1 - intro.counter) * (T.counter.y + T.counter.h + 4) } : T.counter;
-    this.push({ type: 'roundRect', x: c.x, y: c.y, w: c.w, h: c.h, r: 8, fill: 'rgba(10,16,22,0.88)', stroke: 'rgba(255,255,255,0.25)', lineWidth: 1 });
+    // 實戰模式（ui.realCounter）：藍底框、白色數字，跟實戰的牌牆剩餘張數一樣好認
+    const blue = Boolean(this.ui.realCounter);
+    this.push({ type: 'roundRect', x: c.x, y: c.y, w: c.w, h: c.h, r: 8, fill: blue ? '#1f5fbf' : 'rgba(10,16,22,0.88)', stroke: blue ? '#ffffff' : 'rgba(255,255,255,0.25)', lineWidth: blue ? 2 : 1 });
     this.push({
       type: 'roundRect', x: c.x + 9, y: c.y + 7, w: 19, h: 27, r: 3,
       fill: { kind: 'linear', x0: 0, y0: c.y + 7, x1: 0, y1: c.y + 34, stops: [[0, '#ffd36a'], [1, '#f07c00']] }, stroke: '#ffffff', lineWidth: 1.2,
     });
     this.push({
-      type: 'text', x: c.x + 56, y: c.y + c.h / 2 + 1, text: String(this.obs.wall.drawable), size: 27, color: '#5ee0ff',
+      type: 'text', x: c.x + 56, y: c.y + c.h / 2 + 1, text: String(this.obs.wall.drawable), size: 27, color: blue ? '#ffffff' : '#5ee0ff',
       align: 'center', baseline: 'middle', weight: 'bold', family: 'ui',
     });
     this.push({ type: 'rect', x: c.x, y: c.y, w: c.w, h: c.h, fill: 'rgba(0,0,0,0)', gt: { type: 'counter', label: String(this.obs.wall.drawable), area: 'topBar', seat: null, index: 0 } });
@@ -27497,7 +27662,9 @@ class SceneBuilder {
       const selectable = id != null && this.selectable.has(id);
       const selected = id != null && this.ui.selectedTile === id;
       const hovered = selectable && this.ui.hoverTile === id;
-      const raise = selected ? L.HAND.raise : hovered ? L.HAND.hoverRaise : 0;
+      // 實戰模式：吃碰選單出現時，用得到的牌除了亮著還抬高（ui.claimRaise）
+      const claimLift = this.ui.claimRaise && this.claimUsable != null && id != null && this.claimUsable.has(id);
+      const raise = selected || claimLift ? L.HAND.raise : hovered ? L.HAND.hoverRaise : 0;
       const y = L.HAND.top - raise;
       // 聽牌之後手牌鎖住：整排暗下來（你的回合 150、別家的回合灰上再暗 122；摸到的那張不暗。影片第三局 278.089 起）
       const lockedTile = locked && area === 'hand';

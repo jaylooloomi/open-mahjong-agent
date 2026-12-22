@@ -46,14 +46,18 @@ export class HumanController {
    * @param {number} [options.claimSeconds]  吃碰胡限時，0 = 不限時
    * @param {boolean} [options.oneClickDiscard]  單擊直接出牌（預設先點選再點一次才打出）
    * @param {number} [options.autoDiscardMs]   聽牌後自動摸打前的停頓
+   * @param {number} [options.discardGapMs]    實戰模式：選起牌之後至少隔這麼久再點才打出（點太快不算）；0 = 不限
    */
-  constructor({ seat = 0, clock = systemClock, turnSeconds = 15, claimSeconds = 8, oneClickDiscard = false, autoDiscardMs = 600 } = {}) {
+  constructor({ seat = 0, clock = systemClock, turnSeconds = 15, claimSeconds = 8, oneClickDiscard = false, autoDiscardMs = 600, discardGapMs = 0 } = {}) {
     this.seat = seat;
     this.clock = clock;
     this.turnSeconds = turnSeconds;
     this.claimSeconds = claimSeconds;
     this.oneClickDiscard = oneClickDiscard;
     this.autoDiscardMs = autoDiscardMs;
+    this.discardGapMs = discardGapMs;
+    /** 選起牌的時間（clock 毫秒） */
+    this.selectedAt = 0;
     /** @type {HumanUi} */
     this.ui = idleHumanUi();
     /** @type {{obs: Observation, req: DecisionRequest, done: (action: Action) => void, hint?: Action|null}|null} */
@@ -208,11 +212,18 @@ export class HumanController {
       else if (active.obs.seats[this.seat]?.ready.declared) this.toast('聽牌後只能打出剛摸到的牌');
       return true;
     }
-    if (this.oneClickDiscard || this.ui.selectedTile === tile) {
+    if (this.oneClickDiscard) {
+      this.finish(option);
+      return true;
+    }
+    if (this.ui.selectedTile === tile) {
+      // 實戰模式：第二下離選起太近不算（跟實戰一樣，連點兩下太快只會選起）
+      if (this.discardGapMs > 0 && this.clock.now() - this.selectedAt < this.discardGapMs) return true;
       this.finish(option);
       return true;
     }
     this.ui.selectedTile = tile;
+    this.selectedAt = this.clock.now();
     this.changed();
     return true;
   }
