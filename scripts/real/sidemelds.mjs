@@ -1,5 +1,6 @@
 // 上家（左）副露：沿著左邊牌牆斜斜往下排，牌橫躺。用斜的取樣框（vecAffine）對齊牌面，再跟手牌樣板比
 import { vecAffine, packTemplates } from './hand.mjs';
+import { backFace, cdist } from './backs.mjs';
 // 先看取樣框裡是不是大多是紙色（亮、不飽和）：不是就不用比樣板（省時間；桌面什麼顏色都一樣不像紙）
 function papery(im, o, U, V) { _cnt.n++; let p = 0, n = 0; for (const a of [0.2, 0.5, 0.8]) for (const c of [0.15, 0.4, 0.65, 0.9]) { const x = Math.round(o[0] + a * U[0] + c * V[0]), y = Math.round(o[1] + a * U[1] + c * V[1]); const i = 4 * (y * im.width + x); const r = im.data[i], g = im.data[i + 1], b = im.data[i + 2]; n++; if (Math.min(r, g, b) > 120 && Math.max(r, g, b) - Math.min(r, g, b) < 60) p++; } return p / n >= 0.4; }
 const NONE = { label: null, score: 0 };
@@ -127,6 +128,8 @@ function walkSide(f, P) {
   for (let oy = P.y0; oy <= P.y1 && !seed; oy += 2) { const lx = Math.round(P.line(oy)); const c = []; for (let ox = lx - 18; ox <= lx + 18; ox += 3) c.push([ox, oy]); const b = best(f, c); if (b && b.score > 0.68) { const r = refine(f, refine(f, b, 2, 2)); if (r.score > 0.78) seed = r; } }
   if (!seed) return [];
   const step = (from, dir, d0, d1) => { const c = []; for (let dy = d0; dy <= d1; dy += 2) for (let j = -4; j <= 4; j += 2) c.push([Math.round(from.ox + dir * P.sx * (P.slope * dy + j)), from.oy + dir * dy]); const b = best(f, c); return b && refine(f, b, 1, 2); };
+  // 牌背：同樣的候選位置裡，是牌背的那些取中心
+  const bstep = (from, dir, d0, d1) => { let n = 0, sx = 0, sy = 0, C = null; for (let dy = d0; dy <= d1; dy += 2) for (let j = -4; j <= 4; j += 2) { const ox = Math.round(from.ox + dir * P.sx * (P.slope * dy + j)), oy = from.oy + dir * dy, c = P.back(ox, oy); if (c && (!C || cdist(c, C) < 40)) { C ??= c; n++; sx += ox; sy += oy; } } return n ? { ox: sx / n, oy: Math.round(sy / n), C } : null; };
   const go = (dir) => {
     const out = []; let cur = seed;
     while (out.length < 22) {
@@ -134,6 +137,20 @@ function walkSide(f, P) {
       const e = P.step(cur.oy);
       let nb = step(cur, dir, Math.round(0.8 * e), Math.round(e + 8));
       if (nb && nb.score >= 0.6 && inb(nb.oy)) { out.push(nb); cur = nb; continue; }
+      // 牌背（暗槓）：一張一張往前看，同色牌背 2～4 張（5 張以上是一長條，不算）。
+      // 後面接得到正面的牌才收；在靠手牌那一頭（後面沒牌）不收，免得把立著的手牌當成暗槓
+      if (P.back) {
+        const bs = []; let bc = cur;
+        while (bs.length < 5) { const e2 = P.step(bc.oy); const b = bstep(bc, dir, Math.round(0.8 * e2), Math.round(e2 + 8)); if (!b || !inb(b.oy) || (bs.length && cdist(b.C, bs[0].C) > 40)) break; bs.push(b); bc = b; }
+        if (bs.length >= 2 && bs.length <= 4) {
+          const e2 = P.step(bc.oy), nf = step(bc, dir, Math.round(0.8 * e2), Math.round(e2 + 8)), okNext = !!(nf && nf.score >= 0.6 && inb(nf.oy));
+          if (okNext || dir !== P.handDir) {
+            for (const b of bs) out.push({ label: 'back', score: 1, ox: b.ox, oy: b.oy, back: true });
+            if (okNext) { out.push(nf); cur = nf; continue; }
+            break;
+          }
+        }
+      }
       // 這一格（或兩格）被蓋住：往前多跳找，找到很像的才接受，中間補 ?
       nb = step(cur, dir, Math.round(1.8 * e), Math.round(4.2 * e));
       if (nb && nb.score >= 0.8 && inb(nb.oy)) { const m = Math.max(1, Math.min(2, Math.round(Math.abs(nb.oy - cur.oy) / e) - 1)); for (let j = 1; j <= m; j++) out.push({ label: '?', score: 0, ox: cur.ox + (nb.ox - cur.ox) * j / (m + 1), oy: cur.oy + (nb.oy - cur.oy) * j / (m + 1), q: true }); out.push(nb); cur = nb; continue; }
@@ -195,8 +212,34 @@ function groupQ(tiles) {
 }
 const atL = (T, im) => (ox, oy) => at(T, im, ox, oy, 10 + 0.013 * (oy - 318), 28 + 0.02 * (oy - 318));
 const atR4 = (T, im) => (ox, oy) => atR(T, im, ox, oy, 13 + 0.01 * (oy - 490), 32 + 0.04 * (oy - 490));
-export function readLeftMelds(T, im) { const t = walkSide(atL(T, im), { line: (y) => 265 - 0.67 * (y - 318), y0: 280, y1: 560, sx: -1, slope: 0.68, step: (y) => 10 + 0.021 * (y - 318) }); return t.length ? groupQ(t) : { tiles: [], groups: [] }; }
-export function readRightMelds3(T, im) { const t = walkSide(atR4(T, im), { line: (y) => 875 + 0.6 * (y - 490), y0: 320, y1: 620, sx: 1, slope: 0.68, step: (y) => 16 + 0.025 * (y - 550) }); return t.length ? groupQ(t) : { tiles: [], groups: [] }; }
+// 牌背用的取樣框：跟 atL／atR4 同一個斜框（a 沿牌面右邊、c 沿牌面下面）
+const affMap = (o, U, V) => (a, c) => [o[0] + a * U[0] + c * V[0], o[1] + a * U[1] + c * V[1]];
+export const mapL = (ox, oy) => { const ul = 10 + 0.013 * (oy - 318), vl = 28 + 0.02 * (oy - 318); return affMap([ox + vl, oy], [SK / N * ul, 1 / N * ul], [-vl, 0]); };
+export const mapR = (ox, oy) => { const ul = 13 + 0.01 * (oy - 490), vl = 32 + 0.04 * (oy - 490), U = [-SKR / NR * ul, -1 / NR * ul]; return affMap([ox - U[0], oy - U[1]], U, [vl, 0]); };
+// 有牌背（暗槓）時：牌背那段 2～4 張，加上旁邊的正面湊滿 4 張成一組（3 背＋1 面：取靠得近的那張；2 背：兩邊要一樣），
+// 其他段照原本 groupQ 分組。湊不成 4 張的牌背丟掉
+function groupBacks(tiles) {
+  if (!tiles.some((t) => t.back)) return groupQ(tiles);
+  const items = []; let cur = []; let i = 0;
+  const dd = (a, b) => Math.abs(tiles[a].oy - tiles[b].oy);
+  while (i < tiles.length) {
+    if (!tiles[i].back) { cur.push(tiles[i]); i++; continue; }
+    let j = i; while (j < tiles.length && tiles[j].back) j++;
+    const n = j - i, pv = i - 1 >= 0 && !tiles[i - 1].back && !tiles[i - 1].q && cur.length ? i - 1 : null, nx = j < tiles.length && !tiles[j].q ? j : null;
+    let take = [];
+    if (n === 3) { const c = [pv, nx].filter((x) => x != null); c.sort((a, b) => dd(a, a === pv ? i : j - 1) - dd(b, b === pv ? i : j - 1)); if (c.length) take = [c[0]]; }
+    else if (n === 2 && pv != null && nx != null && tiles[pv].label === tiles[nx].label) take = [pv, nx];
+    else if (n === 4) take = [];
+    if (n + take.length === 4) { if (take.includes(pv)) cur.pop(); items.push(cur); items.push({ g: [...take.map((x) => tiles[x].label), ...Array(n).fill('back')] }); cur = []; i = j + (take.includes(nx) ? 1 : 0); }
+    else { items.push(cur); cur = []; i = j; }
+  }
+  items.push(cur);
+  const groups = [];
+  for (const it of items) { if (it.g) groups.push(it.g); else if (it.length) { const s = it.slice(); while (s.length && s[0].q) s.shift(); while (s.length && s[s.length - 1].q) s.pop(); if (s.length) groups.push(...groupQ(s).groups); } }
+  return { tiles: tiles.map((t) => `${t.label}${t.score.toFixed(2)}@${Math.round(t.ox)},${Math.round(t.oy)}`), groups };
+}
+export function readLeftMelds(T, im) { const t = walkSide(atL(T, im), { line: (y) => 265 - 0.67 * (y - 318), y0: 280, y1: 560, sx: -1, slope: 0.68, step: (y) => 10 + 0.021 * (y - 318), back: (ox, oy) => backFace(im, mapL(ox, oy)), handDir: 1 }); return t.length ? groupBacks(t) : { tiles: [], groups: [] }; }
+export function readRightMelds3(T, im) { const t = walkSide(atR4(T, im), { line: (y) => 875 + 0.6 * (y - 490), y0: 320, y1: 620, sx: 1, slope: 0.68, step: (y) => 16 + 0.025 * (y - 550), back: (ox, oy) => backFace(im, mapR(ox, oy)), handDir: -1 }); return t.length ? groupBacks(t) : { tiles: [], groups: [] }; }
 export const _atL = atL;
 export const _cls = classify;
 export const _atR = atR4;

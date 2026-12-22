@@ -8,6 +8,8 @@ import { readyBadges } from './badges.mjs';
 import { tableScore } from './table.mjs';
 import { readLeftMelds, readRightMelds3 } from './sidemelds.mjs';
 import { findAgain } from './again.mjs';
+import { readStreak } from './streak.mjs';
+import { readPop } from './pop.mjs';
 import { readWallCount } from './counter.mjs';
 import { readFlowers } from './flowers.mjs';
 const L = JSON.parse(readFileSync('output/real/labels.json', 'utf8'));
@@ -29,6 +31,8 @@ for (const c of cases) {
   if ('again' in c) { const a = findAgain(im); const ok = c.again ? a && Math.abs(a.x - c.again[0]) < 15 && Math.abs(a.y - c.again[1]) < 15 : !a; if (!ok) errs.push(`再玩一局 ${a ? `${a.x},${a.y}` : '無'} ≠ ${c.again}`); }
   if ('wallCount' in c) { const got = readWallCount(im); if (got !== c.wallCount) errs.push(`剩餘張數 ${got} ≠ ${c.wallCount}`); }
   if ('flowers' in c) { const got = readFlowers(im); c.flowers.forEach((want, i) => { if (want != null && got[i].join(' ') !== want.join(' ')) errs.push(`花${i} ${got[i].join(' ')} ≠ ${want.join(' ')}`); }); }
+  if ('streak' in c) { const r = readStreak(im); const got = r ? { seat: r.seat, streak: r.streak } : null; if (JSON.stringify(got) !== JSON.stringify(c.streak)) errs.push(`連莊 ${JSON.stringify(got)} ≠ ${JSON.stringify(c.streak)}`); }
+  if ('pop' in c) { const r = readPop(im, T); const got = r ? { position: r.position, label: r.label } : null; if (JSON.stringify(got) !== JSON.stringify(c.pop)) errs.push(`放大圈 ${JSON.stringify(got)} ≠ ${JSON.stringify(c.pop)}`); }
   console.log(`${errs.length ? '✖' : '✔'} ${c.name}${errs.length ? '：' + errs.join('；') : ''}`); bad += errs.length > 0;
 }
 console.log(`${cases.length - bad}/${cases.length} 通過`); process.exit(bad ? 1 : 0);
