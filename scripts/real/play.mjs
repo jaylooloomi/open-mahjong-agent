@@ -23,11 +23,11 @@ function stick(prev, now) {
   for (const [k, n] of new Map([...a, ...b])) { const g = k.split(','); if (g.length === 3 && g[0] === g[1] && b.has([...g, g[0]].join(','))) continue; for (let i = 0; i < Math.max(a.get(k) ?? 0, b.get(k) ?? 0); i++) out.push(g); }
   return out;
 }
-function newHand() { meldGen++; lastHand = null; lastHandWall = null; seenOnce = {}; sideMelds = { L: [], R: [], T: [], at: 0 }; }
+function newHand() { meldGen++; ownBg = { sig: null, v: [] }; lastHand = null; lastHandWall = null; seenOnce = {}; sideMelds = { L: [], R: [], T: [], at: 0 }; }
 import { Worker } from 'node:worker_threads';
 // 三家副露各一條執行緒同時讀（對家最慢，約 1.4 秒；上下家各約 0.2 秒）
-const meldWorkers = ['L', 'R', 'T'].map((seat) => { const w = new Worker(new URL('./meldworker.mjs', import.meta.url), { workerData: { seat } }); w.idle = false; w.seat = seat;
-  w.on('message', (m) => { if (m.ready) { w.idle = true; return; } if (!m.error && m.gen === meldGen && m[seat]) { const now = m[seat]; const ok = now.filter((g) => (seenOnce[seat] ?? []).some((x) => x.join() === g.join())); seenOnce[seat] = now; sideMelds = { ...sideMelds, [seat]: stick(sideMelds[seat], ok), at: Date.now() }; } w.idle = true; });
+const meldWorkers = ['L', 'R', 'T', 'O'].map((seat) => { const w = new Worker(new URL('./meldworker.mjs', import.meta.url), { workerData: { seat } }); w.idle = false; w.seat = seat;
+  w.on('message', (m) => { if (m.ready) { w.idle = true; return; } if (seat === 'O') { if (m.O) ownBg = { sig: m.sig, v: m.O.map((g) => g.map((label) => ({ label, score: 1 }))) }; w.idle = true; return; } if (!m.error && m.gen === meldGen && m[seat]) { const now = m[seat]; const ok = now.filter((g) => (seenOnce[seat] ?? []).some((x) => x.join() === g.join())); seenOnce[seat] = now; sideMelds = { ...sideMelds, [seat]: stick(sideMelds[seat], ok), at: Date.now() }; } w.idle = true; });
   w.on('error', (e) => { log(`副露執行緒（${seat}）出錯：${e.message}`); }); return w; });
 // 別家頭上有「聽」標記就告訴電腦打法（防守靠這個）
 const readyB = (im) => readyBadgesM(im);
@@ -80,7 +80,7 @@ let prevKey = '', acted = '', lastShot = 0, lastArea = '';
 import { findClose, lobbyScore, PLAY_NOW, pickScore, PICK_100_50, find100x50 } from './ads.mjs';
 let lastAd = 0, lastEnd = 0, lastHint = 0;
 let readyBadgesM = null; 
-let afterClaim = null, lastStuckShot = 0;
+let afterClaim = null, lastStuckShot = 0, lastFbMsg = '';
 let preClick = null, lastHand = null, lastHandWall = null, lastSig = '', lastPre = null;
 // 同一張截圖只讀一次牌河、聽標記
 const memo = (f) => { let k = null, v = null; return (im) => (im === k ? v : (k = im, v = f(im))); };
@@ -115,6 +115,11 @@ function claimRest(hand, kind, k, base) {
 // 放大圈：剛打出的那張（哪一家、什麼牌），交給 tracker 當「最新一張捨牌」
 import { readPop } from './pop.mjs';
 function popOf(im) { try { const p = readPop(im, T); return p && p.position !== 0 ? { position: p.position, label: p.label } : null; } catch { return null; } }
+// 自己副露：手牌那一排的畫面沒變就沿用上次讀到的（一次要 0.15~0.3 秒）；沒有副露就不讀
+let meldCache = { sig: null, v: [] };
+// 自己副露改在背景執行緒讀：畫面一變就丟給它，主程式不等，先用最近一次讀到的（剛吃碰完還沒讀好時，ownMelds 會用記得的補）
+let ownBg = { sig: null, v: [] };
+function readMeldsC(im, sig) { return ownBg.v; }
 function barMarks(bar, im) { const m = { counter: wallStr(im) }; if (bar?.layout === 'turn') { if (bar.ready === 'lit') m['btn.ready'] = '聽'; if (bar.kong === 'lit') m['btn.kong'] = '槓'; if (bar.win === 'lit') m['btn.win'] = '胡'; } return m; }
 let pendingClaim = null, multiChow = 0, chowPick = null;
 // 多種吃法時跳出的選擇框：y=520 一排橘色框，由左到右是順子由小到大
@@ -178,7 +183,7 @@ for (;;) {
   }
   let { hand, drawn, dx } = pre; hand = [...hand];
   // 副露交給背景執行緒：它閒著、而且不是吃碰選單的畫面，就把這張截圖丟給它
-  if (meldWorkers.some((w) => w.idle) && !buttons(im)) for (const w of meldWorkers) if (w.idle) { w.idle = false; const buf = new Uint8Array(im.data); w.postMessage({ width: im.width, height: im.height, data: buf.buffer, gen: meldGen }, [buf.buffer]); }
+  if (meldWorkers.some((w) => w.idle) && !buttons(im)) for (const w of meldWorkers) if (w.idle && !(w.seat === 'O' && (ownBg.sig === sig || hand.length >= 16))) { w.idle = false; const buf = new Uint8Array(im.data); w.postMessage({ width: im.width, height: im.height, data: buf.buffer, gen: meldGen, sig }, [buf.buffer]); }
   // 在牌桌上卻讀不到手牌：多半是一局結束的結算畫面（「再玩一局」）。先存截圖，之後拿來做自動按
   if (hand.length < 4 && !drawn && Date.now() - lastEnd > 3000) { lastEnd = Date.now(); writeFileSync(`output/real/play/end-${Date.now()}.png`, encodePng(im)); }
   const bar = buttons(im);
@@ -191,8 +196,14 @@ for (;;) {
     log(`  吃碰後手牌讀成 ${hand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''}，改用吃碰前手牌推算：${afterClaim.tiles.join(' ')}`);
     hand = afterClaim.tiles.slice(0, -1); drawn = afterClaim.tiles[afterClaim.tiles.length - 1];
   }
+  // 宣告聽牌後手牌會變暗、鎖住，常只讀到右邊幾張（18:44 摸到 2 萬自摸卻讀成「9p 2s 2s 摸 2m」沒按胡）。
+  // 輪到自己、手牌張數不合理、又有上次打完牌記下的手牌：用記下的手牌＋這張摸牌
+  if (drawn && (16 - hand.length) % 3 !== 0 && lastHand && (16 - lastHand.length) % 3 === 0 && bar?.layout !== 'claim') {
+    { const msg = `  手牌讀成 ${hand.join(' ')}，改用上次記下的手牌：${lastHand.join(' ')} 摸 ${drawn}`; if (msg !== lastFbMsg) { lastFbMsg = msg; log(msg); } }
+    hand = [...lastHand];
+  }
   const m = (16 - hand.length) / 3;
-  const melds = Number.isInteger(m) && m >= 0 ? readMelds(TM, im).slice(0, m).map((g) => g.map((x) => x.label)) : [];
+  const melds = Number.isInteger(m) && m > 0 ? readMeldsC(im, sig).slice(0, m).map((g) => g.map((x) => x.label)) : [];
   const key = JSON.stringify([hand, drawn, bar && Object.fromEntries(Object.entries(bar).filter(([k]) => !k.endsWith('X')))]);
   const stable = key === prevKey; prevKey = key;
   if (stable && key !== acted && !(bar || drawn)) await overlay.clear();
@@ -291,7 +302,7 @@ for (;;) {
     } else if (!bar && !drawn && hand.length && (17 - hand.length) % 3 === 0 && pendingClaim) {
       // 吃碰之後輪到你（沒有剛摸的牌）
       const m2 = (17 - hand.length) / 3;
-      const ms2 = readMelds(TM, im).slice(0, m2).map((g) => g.map((x) => x.label));
+      const ms2 = m2 > 0 ? readMeldsC(im, sig).slice(0, m2).map((g) => g.map((x) => x.label)) : [];
       const st = { hand, drawn: null, melds: [ms2, sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: popOf(im), minScore: 1, marks: badgeMarks(im, { counter: wallStr(im) }) };
       advisor.tracker.update(st);
       advisor.tracker.myClaim = pendingClaim;
