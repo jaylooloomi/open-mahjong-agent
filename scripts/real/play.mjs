@@ -13,14 +13,29 @@ import { findAgain } from './again.mjs';
 import { readLeftMelds, readRightMelds3 as readRightMelds } from './sidemelds.mjs';
 // 上家／下家副露讀一次要 1 秒多：不在輪到你的時候、每 5 秒更新一次，做決定時用存著的
 let sideMelds = { L: [], R: [], T: [], at: 0 };
+// 副露同一局只會增加、不會消失：這次沒讀到的（被擋住、變暗）沿用之前讀到的；碰變槓就換成槓。新的一局（牌河清空）才清掉。
+let meldGen = 0;
+// 誤認防護：同一組要連續兩次讀到才算數（只讀到一次的多半是認錯）
+let seenOnce = {};
+function stick(prev, now) {
+  const key = (g) => g.join(','); const cnt = (gs) => { const c = new Map(); for (const g of gs) c.set(key(g), (c.get(key(g)) ?? 0) + 1); return c; };
+  const a = cnt(prev), b = cnt(now), out = [];
+  for (const [k, n] of new Map([...a, ...b])) { const g = k.split(','); if (g.length === 3 && g[0] === g[1] && b.has([...g, g[0]].join(','))) continue; for (let i = 0; i < Math.max(a.get(k) ?? 0, b.get(k) ?? 0); i++) out.push(g); }
+  return out;
+}
+function newHand() { meldGen++; lastHand = null; lastHandWall = null; seenOnce = {}; sideMelds = { L: [], R: [], T: [], at: 0 }; }
 import { Worker } from 'node:worker_threads';
-const meldWorker = new Worker(new URL('./meldworker.mjs', import.meta.url));
-let meldIdle = false;
-meldWorker.on('message', (m) => { if (m.ready) { meldIdle = true; return; } if (!m.error) sideMelds = { L: m.L, R: m.R, T: m.T, at: Date.now() }; meldIdle = true; });
-meldWorker.on('error', (e) => { log(`副露執行緒出錯：${e.message}`); });
+// 三家副露各一條執行緒同時讀（對家最慢，約 1.4 秒；上下家各約 0.2 秒）
+const meldWorkers = ['L', 'R', 'T'].map((seat) => { const w = new Worker(new URL('./meldworker.mjs', import.meta.url), { workerData: { seat } }); w.idle = false; w.seat = seat;
+  w.on('message', (m) => { if (m.ready) { w.idle = true; return; } if (!m.error && m.gen === meldGen && m[seat]) { const now = m[seat]; const ok = now.filter((g) => (seenOnce[seat] ?? []).some((x) => x.join() === g.join())); seenOnce[seat] = now; sideMelds = { ...sideMelds, [seat]: stick(sideMelds[seat], ok), at: Date.now() }; } w.idle = true; });
+  w.on('error', (e) => { log(`副露執行緒（${seat}）出錯：${e.message}`); }); return w; });
 // 別家頭上有「聽」標記就告訴電腦打法（防守靠這個）
 const readyB = (im) => readyBadgesM(im);
-const badgeMarks = (im, m) => { readyB(im).forEach((on, p) => { if (on) m[`badge${p}`] = '聽'; }); return m; };
+// 圈風、莊家：左下「東風X局」、右下「門風X」（讀不到就沿用上次）
+import { readRoundWind, readSeatWind, dealerSeat } from './wind.mjs';
+let lastRound = null, lastSeatW = null, lastWindIm = null;
+function windMarks(im, m) { if (im !== lastWindIm) { lastWindIm = im; lastRound = readRoundWind(im) ?? lastRound; lastSeatW = readSeatWind(im) ?? lastSeatW; } if (lastRound) m['round.wind'] = lastRound; const d = dealerSeat(lastSeatW); if (d != null) m[`dealer${d}`] = '莊'; return m; }
+const badgeMarks = (im, m0) => { const m = windMarks(im, m0); readyB(im).forEach((on, p) => { if (on) m[`badge${p}`] = '聽'; }); return m; };
 import { claimRequest } from '../../src/assist/legal.js';
 import { kindFromLabel } from '../../src/core/tiles.js';
 import { isComplete } from '../../src/core/analysis.js';
@@ -39,8 +54,12 @@ const overlay = new Overlay();
 const clickOn = () => CLICK || existsSync('output/real/GO');
 const CLICK = process.argv.includes('--click');
 const L = JSON.parse(readFileSync('output/real/labels.json', 'utf8'));
-const T = train(L, 'output/real/shots'), TM = trainMelds(L, 'output/real/shots');
+import { trainCached } from './tcache.mjs';
+const T = trainCached(), TM = trainMelds(L, 'output/real/shots');
 const s = new Screen(); const h = await s.findWindow('神來也麻將');
+// 首次啟動：把視窗內容區調成 1053×812，畫面才對得上所有位置設定
+import { fitWindow } from './resize.mjs';
+await fitWindow(s, h, (m) => console.log(m));
 const log = (m) => { const line = `${new Date().toISOString().slice(11, 23)} ${m}`; console.log(line); appendFileSync('output/real/play.log', line + '\n'); };
 mkdirSync('output/real/play', { recursive: true });
 
@@ -52,10 +71,11 @@ const handPool = await makePool(6); const readHand = makeAsyncHand(handPool, R0)
 
 const advisor = new Advisor(/** @type {any} */ (null));
 let prevKey = '', acted = '', lastShot = 0, lastArea = '';
-import { findClose, lobbyScore, PLAY_NOW, pickScore, PICK_100_50 } from './ads.mjs';
+import { findClose, lobbyScore, PLAY_NOW, pickScore, PICK_100_50, find100x50 } from './ads.mjs';
 let lastAd = 0, lastEnd = 0, lastHint = 0;
 let readyBadgesM = null; 
-let preClick = null, lastHand = null, lastSig = '', lastPre = null;
+let afterClaim = null, lastStuckShot = 0;
+let preClick = null, lastHand = null, lastHandWall = null, lastSig = '', lastPre = null;
 // 同一張截圖只讀一次牌河、聽標記
 const memo = (f) => { let k = null, v = null; return (im) => (im === k ? v : (k = im, v = f(im))); };
 // 牌河：動作列、出牌放大圈會蓋住，讀到的比上次少就沿用上次的（牌河只會變長，一局重來才會變短）
@@ -63,8 +83,30 @@ let lastRivers = [[], [], [], []];
 const readRiversRaw = memo(R0.readRivers);
 readRiversT = (im) => { const r = readRiversRaw(im); const total = r.reduce((a, x) => a + x.length, 0), lastTotal = lastRivers.reduce((a, x) => a + x.length, 0);
   // 全部加起來少了一半以上＝新的一局，直接換；否則只是某家被蓋住，那家沿用上次的
-  const out = total * 2 < lastTotal ? r : r.map((x, i) => (x.length < lastRivers[i].length ? lastRivers[i] : x)); lastRivers = out; return out; }; var topMeldsM = memo(R0.readTopMelds); readyBadgesM = memo(readyBadges);
-function barMarks(bar) { const m = { counter: '50' }; if (bar?.layout === 'turn') { if (bar.ready === 'lit') m['btn.ready'] = '聽'; if (bar.kong === 'lit') m['btn.kong'] = '槓'; if (bar.win === 'lit') m['btn.win'] = '胡'; } return m; }
+  if (total * 2 < lastTotal) newHand(); const out = total * 2 < lastTotal ? r : r.map((x, i) => (x.length < lastRivers[i].length ? lastRivers[i] : x)); lastRivers = out; return out; }; var topMeldsM = memo(R0.readTopMelds); readyBadgesM = memo(readyBadges);
+// 牌牆剩餘張數：畫面中間上方偏右藍框裡的數字（= 還能摸的張數）。讀不到就沿用上次讀到的
+import { readWallCount } from './counter.mjs';
+let lastWall = null, lastWallIm = null;
+function wallStr(im) { if (im && im !== lastWallIm) { lastWallIm = im; const n = readWallCount(im); if (n != null) lastWall = n; } return String(lastWall ?? 50); }
+// 花牌：四家 [自己, 下家, 對家, 上家]，標籤 f1..f8。flowers.mjs 還沒好或讀失敗就當作沒有（tracker 會保留讀過的最多張）
+let readFlowersFn = null;
+try { if (existsSync(new URL('./flowers.mjs', import.meta.url))) readFlowersFn = (await import('./flowers.mjs')).readFlowers; } catch (e) { log(`花牌模組載入失敗：${e.message}`); }
+// 看不清的花記成「?」：換成一張跟那家門風無關、也沒出現過的花，張數算得到、又不會多算門風花的台
+function flowersOf(im) {
+  if (!readFlowersFn) return [[], [], [], []];
+  try {
+    const f = readFlowersFn(im); const raw = [0, 1, 2, 3].map((p) => (f?.[p] ?? []).filter((x) => x === '?' || /^f[1-8]$/.test(x)));
+    const used = new Set(raw.flat().filter((x) => x !== '?')); const d = dealerSeat(lastSeatW) ?? 0;
+    return raw.map((fs, p) => { const w = (p - d + 4) % 4; const own = new Set([`f${w + 1}`, `f${w + 5}`]); return fs.map((x) => { if (x !== '?') return x; const sub = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8'].find((c) => !own.has(c) && !used.has(c)); if (sub) used.add(sub); return sub; }).filter(Boolean); });
+  } catch { return [[], [], [], []]; }
+}
+// 吃碰之後手上剩的牌（依牌種排序）：碰拿掉兩張同種；吃拿掉 base..base+2 裡不是吃進來那張的兩張
+function claimRest(hand, kind, k, base) {
+  const rest = [...hand]; const take = kind === 'pong' ? [k, k] : [base, base + 1, base + 2].filter((x) => x !== k);
+  for (const t of take) { const j = rest.findIndex((x) => kindFromLabel(x) === t); if (j < 0) return null; rest.splice(j, 1); }
+  return { tiles: rest.sort((a, b) => kindFromLabel(a) - kindFromLabel(b)), at: Date.now() };
+}
+function barMarks(bar, im) { const m = { counter: wallStr(im) }; if (bar?.layout === 'turn') { if (bar.ready === 'lit') m['btn.ready'] = '聽'; if (bar.kong === 'lit') m['btn.kong'] = '槓'; if (bar.win === 'lit') m['btn.win'] = '胡'; } return m; }
 let pendingClaim = null, multiChow = 0, chowPick = null;
 // 多種吃法時跳出的選擇框：y=520 一排橘色框，由左到右是順子由小到大
 function pickBoxes(im) { const y = 520, out = []; let run = null; for (let x = 0; x < im.width; x++) { const i = 4 * (y * im.width + x); const o = im.data[i] > 200 && im.data[i + 1] > 90 && im.data[i + 1] < 180 && im.data[i + 2] < 80; if (o && run == null) run = x; if (!o && run != null) { if (x - run > 100) out.push((run + x) >> 1); run = null; } } return out; }
@@ -82,6 +124,8 @@ function ownMelds(melds, m) {
 }
 for (;;) {
   const cap = await s.captureWindow(h); const im = await cap.img;
+  // 視窗大小被改了（使用者拖動、最大化）：調回 1053×812 再繼續，不拿錯大小的畫面判斷
+  if (cap.client.w !== 1053 || cap.client.h !== 812) { await fitWindow(s, h, log); continue; }
   // 不在牌桌（大廳、廣告）：把紅框收起來，回到牌桌再出現
   // 牌桌：左上角兩顆紅鈕（代打、戰況）中間是天空藍。只靠手牌判斷會把大廳、廣告當成牌桌亂點
   const P = (x, y) => { const i = 4 * (y * im.width + x); return [im.data[i], im.data[i + 1], im.data[i + 2]]; };
@@ -95,12 +139,14 @@ for (;;) {
     { const ag = findAgain(im); if (ag && Date.now() - lastAd > 3000) { lastAd = Date.now(); log(`結算畫面 → 按「再玩一局」 @${ag.x},${ag.y}`); await s.click(h, ag.x, ag.y); await new Promise((r) => setTimeout(r, 800)); continue; } }
     const ad = findClose(im); if (ad && Date.now() - lastAd > 1500) { lastAd = Date.now(); log(`${ad.what} @${ad.x},${ad.y}`); writeFileSync(`output/real/play/ad-${Date.now()}.png`, encodePng(im)); await s.click(h, ad.x, ad.y); }
     else if (!ad && Date.now() - lastAd > 15000) { lastAd = Date.now(); writeFileSync(`output/real/play/unknown-${Date.now()}.png`, encodePng(im)); }
-    else if (!ad && Date.now() - lastAd > 4000 && pickScore(im) > 0.7) { lastAd = Date.now(); log('自選底台 → 選 100 底 50 台'); await s.click(h, PICK_100_50.x, PICK_100_50.y); }
+    else if (!ad && Date.now() - lastAd > 4000 && pickScore(im) > 0.7) { lastAd = Date.now(); const p = find100x50(im); if (p.x) { log(`自選底台 → 選 100 底 50 台 @${p.x},${p.y}（字形 ${p.j.toFixed(2)}）`); await s.click(h, p.x, p.y); } else { log(`自選底台：找不到 100 底 50 台那一列（最像 ${p.j.toFixed(2)}），不點`); writeFileSync(`output/real/play/pick-${Date.now()}.png`, encodePng(im)); } }
     else if (!ad && Date.now() - lastAd > 4000 && lobbyScore(im) > 0.6) { lastAd = Date.now(); log('大廳 → 按「自選底台」'); await s.click(h, PLAY_NOW.x, PLAY_NOW.y); }
     await new Promise((r) => setTimeout(r, 500)); continue; }
   // 手牌那一排沒變就沿用上一次讀到的（讀一次要 0.7 秒；畫面穩定時第二張截圖就能馬上動作）
   let sig = ''; for (let y = 600; y < 716; y += 6) for (let x = 4; x < 1050; x += 9) { const i = 4 * (y * im.width + x); sig += (im.data[i] >> 3) + ',' + (im.data[i + 2] >> 3) + ';'; }
   // 吃碰槓選單出現時要搶時間：手牌變暗本來就讀不準，直接用記住的手牌，不讀（省 0.7 秒）
+  // 換局了（牌牆張數變多）：上一局記下的手牌作廢。17:43 新局還拿上局剩的 [3p] 去判斷吃碰，9 條、6 條都沒吃
+  if (lastHand && lastHandWall != null) { const w = readWallCount(im); if (w != null && w > lastHandWall + 2) { lastHand = null; lastHandWall = null; } }
   const quickBar = lastHand ? buttons(im) : null;
   const pre = quickBar?.layout === 'claim' ? { hand: [...lastHand], drawn: null, dx: lastPre?.dx ?? 0 } : sig === lastSig && lastPre ? lastPre : await readHand(im);
   lastSig = sig; lastPre = pre;
@@ -122,12 +168,19 @@ for (;;) {
   }
   let { hand, drawn, dx } = pre; hand = [...hand];
   // 副露交給背景執行緒：它閒著、而且不是吃碰選單的畫面，就把這張截圖丟給它
-  if (meldIdle && !buttons(im)) { meldIdle = false; const buf = new Uint8Array(im.data); meldWorker.postMessage({ width: im.width, height: im.height, data: buf.buffer }, [buf.buffer]); }
+  if (meldWorkers.some((w) => w.idle) && !buttons(im)) for (const w of meldWorkers) if (w.idle) { w.idle = false; const buf = new Uint8Array(im.data); w.postMessage({ width: im.width, height: im.height, data: buf.buffer, gen: meldGen }, [buf.buffer]); }
   // 在牌桌上卻讀不到手牌：多半是一局結束的結算畫面（「再玩一局」）。先存截圖，之後拿來做自動按
   if (hand.length < 4 && !drawn && Date.now() - lastEnd > 3000) { lastEnd = Date.now(); writeFileSync(`output/real/play/end-${Date.now()}.png`, encodePng(im)); }
   const bar = buttons(im);
   // 等別人出牌（吃碰槓選單）時手牌會變暗，常讀不全：用自己上次打完牌記下的手牌
   if (bar?.layout === 'claim' && lastHand && hand.length !== lastHand.length) hand = [...lastHand];
+  // 吃碰完輪到自己打：畫面上手牌常讀不全（牌在移動、間距變了），17:46 吃 8 筒後只讀到「6s C 摸 C」卡住被系統代打掉紅中。
+  // 吃碰前的手牌扣掉用掉的兩張就是現在的手牌（最右邊那張在摸牌位置）
+  if (afterClaim && Date.now() - afterClaim.at < 15000 && bar?.layout !== 'claim' && (16 - hand.length) % 3 !== 0 && hand.length + (drawn ? 1 : 0) !== afterClaim.tiles.length) {
+    if (Date.now() - lastStuckShot > 5000) { lastStuckShot = Date.now(); writeFileSync(`output/real/play/stuck-${Date.now()}.png`, encodePng(im)); }
+    log(`  吃碰後手牌讀成 ${hand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''}，改用吃碰前手牌推算：${afterClaim.tiles.join(' ')}`);
+    hand = afterClaim.tiles.slice(0, -1); drawn = afterClaim.tiles[afterClaim.tiles.length - 1];
+  }
   const m = (16 - hand.length) / 3;
   const melds = Number.isInteger(m) && m >= 0 ? readMelds(TM, im).slice(0, m).map((g) => g.map((x) => x.label)) : [];
   const key = JSON.stringify([hand, drawn, bar && Object.fromEntries(Object.entries(bar).filter(([k]) => !k.endsWith('X')))]);
@@ -166,7 +219,7 @@ for (;;) {
       if (!label) { what = `不要（取消）［看不出是哪張］`; at = [CANCEL.x, CANCEL.y]; }
       else {
         while (melds.length < m) melds.push(['?', '?', '?']);
-        const st = { hand, drawn: null, melds: [ownMelds(melds, m), sideMelds.R, sideMelds.T, sideMelds.L], flowers: [[], [], [], []], rivers: readRiversT(im), pop: null, minScore: 1, marks: badgeMarks(im, { counter: '50' }) };
+        const st = { hand, drawn: null, melds: [ownMelds(melds, m), sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: null, minScore: 1, marks: badgeMarks(im, { counter: wallStr(im) }) };
         advisor.tracker.update(st);
         const obs0 = advisor.tracker.observation();
         const k = kindFromLabel(label);
@@ -179,9 +232,9 @@ for (;;) {
           const act = bot.decide(advisor.tracker.observation({ request: req }), req);
           const chows = req.options.filter((o) => o.type === 'chow');
           if (act.type === 'kong') { what = `槓 ${label}`; at = [bar.kongX, 550]; pendingClaim = null; }
-          else if (act.type === 'pong') { what = `碰 ${label}`; at = [bar.pongX, 550]; pendingClaim = { kind: 'pong', claimed: k, base: k }; }
-          else if (act.type === 'chow' && chows.length === 1) { what = `吃 ${label}`; at = [bar.chowX, 550]; pendingClaim = { kind: 'chow', claimed: k, base: act.base }; }
-          else if (act.type === 'chow') { const bases = [...new Set(chows.map((o) => o.base))].sort((a, b) => a - b); chowPick = { idx: bases.indexOf(act.base), n: bases.length }; what = `吃 ${label}（${bases.length} 種，選第 ${chowPick.idx + 1} 種）`; at = [bar.chowX, 550]; pendingClaim = { kind: 'chow', claimed: k, base: act.base }; multiChow = Date.now(); }
+          else if (act.type === 'pong') { what = `碰 ${label}`; at = [bar.pongX, 550]; pendingClaim = { kind: 'pong', claimed: k, base: k }; afterClaim = claimRest(hand, 'pong', k, act.base); }
+          else if (act.type === 'chow' && chows.length === 1) { what = `吃 ${label}`; at = [bar.chowX, 550]; pendingClaim = { kind: 'chow', claimed: k, base: act.base }; afterClaim = claimRest(hand, 'chow', k, act.base); }
+          else if (act.type === 'chow') { const bases = [...new Set(chows.map((o) => o.base))].sort((a, b) => a - b); chowPick = { idx: bases.indexOf(act.base), n: bases.length }; what = `吃 ${label}（${bases.length} 種，選第 ${chowPick.idx + 1} 種）`; at = [bar.chowX, 550]; pendingClaim = { kind: 'chow', claimed: k, base: act.base }; afterClaim = claimRest(hand, 'chow', k, act.base); multiChow = Date.now(); }
           else { what = `不要（取消）［${label}］`; at = [CANCEL.x, CANCEL.y]; }
         } else { what = `不要（取消）［${label} 不合規則］`; at = [CANCEL.x, CANCEL.y]; }
       }
@@ -191,7 +244,7 @@ for (;;) {
       if (pendingClaim && m > 0 && !pendingClaim.noted) { pendingClaim.noted = true; const c = pendingClaim; knownMelds.push(c.kind === 'pong' ? [0, 0, 0].map(() => NAMES34[c.claimed]) : [0, 1, 2].map((d) => NAMES34[c.base + d])); }
       // 輪到你：交給電腦打法（牌河、別家都還看不到）
       while (melds.length < m) melds.push(['?', '?', '?']);
-      const st = { hand, drawn, melds: [ownMelds(melds, m), sideMelds.R, sideMelds.T, sideMelds.L], flowers: [[], [], [], []], rivers: readRiversT(im), pop: null, minScore: 1, marks: badgeMarks(im, barMarks(bar)) };
+      const st = { hand, drawn, melds: [ownMelds(melds, m), sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: null, minScore: 1, marks: badgeMarks(im, barMarks(bar, im)) };
       advisor.tracker.update(st);
       if (pendingClaim && m > 0) { advisor.tracker.myClaim = pendingClaim; }
       pendingClaim = null;
@@ -209,7 +262,7 @@ for (;;) {
         const obsHand = advisor.tracker.observation().seats[0];
         if (obsHand.drawn != null && (obsHand.drawn >> 2) === kind) idx = 16;
         else { const j = obsHand.hand.findIndex((t) => (t >> 2) === kind); idx = 16 - hand.length + j; }
-        { const all = [...hand, drawn]; const j = all.findIndex((x) => kindFromLabel(x) === kind); if (j >= 0) all.splice(j, 1); lastHand = all.sort((a, b) => kindFromLabel(a) - kindFromLabel(b)); }
+        { const all = [...hand, drawn]; const j = all.findIndex((x) => kindFromLabel(x) === kind); if (j >= 0) all.splice(j, 1); afterClaim = null; lastHand = all.sort((a, b) => kindFromLabel(a) - kindFromLabel(b)); lastHandWall = readWallCount(im) ?? lastHandWall; }
         what = want; at = idx === 16 ? [SLOTS[16] + 29, 668] : [SLOTS[idx] + dx + 29, 668];
         if (a.action.ready && bar?.ready === 'lit') preClick = [bar.readyX, 550];
         else if (a.action.ready) {
@@ -223,7 +276,7 @@ for (;;) {
       // 吃碰之後輪到你（沒有剛摸的牌）
       const m2 = (17 - hand.length) / 3;
       const ms2 = readMelds(TM, im).slice(0, m2).map((g) => g.map((x) => x.label));
-      const st = { hand, drawn: null, melds: [ms2, sideMelds.R, sideMelds.T, sideMelds.L], flowers: [[], [], [], []], rivers: readRiversT(im), pop: null, minScore: 1, marks: badgeMarks(im, { counter: '50' }) };
+      const st = { hand, drawn: null, melds: [ms2, sideMelds.R, sideMelds.T, sideMelds.L], flowers: flowersOf(im), rivers: readRiversT(im), pop: null, minScore: 1, marks: badgeMarks(im, { counter: wallStr(im) }) };
       advisor.tracker.update(st);
       advisor.tracker.myClaim = pendingClaim;
       const a = advisor.decide(st, { loose: true });
@@ -231,13 +284,13 @@ for (;;) {
         const kind = a.action.tile >> 2;
         const j = advisor.tracker.observation().seats[0].hand.findIndex((t) => (t >> 2) === kind);
         what = describe(a.action, a.request); at = [SLOTS[16 - hand.length + j] + dx + 29, 668];
-        { const all = [...hand]; const jj = all.findIndex((x) => kindFromLabel(x) === kind); if (jj >= 0) all.splice(jj, 1); lastHand = all; }
+        { const all = [...hand]; const jj = all.findIndex((x) => kindFromLabel(x) === kind); if (jj >= 0) all.splice(jj, 1); lastHand = all; lastHandWall = readWallCount(im) ?? lastHandWall; }
         pendingClaim = null;
       }
     } else if (bar && bar.layout === 'turn') { what = '（輪到你、有聽／槓可選，先不按，直接等打牌）'; }
     if (!what && (drawn || bar)) log(`（沒做事）手 ${hand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''} 副露 ${m}${bar ? ` 鈕 ${bar.layout} ${['chow','pong','kong','ready','win'].filter((k) => bar[k] === 'lit').join(',')}` : ''}`);
     if (what) {
-      log(`手 ${hand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''} 副露 ${m}${bar ? ` 鈕 ${bar.layout}` : ''} 聽[${readyB(im).map((b) => (b ? 1 : 0)).join('')}] 河[${readRiversT(im).map((r) => r.length).join(',')}] 副露 上[${sideMelds.L.map((g) => g.join('')).join(' ')}] 對[${sideMelds.T.map((g) => g.join('')).join(' ')}] 下[${sideMelds.R.map((g) => g.join('')).join(' ')}] → ${what}${at ? ` @${at}` : ''}`);
+      log(`手 ${hand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''} 副露 ${m}${bar ? ` 鈕 ${bar.layout}` : ''} 聽[${readyB(im).map((b) => (b ? 1 : 0)).join('')}] 河 自[${readRiversT(im)[0].join(' ')}] 下[${readRiversT(im)[1].join(' ')}] 對[${readRiversT(im)[2].join(' ')}] 上[${readRiversT(im)[3].join(' ')}] 剩${lastWall ?? '?'} 圈${lastRound ?? '?'} 門${lastSeatW ?? '?'} 副露 上[${sideMelds.L.map((g) => g.join('')).join(' ')}] 對[${sideMelds.T.map((g) => g.join('')).join(' ')}] 下[${sideMelds.R.map((g) => g.join('')).join(' ')}] → ${what}${at ? ` @${at}` : ''}`);
       if (Date.now() - lastShot > 2000) { writeFileSync(`output/real/play/${Date.now()}.png`, encodePng(im)); lastShot = Date.now(); }
       if (at) {
         const tile = what.startsWith('打');

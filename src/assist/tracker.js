@@ -8,6 +8,7 @@
  */
 import { EMPTY, HIDDEN } from './recognize.js';
 import { LABELS } from '../core/tiles.js';
+import { DEFAULT_RULES } from '../core/rules.js';
 
 /** @typedef {import('./recognize.js').ScreenState} ScreenState */
 /** @typedef {import('../core/contracts.js').Observation} Observation */
@@ -278,7 +279,7 @@ export class Tracker {
       result: null,
       match: {
         names: ['', '', '', ''], scores: [0, 0, 0, 0], netScores: [0, 0, 0, 0], startingChips: 0, handNumber: this.handNumber,
-        roundWind: this.roundWind, roundHand: 0, dealer, dealerStreak: this.dealerStreak, base: 500, perTai: 200, roundsTotal: 4, seed: 'screen',
+        roundWind: this.roundWind, roundHand: 0, dealer, dealerStreak: this.dealerStreak, base: DEFAULT_RULES.base, perTai: DEFAULT_RULES.perTai, roundsTotal: 4, seed: 'screen',
       },
     });
   }

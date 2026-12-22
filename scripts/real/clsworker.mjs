@@ -2,7 +2,8 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { train, classify } from './hand.mjs';
-const T = train(JSON.parse(readFileSync('output/real/labels.json', 'utf8')), 'output/real/shots');
+import { trainCached } from './tcache.mjs';
+const T = trainCached();
 parentPort.on('message', ({ id, buf, L }) => {
   const a = new Float64Array(buf), n = a.length / L, out = [];
   for (let i = 0; i < n; i++) { const r = classify(T, a.subarray(i * L, (i + 1) * L)); out.push([r.label, r.score, r.margin]); }

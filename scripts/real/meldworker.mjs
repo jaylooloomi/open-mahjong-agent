@@ -1,16 +1,16 @@
-// 背景執行緒：一直讀上家／下家／對家副露（一次要好幾秒），讀完回傳；主程式打牌時完全不用等
-import { parentPort } from 'node:worker_threads';
-import { readFileSync } from 'node:fs';
-import { train } from './hand.mjs';
+// 背景執行緒：讀副露。每條執行緒只負責一家（workerData.seat：L 上家、R 下家、T 對家），三家同時讀，主程式打牌時完全不用等
+import { parentPort, workerData } from 'node:worker_threads';
 import { makeReader } from './reader.mjs';
 import { readLeftMelds, readRightMelds3 } from './sidemelds.mjs';
-const T = train(JSON.parse(readFileSync('output/real/labels.json', 'utf8')), 'output/real/shots');
-const R = makeReader(T);
-parentPort.on('message', ({ width, height, data }) => {
+import { trainCached } from './tcache.mjs';
+const T = trainCached();
+const seat = workerData?.seat ?? 'all';
+const R = seat === 'T' || seat === 'all' ? makeReader(T) : null;
+const READ = { L: (im) => readLeftMelds(T, im).groups, R: (im) => readRightMelds3(T, im).groups, T: (im) => R.readTopMelds(im) };
+parentPort.on('message', ({ width, height, data, gen }) => {
   const im = { width, height, data: new Uint8ClampedArray(data) };
-  const t0 = Date.now();
-  let L = [], Rt = [], Tp = [];
-  try { L = readLeftMelds(T, im).groups; Rt = readRightMelds3(T, im).groups; Tp = R.readTopMelds(im); } catch (e) { parentPort.postMessage({ error: String(e) }); return; }
-  parentPort.postMessage({ L, R: Rt, T: Tp, ms: Date.now() - t0 });
+  const t0 = Date.now(); const out = {};
+  try { for (const k of seat === 'all' ? ['L', 'R', 'T'] : [seat]) out[k] = READ[k](im); } catch (e) { parentPort.postMessage({ error: String(e), gen }); return; }
+  parentPort.postMessage({ ...out, ms: Date.now() - t0, gen });
 });
 parentPort.postMessage({ ready: true });
