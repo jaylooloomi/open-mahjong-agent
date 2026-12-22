@@ -45,6 +45,7 @@ function describe(t) {
     case 'variant': return `組合 ${t.id}`;
     case 'top': return `頂列 ${TOP_NAMES[t.id] ?? t.id}`;
     case 'settlementNext': return '下一局';
+    case 'handAgain': return '再玩一局';
     case 'closePanel': return '關閉面板';
     default: return JSON.stringify(t);
   }
