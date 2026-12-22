@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { load, train, readMelds } from './hand.mjs';
 import { makeReader } from './reader.mjs';
+import { findTsumo } from './tsumo.mjs';
 import { buttons } from './buttons.mjs';
 import { findClose, lobbyScore } from './ads.mjs';
 import { readyBadges } from './badges.mjs';
@@ -19,6 +20,7 @@ let bad = 0;
 for (const c of cases) {
   const im = load(c.file); const errs = [];
   if (c.hand) { const r = R.readHand(im); const got = r.hand.join(' '); if (got !== c.hand) errs.push(`手牌 ${got} ≠ ${c.hand}`); if ('drawn' in c && (r.drawn ?? null) !== c.drawn) errs.push(`摸 ${r.drawn} ≠ ${c.drawn}`); }
+  if ('tsumoText' in c) { const got = !!findTsumo(im); if (got !== c.tsumoText) errs.push(`自摸字形 ${got} ≠ ${c.tsumoText}`); }
   if ('lit' in c) { const b = buttons(im); const got = b ? ['chow', 'pong', 'kong', 'ready', 'win'].filter((k) => b[k] === 'lit').join(',') : null; if (got !== c.lit) errs.push(`亮鈕 ${got} ≠ ${c.lit}`); }
   if ('ad' in c) { const a = findClose(im); const ok = c.ad ? a && Math.abs(a.x - c.ad[0]) < 15 && Math.abs(a.y - c.ad[1]) < 15 : !a; if (!ok) errs.push(`廣告 ${a ? `${a.x},${a.y}` : '無'} ≠ ${c.ad}`); }
   if ('rivers' in c) { const got = R.readRivers(im).map((r) => r.join(' ')); c.rivers.forEach((want, i) => { if (want != null && got[i] !== want) errs.push(`牌河${i} ${got[i]} ≠ ${want}`); }); }
