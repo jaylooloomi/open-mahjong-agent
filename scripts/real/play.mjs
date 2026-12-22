@@ -10,6 +10,7 @@ import { makeReader } from './reader.mjs';
 import { readyBadges } from './badges.mjs';
 import { tableScore } from './table.mjs';
 import { findAgain } from './again.mjs';
+import { findTsumo } from './tsumo.mjs';
 import { readLeftMelds, readRightMelds3 as readRightMelds } from './sidemelds.mjs';
 // 上家／下家副露讀一次要 1 秒多：不在輪到你的時候、每 5 秒更新一次，做決定時用存著的
 let sideMelds = { L: [], R: [], T: [], at: 0 };
@@ -188,7 +189,9 @@ for (;;) {
   if (meldWorkers.some((w) => w.idle) && !buttons(im)) for (const w of meldWorkers) if (w.idle && !(w.seat === 'O' && (ownBg.sig === sig || hand.length >= 16))) { w.idle = false; const buf = new Uint8Array(im.data); w.postMessage({ width: im.width, height: im.height, data: buf.buffer, gen: meldGen, sig }, [buf.buffer]); }
   // 在牌桌上卻讀不到手牌：多半是一局結束的結算畫面（「再玩一局」）。先存截圖，之後拿來做自動按
   if (hand.length < 4 && !drawn && Date.now() - lastEnd > 3000) { lastEnd = Date.now(); writeFileSync(`output/real/play/end-${Date.now()}.png`, encodePng(im)); }
-  const bar = buttons(im);
+  let bar = buttons(im);
+  // 第二種認法：輪到自己（有摸牌）時，不看按鈕顏色，直接找「自摸」兩個字；找到就當作胡鈕亮著（避免官方換按鈕顏色就認不出）
+  if (drawn && bar?.win !== 'lit') { const t = findTsumo(im); if (t) { if (!bar || bar.win !== 'lit') log(`  認到「自摸」字形 @${t.x},${t.y}（${t.j.toFixed(2)}）`); bar = { ...(bar ?? { layout: 'claim', chow: 'dark', pong: 'dark', kong: 'dark', ready: 'dark' }), win: 'lit', winX: t.x }; } }
   // 等別人出牌（吃碰槓選單）時手牌會變暗，常讀不全：用自己上次打完牌記下的手牌
   if (bar?.layout === 'claim' && lastHand && hand.length !== lastHand.length) hand = [...lastHand];
   // 吃碰完輪到自己打：畫面上手牌常讀不全（牌在移動、間距變了），17:46 吃 8 筒後只讀到「6s C 摸 C」卡住被系統代打掉紅中。
