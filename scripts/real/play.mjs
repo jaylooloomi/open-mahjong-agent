@@ -23,7 +23,7 @@ function stick(prev, now) {
   for (const [k, n] of new Map([...a, ...b])) { const g = k.split(','); if (g.length === 3 && g[0] === g[1] && b.has([...g, g[0]].join(','))) continue; for (let i = 0; i < Math.max(a.get(k) ?? 0, b.get(k) ?? 0); i++) out.push(g); }
   return out;
 }
-function newHand() { meldGen++; ownBg = { sig: null, v: [] }; lastHand = null; lastHandWall = null; seenOnce = {}; sideMelds = { L: [], R: [], T: [], at: 0 }; }
+function newHand() { meldGen++; readyHand = null; ownBg = { sig: null, v: [] }; lastHand = null; lastHandWall = null; seenOnce = {}; sideMelds = { L: [], R: [], T: [], at: 0 }; }
 import { Worker } from 'node:worker_threads';
 // 三家副露各一條執行緒同時讀（對家最慢，約 1.4 秒；上下家各約 0.2 秒）
 const meldWorkers = ['L', 'R', 'T', 'O'].map((seat) => { const w = new Worker(new URL('./meldworker.mjs', import.meta.url), { workerData: { seat } }); w.idle = false; w.seat = seat;
@@ -81,6 +81,8 @@ import { findClose, lobbyScore, PLAY_NOW, pickScore, PICK_100_50, find100x50 } f
 let lastAd = 0, lastEnd = 0, lastHint = 0;
 let readyBadgesM = null; 
 let afterClaim = null, lastStuckShot = 0, lastFbMsg = '';
+// 宣告聽牌後的手牌（聽牌模式）與當時的副露組數；換局清掉
+let readyHand = null, readyMelds = 0;
 let preClick = null, lastHand = null, lastHandWall = null, lastSig = '', lastPre = null;
 // 同一張截圖只讀一次牌河、聽標記
 const memo = (f) => { let k = null, v = null; return (im) => (im === k ? v : (k = im, v = f(im))); };
@@ -161,7 +163,7 @@ for (;;) {
   let sig = ''; for (let y = 600; y < 716; y += 6) for (let x = 4; x < 1050; x += 9) { const i = 4 * (y * im.width + x); sig += (im.data[i] >> 3) + ',' + (im.data[i + 2] >> 3) + ';'; }
   // 吃碰槓選單出現時要搶時間：手牌變暗本來就讀不準，直接用記住的手牌，不讀（省 0.7 秒）
   // 換局了（牌牆張數變多）：上一局記下的手牌作廢。17:43 新局還拿上局剩的 [3p] 去判斷吃碰，9 條、6 條都沒吃
-  if (lastHand && lastHandWall != null) { const w = readWallCount(im); if (w != null && w > lastHandWall + 2) { lastHand = null; lastHandWall = null; } }
+  if (lastHand && lastHandWall != null) { const w = readWallCount(im); if (w != null && w > lastHandWall + 2) { lastHand = null; lastHandWall = null; readyHand = null; } }
   const quickBar = lastHand ? buttons(im) : null;
   const pre = quickBar?.layout === 'claim' ? { hand: [...lastHand], drawn: null, dx: lastPre?.dx ?? 0 } : sig === lastSig && lastPre ? lastPre : await readHand(im);
   lastSig = sig; lastPre = pre;
@@ -209,6 +211,18 @@ for (;;) {
   if (stable && key !== acted && !(bar || drawn)) await overlay.clear();
   if ((stable || bar?.layout === 'claim') && key !== acted) {
     let what = null, at = null;
+    // 聽牌模式：宣告聽牌後手牌固定，只剩「胡」或「摸什麼打什麼」（暗槓先不做）。不靠讀手牌（聽牌後手牌變暗常讀不全）
+    if (readyHand) {
+      const winOk = (extra) => { if (!extra) return true; const c = new Array(34).fill(0); for (const x of [...readyHand, extra]) { const k = kindFromLabel(x); if (k == null || k < 0) return true; c[k]++; } return isComplete(c, 5 - readyMelds); };
+      if (bar && bar.win === 'lit' && (bar.layout === 'claim' || winOk(drawn))) { what = '胡（聽牌中）'; at = [bar.winX, 550]; }
+      else if (bar && bar.layout === 'claim') { what = '不要（取消）［聽牌中］'; at = [CANCEL.x, CANCEL.y]; }
+      else if (drawn) { what = `打 ${drawn}（聽牌中，摸什麼打什麼）`; at = [SLOTS[16] + 29, 668]; }
+      if (what) {
+        log(`${what}${at ? ` @${at}` : ''}　聽牌手 ${readyHand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''}`); acted = key;
+        if (clickOn()) { await overlay.show({ x: cap.client.x + at[0] - 30, y: cap.client.y + at[1] - 40, w: 60, h: 80 }, `［自動］${what}`); await s.click(h, at[0], at[1]); if (what.startsWith('打')) { await new Promise((r) => setTimeout(r, 300)); await s.click(h, at[0], at[1] - 10); } setTimeout(() => overlay.clear(), 500); }
+        continue;
+      }
+    }
     // 自己摸牌時的「胡」：手牌要讀完整、而且真的湊成胡才按（17:06 手牌只讀到 5 張，把加槓當胡按下去，拆掉 789 筒）
     const turnWinOk = () => { if (!Number.isInteger(m) || !drawn) return false; const c = new Array(34).fill(0); for (const x of [...hand, drawn]) { const k = kindFromLabel(x); if (k == null || k < 0) return false; c[k]++; } return isComplete(c, 5 - m); };
     if (bar && bar.win === 'lit' && bar.layout === 'turn' && !turnWinOk()) { if (!Number.isInteger(m)) { prevKey = null; continue; } log(`胡鈕亮但手牌沒湊成胡，不按胡（手 ${hand.join(' ')} 摸 ${drawn}）`); bar.win = 'dark'; }
@@ -297,6 +311,8 @@ for (;;) {
           for (let t = 0; t < 8 && !preClick; t++) { await new Promise((r) => setTimeout(r, 200)); const b2 = buttons((await s.captureWindow(h)).img); if (b2?.ready === 'lit') preClick = [b2.readyX, 550]; }
           if (!preClick) log('  要宣告聽牌，但一直沒看到亮著的聽鈕');
         }
+        // 真的有按聽，才進聽牌模式（之後只胡或摸打）
+        if (a.action.ready && preClick) { readyHand = [...lastHand]; readyMelds = m; log(`  進入聽牌模式：${readyHand.join(' ')}`); }
       } else if (a && /kong/i.test(a.action.type) && bar?.kong === 'lit') { what = describe(a.action, a.request); at = [bar.kongX, 550]; }
       else if (a) { what = `（${describe(a.action, a.request)}，第一版不做）`; }
     } else if (!bar && !drawn && hand.length && (17 - hand.length) % 3 === 0 && pendingClaim) {

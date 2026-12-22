@@ -9,7 +9,7 @@ export function buttons(im) {
   const c = px(CANCEL.x - 30, CANCEL.y);
   const bar = c[0] > 160 && c[1] < 60 && c[2] < 60;
   if (!bar) return null;
-  const kind = (p) => { const [r, g, b] = p; if (r > 180 && g > 50 && g < 150 && b < 70) return 'lit'; if (b > 170 && r < 90) return 'lit'; if (g > 120 && g > r + 60 && g > b + 40) return 'lit'; if (Math.abs(r - g) < 12 && Math.abs(g - b) < 12 && r > 40 && r < 120) return 'dark'; return 'none'; };
+  const kind = (p) => { const [r, g, b] = p; if (r > 180 && g > 50 && g < 150 && b < 70) return 'lit'; if (b > 170 && r < 90) return 'lit'; if (g > 120 && g > r + 60 && g > b + 40) return 'lit'; if (r > 180 && b > 90 && g < 120 && r > g + 80) return 'lit'; /* 粉紅「自摸」 */ if (Math.abs(r - g) < 12 && Math.abs(g - b) < 12 && r > 40 && r < 120) return 'dark'; return 'none'; };
   const ring = (x) => [[x - 40, Y - 12], [x + 40, Y + 12], [x - 40, Y + 12], [x + 40, Y - 12]].map(([a, b]) => kind(px(a, b)));
   let best = null;
   for (const [name, xs] of Object.entries(LAYOUTS)) {
