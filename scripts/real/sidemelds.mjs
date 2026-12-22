@@ -1,16 +1,37 @@
 // 上家（左）副露：沿著左邊牌牆斜斜往下排，牌橫躺。用斜的取樣框（vecAffine）對齊牌面，再跟手牌樣板比
 import { vecAffine, packTemplates } from './hand.mjs';
 // 先看取樣框裡是不是大多是紙色（亮、不飽和）：不是就不用比樣板（省時間；桌面什麼顏色都一樣不像紙）
-function papery(im, o, U, V) { let p = 0, n = 0; for (const a of [0.2, 0.5, 0.8]) for (const c of [0.15, 0.4, 0.65, 0.9]) { const x = Math.round(o[0] + a * U[0] + c * V[0]), y = Math.round(o[1] + a * U[1] + c * V[1]); const i = 4 * (y * im.width + x); const r = im.data[i], g = im.data[i + 1], b = im.data[i + 2]; n++; if (Math.min(r, g, b) > 120 && Math.max(r, g, b) - Math.min(r, g, b) < 60) p++; } return p / n >= 0.4; }
+function papery(im, o, U, V) { _cnt.n++; let p = 0, n = 0; for (const a of [0.2, 0.5, 0.8]) for (const c of [0.15, 0.4, 0.65, 0.9]) { const x = Math.round(o[0] + a * U[0] + c * V[0]), y = Math.round(o[1] + a * U[1] + c * V[1]); const i = 4 * (y * im.width + x); const r = im.data[i], g = im.data[i + 1], b = im.data[i + 2]; n++; if (Math.min(r, g, b) > 120 && Math.max(r, g, b) - Math.min(r, g, b) < 60) p++; } return p / n >= 0.4; }
 const NONE = { label: null, score: 0 };
-const PK = new WeakMap(); const classify = (T, v) => { let p = PK.get(T); if (!p) PK.set(T, p = packTemplates(T)); return p.classify(v); };
+export const _cnt = { n: 0, c: 0 };
+// 比對加速：先用 1/4 的維度（每隔一格取樣）粗算每種牌的最高分，只留前段班幾種牌再用完整向量精算（精算結果跟原本一模一樣）
+const PK = new WeakMap(); let LOW = 0.45, GAP = 0.12;
+function pack2(T) {
+  const p = packTemplates(T), labs = p.labs, D = 640; const sub = []; for (let gy = 0; gy < 16; gy += 2) for (let gx = 0; gx < 10; gx += 2) for (let q = 0; q < 4; q++) sub.push((gy * 10 + gx) * 4 + q);
+  const per = labs.map((l) => T[l]); const S = sub.length;
+  const subM = per.map((ts) => { const m = new Float32Array(ts.length * S); ts.forEach((t, j) => { let z = 0; sub.forEach((d) => { z += t[d] * t[d]; }); z = Math.sqrt(z) || 1; sub.forEach((d, i) => { m[j * S + i] = t[d] / z; }); }); return m; });
+  const fullM = per.map((ts) => { const m = new Float32Array(ts.length * D); ts.forEach((t, j) => m.set(t, j * D)); return m; });
+  const vs = new Float32Array(S);
+  return (v) => {
+    let z = 0; for (let i = 0; i < S; i++) { vs[i] = v[sub[i]]; z += vs[i] * vs[i]; } z = Math.sqrt(z) || 1; for (let i = 0; i < S; i++) vs[i] /= z;
+    const ap = new Float32Array(labs.length); let top = -9;
+    for (let li = 0; li < labs.length; li++) { const m = subM[li], n = m.length / S; let b = -9; for (let j = 0; j < n; j++) { let d = 0; const o = j * S; for (let i = 0; i < S; i++) d += vs[i] * m[o + i]; if (d > b) b = d; } ap[li] = b; if (b > top) top = b; }
+    // 粗算就很不像（不是牌）：不用精算，直接回低分
+    if (top < LOW) { let bi = 0; for (let li = 1; li < labs.length; li++) if (ap[li] > ap[bi]) bi = li; return { label: labs[bi], score: top * 0.5, margin: 0, alt: [] }; }
+    const out = [];
+    for (let li = 0; li < labs.length; li++) { if (ap[li] < top - GAP) continue; const m = fullM[li], n = m.length / D; let b = -9; for (let j = 0; j < n; j++) { let d = 0; const o = j * D; for (let i = 0; i < D; i++) d += v[i] * m[o + i]; if (d > b) b = d; } out.push([labs[li], b]); }
+    out.sort((a, b) => b[1] - a[1]);
+    return { label: out[0][0], score: out[0][1], margin: out.length > 1 ? out[0][1] - out[1][1] : 1, alt: out.slice(0, 4) };
+  };
+}
+const classify = (T, v) => { _cnt.c++; let p = PK.get(T); if (!p) PK.set(T, p = pack2(T)); return p(v); };
 import { kindFromLabel as kindOf } from '../../src/core/tiles.js';
 const SK = -0.45, N = Math.hypot(SK, 1);
 function at(T, im, ox, oy, ul = 10, vl = 28) {
   const U = [SK / N * ul, 1 / N * ul], V = [-vl, 0];
   const o = [ox + vl, oy]; return papery(im, o, U, V) ? classify(T, vecAffine(im, o, U, V)) : NONE;
 }
-export function readLeftMelds(T, im) {
+export function readLeftMeldsOld(T, im) {
   // 起點：最上面那張（第一組放在最靠牌牆上端）
   let b = null;
   for (let oy = 296; oy <= 340; oy += 2) for (let ox = 240; ox <= 300; ox += 2) { const r = at(T, im, ox, oy); if (r.score > 0.8 && (!b || oy < b.oy - 4 || (Math.abs(oy - b.oy) <= 4 && r.score > b.score))) b = { ...r, ox, oy }; }
@@ -72,7 +93,7 @@ export const readLeftMelds2 = (T, im) => scanLine(T, im, at, (y) => 265 - 0.67 *
 export const readRightMelds2 = (T, im) => scanLine(T, im, atR, (y) => 875 + 0.6 * (y - 490), 330, 610);
 
 // 第三版下家：沿斜線找最上面那張，再往右下一張一張走
-export function readRightMelds3(T, im) {
+export function readRightMelds3Old(T, im) {
   let b = null;
   for (let oy = 330; oy <= 610 && !b; oy += 2) { const lx = Math.round(875 + 0.6 * (oy - 490)); for (let ox = lx - 16; ox <= lx + 16; ox += 2) { const r = atR(T, im, ox, oy); if (r.score > 0.8 && (!b || r.score > b.score)) b = { ...r, ox, oy }; } }
   if (!b) return { tiles: [], groups: [] };
@@ -87,3 +108,95 @@ export function readRightMelds3(T, im) {
   }
   return group(tiles, (a, b) => a.oy - b.oy);
 }
+
+// ── 第四版（上家、下家共用）：不寫死起點，沿牌牆斜線找到任何一張當種子，再往上、往下兩個方向一張一張走 ──
+// 被標記（箭頭、數字圈）蓋住的牌：最多跳過兩格（記成 ?），分組時用同組其他牌補回來。
+// 越下面透視越大，取樣框跟著 y 放大。只在「紙色」位置比樣板（papery），跟桌面顏色無關；先粗（2 像素）後細（1 像素）。
+function best(f, cands) { let b = null; for (const [ox, oy] of cands) { const r = f(ox, oy); if (r.label && (!b || r.score > b.score)) b = { ...r, ox, oy }; } return b; }
+// 細找：附近 ±1 像素再比一次，取最高分；同時把附近每種牌的最高分收進 alt（一組不合法時拿來換）
+function refine(f, b, rx = 1, ry = 1) {
+  const alt = new Map(); const add = (r) => { for (const [l, sc] of r.alt || []) if (!(alt.get(l) >= sc)) alt.set(l, sc); };
+  add(b); let top = b;
+  for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) { if (!dx && !dy) continue; const r = f(b.ox + dx, b.oy + dy); if (!r.label) continue; add(r); if (r.score > top.score) top = { ...r, ox: b.ox + dx, oy: b.oy + dy }; }
+  return { ...top, alt: [...alt].sort((x, y) => y[1] - x[1]) };
+}
+function walkSide(f, P) {
+  const inb = (y) => y >= P.y0 - 30 && y <= P.y1 + 20;
+  // 種子：沿斜線由上往下粗掃，第一個夠像的就停（往上那段之後會再走回去）
+  let seed = null;
+  for (let oy = P.y0; oy <= P.y1 && !seed; oy += 2) { const lx = Math.round(P.line(oy)); const c = []; for (let ox = lx - 18; ox <= lx + 18; ox += 3) c.push([ox, oy]); const b = best(f, c); if (b && b.score > 0.68) { const r = refine(f, refine(f, b, 2, 2)); if (r.score > 0.78) seed = r; } }
+  if (!seed) return [];
+  const step = (from, dir, d0, d1) => { const c = []; for (let dy = d0; dy <= d1; dy += 2) for (let j = -4; j <= 4; j += 2) c.push([Math.round(from.ox + dir * P.sx * (P.slope * dy + j)), from.oy + dir * dy]); const b = best(f, c); return b && refine(f, b, 1, 2); };
+  const go = (dir) => {
+    const out = []; let cur = seed;
+    while (out.length < 22) {
+      // 下一張大約在 P.step(y) 之外；同組近、換組多一點空隙
+      const e = P.step(cur.oy);
+      let nb = step(cur, dir, Math.round(0.8 * e), Math.round(e + 8));
+      if (nb && nb.score >= 0.6 && inb(nb.oy)) { out.push(nb); cur = nb; continue; }
+      // 這一格（或兩格）被蓋住：往前多跳找，找到很像的才接受，中間補 ?
+      nb = step(cur, dir, Math.round(1.8 * e), Math.round(4.2 * e));
+      if (nb && nb.score >= 0.8 && inb(nb.oy)) { const m = Math.max(1, Math.min(2, Math.round(Math.abs(nb.oy - cur.oy) / e) - 1)); for (let j = 1; j <= m; j++) out.push({ label: '?', score: 0, ox: cur.ox + (nb.ox - cur.ox) * j / (m + 1), oy: cur.oy + (nb.oy - cur.oy) * j / (m + 1), q: true }); out.push(nb); cur = nb; continue; }
+      break;
+    }
+    return out;
+  };
+  const tiles = [...go(-1).reverse(), seed, ...go(1)];
+  while (tiles.length && tiles[0].q) tiles.shift();
+  while (tiles.length && tiles[tiles.length - 1].q) tiles.pop();
+  return tiles;
+}
+const isSet = (k) => k.every((x) => x === k[0]);
+const isRun = (k) => k.length === 3 && k[0] < 27 && Math.floor(k[0] / 9) === Math.floor(k[2] / 9) && k[1] === k[0] + 1 && k[2] === k[0] + 2;
+// ? 補回：兩張已知一樣 → 刻；同花色差 1～2 → 順（缺在最上面往小補，否則往大補；9 不能再大）
+function fill(g) {
+  const known = g.filter((x) => x !== '?'); if (known.length === g.length) return g;
+  if (g.length !== 3 || known.length !== 2) return null;
+  const k = known.map(kindOf).sort((a, b) => a - b);
+  if (k[0] === k[1]) return [known[0], known[0], known[0]];
+  if (k[0] >= 27 || Math.floor(k[0] / 9) !== Math.floor(k[1] / 9) || k[1] - k[0] > 2) return null;
+  const s = known[0].slice(1), n = k.map((x) => (x % 9) + 1);
+  let m = n[1] - n[0] === 2 ? n[0] + 1 : g[0] === '?' ? n[0] - 1 : n[1] + 1; if (m < 1) m = n[1] + 1; if (m > 9) m = n[0] - 1;
+  return [...known, `${m}${s}`];
+}
+const legal = (g) => { const k = g.map(kindOf).sort((a, b) => a - b); return ((g.length === 3 || g.length === 4) && isSet(k)) || isRun(k); };
+// 一組讀出來不合法（例如 七、九 萬斜放很像）：每張牌拿分數接近的第二、三名來換，挑合法而且總分最高的組合
+function solve(p) {
+  const opts = p.map((t) => (t.q ? [['?', 0]] : (t.alt && t.alt.length ? t.alt : [[t.label, t.score]]).filter(([, sc], i) => i === 0 || sc >= t.score - 0.12).slice(0, 3)));
+  let best = null; const pick = (i, cur, sum) => {
+    if (i === opts.length) { const g = fill(cur); if (g && legal(g) && (!best || sum > best.sum + 1e-9)) best = { g, sum }; return; }
+    for (const [l, sc] of opts[i]) pick(i + 1, [...cur, l], sum + sc);
+  };
+  pick(0, [], 0);
+  return best && best.g.sort((a, b) => kindOf(a) - kindOf(b));
+}
+// 分組：組跟組之間比組內間距大 2.5 像素以上；?（間距量不到）所在的段落照 3 張切
+function groupQ(tiles) {
+  const segs = [[tiles[0]]]; let prev = null;
+  for (let i = 1; i < tiles.length; i++) {
+    const a = tiles[i - 1], b = tiles[i], d = Math.abs(b.oy - a.oy);
+    if (!a.q && !b.q && prev != null && d - prev >= 2.5) { segs.push([b]); prev = null; continue; }
+    if (!a.q && !b.q) prev = d; segs[segs.length - 1].push(b);
+  }
+  const groups = [];
+  for (const sg of segs) {
+    // 最後一組只看到兩張一樣、又很像（第三張被畫面邊緣或頭像蓋住）→ 當作碰
+    if (sg === segs[segs.length - 1] && sg.length === 2 && sg[0].label === sg[1].label && sg.every((t) => t.score >= 0.8)) { groups.push([sg[0].label, sg[0].label, sg[0].label]); continue; }
+    const parts = sg.length === 3 || sg.length === 4 ? [sg] : sg.length % 3 === 0 ? Array.from({ length: sg.length / 3 }, (_, i) => sg.slice(3 * i, 3 * i + 3)) : [sg];
+    for (const p of parts) {
+      let g = solve(p);
+      // 頭尾多抓到一張不太像的（旁邊的牌河、特效）：去掉再試
+      if (!g && p.length === 4 && !p[3].q && p[3].score < 0.75) g = solve(p.slice(0, 3));
+      if (!g && p.length === 4 && !p[0].q && p[0].score < 0.75) g = solve(p.slice(1));
+      if (g) groups.push(g);
+    }
+  }
+  return { tiles: tiles.map((t) => `${t.label}${t.score.toFixed(2)}@${Math.round(t.ox)},${Math.round(t.oy)}`), groups };
+}
+const atL = (T, im) => (ox, oy) => at(T, im, ox, oy, 10 + 0.013 * (oy - 318), 28 + 0.02 * (oy - 318));
+const atR4 = (T, im) => (ox, oy) => atR(T, im, ox, oy, 13 + 0.01 * (oy - 490), 32 + 0.04 * (oy - 490));
+export function readLeftMelds(T, im) { const t = walkSide(atL(T, im), { line: (y) => 265 - 0.67 * (y - 318), y0: 280, y1: 560, sx: -1, slope: 0.68, step: (y) => 10 + 0.021 * (y - 318) }); return t.length ? groupQ(t) : { tiles: [], groups: [] }; }
+export function readRightMelds3(T, im) { const t = walkSide(atR4(T, im), { line: (y) => 875 + 0.6 * (y - 490), y0: 320, y1: 620, sx: 1, slope: 0.68, step: (y) => 16 + 0.025 * (y - 550) }); return t.length ? groupQ(t) : { tiles: [], groups: [] }; }
+export const _atL = atL;
+export const _cls = classify;
+export const _atR = atR4;
