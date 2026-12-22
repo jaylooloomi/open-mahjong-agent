@@ -39,3 +39,14 @@ export const PLAY_NOW = { x: 198, y: 480 }; // 使用者要點「自選底台」
 let PICK = null;
 export function pickScore(im) { PICK ??= region(load('output/real/shots/pick1.png')); const v = region(im); let d = 0; for (let i = 0; i < v.length; i++) d += v[i] * PICK[i]; return d; }
 export const PICK_100_50 = { x: 660, y: 307 };
+// 「100 底 50 台」那一列的位置會變（金幣多了會多出別的場次、清單會捲動）：不寫死位置，
+// 用 pick1 那一列的字形（亮字：數字黃、字白）整個清單上下掃，找到吻合的那列才點；找不到就不點。
+const RW = 250, RH = 40, RX = 400, RY = 288;
+const textMask = (im, x0, y0) => { const m = new Uint8Array(RW * RH); for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) { const xx = x0 + x, yy = y0 + y; if (yy < 0 || yy >= im.height || xx >= im.width) continue; const i = 4 * (yy * im.width + xx); const r = im.data[i], g = im.data[i + 1], b = im.data[i + 2]; m[y * RW + x] = (r > 200 && g > 190) ? 1 : 0; } return m; };
+let ROW = null;
+export function find100x50(im) {
+  ROW ??= textMask(load('output/real/shots/pick1.png'), RX, RY);
+  let best = { j: 0, x: 0, y: 0 };
+  for (let y = 230; y <= im.height - RH - 2; y += 2) for (let x = RX - 40; x <= RX + 40; x += 4) { const m = textMask(im, x, y); let both = 0, any = 0; for (let i = 0; i < m.length; i++) { if (m[i] && ROW[i]) both++; if (m[i] || ROW[i]) any++; } const j = any ? both / any : 0; if (j > best.j) best = { j, x, y }; }
+  return best.j > 0.75 ? { x: best.x + 260, y: best.y + RH / 2, j: best.j } : { j: best.j };
+}

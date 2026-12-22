@@ -299,7 +299,7 @@
    "N S 9s C"
   ],
   "topMelds": "5s 5s 5s|6m 7m 8m",
-  "leftMelds": null,
+  "leftMelds": "P P P",
   "rightMelds": ""
  },
  {
@@ -411,5 +411,96 @@
    "W 9s 3s 9m 8s 6m 3p 3p 2p 2p",
    "N W N ? 9s 1m 5m 1m 3m C 8p"
   ]
+ },
+ {
+  "name": "上下家副露人工核對：上家 5 組（箭頭蓋住兩張、最後一張被切）＋下家 6 7 8 筒",
+  "file": "output/real/purple/s0165.png",
+  "leftMelds": "1s 1s 1s|9p 9p 9p|S S S|6m 7m 8m|3s 3s 3s",
+  "rightMelds": "6p 7p 8p"
+ },
+ {
+  "name": "上下家副露人工核對：下家 南南南＋7 條",
+  "file": "output/real/purple/s0000.png",
+  "rightMelds": "S S S|7s 7s 7s"
+ },
+ {
+  "name": "上下家副露人工核對：上家 七九萬易混＋下家白板",
+  "file": "output/real/play/1797958510697.png",
+  "leftMelds": "7m 8m 9m|6m 6m 6m",
+  "rightMelds": "P P P|7m 8m 9m"
+ },
+ {
+  "name": "上下家副露人工核對：上家 7 萬刻、下家無",
+  "file": "output/real/play/1797956679725.png",
+  "leftMelds": "7m 7m 7m",
+  "rightMelds": ""
+ },
+ {
+  "name": "上下家副露人工核對：綠桌：上家兩組、下家東",
+  "file": "output/real/play/1797954715030.png",
+  "leftMelds": "S S S|9p 9p 9p",
+  "rightMelds": "E E E"
+ },
+ {
+  "name": "上下家副露人工核對：綠桌：上家三組順子",
+  "file": "output/real/play/1797953630503.png",
+  "leftMelds": "2s 3s 4s|6s 7s 8s|2p 3p 4p",
+  "rightMelds": ""
+ },
+ {
+  "name": "上下家副露人工核對：上家 2 3 4 條（4 條易看成 2 條）",
+  "file": "output/real/play/1797959129882.png",
+  "leftMelds": "2s 3s 4s"
+ },
+ {
+  "name": "上下家副露人工核對：下家 6 條刻（起點要細掃）",
+  "file": "output/real/play/1797957458494.png",
+  "leftMelds": "",
+  "rightMelds": "6s 6s 6s"
+ },
+ {
+  "name": "自己副露：紫桌 南南南＋3條碰（中間有箭頭）",
+  "file": "output/real/shots/three-s-left1.png",
+  "melds": "S S S|3s 3s 3s"
+ },
+ {
+  "name": "自己副露：紫桌 東碰＋吃 6p 8p 7p（吃來的放中間）",
+  "file": "output/real/purple/s0140.png",
+  "melds": "E E E|6p 7p 8p"
+ },
+ {
+  "name": "自己副露：一般桌三組、碰來的凸起",
+  "file": "output/real/shots/s0021.png",
+  "melds": "8s 8s 8s|8m 8m 8m|3p 3p 3p"
+ },
+ {
+  "name": "自己副露：一般桌兩組",
+  "file": "output/real/shots/x0004.png",
+  "melds": "S S S|1p 1p 1p"
+ },
+ {
+  "name": "自己副露：一萬碰（樣板少的牌）",
+  "file": "output/real/shots/x0001.png",
+  "melds": "1m 1m 1m"
+ },
+ {
+  "name": "自己副露：實戰 吃 6s7s8s＋碰 1p",
+  "file": "output/real/play/1797958173395.png",
+  "melds": "6s 7s 8s|1p 1p 1p"
+ },
+ {
+  "name": "自己副露：實戰 吃 一二三萬（舊版讀成 1m 8m 8m）",
+  "file": "output/real/play/1797960162196.png",
+  "melds": "1m 2m 3m"
+ },
+ {
+  "name": "自己副露：實戰 東碰、手牌變暗",
+  "file": "output/real/play/1797958474339.png",
+  "melds": "E E E"
+ },
+ {
+  "name": "自己副露：沒有副露",
+  "file": "output/real/shots/lobby1.png",
+  "melds": ""
  }
 ]
