@@ -16,6 +16,12 @@ test('參數：認得的都收，打錯的直接說，不會默默開始打', ()
   for (const bad of ['', '--site', '--site ../x', '--site godcome --stopp', '--site godcome --min-coins', '--site godcome --min-coins --watch', '--site godcome --min-coins 1.5k', '--site godcome --watch --click']) assert.ok('error' in args(bad), bad);
 });
 
+test('--ready-min：聽牌剩幾張以上才按聽', () => {
+  assert.equal(/** @type {any} */ (args('--site godcome --ready-min 6')).readyMin, 6);
+  assert.equal(/** @type {any} */ (args('--site godcome')).readyMin, undefined);
+  for (const bad of ['--ready-min', '--ready-min 0', '--ready-min x']) assert.ok('error' in args(`--site godcome ${bad}`), bad);
+});
+
 test('--stakes：固定底台或 max，寫錯要說', () => {
   assert.deepEqual(/** @type {any} */ (args('--site godcome --stakes max')).stakes, 'max');
   assert.deepEqual(/** @type {any} */ (args('--site godcome --stakes 100/50')).stakes, { base: 100, perTai: 50 });
