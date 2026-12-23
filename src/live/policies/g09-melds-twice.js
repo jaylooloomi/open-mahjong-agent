@@ -15,14 +15,16 @@ function tally(groups) {
  * @returns {string[][]}
  */
 export function stick(known, read, last) {
-  const before = new Set(last.map((g) => g.join())), sure = tally(read.filter((g) => before.has(g.join()))), old = tally(known);
+  const now = tally(read), before = tally(last), old = tally(known);
+  /** 連續兩次都讀到幾組 */
+  const sure = (/** @type {string} */ key) => Math.min(now.get(key) ?? 0, before.get(key) ?? 0);
   /** @type {string[][]} */
   const out = [];
-  for (const key of new Map([...old, ...sure]).keys()) {
-    const g = key.split(',');
-    // 碰變成槓：原本那組碰不留
-    if (g.length === 3 && g[0] === g[1] && sure.has([...g, g[0]].join())) continue;
-    for (let i = 0; i < Math.max(old.get(key) ?? 0, sure.get(key) ?? 0); i++) out.push(g);
+  for (const key of new Set([...old.keys(), ...now.keys()])) {
+    const g = key.split(','), kong = [...g, g[0]].join();
+    // 碰變成槓：原本那組碰不留；已經是槓、第四張被蓋住只看到三張，也不多記一組碰
+    if (g.length === 3 && g[0] === g[1] && (old.has(kong) || sure(kong))) continue;
+    for (let i = 0; i < Math.max(old.get(key) ?? 0, sure(key)); i++) out.push(g);
   }
   return out;
 }

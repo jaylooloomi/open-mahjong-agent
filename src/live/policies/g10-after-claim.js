@@ -21,6 +21,7 @@ export function restAfterClaim(hand, tiles, claimed) {
 export function afterClaimHand(hand, drawn, claim, now) {
   if (!claim?.rest || now - claim.at >= LIMIT) return null;
   const n = hand?.length ?? 0, whole = hand && !hand.includes('?') && drawn !== '?';
-  if (whole && ((16 - n) % 3 === 0 || n + (drawn ? 1 : 0) === claim.rest.length)) return null;
+  // 該有幾張是確定的：不能只看張數像不像，剛好少讀三張也會像
+  if (whole && (n + (drawn ? 1 : 0) === claim.rest.length || (!drawn && n === claim.rest.length - 1))) return null;
   return { hand: claim.rest.slice(0, -1), drawn: claim.rest[claim.rest.length - 1] };
 }

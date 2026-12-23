@@ -19,15 +19,20 @@ import { wholeHand } from './memory.js';
  * @property {'screen'|'memory'|'rest'|'ready'} source  手牌從哪來
  */
 
+/** 記得的這組是不是就是讀到的那組（碰後來變成槓也算同一組） @param {string[]} a @param {string[]} b */
+const sameGroup = (a, b) => a.join() === b.join() || (a[0] === a[1] && b[0] === b[1] && a[0] === b[0]);
 /** 自己的副露：畫面讀不全（剛吃碰完、牌還在動）就用記得的補；沒有副露時是空的 @param {Memory['own']} own @param {number} n 應該有幾組 */
 export function ownMelds({ read, known }, n) {
   if (n <= 0) return [];
   // 整組都是牌背（自己的暗槓）看不到是哪張：當作沒讀到，用記得的補
   const ok = read.slice(0, n).filter((g) => !g.includes('?') && !g.every((x) => x === 'back'));
-  const out = ok.length >= n ? ok : known.length >= n ? known.slice(0, n) : [...ok, ...known.slice(-(n - ok.length))];
+  const out = ok.length >= n ? ok : known.length >= n ? known.slice(0, n) : [...ok, ...known.filter((g) => !ok.some((x) => sameGroup(x, g))).slice(-(n - ok.length))];
   while (out.length < n) out.push(['?', '?', '?']);
   return out;
 }
+
+/** 記得的手牌還能用：看過摸牌、還不知道打了哪張時就過期了 @param {Memory} memory */
+export const fresh = (memory) => memory.tiles != null && !memory.turn?.tiles.length;
 
 /** @param {TableState} state @param {Memory} memory @param {number} now @returns {View} */
 export function viewOf(state, memory, now) {
@@ -38,17 +43,17 @@ export function viewOf(state, memory, now) {
   if (memory.ready) {
     // 報聽後手牌變暗、鎖住，常讀不全：手牌固定，用宣告時記下的
     if (memory.ready.tiles) { hand = memory.ready.tiles; source = 'ready'; }
-  } else if (prompt === 'claim' && memory.tiles) {
+  } else if (prompt === 'claim' && fresh(memory)) {
     // 等你決定要不要吃碰時牌會變暗、亮起的會抬高：不重讀，用上次打完牌的手牌
     hand = memory.tiles; drawn = ''; source = 'memory';
   } else {
     const rest = prompt === 'claim' ? null : afterClaimHand(read, drawn, memory.claim, now);
-    if (rest) { ({ hand, drawn } = rest); source = 'rest'; } else if (drawn && !wholeHand(read) && wholeHand(memory.tiles)) { hand = memory.tiles; source = 'memory'; }
+    if (rest) { ({ hand, drawn } = rest); source = 'rest'; } else if (drawn && wholeHand(memory.tiles) && (!wholeHand(read) || (read ?? []).length < (memory.tiles ?? []).length)) { hand = memory.tiles; source = 'memory'; }
   }
   const n = hand?.length ?? 0, melds = memory.ready ? memory.ready.melds : !hand ? null : (16 - n) % 3 === 0 ? (16 - n) / 3 : !drawn && (17 - n) % 3 === 0 ? (17 - n) / 3 : null;
   return {
     state: { ...state, hand: hand ? seen(hand) : MISSING, drawn: seen(drawn) },
-    hand, drawn, melds, whole: hand != null && melds != null && !hand.includes('?') && (n === 16 - 3 * melds || (!drawn && n === 17 - 3 * melds)), own: ownMelds(memory.own, melds ?? 0), prompt, source,
+    hand, drawn, melds, whole: hand != null && melds != null && !hand.includes('?') && (n === 16 - 3 * melds || (!drawn && prompt !== 'claim' && n === 17 - 3 * melds)), own: ownMelds(memory.own, melds ?? 0), prompt, source,
   };
 }
 

@@ -7,7 +7,9 @@ export const id = 'G6', title = '報聽後摸到碰過的牌就加槓', stage = 
 /** @type {import('./index.js').IntentPolicy} */
 export function apply(intent, view, memory) {
   if (intent.type !== 'addedKong' || !memory.ready) return intent;
-  const { tile } = intent, { own } = view, clear = tile != null && tile !== '?' && own.length === memory.ready.melds && !own.some((g) => g.includes('?'));
-  if (clear) return own.some((g) => g.length === 3 && g.every((t) => t === tile)) ? intent : null;
+  const { tile } = intent, { own } = view, known = tile != null && tile !== '?';
+  // 碰過的那組看得到就確定了，別組看不看得清都沒關係
+  if (known && own.some((g) => g.length === 3 && g.every((t) => t === tile))) return intent;
+  if (known && own.length === memory.ready.melds && !own.some((g) => g.includes('?'))) return null;
   return memory.ready.tiles && !hasTriplet(memory.ready.tiles) ? intent : null;
 }
