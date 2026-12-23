@@ -3,6 +3,7 @@
 import { afterClaimHand } from './policies/g10-after-claim.js';
 import { MISSING, seen } from './table-state.js';
 import { wholeHand } from './memory.js';
+import { promptOf } from './phase.js';
 
 /** @typedef {import('./table-state.js').TableState} TableState */
 /** @typedef {import('./memory.js').Memory} Memory */
@@ -38,7 +39,7 @@ const meldsBy = (tiles) => (16 - tiles.length) / 3;
 
 /** @param {TableState} state @param {Memory} memory @param {number} now @returns {View} */
 export function viewOf(state, memory, now) {
-  const prompt = state.prompt?.value ?? 'none', read = state.hand?.value ?? null;
+  const prompt = promptOf(state), read = state.hand?.value ?? null;
   let hand = read, drawn = state.drawn?.value ?? '';
   /** @type {View['source']} */
   let source = 'screen';

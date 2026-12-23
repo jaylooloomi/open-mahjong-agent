@@ -111,6 +111,12 @@ test('G1：位置、顏色、「自摸」兩個字都對：手牌看起來沒聽
   assert.equal(g01.apply(WIN, view({ ...o, buttons: 'win^' }), memoryOf()), null, '只有顏色對還不夠');
 });
 
+test('G1：手牌一直讀不全，最多等 3 秒（想牌時間短的桌 1.8 秒）：顏色是自摸專用的就按胡，不是就不按、去打牌', () => {
+  const at = (/** @type {string} */ buttons, /** @type {number} */ now, pace = 1) => g01.apply(WIN, view({ hand: '9p 2s 4s E N', drawn: '3s', prompt: 'turn', buttons }), memoryOf({ waits: { unsure: 1000 } }), set({ now, pace }));
+  assert.deepEqual([at('win^', 3999)?.type, at('win^', 4000)?.type, at('win', 4000)], ['wait', 'win', null]);
+  assert.deepEqual([at('win^', 2799, 0.6)?.type, at('win^', 2800, 0.6)?.type], ['wait', 'win']);
+});
+
 // ── G2 胡別人的牌 ──
 test('G2：碰過 9 筒、沒聽牌卻亮胡鈕：不按胡，改按「不要」', () => {
   const state = table({ prompt: 'claim', buttons: 'win pass' }), memory = memoryOf({ tiles: tiles(NOT_READY), own: { read: groups(PONG9), known: [] } });
@@ -383,6 +389,25 @@ test('G9：副露認錯一次不算，連續兩次一樣才算；之後少讀到
   assert.deepEqual(see(''), groups('8s 8s 8s'));
   assert.deepEqual(see('8s 8s 8s|1m 2m 3m'), groups('8s 8s 8s'));
   assert.deepEqual(see('8s 8s 8s|1m 2m 3m'), groups('8s 8s 8s|1m 2m 3m'));
+});
+
+test('G9：自己的副露也一樣：多出來的那組要連續兩次讀到；剛按的吃碰槓讀到同一組，一次就算；少了就是少了', () => {
+  const at = (/** @type {any} */ intent, own = '') => {
+    const memory = memoryOf({ own: { read: groups(own), known: [] }, pending: intent && /** @type {any} */ ({ intent, step: 'main' }) });
+    return (/** @type {string} */ text) => { seeMelds(memory, 0, groups(text)); return memory.own.read; };
+  };
+  const see = at(null);
+  assert.deepEqual([see('5p 5p 5p'), see('E E E'), see('E E E'), see('5p 5p 5p'), see('')], [[], [], groups('E E E'), groups('E E E'), []]);
+  const chow = { type: 'chow', tiles: tiles('6p 7p 8p'), claimed: '7p', choice: { index: 0, of: 1 } };
+  for (const [intent, text] of /** @type {[any, string][]} */ ([[{ type: 'pong', tile: 'E' }, 'E E E'], [chow, '6p 7p 8p'], [chow, '6p 8p 7p'], [{ type: 'kong', tile: 'E' }, 'E E E E'], [{ type: 'concealedKong', tile: 'E' }, 'E back back back'], [{ type: 'concealedKong', tile: 'E' }, 'back back back back']])) {
+    assert.deepEqual(at(intent, '1s 1s 1s')(`1s 1s 1s|${text}`), groups(`1s 1s 1s|${text}`), text);
+    assert.deepEqual(at(intent, '1s 1s 1s')('1s 1s 1s|5p 5p 5p'), groups('1s 1s 1s'), `${text}：讀到別的一組`);
+    assert.deepEqual(at(intent, '1s 1s 1s')(`? 1s 1s|${text}`), groups(`1s 1s 1s|${text}`), `${text}：別組這次剛好認錯，也不能拖慢`);
+  }
+  assert.deepEqual(at({ type: 'addedKong', tile: 'E' }, 'E E E')('E E E E'), groups('E E E E'), '碰變成槓');
+  assert.deepEqual(at({ type: 'addedKong', tile: 'E' }, '1s 1s 1s|E E E')('? 1s 1s|E E E E'), groups('1s 1s 1s|E E E E'));
+  assert.deepEqual(at(chow, '1s 1s 1s|6p 7p 8p')('? 1s 1s|6p 7p 8p|6p 7p 8p'), groups('1s 1s 1s|6p 7p 8p|6p 7p 8p'), '兩組一樣的順子');
+  assert.deepEqual(at(null, 'E E E')('E E E E'), groups('E E E'));
 });
 
 test('G9：碰變成槓：換掉原本那組，不會兩組都留', () => {
