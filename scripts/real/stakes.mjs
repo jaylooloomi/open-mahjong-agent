@@ -1,10 +1,8 @@
 // 底台：畫面左下狀態列「東風東局100底50台」。白字二值化（不看底色），切字；寬的是中文字、窄的是數字。
 // 「局」之後、「底」之前的數字＝底；「底」之後、「台」之前＝台。
 // readStakes(im) → { base, perTai } 或 null。數字字形樣板在 stakes.json（從截圖切出，二值化後縮成 8×12）
-import { readFileSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-const TF = fileURLToPath(new URL('./stakes.json', import.meta.url));
-let TPL = existsSync(TF) ? JSON.parse(readFileSync(TF, 'utf8')) : [];
+import { readJson } from '../../sites/godcome/assets.js';
+let TPL = readJson('stakes');
 export const setTemplates = (t) => { TPL = t; };
 export const GW = 8, GH = 12;
 const X0 = 10, X1 = 330, Y0 = 717, Y1 = 750;

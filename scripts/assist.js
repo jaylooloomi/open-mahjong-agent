@@ -35,9 +35,9 @@ import { Templates } from '../src/assist/recognize.js';
 import { createBot } from '../src/ai/bots.js';
 import { kindOf } from '../src/core/tiles.js';
 import { Browser } from './assist/cdp.js';
-import { Overlay } from './assist/overlay.js';
-import { encodePng } from './assist/png.js';
-import { Screen } from './assist/screen.js';
+import { Overlay } from '../platform/windows/overlay.js';
+import { encodePng } from '../platform/png.js';
+import { Screen } from '../platform/windows/screen.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
