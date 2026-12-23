@@ -136,19 +136,19 @@ test('掃描自己沒有失靈：故意違規的都抓得到', () => {
   /** @type {Record<string, string[]>} */
   const bad = {
     網站名稱: ["if (id === 'newsite') go();", "const a = 'NewSite';", '// 給 newsite 用的', "'mingxing'", "'Godcome'", '沙盒', '明星三缺一', 'const isSandbox = true;'],
-    座標: ['p = { x: 500, y: 600 };', 'p = { x: 12, y: 30 };', 'if (b.x > 640) go();', 'const y = 20;', 'io.click(100, 200);', 'if (40 < b.x) go();', 'return c.y - 25;', 'const box = { w: 90, h: 90 };'],
-    像座標的數字: ['const p = [126, 187];', 'const p = [20, 30];', 'const BUTTON_X = 500;', 'const LEFT = 700, TOP = 300;', 'const spot = 455;', 'go(1_200);', 'const n = `${b.at + 640}`;', 'const HAND_ROW = 700;', 'const n = 4e2;'],
+    座標: ['p = { x: 500, y: 600 };', 'p = { x: 12, y: 30 };', 'if (b.x > 640) go();', 'const y = 20;', 'io.click(100, 200);', 'if (40 < b.x) go();', 'return c.y - 25;', 'const box = { w: 90, h: 90 };', 'p = { x: 0.5 };', 'p = { x: 0, y: 7 };'],
+    像座標的數字: ['const p = [126, 187];', 'const p = [20, 30];', 'const BUTTON_X = 500;', 'const LEFT = 700, TOP = 300;', 'const spot = 455;', 'go(1_200);', 'const n = `${b.at + 640}`;', 'const HAND_ROW = 700;', 'const n = 4e2;', 'const SIZE = 700;', 'const TILE_SIZE = 700;', 'const X0 = 500, Y1 = 300;', 'const BUTTONX = 500;', 'const HANDY = 600;', 'const TILESIZE = 700;'],
     顏色: ['if (g > 200 && r < 40) go();', "const c = '#ff8800';", "const c = 'rgb(1,2,3)';", 'const c = 0x28c;', "const c = \"#fff\";", 'if (90 < b) go();'],
     像素: ['const v = im.data[4 * i];'],
     樣板: ["const T = ['..##..', '.#..#.'];", "const T = '0110110001';", "read('assets/coins.json');", "load('hand.png');", 'const t = templates.hand;', `const T = '${'QUJD'.repeat(12)}';`],
-    時間: ['const t = Date.now();', 'const t = new Date;', 'const t = Date();', 'const t = `${Date.now()}`;', 'setTimeout(go, n);', 'setImmediate(go);', 'queueMicrotask(go);', 'const t = performance.now();', 'process.hrtime();', 'globalThis.setTimeout(go, n);'],
+    時間: ['const t = Date.now();', 'const t = new Date;', 'const t = Date();', 'const t = `${Date.now()}`;', 'setTimeout(go, n);', 'setImmediate(go);', 'queueMicrotask(go);', 'const t = performance.now();', 'process.hrtime();', 'globalThis.setTimeout(go, n);', 'global.setTimeout(go, n);', 'self.performance.now();', 'global.process.exit();', 'new self.Date();', 'window?.setInterval(go, n);'],
     亂數: ['const n = Math.random();', "const n = Math['random']();", 'const { random } = Math;', 'crypto.getRandomValues(a);', 'crypto.randomUUID();'],
   };
   for (const [what, list] of Object.entries(bad)) for (const code of list) assert.ok(violations(code, names).some((v) => v.startsWith(what)), `沒抓到${what}：${code}（${violations(code, names).join('、') || '什麼都沒抓到'}）`);
 });
 
 test('掃描不會冤枉正常的寫法', () => {
-  const good = ['const WAIT = 1500, HOLD = 3000;', 'const WALL = 50;', 'for (let k = 0; k < 34; k++) c[k]++;', 'note(`每 ${SLOW / 1000} 秒 500 次`);', 'const n = (17 - hand.length) % 3;', 'if (Math.abs(c.x - b.x) <= b.size.w / 2) go();', '// 12:08 剩 120 張、#160、http://a.b',
+  const good = ['for (let r = 0; r < 4; r++) go(r);', 'const at = { x: 0, y: 0 };', 'const MAX = 3000, SHOT_EVERY = 2000, DELAY = 500, RETRY = 700, UNTIL_READY = 1500, STEADY = 1500;', 'const WAIT = 1500, HOLD = 3000;', 'const WALL = 50;', 'for (let k = 0; k < 34; k++) c[k]++;', 'note(`每 ${SLOW / 1000} 秒 500 次`);', 'const n = (17 - hand.length) % 3;', 'if (Math.abs(c.x - b.x) <= b.size.w / 2) go();', '// 12:08 剩 120 張、#160、http://a.b',
     "/** 底 300 @param {{x:number}} p */", 'return a / b / c;', "s.replace(/[?~]{40,50}'/g, '');", '[0, 1, 2, 3].map(go);', "const a = x ? `甲${y ? `乙${z}` : ''}丙` : '';", "type: 'discard', ready: false", 'await io.click(c.x, c.y);', 'io.sleep(timing.poll);', 'const s = { key: \'\', until: 0, n: 0 };'];
   for (const code of good) assert.deepEqual(violations(code, namesOf(['newsite'])), [], code);
 });

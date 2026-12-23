@@ -12,7 +12,7 @@
  *
  * 主控只看得到截圖。window.sandbox 的真實狀態只拿來比對，以及它 10 秒內沒做成時替它按下，讓牌局繼續（算「沒點成」）。
  * 標準答案是「從這一將開頭就坐在你位子上的電腦」：它記得有人報聽之後別家打過哪些牌（現物）。每次用全新電腦算的答案（舊的比法）另外列。
- * 紀錄在 output/live/sandbox-verify/（環境變數 MAJ_DATA 可以換地方，跟 live.js 一樣）。
+ * 紀錄在 output/live/sandbox-verify/（設了環境變數 MAJ_DATA 就在它裡面的 sandbox-verify/）。
  */
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';

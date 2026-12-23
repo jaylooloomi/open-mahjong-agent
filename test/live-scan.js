@@ -61,20 +61,26 @@ export function split(source) {
 const COUNT = 34;
 const BOX = '(?:x|y|w|h|dx|dy|width|height|left|right|top|bottom)';
 /** 常數名稱像位置、大小、顏色：就算是整百也不是毫秒 */
-const PLACE = /(?:^|_)(?:X|Y|W|H|LEFT|RIGHT|TOP|BOTTOM|WIDTH|HEIGHT|ROWS?|COLS?|POS|SPOT|AREA|R|G|B|RGB|COLOR)(?:_|$)/;
+const PLACE = /(?:^|_)(?:X|Y|W|H|LEFT|RIGHT|TOP|BOTTOM|WIDTH|HEIGHT|SIZE|RADIUS|OFFSET|ROWS?|COLS?|POS|SPOT|AREA|R|G|B|RGB|COLOR)\d*(?:_|$)/;
+/** 沒有底線、黏在後面的（BUTTONX、TILESIZE）；X、Y 結尾的一般單字除外，漏了哪個字就加進來 */
+const STUCK_ON = /(?:X|Y|SIZE|WIDTH|HEIGHT|RADIUS|OFFSET)\d*$/, WORD = /(?:MAX|EVERY|DELAY|RETRY|READY|STEADY|LOBBY|PLAY|STAY|KEY|ANY|ONLY|EMPTY)$/;
+const placed = (/** @type {string} */ name) => PLACE.test(name) || (STUCK_ON.test(name) && !WORD.test(name));
 const NUMBER = /(?<![\w$.])(?:0[xob][\da-f_]+|\d[\d_]*(?:\.\d+)?(?:e\d+)?)/gi;
 
 /** 在程式碼裡找 @type {[string, RegExp][]} */
 const IN_CODE = [
-  ['座標', new RegExp(`(?<![\\w$])${BOX}\\s*:\\s*-?\\d`, 'g')],
+  // 0 不算（起點、還沒有值）
+  ['座標', new RegExp(`(?<![\\w$])${BOX}\\s*:\\s*-?(?!0\\b(?!\\.))\\d`, 'g')],
   ['座標', new RegExp(`(?<![\\w$])${BOX}\\s*(?:=(?![=>])|[-+*%]|[<>]=?|[!=]==?)\\s*-?\\d{2,}`, 'g')],
   ['座標', new RegExp(`\\d{2,}\\s*(?:[-+*%]|[<>]=?|[!=]==?)\\s*(?:[\\w$]+\\??\\.)+${BOX}\\b`, 'g')],
   ['座標', /\b(?:click|wheel)\s*(?:\?\.)?\(\s*-?\d/g],
-  ['顏色', /(?<![\w$.])[rgb]\s*[<>]=?\s*-?\d|\d\s*[<>]=?\s*[rgb](?![\w$(.])/g],
+  // 一位數不算：迴圈也會用 r
+  ['顏色', /(?<![\w$.])[rgb]\s*[<>]=?\s*-?\d{2}|\d{2}\s*[<>]=?\s*[rgb](?![\w$(.])/g],
   ['顏色', /(?<![\w$.])0x[\da-f]+/gi],
   ['像素', /\.data\b|\bsubarray\b|\bgetImageData\b/g],
   ['樣板', /\b(?:templates?|assets)\b/gi],
-  ['時間', /(?<![\w$.])(?:Date|performance|setTimeout|setInterval|setImmediate|queueMicrotask|requestAnimationFrame|process|globalThis)\b/g],
+  // 前面有「.」也算：global.setTimeout、self.performance.now()
+  ['時間', /(?<![\w$])(?:Date|performance|setTimeout|setInterval|setImmediate|queueMicrotask|requestAnimationFrame|process|globalThis)\b/g],
   ['亂數', /\b(?:random\w*|crypto|getRandomValues)\b/g],
 ];
 /** 在字串裡找 @type {[string, RegExp][]} */
@@ -91,7 +97,7 @@ export function violations(source, names) {
   for (const [what, re] of IN_CODE) for (const m of code.matchAll(re)) bad.push(`${what} ${m[0].trim()}`);
   for (const [what, re] of IN_TEXT) for (const s of strings) for (const m of s.matchAll(re)) bad.push(`${what} ${m[0]}`);
   // 剩下的大數字：只准「大寫常數 = 整百毫秒」與換算成秒的 1000；WALL 是還沒讀到剩餘張數時先當幾張
-  const rest = code.replace(/\b([A-Z][A-Z\d_]*) = (\d+)(?=\s*[;,\n])/g, (all, name, n) => (name === 'WALL' || (Number(n) % 100 === 0 && !PLACE.test(name)) ? '' : all)).replace(/[*/] 1000\b/g, '');
+  const rest = code.replace(/\b([A-Z][A-Z\d_]*) = (\d+)(?=\s*[;,\n])/g, (all, name, n) => (name === 'WALL' || (Number(n) % 100 === 0 && !placed(name)) ? '' : all)).replace(/[*/] 1000\b/g, '');
   for (const m of rest.matchAll(NUMBER)) if (Number(m[0].replaceAll('_', '')) > COUNT) bad.push(`像座標的數字 ${m[0]}`);
   // 一串數字（兩個以上、有大於 8 的）：座標或顏色；座位、副露組數不會這麼大
   for (const m of rest.matchAll(/\[\s*-?\d+(?:\s*,\s*-?\d+)+\s*\]/g)) if (Math.max(...(m[0].match(/\d+/g) ?? []).map(Number)) > 8) bad.push(`像座標的數字 ${m[0]}`);
