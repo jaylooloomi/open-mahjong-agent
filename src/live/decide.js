@@ -1,8 +1,9 @@
 // @ts-check
 /** 決定要做什麼：依現在的情況提出一個動作，再讓保護規則逐條檢查；被擋下的動作換下一個。只輸出意圖，不碰座標。 */
+import { isComplete } from '../core/analysis.js';
 import { countIn } from './memory.js';
 import { INTENT_POLICIES } from './policies/index.js';
-import { isHeld, litButton, SURE } from './table-state.js';
+import { countsOf, isHeld, litButton, SURE } from './table-state.js';
 
 /** @typedef {import('./table-state.js').Intent} Intent */
 /** @typedef {import('./table-state.js').Field} Field */
@@ -25,6 +26,8 @@ const wait = (reason, key) => ({ type: 'wait', reason, ...(key ? { key } : {}) }
 const UNSURE = 3000;
 /** 報聽後摸牌的動畫會蓋住手牌約 3 秒，蓋住的可能就是要胡的那張：等這麼久還看不到才打 */
 const COVERED = 6000;
+/** 摸到的牌湊成胡了、胡鈕卻還沒亮：等這麼久還是沒有，就是摸牌認錯了，照常打 */
+const WIN_SOON = 3000;
 /** 在問要不要、卻沒有一個鈕亮著：鈕剛出現或剛被按下去，等這麼久才當成不能做 */
 const UNLIT = 1500;
 /** 牌桌上的提示面板最多多久關一次 */
@@ -34,6 +37,12 @@ const CLOSE_EVERY = 10000;
 const anyLit = (state) => /** @type {const} */ (['chow', 'pong', 'kong', 'ready', 'win']).some((a) => litButton(state, a));
 /** 這件事等了多久 @param {Memory} memory @param {string} key @param {number} now */
 const waited = (memory, key, now) => now - (memory.waits[key] ?? now);
+
+/** 手牌加摸牌湊成胡了 @param {View} view */
+const complete = ({ hand, drawn, melds, whole }) => {
+  const counts = whole && hand && drawn && drawn !== '?' ? countsOf([...hand, drawn]) : null;
+  return counts != null && isComplete(counts, 5 - /** @type {number} */ (melds));
+};
 
 /** 報聽之後：胡 → 槓 → 不要 → 摸什麼打什麼 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned @param {number} now @returns {Intent} */
 function afterReady(view, memory, banned, now) {
@@ -46,6 +55,7 @@ function afterReady(view, memory, banned, now) {
   if (prompt === 'claim' && isHeld(state) && !anyLit(state)) return wait('已經按了，等別家決定');
   if (prompt === 'claim' && !banned.has('pass')) return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '聽牌中' } : wait('按鈕還沒看清楚', 'unlit');
   if (drawn === '?' && waited(memory, 'covered', now) < COVERED) return wait('摸到的牌還看不清楚', 'covered');
+  if (prompt !== 'claim' && complete(view) && !banned.has('win') && waited(memory, 'winSoon', now) < WIN_SOON) return wait('摸到能胡的牌，等胡鈕亮', 'winSoon');
   return drawn ? { type: 'discard', tile: drawn, ready: false, fromDrawn: true } : wait('等摸牌');
 }
 
@@ -62,8 +72,13 @@ function propose(view, memory, phase, brain, banned, now) {
   }
   if (phase !== 'claim' && has('close') && !banned.has('close')) return { type: 'close' };
   // 胡：能胡一定胡（真的能胡由 G1、G2 確認）；靠字形認出來的門檻低一點
-  if (!banned.has('win') && (litButton(state, 'win', SURE) || litButton(state, 'win')?.byText)) return { type: 'win' };
+  const done = phase === 'myTurn' && !banned.has('win') && complete(view);
+  if (!banned.has('win') && (litButton(state, 'win', SURE) || litButton(state, 'win')?.byText || (done && has('win')))) return { type: 'win' };
+  // 別的鈕已經亮了就不用等：能胡的話胡鈕會一起亮
+  if (done && !anyLit(state) && waited(memory, 'winSoon', now) < WIN_SOON) return wait('摸到能胡的牌，等胡鈕亮', 'winSoon');
   if (phase === 'claim') {
+    // 別人打的能槓就一定也能碰：只有槓亮著，是自己摸到第四張、摸牌還沒看清楚。這時當成別人打的，會把暗槓按成「不要」
+    if (litButton(state, 'kong', SURE) && !has('pong') && !view.drawn && waited(memory, 'kongOnly', now) < UNLIT) return wait('只有槓亮著，等看清楚摸到什麼', 'kongOnly');
     const any = /** @type {const} */ (['chow', 'pong', 'kong']).some((a) => litButton(state, a, SURE));
     if (any) return brain.claim(view, memory);
     if (isHeld(state) && !anyLit(state)) return wait('已經按了，等別家決定');

@@ -279,8 +279,9 @@ test('聽鈕怎麼按都沒反應：牌照打，但不算報聽', async () => {
   const s = stage({ 摸西: on({ hand: TENPAI, drawn: 'W', prompt: 'turn', buttons: 'ready pass' }), 打完: on({ hand: TENPAI }) }, '摸西', [['摸西', '打 W', [200, '打完']]], { brain: brainOf({ turn: () => play('W', true) }) });
   // 改成 pressed: false：這種排法看得出聽鈕按下去了沒
   s.fake.adapter.read = ((read) => async (/** @type {any} */ im, /** @type {any} */ want) => { const r = await read(im, want); for (const b of r.buttons ?? []) if (b.action === 'ready') b.pressed = false; return r; })(s.fake.adapter.read);
-  await s.run(5000);
+  await s.run(6500);
   assert.deepEqual(s.pressed, ['ready', 'ready', 'ready', '選 W', '打 W']);
+  assert.ok(s.times('ready')[1] - s.times('ready')[0] >= 1400, '鈕變得慢：太早再按就變成取消聽');
   assert.equal(s.memory.ready, null);
   assert.deepEqual(s.memory.tiles, tiles(TENPAI));
 });

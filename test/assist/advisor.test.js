@@ -89,6 +89,16 @@ test('Tracker：畫面寫了自己的門風（seat.wind），四家門風以它�
   assert.equal(seats[2].isDealer, true);
 });
 
+test('Tracker：畫面沒寫門風、圈風：門風照莊家推，圈風沿用上次的，不能當成「東」', () => {
+  const a = new Advisor(/** @type {any} */ (null));
+  const s = { ...screen({}), pop: null, hand: ['1m', '2m', '3m', '4p', '5p', '6p', '7s', '8s', '9s', '1p', '1p', '2s', '3s', 'E', 'E', 'N'], drawn: 'F' };
+  a.tracker.update({ ...s, marks: { counter: '50', dealer2: '莊', 'round.wind': '南' } });
+  a.tracker.update({ ...s, marks: { counter: '50', dealer2: '莊' } });
+  const o = a.tracker.observation();
+  assert.deepEqual(o.seats.map((x) => x.wind), [2, 3, 0, 1]);
+  assert.equal(o.match.roundWind, 1);
+});
+
 test('Tracker：畫面讀到底台（rules.base／rules.perTai）就覆蓋，沒讀到用 DEFAULT_RULES', async () => {
   const { DEFAULT_RULES } = await import('../../src/core/rules.js');
   const a = new Advisor(/** @type {any} */ (null));
