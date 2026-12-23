@@ -36,8 +36,12 @@ const newAsk = (p, s, m) => { const old = p.asks; return old != null && asksOf(s
  */
 export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key }) {
   const { intent, before } = p, idle = now - p.at, slow = idle >= (p.step === 'main' && intent.type === 'discard' ? discard : retry) ? 'again' : 'wait';
-  // 離開牌桌（彈窗、認不得的畫面、結算）：看不到結果，不能當成功。只有胡和「不要」本來就不用改記憶
-  if (s.screen !== 'table') return idle < retry ? 'wait' : intent.type === 'win' || intent.type === 'pass' ? 'ok' : 'lost';
+  // 離開牌桌（彈窗、認不得的畫面）：看不到結果，不能當成功。例外：胡完的慶祝畫面就是認不得的畫面；到了結算、大廳，胡和「不要」都不會再問了
+  if (s.screen !== 'table') {
+    if (idle < retry) return 'wait';
+    const over = s.screen !== 'popup' && s.screen !== 'unknown';
+    return (over && intent.type === 'pass') || (intent.type === 'win' && s.screen !== 'popup') ? 'ok' : 'lost';
+  }
   // 剩餘張數讀錯一次不算數：用記憶過濾過的
   const prompt = s.prompt?.value ?? 'none', hand = s.hand?.value ?? null, drawn = s.drawn?.value ?? null, wall = s.wall?.value == null ? null : m.wall;
   const drew = wall != null && before.wall != null && wall < before.wall, total = hand ? hand.length + (drawn ? 1 : 0) : null, had = before.hand.length + (before.drawn ? 1 : 0);
