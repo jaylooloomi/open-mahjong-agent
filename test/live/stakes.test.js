@@ -105,6 +105,18 @@ test('能打多大就打多大＋寄幣下限：低於下限就停在結算頁',
   assert.deepEqual(s.entered, ['1000/500']);
 });
 
+test('換桌之後、還沒讀到底台之前，不能當成上一桌的', async () => {
+  const s = site({ coins: [1000, 1600], stakes: 'max', bigger: 'works' });
+  /** @type {any[]} */
+  const known = [];
+  const { click } = s.fake.io;
+  s.fake.io.click = async (x, y) => { await click(x, y); await Promise.resolve(); known.push([x, s.c.memory.stakes]); };
+  await s.run(9000);
+  const at = (/** @type {number} */ x) => known.find((k) => k[0] === x)?.[1];
+  assert.deepEqual(at(2000 + 10 * 2), { base: 300, perTai: 100 }, '剛選的那一桌');
+  assert.equal(at(X.bigger), null, '玩大局：不知道會到哪一桌');
+});
+
 test('最大的桌：先比每台、再比底；一桌都沒有回 null', () => {
   const t = (/** @type {number} */ base, /** @type {number} */ perTai) => ({ ...lit('pickTable')[0], stakes: { base, perTai } });
   assert.deepEqual(tableFor([t(100, 50), t(120, 60), t(300, 100), t(500, 100)], 'max')?.stakes, { base: 500, perTai: 100 });
