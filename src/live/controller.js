@@ -5,7 +5,7 @@
  */
 import { claimedTile, createBrain } from './brain.js';
 import { asksOf, commit, verdict } from './confirm.js';
-import { DETAILS, decide } from './decide.js';
+import { DETAILS, decide, rowsKey, scrolled } from './decide.js';
 import { labelOf } from './describe.js';
 import { createMemory, newHand, observe, seeMelds, syncReady } from './memory.js';
 import { phaseOf } from './phase.js';
@@ -27,6 +27,7 @@ import { fresh, viewKey, viewOf } from './view.js';
  * @typedef {Object} Io
  * @property {() => Promise<Image>} capture
  * @property {(x:number, y:number) => Promise<void>} click
+ * @property {(x:number, y:number, notches:number) => Promise<void>} [wheel]  在這裡轉滾輪（負的往下）；沒有就不會捲選桌清單
  * @property {() => number} now
  * @property {(ms:number) => Promise<void>} sleep
  * @property {() => boolean} enabled                                     現在可不可以真的點（不行就只顯示建議）
@@ -35,7 +36,7 @@ import { fresh, viewKey, viewOf } from './view.js';
  * @property {() => void} [hide]
  * @property {(name:string, im:Image) => void} [snapshot]               存截圖，之後拿來查問題
  */
-/** @typedef {{stakes?:import('./table-state.js').Stakes, minCoins?:number, style?:string, syncMelds?:boolean}} Options  syncMelds：副露讀完才往下走（重播用） */
+/** @typedef {{stakes?:import('./table-state.js').StakesRule, minCoins?:number, style?:string, syncMelds?:boolean}} Options  syncMelds：副露讀完才往下走（重播用） */
 
 /** 每張截圖都要讀的；手牌比較慢，要搶時間的時候不讀 @type {readonly Field[]} */
 const BASE = ['buttons', 'wall', 'coins', 'ready', 'stakes'];
@@ -80,7 +81,7 @@ const brief = (v, m) => ({
  * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, brain?:import('./decide.js').Brain}} o
  */
 export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style }) }) {
-  const { timing, stableFrames } = adapter.defaults, memory = createMemory();
+  const { timing, stableFrames } = adapter.defaults, { fast } = timing, memory = createMemory();
   const stakes = options.stakes ?? { base: adapter.rules.base ?? 0, perTai: adapter.rules.perTai ?? 0 }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
   /** 連續幾張截圖一樣 */
   let same = { key: '', n: 0 };
@@ -144,7 +145,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
       if (c.after) await io.sleep(c.after);
       if (!io.enabled()) return false;
       // 分頁剛被切走、視窗關了：這次當作沒按
-      try { await io.click(c.x, c.y); } catch (e) { note(`沒點成：${/** @type {Error} */ (e).message}`); return false; }
+      try { await (c.wheel ? io.wheel?.(c.x, c.y, c.wheel) : io.click(c.x, c.y)); } catch (e) { note(`沒點成：${/** @type {Error} */ (e).message}`); return false; }
     }
     return true;
   }
@@ -240,6 +241,11 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     const now = io.now();
     if (intent.type === 'win') memory.winAt = now;
     if (intent.type === 'close' && view.state.screen === 'table') memory.closedAt = now;
+    if (intent.type === 'bigger') memory.waits.bigger ??= now;
+    // 換桌了：底台是剛選的那種，還沒讀到之前不能當成上一桌的
+    if (intent.type === 'bigger' || intent.type === 'back' || intent.type === 'pickTable') memory.stakes = (intent.type === 'pickTable' && intent.stakes) || null;
+    if (intent.type === 'scroll') memory.scroll = scrolled(memory.scroll, rowsKey(view.state), intent.down);
+    if (intent.type === 'pickTable') memory.listTop = view.state.screen === 'lobby';
     if (!await press(clicks)) return;
     pressedAt = io.now();
     if (ready && button?.pressed == null) memory.heard = true;
@@ -295,7 +301,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     same = key === same.key ? { key, n: same.n + 1 } : { key, n: 1 };
     // 回到等別人：下一次詢問就算手牌、鈕都一樣，也是新的一張牌
     if (phase === 'waiting' || phase === 'handEnd') { memory.waits = {}; stuck = null; waited = ''; skip = { key: '', until: 0, n: 0 }; if (!litButton(raw, 'cancelAuto')) { advised = ''; if (!memory.pending) io.hide?.(); } }
-    if (OFF_TABLE.has(phase)) { stuck = null; advised = ''; io.hide?.(); } else off = { key: '', n: 0 };
+    if (OFF_TABLE.has(phase)) { stuck = null; io.hide?.(); } else off = { key: '', n: 0 };
     // 離開牌桌了：這一局的記憶（手牌、報聽）不能帶到下一桌
     if (LEFT_TABLE.has(phase) && same.n === 2 && used(memory)) { newHand(memory); record('newHand', { wall: null }); }
     if (phase === 'unknown' && same.n === 2 && at - unknownAt >= UNKNOWN_EVERY) { unknownAt = at; note('認不得這個畫面，不點'); io.snapshot?.('unknown', im); }
@@ -305,7 +311,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (same.n < (view.prompt === 'claim' ? stableFrames.claim : stableFrames.turn)) return;
     if (skip.key === shotOf(key) && at < skip.until) return;
     if (!io.enabled() && advised === shotOf(key)) return;
-    if (OFF_TABLE.has(phase) && off.key !== key) off = { key, n: 0 };
+    if (OFF_TABLE.has(phase) && off.key !== key) { off = { key, n: 0 }; delete memory.waits.rows; }
+    if (phase !== 'pick') memory.scroll = null;
     if (at - pressedAt < (OFF_TABLE.has(phase) ? (off.n >= OFF_TRIES ? OFF_SLOW : phase === 'popup' ? timing.lobby / 2 : timing.lobby) : litButton(raw, 'cancelAuto') ? timing.retry : 0)) return;
 
     // 報聽後不用讀別的；剩餘張數讀不到時靠牌河看是不是已經換局了
@@ -319,7 +326,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
       if (phase === 'claim' && view.whole) memory.asked = { tile: claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
     }
 
-    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, live: io.enabled() } });
+    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, live: io.enabled(), scroll: io.wheel != null, pace: fast && (memory.stakes?.base ?? fast.base) >= fast.base ? fast.pace : 1 } });
     if (intent.type === 'wait') {
       if (intent.key) memory.waits[intent.key] ??= at;
       if (phase !== 'waiting' && phase !== 'handEnd' && phase !== 'unknown') {
@@ -336,7 +343,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (OFF_TABLE.has(phase)) {
       // 要停了就不再進桌
       if (stopping()) return;
-      if (++off.n === OFF_TRIES) { note(`按了 ${OFF_TRIES} 次畫面都沒有變：改成 ${OFF_SLOW / 1000} 秒才試一次，請看一下遊戲視窗`); io.snapshot?.(`stuck-${intent.type}`, im); }
+      // 捲清單不算：整頁都是暗的時候看不出有沒有動，捲到底由 decide.js 判斷
+      if (intent.type !== 'scroll' && ++off.n === OFF_TRIES) { note(`按了 ${OFF_TRIES} 次畫面都沒有變：改成 ${OFF_SLOW / 1000} 秒才試一次，請看一下遊戲視窗`); io.snapshot?.(`stuck-${intent.type}`, im); }
     }
     record('decision', { phase, state: OFF_TABLE.has(phase) ? null : brief(view, memory), intent, ...(changed.length ? { policies: changed } : {}), click: io.enabled(), ms: io.now() - at });
     await act(intent, view, im, key);

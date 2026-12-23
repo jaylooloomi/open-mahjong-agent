@@ -3,7 +3,8 @@
 import { isComplete } from '../core/analysis.js';
 import { countIn } from './memory.js';
 import { INTENT_POLICIES } from './policies/index.js';
-import { countsOf, isHeld, litButton, SURE } from './table-state.js';
+import { stakesText } from './policies/g11-stakes.js';
+import { countsOf, isHeld, litButton, SURE, tableFor, tablesOf } from './table-state.js';
 
 /** @typedef {import('./table-state.js').Intent} Intent */
 /** @typedef {import('./table-state.js').Field} Field */
@@ -30,6 +31,8 @@ const COVERED = 6000;
 const WIN_SOON = 3000;
 /** 在問要不要、卻沒有一個鈕亮著：鈕剛出現或剛被按下去，等這麼久才當成不能做 */
 const UNLIT = 1500;
+/** 選桌頁上沒有要的那一桌：畫面停著這麼久才捲（剛打開時還在載入） */
+const SCROLL_AFTER = 1500;
 /** 牌桌上的提示面板最多多久關一次 */
 const CLOSE_EVERY = 10000;
 
@@ -44,8 +47,8 @@ const complete = ({ hand, drawn, melds, whole }) => {
   return counts != null && isComplete(counts, 5 - /** @type {number} */ (melds));
 };
 
-/** 報聽之後：胡 → 槓 → 不要 → 摸什麼打什麼 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned @param {number} now @returns {Intent} */
-function afterReady(view, memory, banned, now) {
+/** 報聽之後：胡 → 槓 → 不要 → 摸什麼打什麼 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned @param {number} now @param {number} pace @returns {Intent} */
+function afterReady(view, memory, banned, now, pace) {
   const { state, drawn, prompt } = view;
   if (!banned.has('win') && litButton(state, 'win')) return { type: 'win' };
   // 槓鈕不在固定位置、或版面被認成等別人出牌時，也要算（分數低的在這裡才用）
@@ -54,28 +57,54 @@ function afterReady(view, memory, banned, now) {
   }
   if (prompt === 'claim' && isHeld(state) && !anyLit(state)) return wait('已經按了，等別家決定');
   if (prompt === 'claim' && !banned.has('pass')) return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '聽牌中' } : wait('按鈕還沒看清楚', 'unlit');
-  if (drawn === '?' && waited(memory, 'covered', now) < COVERED) return wait('摸到的牌還看不清楚', 'covered');
-  if (prompt !== 'claim' && complete(view) && !banned.has('win') && waited(memory, 'winSoon', now) < WIN_SOON) return wait('摸到能胡的牌，等胡鈕亮', 'winSoon');
+  if (drawn === '?' && waited(memory, 'covered', now) < COVERED * pace) return wait('摸到的牌還看不清楚', 'covered');
+  if (prompt !== 'claim' && complete(view) && !banned.has('win') && waited(memory, 'winSoon', now) < WIN_SOON * pace) return wait('摸到能胡的牌，等胡鈕亮', 'winSoon');
   return drawn ? { type: 'discard', tile: drawn, ready: false, fromDrawn: true } : wait('等摸牌');
 }
 
-/** @param {View} view @param {Memory} memory @param {Phase} phase @param {Brain} brain @param {ReadonlySet<string>} banned @param {number} now @returns {Intent} */
-function propose(view, memory, phase, brain, banned, now) {
-  const { state } = view, has = (/** @type {import('./table-state.js').ButtonAction} */ a) => litButton(state, a) != null;
+/** 這麼多次捲之前、捲之後都看不到打得起的列（整頁都是暗的）：才當成捲到底了 */
+const BLANK = 8;
+/** 捲不動了：捲之後看到的跟捲之前一樣 @param {import('./memory.js').Scroll|null} last @param {string} rows */
+const ended = (last, rows) => last != null && last.rows === rows && (rows !== '' || last.blank >= BLANK);
+/** 記下這次捲動 @param {import('./memory.js').Scroll|null} last @param {string} rows 捲之前看到哪幾列 @param {boolean} down @returns {import('./memory.js').Scroll} */
+export const scrolled = (last, rows, down) => ({
+  rows, down,
+  turns: (last?.turns ?? 0) + (last && last.down !== down ? 1 : 0),
+  blank: rows === '' && last?.rows === '' && last.down === down ? last.blank + 1 : 0,
+  seenTop: last != null && (last.seenTop || (!last.down && down)),
+});
+
+/** 選桌頁：有要的那一桌就進，沒有就捲動清單找，捲不動了就換方向，兩頭都找過就停。要最大的桌時從最上面看起（重開程式時清單可能停在中間） @param {View} view @param {Memory} memory @param {import('./policies/index.js').Settings} settings @returns {Intent} */
+function pick({ state }, memory, { stakes, scroll, now }) {
+  const table = tableFor(tablesOf(state), stakes), last = memory.scroll, end = ended(last, rowsKey(state));
+  const top = stakes !== 'max' || !scroll || memory.listTop || last?.seenTop || (end && !last?.down);
+  if (table && top) return { type: 'pickTable', stakes: table.stakes };
+  if (!scroll || waited(memory, 'rows', now) < SCROLL_AFTER) return wait(table ? '先看清單最上面有沒有更大的桌' : `找不到 ${stakesText(stakes)} 那一列，不點`, 'rows');
+  if (end && last && last.turns > 0) return wait(`清單從頭到尾都沒有 ${stakesText(stakes)}（可能打不起）：請看一下遊戲視窗`, 'rows');
+  return { type: 'scroll', down: last == null ? !table : end ? !last.down : last.down };
+}
+/** 選桌清單現在看得到哪幾列、在哪裡 @param {View['state']} state */
+export const rowsKey = (state) => tablesOf(state).map((t) => `${t.stakes.base}/${t.stakes.perTai}@${t.y}`).join(' ');
+
+/** @param {View} view @param {Memory} memory @param {Phase} phase @param {Brain} brain @param {ReadonlySet<string>} banned @param {import('./policies/index.js').Settings} settings @returns {Intent} */
+function propose(view, memory, phase, brain, banned, settings) {
+  const { now, pace = 1 } = settings, { state } = view, has = (/** @type {import('./table-state.js').ButtonAction} */ a) => litButton(state, a) != null;
   switch (phase) {
-    case 'matchEnd': return has('again') ? { type: 'again' } : wait('找不到「再玩一局」');
+    // 能不能再玩一局、要不要回去換桌由 G11 決定
+    case 'matchEnd': return has('again') ? { type: 'again' } : has('back') ? { type: 'back' } : wait('找不到「再玩一局」');
     case 'popup': return has('close') ? { type: 'close' } : wait('找不到關閉鈕');
-    case 'lobby': case 'pick': return has('pickTable') || phase === 'pick' ? { type: 'pickTable' } : wait('找不到選桌的鈕');
+    case 'lobby': return has('pickTable') ? { type: 'pickTable' } : wait('找不到選桌的鈕');
+    case 'pick': return pick(view, memory, settings);
     case 'unknown': return wait('認不得這個畫面，不點');
     case 'waiting': case 'handEnd': return has('close') && !banned.has('close') ? { type: 'close' } : wait('等別人');
-    case 'ready': return afterReady(view, memory, banned, now);
+    case 'ready': return afterReady(view, memory, banned, now, pace);
   }
   if (phase !== 'claim' && has('close') && !banned.has('close')) return { type: 'close' };
   // 胡：能胡一定胡（真的能胡由 G1、G2 確認）；靠字形認出來的門檻低一點
   const done = phase === 'myTurn' && !banned.has('win') && complete(view);
   if (!banned.has('win') && (litButton(state, 'win', SURE) || litButton(state, 'win')?.byText || (done && has('win')))) return { type: 'win' };
   // 別的鈕已經亮了就不用等：能胡的話胡鈕會一起亮
-  if (done && !anyLit(state) && waited(memory, 'winSoon', now) < WIN_SOON) return wait('摸到能胡的牌，等胡鈕亮', 'winSoon');
+  if (done && !anyLit(state) && waited(memory, 'winSoon', now) < WIN_SOON * pace) return wait('摸到能胡的牌，等胡鈕亮', 'winSoon');
   if (phase === 'claim') {
     // 別人打的能槓就一定也能碰：只有槓亮著，是自己摸到第四張、摸牌還沒看清楚。這時當成別人打的，會把暗槓按成「不要」
     if (litButton(state, 'kong', SURE) && !has('pong') && !view.drawn && waited(memory, 'kongOnly', now) < UNLIT) return wait('只有槓亮著，等看清楚摸到什麼', 'kongOnly');
@@ -85,7 +114,7 @@ function propose(view, memory, phase, brain, banned, now) {
     return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '不能胡' } : wait('按鈕還沒看清楚', 'unlit');
   }
   if (!view.drawn && phase === 'myTurn') return wait('等摸牌出現');
-  if (!view.whole || view.drawn === '?') return view.drawn && waited(memory, 'unsure', now) >= UNSURE ? { type: 'discard', tile: view.drawn, ready: false, fromDrawn: true } : wait('手牌還沒讀清楚', 'unsure');
+  if (!view.whole || view.drawn === '?') return view.drawn && waited(memory, 'unsure', now) >= UNSURE * pace ? { type: 'discard', tile: view.drawn, ready: false, fromDrawn: true } : wait('手牌還沒讀清楚', 'unsure');
   return brain.turn(view, memory, banned) ?? wait('算不出能做什麼');
 }
 
@@ -100,7 +129,7 @@ export function decide({ view, memory, phase, brain, settings }) {
   // 只顯示建議時不提「關掉提示面板」：關不掉，還會擋住真正要給的建議
   const banned = new Set(settings.live === false || (memory.closedAt != null && settings.now - memory.closedAt < CLOSE_EVERY) ? ['close'] : []);
   for (let round = 0; round < 6; round++) {
-    const first = propose(view, memory, phase, brain, banned, settings.now);
+    const first = propose(view, memory, phase, brain, banned, settings);
     /** @type {Intent|null} */
     let intent = first;
     for (const p of INTENT_POLICIES) {

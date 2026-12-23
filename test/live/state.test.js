@@ -164,12 +164,27 @@ test('自己打了哪張：摸牌消失後看手牌少了哪張，不管想打�
   assert.deepEqual([m.tiles, m.turn, m.asked], [tiles('1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 5s 5s E C C'), null, null]);
 });
 
-test('等別人時手牌會變暗：認錯一次不採用，連續兩次一樣才採用', () => {
+test('等別人時手牌會變暗：認錯一次不採用；記得的手牌是完整的，要一直都讀成別的才採用', () => {
   const old = tiles(HAND), dim = less(HAND, '9s') + ' 8s', m = memoryOf({ tiles: old });
   watch(m, { hand: dim }, { hand: HAND }, { hand: dim });
   assert.deepEqual(new Set(m.tiles), new Set(old));
-  watch(m, { hand: dim });
-  assert.ok(m.tiles?.includes('8s'));
+  const look = (/** @type {number} */ at, /** @type {any} */ o) => observe(m, { ...table(o), at }, at);
+  look(99000, { hand: HAND });
+  for (const at of [100000, 100500, 101000]) look(at, { hand: dim });
+  assert.deepEqual(new Set(m.tiles), new Set(old), '才讀錯一下子');
+  look(103000, { hand: dim });
+  assert.ok(m.tiles?.includes('8s'), '一直都是這樣：之前記錯了');
+});
+
+test('按鈕列剛跳出來時手牌連續讀錯兩次（7筒看成 6筒）：沿用打完牌的手牌，7筒照樣碰得到', () => {
+  const hand = '2m 7m 8m 9m 1p 1p 7p 7p 9p 2s 3s 5s 6s 6s 7s 7s', wrong = hand.replace('7p', '6p'), m = memoryOf({ tiles: tiles(hand) });
+  watch(m, { hand: wrong }, { hand: wrong });
+  assert.deepEqual(m.tiles, tiles(hand));
+  assert.deepEqual(view({ prompt: 'claim', buttons: 'pong pass', hand: wrong }, m).hand, tiles(hand));
+  // 讀錯、詢問、又讀錯：中間隔了很久也不算一直都這樣
+  const n = memoryOf({ tiles: tiles(hand) }), look = (/** @type {number} */ at, /** @type {any} */ o) => observe(n, { ...table(o), at }, at);
+  look(0, { hand: wrong }); look(100, { hand: wrong, prompt: 'claim', buttons: 'pong pass' }); look(5000, { hand: wrong }); look(5100, { hand: wrong });
+  assert.deepEqual(n.tiles, tiles(hand));
 });
 
 test('等別人時只讀到右邊 13 張：沒有吃碰過，不會少 3 張', () => {
@@ -475,6 +490,9 @@ test('打牌：摸牌還在手上，就算按鈕列被認成等吃碰的排法�
 test('打牌：動畫比較慢，再按一次要等久一點', () => {
   const at = (/** @type {number} */ now) => { const s = table({ hand: HAND, drawn: 'E', wall: 50 }), m = memoryOf({ wall: 50 }); return verdict(pend(discard('9s'), { drawn: 'E' }), s, m, { now, retry: 700, discard: 1800, choiceWait: 2000 }); };
   assert.deepEqual([at(700), at(1799), at(1800)], ['wait', 'wait', 'again']);
+  // 打出去的牌在自己面前放大：摸牌的位置看不清楚，跟打牌動畫一樣久才算沒做成（12/24 00:20 打西）
+  const pop = (/** @type {number} */ now) => { const s = table({ hand: HAND, drawn: '?', wall: 50 }); return verdict(pend(discard('E'), { drawn: 'E' }), s, memoryOf({ wall: 50 }), { now, retry: 700, discard: 1800, choiceWait: 2000 }); };
+  assert.deepEqual([pop(1551), pop(2400), pop(2600)], ['wait', 'wait', 'lost']);
   const pong = verdict(pend(PONG), table({ prompt: 'claim', buttons: 'pong pass', wall: 50 }), memoryOf({ wall: 50 }), { now: 700, retry: 700, discard: 1800, choiceWait: 2000 });
   assert.equal(pong, 'again', '吃碰照舊');
 });

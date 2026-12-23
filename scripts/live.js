@@ -23,6 +23,7 @@ import { fitWindow } from '../platform/windows/resize.js';
 import { Screen } from '../platform/windows/screen.js';
 import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
+import { stakesText } from '../src/live/policies/g11-stakes.js';
 import { USAGE, dataDir, lastStakes, lock, parseArgs, running, saveStakes, unlock } from './live-options.js';
 
 const quit = (/** @type {string} */ text) => { console.error(text); process.exit(1); };
@@ -130,6 +131,7 @@ const io = {
     return shot.img;
   },
   click: (x, y) => screen.click(hwnd, x, y, 'post', title),
+  wheel: (x, y, notches) => screen.wheel(hwnd, x, y, notches, title),
   now: Date.now,
   sleep,
   enabled: () => allowed && covered === 0 && (mode === 'click' || (mode === 'go' && existsSync(GO))),
@@ -145,9 +147,9 @@ const io = {
   },
 };
 
-const controller = createController({ adapter, io, options: opt.minCoins == null ? {} : { minCoins: opt.minCoins } });
+const controller = createController({ adapter, io, options: { ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }) } });
 controller.memory.stakes = lastStakes(DATA, Date.now());
-note(`開始：${title}（${!allowed ? '這個網站還有不確定的規則，只顯示建議' : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}）`);
+note(`開始：${title}（${!allowed ? '這個網站還有不確定的規則，只顯示建議' : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${opt.stakes === 'max' ? '能打多大就打多大' : `固定 ${stakesText(opt.stakes ?? /** @type {any} */ (adapter.rules))}`}）`);
 let ending = false;
 process.on('SIGINT', () => { if (ending) process.exit(1); ending = true; note('收到中斷：等不是輪到自己時結束（再按一次馬上結束）'); });
 await controller.run(() => ending || existsSync(STOP));

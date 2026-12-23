@@ -12,6 +12,7 @@ import { countsOf, sorted, without } from './table-state.js';
 /** @typedef {import('./table-state.js').Intent} Intent */
 /** @typedef {{tiles:string[]|null, melds:number, doubt?:number}} ReadyState  tiles：聽牌手（不知道是 null）；doubt：看不出聽鈕按成了沒，從什麼時候開始等「聽」標記 */
 /** @typedef {{kind:'chow'|'pong', claimed:string, tiles:string[], rest:string[]|null, at:number, confirmed:boolean}} Claim  剛吃碰、還沒打牌；rest：扣掉用掉的兩張剩下的手牌 */
+/** @typedef {{rows:string, down:boolean, turns:number, blank:number, seenTop:boolean}} Scroll  上次捲之前看到哪幾列、往哪捲；turns 換過幾次方向、blank 連續幾次捲之前之後都沒有打得起的列、seenTop 捲到過最上面 */
 /** @typedef {{intent:Intent, step:'ready'|'choice'|'main', tries:number, at:number, since:number, before:{hand:string[], drawn:string, wall:number|null, own:number}, seen:number, key:string, shot?:string, asks?:string[], pressed?:boolean|'maybe', gone?:boolean}} Pending  按了、還沒確認：since 第一次按、at 最近一次按、key 按的時候問的是什麼、shot 畫面長怎樣、asks 亮著哪些鈕、pressed 聽鈕按成了沒、gone 詢問消失過 */
 /** @typedef {{t:string, at:number, hand:number, [key:string]:any}} Event */
 
@@ -47,9 +48,12 @@ import { countsOf, sorted, without } from './table-state.js';
  * @property {boolean} heard                         這一輪已經按過「聽」（看不出有沒有按下的排法，再按一次會取消）
  * @property {number|null} winAt                      最近一次按胡
  * @property {Record<string, number>} waits    在等什麼、從什麼時候開始等（等別人時清掉）
+ * @property {Scroll|null} scroll               選桌清單捲到哪了（離開選桌頁清掉）
+ * @property {boolean} listTop                   選桌頁是自己從大廳按進來的：清單停在最上面
  * @property {number|null} closedAt                   最近一次關掉牌桌上的提示面板
  * @property {{tile:string|null, tiles:string[]}|null} asked  最近一次問要不要吃碰的那張（看不出來是 null），與當時的手牌
  * @property {string[]|null} waiting             等別人時上一次讀到的手牌（連續兩次一樣才採用）
+ * @property {number} waitingAt                  從什麼時候開始都讀成這樣
  */
 
 /** @returns {Memory} */
@@ -58,7 +62,7 @@ export function createMemory() {
     hand: 1, tiles: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
     rivers: [[], [], [], []], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null, purse: null, purseOnce: null, away: false, heard: false,
-    winAt: null, closedAt: null, waits: {}, asked: null, waiting: null,
+    winAt: null, closedAt: null, scroll: null, listTop: false, waits: {}, asked: null, waiting: null, waitingAt: 0,
   };
 }
 
@@ -131,6 +135,9 @@ export function seeMelds(m, seat, groups) {
   m.meldsOnce[seat] = groups;
 }
 
+/** 等別人時手牌一直讀成跟記得的不一樣：這麼久才相信是之前記錯了 */
+const STEADY = 1500;
+
 /** 手牌張數對不對（不含摸牌：16、13、10…）、有沒有認不出的 @param {string[]|null|undefined} tiles */
 export const wholeHand = (tiles) => tiles != null && tiles.length > 0 && (16 - tiles.length) % 3 === 0 && !tiles.includes('?');
 
@@ -141,6 +148,7 @@ export const wholeHand = (tiles) => tiles != null && tiles.length > 0 && (16 - t
  */
 function seeHand(m, s, now) {
   const hand = s.hand?.value ?? null, drawn = s.drawn?.value ?? null, prompt = s.prompt?.value;
+  if (prompt === 'claim') m.waiting = null;
   if (m.ready || prompt === 'claim') return;
   if (drawn) {
     m.waiting = null;
@@ -162,8 +170,11 @@ function seeHand(m, s, now) {
   // 沒有吃碰過、也沒輪到自己，手牌不會變少：只讀到右邊一截
   if (m.tiles && !m.asked && !m.turn && !m.claim && hand.length < m.tiles.length) return;
   const same = m.waiting?.join() === hand.join();
+  if (!same) m.waitingAt = now;
   m.waiting = hand;
-  if (same && !m.pending) settle(m, hand);
+  // 記得完整的手牌、之後沒輪到自己也沒吃碰：手牌不會變。讀到別的，多半是按鈕列剛跳出來、牌正在變暗抬高時認錯
+  const known = !m.turn && !m.claim && wholeHand(m.tiles) && m.tiles?.length === hand.length && m.tiles.join() !== sorted(hand).join();
+  if (same && !m.pending && now - m.waitingAt >= (known ? STEADY : 0)) settle(m, hand);
 }
 /** 從 before 拿掉 after 的每一張，剩下的；after 有 before 沒有的牌回 null @param {string[]} before @param {string[]} after @returns {string[]|null} */
 const gone = (before, after) => after.reduce((/** @type {string[]|null} */ rest, t) => rest && without(rest, t), before);

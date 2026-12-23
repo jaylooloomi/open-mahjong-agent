@@ -118,7 +118,7 @@ test/live  test/vision  test/sites
 /** @typedef {{type:'discard', tile:string, ready:boolean, fromDrawn:boolean}
  *  | {type:'chow', tiles:string[], claimed:string, choice:{index:number, of:number}}
  *  | {type:'pong'|'kong', tile:string} | {type:'concealedKong'|'addedKong', tile:string|null}
- *  | {type:'win'|'ready'|'again'|'close'|'pickTable'|'cancelAuto'}
+ *  | {type:'win'|'ready'|'again'|'back'|'bigger'|'close'|'cancelAuto'} | {type:'pickTable', stakes?:Stakes} | {type:'scroll', down:boolean}
  *  | {type:'pass', reason?:string} | {type:'wait', reason:string, key?:string}} Intent */
 ```
 
@@ -134,13 +134,13 @@ test/live  test/vision  test/sites
 
 | 狀態 | 做什麼 | 要讀的欄位 |
 |---|---|---|
-| `lobby`／`pick` | 選設定好的底台；找不到就不點 | buttons、stakes、coins |
+| `lobby`／`pick` | 選設定的那一桌（固定底台，或打得起的最大桌）；清單上看不到就捲動找，找不到就不點 | buttons、stakes、coins |
 | `waiting` | 等別人，更新牌河與副露 | 全部（背景） |
 | `claim` | 胡／槓／碰／吃／不要 | buttons、lastDiscard、wall |
 | `myTurn` | 自摸／暗槓／加槓／打牌／報聽 | hand、drawn、buttons |
 | `afterClaim` | 吃碰後打一張 | hand、buttons |
 | `ready` | 只有胡、暗槓、加槓、摸打 | drawn、buttons |
-| `handEnd`／`matchEnd` | 記錄輸贏、再玩一局 | coins、stakes、buttons |
+| `handEnd`／`matchEnd` | 記錄輸贏。固定底台：再玩一局；能打多大就打多大：玩大局，沒有就返回重新選桌 | coins、stakes、buttons |
 | `popup` | 關閉；付費按鈕一律不按 | buttons |
 | `unknown` | 不點，存截圖 | — |
 
@@ -186,10 +186,10 @@ test/live  test/vision  test/sites
 | G8 | 換局（剩餘張數變多）時清掉上一局的記憶 | 新局沿用舊手牌，9條、6條沒吃 |
 | G9 | 副露連續兩次讀到才算；同一局內只增不減 | 副露誤認 |
 | G10 | 吃碰後手牌讀不全：用吃碰前的手牌扣掉用掉的兩張 | 吃完卡住，紅中被代打 |
-| G11 | 底台不是設定值、或看不出底台：不選桌、不按再玩一局。剛打過的底台會存檔（5 分鐘內有效），重開時停在結算畫面也知道 | 誤進 120底60台、1000/500 |
+| G11 | 底台不是設定值、或看不出底台：不選桌、不按再玩一局，有「返回」就回去重選。設成 `max`（能打多大就打多大）：打完一律不按再玩一局，有「玩大局」就按，沒有或按了 8 秒沒反應就按「返回」。剛打過的底台會存檔（5 分鐘內有效），重開時停在結算畫面也知道 | 誤進 120底60台、1000/500 |
 | G12 | 付費、儲值、升級 VIP 的按鈕一律不按 | 促銷彈窗 |
 | G13 | 截圖失敗：等 2 秒重試，不結束程式 | 視窗縮小當掉 |
-| G14 | 寄幣低於設定下限：打完這局就停。有設下限、卻還不知道寄幣多少：先不進桌 | 新增 |
+| G14 | 寄幣低於設定下限：打完這局就停（再玩一局、玩大局、返回、選桌都不按）。有設下限、卻還不知道寄幣多少：先不進桌 | 新增 |
 | G15 | 畫面顯示「取消代打」：先按掉再繼續 | 被切成代打 |
 
 - G4～G6 的現況是用猜的（例如 G6 只看「手上沒刻子、有橘色亮鈕」）。改寫後**必須**用記憶裡的副露與摸到的牌確認，確認不了才退回目前的做法。
