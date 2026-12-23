@@ -128,7 +128,7 @@ class Aborted extends Error {
 function emptyStats() {
   return {
     matches: 0, hands: 0, draws: 0, wins: [0, 0, 0, 0], selfDraws: [0, 0, 0, 0], dealIns: [0, 0, 0, 0],
-    taiTotal: 0, maxTai: 0, totals: [0, 0, 0, 0], decisions: 0, startedAt: 0, elapsedMs: 0,
+    taiTotal: 0, maxTai: 0, totals: [0, 0, 0, 0], netTotals: [0, 0, 0, 0], decisions: 0, startedAt: 0, elapsedMs: 0,
   };
 }
 
@@ -950,7 +950,7 @@ export class Session {
       running: this.loopPromise !== null,
       waitingForHuman: this.human?.waiting ?? false,
       error: this.error ? this.error.message : null,
-      stats: { ...stats, wins: stats.wins.slice(), selfDraws: stats.selfDraws.slice(), dealIns: stats.dealIns.slice(), totals: stats.totals.slice(), elapsedMs: elapsed },
+      stats: { ...stats, wins: stats.wins.slice(), selfDraws: stats.selfDraws.slice(), dealIns: stats.dealIns.slice(), totals: stats.totals.slice(), netTotals: stats.netTotals.slice(), elapsedMs: elapsed },
     };
   }
 
@@ -1353,6 +1353,8 @@ export class Session {
     const s = this.stats;
     s.hands++;
     for (let i = 0; i < 4; i++) s.totals[i] += result.deltas[i];
+    // 扣掉贏家抽成後的實得（rules.feePercent；沒有抽成時和 totals 一樣）
+    for (let i = 0; i < 4; i++) s.netTotals[i] += (result.netDeltas ?? result.deltas)[i];
     if (result.type === 'draw' || result.winner === null) {
       s.draws++;
       return;

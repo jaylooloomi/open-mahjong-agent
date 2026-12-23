@@ -43,6 +43,7 @@ let lastRound = null, lastSeatW = null, lastWindIm = null, lastDealer = null, la
 // 底台：左下狀態列「X底Y台」（stakes.mjs），讀到就交給 tracker 算分
 import { readStakes } from './stakes.mjs';
 import { readCoins } from './coins.mjs';
+import { findLitBlob } from './litblob.mjs';
 let lastCoins = null, coinSeen = null, lastHuClick = 0, kongWait = 0;
 const hasTriplet = (h) => h.some((x) => h.filter((y) => y === x).length >= 3);
 const kongLitX = (im) => [LAYOUTS.turn[2], LAYOUTS.claim[2]].find((x) => litAt(im, x)) ?? null;
@@ -237,10 +238,12 @@ for (;;) {
       // 剛按過「胡」的 3 秒內不按「不要」：按下後按鈕列還會留一下，馬上按「不要」可能把胡取消掉（12/23 09:03 聽 9筒/1條 按了胡又按不要，結果沒胡到）
       else if (bar && bar.layout === 'claim' && Date.now() - lastHuClick < 3000) { prevKey = null; continue; }
       // 槓鈕亮、手上又有刻子：可能是輪到自己可以暗槓（按鈕列有時被認成吃碰選單），先等摸牌出現，1.5 秒內不按「不要」（12/23 09:56 聽牌中三張 7條，按了不要又把摸到的 7條 打掉）
-      else if (bar && !drawn && kongLitX(im) != null && hasTriplet(readyHand) && Date.now() - (kongWait ||= Date.now()) < 1500) { prevKey = null; continue; }
+      else if (!drawn && (kongLitX(im) != null || findLitBlob(im)) && hasTriplet(readyHand) && Date.now() - (kongWait ||= Date.now()) < 1500) { prevKey = null; continue; }
+      // 聽牌後加槓：手上沒有刻子、卻有橘色槓鈕亮著（聽牌後不能吃碰，亮的只會是槓），就是摸到自己碰過的牌，加槓不影響聽牌（12/23 10:37 碰 5筒 後聽牌摸到 5筒，跳出右下角小框沒認出來）
+      else if (!hasTriplet(readyHand) && findLitBlob(im)) { const lb = findLitBlob(im); what = '加槓（聽牌中）'; at = [lb.x, lb.y]; }
       else if (bar && bar.layout === 'claim') { what = '不要（取消）［聽牌中］'; at = [CANCEL.x, CANCEL.y]; }
       // 聽牌後摸到第四張：暗槓（槓完聽的牌不變才槓；12/23 09:46 聽 6萬/9萬 摸到第 4 張 6筒 直接打掉）
-      else if (drawn && readyHand.filter((x) => x === drawn).length === 3 && kongLitX(im) != null && sameWaits(readyHand, drawn, readyMelds)) { what = `暗槓 ${drawn}（聽牌中）`; at = [kongLitX(im), 550]; readyHand = readyHand.filter((x) => x !== drawn); readyMelds++; }
+      else if (drawn && readyHand.filter((x) => x === drawn).length === 3 && (kongLitX(im) != null || findLitBlob(im)) && sameWaits(readyHand, drawn, readyMelds)) { what = `暗槓 ${drawn}（聽牌中）`; at = kongLitX(im) != null ? [kongLitX(im), 550] : [findLitBlob(im).x, findLitBlob(im).y]; readyHand = readyHand.filter((x) => x !== drawn); readyMelds++; }
       else if (drawn) { what = `打 ${drawn}（聽牌中，摸什麼打什麼）`; at = [SLOTS[16] + 29, 668]; }
       if (what) {
         kongWait = 0; log(`${what}${at ? ` @${at}` : ''}　聽牌手 ${readyHand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''}`); acted = key;
