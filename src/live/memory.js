@@ -228,9 +228,9 @@ export function syncReady(m, v, now, doubt) {
   m.badgeUp = on ? m.badgeUp + 1 : 0;
   if (m.badgeUp < 2) return null;
   // 報聽後手牌鎖住：用記得的（看過摸牌、還不知道打了哪張時已經過期，不能用）；不記得就看畫面，一直讀不清楚就不管手牌（只胡、摸什麼打什麼）
-  // 畫面剛好少讀 3、6、9 張也像完整的：張數要跟輪到自己時的一樣，沒看過就要跟自己副露的組數對得上
-  const fits = (/** @type {string[]} */ t) => (m.turn?.tiles.length ? t.length === m.turn.tiles.length : (16 - t.length) / 3 === Math.max(m.own.known.length, m.own.read.length));
-  const tiles = wholeHand(m.tiles) && !m.turn ? m.tiles : v.source === 'screen' && v.hand && wholeHand(v.hand) && fits(v.hand) ? v.hand : null;
+  // 畫面剛好少讀 3、6、9 張也像完整的：張數要跟自己副露的組數對得上，或是跟輪到自己前、輪到自己時都一樣
+  const fits = (/** @type {string[]} */ t) => (16 - t.length) / 3 === Math.max(m.own.known.length, m.own.read.length) || (t.length === m.turn?.tiles.length && t.length === m.tiles?.length);
+  const tiles = m.tiles && wholeHand(m.tiles) && !m.turn && fits(m.tiles) ? m.tiles : v.source === 'screen' && v.hand && wholeHand(v.hand) && fits(v.hand) ? v.hand : null;
   if (!tiles && m.badgeUp < 10) return null;
   m.ready = { tiles: tiles && sorted(tiles), melds: tiles ? (16 - tiles.length) / 3 : v.melds ?? m.own.known.length };
   m.badgeUp = 0;

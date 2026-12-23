@@ -349,6 +349,7 @@ test('G8：剩餘張數讀不到時，四家牌河少了一半以上也算換局
   assert.equal(isNewHand({ wallUp: 0, before: 40, now: 3 }), true);
   assert.equal(isNewHand({ wallUp: 0, before: 40, now: 20 }), false, '剛好一半不算');
   assert.equal(isNewHand({ wallUp: 0, before: 40, now: null }), false, '讀不到牌河不能當作清空');
+  assert.equal(isNewHand({ wallUp: 0, before: 1, now: 0 }), false, '剛開局：唯一一張棄牌被碰走，不是換局');
 });
 
 test('G8：剩餘張數只讀錯一次、或牌河被浮層蓋住：還是同一局', () => {
