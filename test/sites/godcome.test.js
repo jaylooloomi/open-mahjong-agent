@@ -12,6 +12,7 @@ import { picture, tileShots } from '../../sites/godcome/assets.js';
 import { locate } from '../../sites/godcome/index.js';
 import { layout } from '../../sites/godcome/layout.js';
 import { findPickCard } from '../../sites/godcome/readers/index.js';
+import { segments } from '../../src/vision/glyph.js';
 import { tileVector } from '../../src/vision/tiles.js';
 
 const SITE = 'godcome', DIR = new URL(`../../sites/${SITE}/regress/`, import.meta.url), cases = casesOf(SITE);
@@ -67,6 +68,24 @@ test('蓋住時記得的東西不會變：自己的花連續兩次被蓋住，�
   m.flowers[1] = ['?', '?'];
   for (const now of [0, 1]) observe(m, await adapters.asTable.read(imageOf(SITE, c, layout.frame), ['flowers', 'ready']), now);
   assert.deepEqual([m.flowers[0], m.flowers[1]], [['f1', 'f4'], ['?', '?']]);
+});
+
+test('連莊數字：認得出才說，不能把別的數字看成 2（連 7 看成連 2）；只露出一半就說讀不到', async () => {
+  const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'unknown-1797960446287.png')), [ax, ay] = layout.dealer.anchors[3];
+  const yellow = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 35 && g > 0.78 * r && g < 1.05 * r && b < 0.45 * g;
+  /** 把「X2」的 2 換成別的字（跟遊戲同一種字型畫的），或只留上面幾排 @param {string[]|null} rows @param {number} [keep] */
+  const streak = async (rows, keep = 99) => {
+    const im = imageOf(SITE, c, layout.frame), d = segments(im, { x0: ax + 20, x1: ax + 60, y0: ay - 5, y1: ay + 25 }, yellow).at(-1), bare = 4 * ((ay + 22) * im.width + ax + 45);
+    assert.ok(d);
+    for (let y = d.y0 - 1; y <= d.y1 + 1; y++) for (let x = d.a - 1; x <= d.b + 2; x++) if (rows || y - d.y0 >= keep) im.data.copyWithin(4 * (y * im.width + x), bare, bare + 4);
+    rows?.forEach((r, y) => [...r].forEach((q, x) => { if (q === '#') im.data.set([250, 250, 40], 4 * ((d.y0 + y) * im.width + d.a + x)); }));
+    return (await adapters.asTable.read(im, ['dealer'])).dealer?.value;
+  };
+  assert.deepEqual(await streak(null), { seat: 3, streak: 2 });
+  const seven = ['#######', '#######', '.....#.', '....##.', '....#..', '...##..', '...##..', '...#...', '..##...', '..##...', '..##...', '..##...'];
+  const three = ['..###...', '#######.', '.....##.', '.....##.', '.....##.', '..####..', '..#####.', '.....###', '......##', '#....###', '#######.', '..####..'];
+  for (const [d, rows] of /** @type {[number, string[]][]} */ ([[7, seven], [3, three]])) assert.ok([d, null].includes(/** @type {any} */ (await streak(rows))?.streak), `連 ${d} 看成連 ${(await streak(rows))?.streak}`);
+  assert.deepEqual(await streak(null, 8), { seat: 3, streak: null }, '下半截被蓋住');
 });
 
 test('手牌樣板的標籤沒有標錯：每張牌都要最像別處同名的牌（實戰：一張 7 筒標成 6 筒，等別人時的 7 筒全看成 6 筒）', () => {
