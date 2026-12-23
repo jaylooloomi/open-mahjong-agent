@@ -2,6 +2,7 @@
 /** 主控的狀態：跨截圖的記憶、補手牌、現在是什麼情況、按完確認、交給電腦打法的牌面。 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { LABELS, kindOf } from '../../src/core/tiles.js';
 import { claimedTile, createBrain, neutralFlowers, toScreen } from '../../src/live/brain.js';
 import { commit, verdict } from '../../src/live/confirm.js';
 import { createController } from '../../src/live/controller.js';
@@ -922,4 +923,20 @@ test('中途重開、手牌剛好只讀到右邊 13 張又看到「聽」標記�
   assert.equal(m.ready, null);
   syncReady(m, v(), 10, 12000);
   assert.equal(m.ready?.tiles, null, '一直對不上：只知道報聽了，不管手牌');
+});
+
+test('每張截圖都看牌桌：「碰」的大字、放大圈、按鈕蓋住的副露與牌河，不能當成沒有', () => {
+  // 沙盒 cmp1-1 第 2 局實際讀到的
+  const rivers = ['N C C 8s 8p', 'S N C 1m', 'N 9s 1m 1m 8s', 'S 9s 3m C 7s'], melds = ['9p 9p 9p|2p 4p 3p', '', 'E E E|W W W|P P P', '6p 5p 7p|F F F'], hand = '2m 2m 3m 7m 9m 3p 4p 1s 5s 7s';
+  const brain = createBrain({ watch: true }), m = memoryOf({ wall: 37, rivers: rivers.map(tiles), melds: melds.map(groups), own: { read: groups(melds[0]), known: [] } });
+  const look = (/** @type {any} */ o) => { brain.watch(view({ hand, ...o }, m), m); return brain.advisor.tracker.observation().seats.map((s) => [s.discards.filter((d) => !d.claimed).map((d) => LABELS[kindOf(d.tile)]).join(' '), s.melds.length]); };
+  const all = rivers.map((r, i) => [r, groups(melds[i]).length]);
+  assert.deepEqual(look({ rivers, melds }), all);
+  assert.deepEqual(look({ rivers: [...rivers.slice(0, 3), ''], melds }), all, '「碰」蓋住上家的整排牌河');
+  assert.deepEqual(look({ rivers: ['', ...rivers.slice(1, 3), '? ? 3m C 7s'], melds: [melds[0], '', melds[2], '6p 5p 7p'] }), all, '按鈕列蓋住自己的牌河，放大圈蓋住上家的一組副露');
+  assert.deepEqual(look({ rivers: rivers.map((r) => r.split(' ').slice(0, 2).join(' ')), melds: melds.map((g) => g.split('|')[0]) }), all, '四家都蓋住一部分：不能當成換局');
+  // 真的被拿走只會少最後一張：照畫面，才知道是誰拿走的
+  const taken = look({ rivers: [...rivers.slice(0, 3), 'S 9s 3m C'], melds: [melds[0], '7s 7s 7s', ...melds.slice(2)] });
+  assert.deepEqual([taken[3], taken[1]], [['S 9s 3m C', 2], ['S N C 1m', 1]]);
+  assert.equal(brain.advisor.tracker.observation().seats[1].melds[0].fromSeat, 3);
 });

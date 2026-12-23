@@ -51,6 +51,8 @@ export class Browser {
       this.ws.onopen = resolve;
       this.ws.onerror = () => reject(new Error('連不上瀏覽器'));
     });
+    // 視窗被關掉：等著的都不會有回應了，馬上報錯，不要一直等
+    this.ws.onclose = () => { for (const p of this.pending.values()) p.reject(new Error('瀏覽器視窗關掉了')); this.pending.clear(); };
     this.ws.onmessage = (ev) => {
       const msg = JSON.parse(String(ev.data));
       const p = this.pending.get(msg.id);
@@ -64,6 +66,7 @@ export class Browser {
   /** @param {string} method @param {object} [params] */
   call(method, params = {}) {
     const id = ++this.id;
+    if (this.ws.readyState > 1) return Promise.reject(new Error('瀏覽器視窗關掉了'));
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.ws.send(JSON.stringify({ id, method, params }));
