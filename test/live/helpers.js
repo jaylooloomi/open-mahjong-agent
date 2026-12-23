@@ -17,12 +17,12 @@ export const groups = (text) => (text ? text.split('|').map(tiles) : []);
 /** 每種鈕放在不同的 x，看點了哪裡就知道按了什麼 @type {Record<string, number>} */
 export const X = { chow: 100, pong: 200, kong: 300, ready: 400, win: 500, pass: 600, again: 700, close: 800, pickTable: 900, cancelAuto: 1000, buy: 1100 };
 /**
- * 亮著的鈕。寫法："win"、"kong?"（不太確定）、"ready*"（已經按下去）、"win~"（靠字形認出來、不太確定）
+ * 亮著的鈕。寫法："win"、"kong?"（不太確定）、"ready*"（已經按下去）、"win~"（靠字形認出來、不太確定）、"chow!"（按過了、變暗，在等別家）
  * @param {string} text 用空白隔開 @returns {Button[]}
  */
 export const lit = (text) => tiles(text).map((t) => {
-  const action = /** @type {ButtonAction} */ (t.replace(/[?*~]$/, ''));
-  return { action, lit: true, x: X[action], y: 50, score: /[?~]$/.test(t) ? 0.5 : 1, ...(t.endsWith('*') ? { pressed: true } : {}), ...(t.endsWith('~') ? { byText: true } : {}) };
+  const action = /** @type {ButtonAction} */ (t.replace(/[?*~!]$/, ''));
+  return { action, lit: !t.endsWith('!'), x: X[action], y: 50, score: /[?~]$/.test(t) ? 0.5 : 1, ...(/[*!]$/.test(t) ? { pressed: true } : {}), ...(t.endsWith('~') ? { byText: true } : {}) };
 });
 
 /**

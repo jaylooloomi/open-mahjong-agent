@@ -35,6 +35,8 @@ const SHOW = {
   lit: [['buttons'], (s) => ACTIONS.filter((a) => litButton(s, a, SURE)).join(',')],
   /** 報聽鈕已經按下去 */
   pressed: [['buttons'], (s) => (s.buttons ?? []).some((b) => b.action === 'ready' && b.pressed === true)],
+  /** 按下去了、在等別家決定的鈕 */
+  held: [['buttons'], (s) => ACTIONS.filter((a) => (s.buttons ?? []).some((b) => b.action === a && !b.lit && b.pressed === true)).join(',')],
   /** 靠「自摸」兩個字認出來的胡鈕 */
   byText: [['hand', 'buttons'], (s) => (s.buttons ?? []).some((b) => b.action === 'win' && b.byText === true)],
   melds: [['melds0', 'melds1', 'melds2', 'melds3'], (s) => [0, 1, 2, 3].map((i) => s.melds?.[i]?.value?.map((m) => m.tiles.join(' ')).join('|') ?? null)],
