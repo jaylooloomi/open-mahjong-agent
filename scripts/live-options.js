@@ -53,9 +53,9 @@ export function dataDir(root, site, custom) {
   return inside(root) && !inside(out) ? { error: `MAJ_DATA 不能放在 repo 裡 output/ 以外的地方（截圖有帳號名稱）：${dir}` } : { dir };
 }
 
-/** scripts/sandbox-verify.js 的紀錄與瀏覽器設定檔放哪：一樣吃 MAJ_DATA @param {string} root @param {string|undefined} custom @returns {{dir:string, profile:string}|{error:string}} */
+/** scripts/sandbox-verify.js 的紀錄與瀏覽器設定檔放哪：一樣吃 MAJ_DATA，放在裡面自己的資料夾，不跟實戰的紀錄混在一起 @param {string} root @param {string|undefined} custom @returns {{dir:string, profile:string}|{error:string}} */
 export function verifyDirs(root, custom) {
-  const at = dataDir(root, 'sandbox-verify', custom), profile = dataDir(root, 'sandbox-profile', custom && path.join(custom, 'profile'));
+  const [at, profile] = ['sandbox-verify', 'sandbox-profile'].map((name) => dataDir(root, name, custom && path.join(custom, name)));
   return 'error' in at ? at : 'error' in profile ? profile : { dir: at.dir, profile: profile.dir };
 }
 
@@ -66,6 +66,21 @@ export function verifyDirs(root, custom) {
 export function startEntry({ site, rules, stakes = rules }, at) {
   return { t: 'start', at, hand: 0, site, stakes: stakes === 'max' ? stakes : [stakes.base, stakes.perTai], feePercent: rules.feePercent };
 }
+
+/**
+ * 現在可不可以真的點。
+ * @param {{ban:string|null, covered:number, mode:LiveOptions['mode'], go:boolean}} o  ban：不准自動點的原因；covered：視窗連續幾次整個被蓋住（畫面是舊的）；go：資料夾裡有沒有 GO 這個檔
+ */
+export const mayClick = ({ ban, covered, mode, go }) => ban == null && covered === 0 && (mode === 'click' || (mode === 'go' && go));
+
+/**
+ * 主控的點擊與滾輪：送到現在那個視窗，每次都附上標題，點之前才能再確認沒有被切到別的分頁。
+ * @param {Pick<import('../platform/windows/screen.js').Screen, 'click'|'wheel'>} screen @param {string} title @param {() => number} hwnd 現在的視窗（可能會換）
+ */
+export const pointer = (screen, title, hwnd) => ({
+  click: (/** @type {number} */ x, /** @type {number} */ y) => screen.click(hwnd(), x, y, title),
+  wheel: (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ notches) => screen.wheel(hwnd(), x, y, notches, title),
+});
 
 /** 上次打的底台記多久 */
 const RECENT = 5 * 60000;
