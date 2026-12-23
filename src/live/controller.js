@@ -80,7 +80,7 @@ const brief = (v, m) => ({
 /**
  * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, brain?:import('./decide.js').Brain}} o
  */
-export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style, readyMin: options.readyMin ?? adapter.defaults.readyMin }) }) {
+export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
   const { timing, stableFrames } = adapter.defaults, { fast } = timing, memory = createMemory();
   const stakes = options.stakes ?? { base: adapter.rules.base ?? 0, perTai: adapter.rules.perTai ?? 0 }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
   /** 連續幾張截圖一樣 */
