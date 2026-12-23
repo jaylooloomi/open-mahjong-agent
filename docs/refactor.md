@@ -52,8 +52,9 @@ test/live  test/vision  test/sites
 |---|---|
 | `src/vision` | 無 |
 | `src/live` | `core`、`ai`、`assist` |
-| `sites/*` | `src/vision`、`src/live`（只限型別與 `table-state.js`）、`src/core` |
-| `platform/*` | node 內建模組 |
+| `sites/*` | `src/vision`、`src/live`（只限型別與 `table-state.js`）、`src/core`、`platform/png.js`（讀樣板） |
+| `sites/sandbox` | 另外可以用 `src/assist`（沙盒畫面的辨識本來就在那裡） |
+| `platform/*` | node 內建模組、`src/assist/image.js`（圖的格式） |
 | `scripts/live.js` | 全部 |
 
 - R1. 新增的 `vision`、`live` 層**必須**登記到 `test/architecture.test.js` 的 `ALLOWED`。`src/` **必須**維持不用 `node:` 內建模組；讀檔、執行緒、寫紀錄放在 `scripts/`、`platform/` 或 `sites/`。
@@ -320,7 +321,9 @@ test/live  test/vision  test/sites
 |---|---|---|---|
 | 0 盤點基準 | 完成 | #149 | 速度見下表；重播素材用錄下來的實戰畫面（存在 `output/`，不進 repo） |
 | 1 只留一份程式 | 完成 | #149 | 乾淨 clone（沒有 `output/`）`npm test` 893/893，含神來也 117 筆 |
-| 2～8 | 未開始 | | |
+| 2 座標集中 | 完成 | #150 | 座標、顏色只在 `sites/godcome/layout.js`，用 `test/sites/rules.test.js` 擋 |
+| 3 建 `src/vision` | 完成 | #150 | 2010 張截圖、29 種讀取，新舊輸出逐項相同；`scripts/real` 的 23 支舊讀取器刪掉 |
+| 4～8 | 未開始 | | |
 
 ### 階段 0 的速度基準
 
@@ -334,3 +337,16 @@ test/live  test/vision  test/sites
 | 自己副露 | 51 | 自摸兩個字 | 53 |
 | 牌河 | 65 | 廣告關閉鈕 | 42 |
 | 場次兩個字 | 38 | 其他（底台、寄幣、剩餘張數、花、按鈕…） | 各 10 以下 |
+
+### 階段 3 的速度
+
+新舊讀取器在同一台電腦、同樣忙碌的情況下量的中位數（毫秒，單執行緒）：
+
+| 讀取 | 舊 | 新 | 讀取 | 舊 | 新 |
+|---|---|---|---|---|---|
+| 對家副露 | 231 | 178 | 再玩一局 | 222 | 59 |
+| 上家副露 | 140 | 129 | 自摸兩個字 | 53 | 15 |
+| 下家副露 | 145 | 99 | 關閉鈕 | 42 | 8 |
+| 自己副露 | 51 | 45 | 100 底 50 台那一列 | 1289 | 914 |
+| 牌河 | 65 | 62 | 圈風 | 7 | 2 |
+| 場次兩個字 | 38 | 16 | 手牌（不分執行緒；61 張逐張交替量） | 2275 | 2154 |

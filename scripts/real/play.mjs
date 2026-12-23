@@ -3,15 +3,8 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { Screen } from '../../platform/windows/screen.js';
 import { encodePng } from '../../platform/png.js';
 import { Advisor, describe } from '../../src/assist/advisor.js';
-import { classify, vec, SLOTS } from './hand.mjs';
+import { SLOTS, buttons, CANCEL, LAYOUTS, litAt, lights, readyBadges, tableScore, findAgain, findTsumo, readRoundWind, readSeatWind, dealerSeat, readStreak, readStakes, readCoins, findLitBlob, findClose, lobbyScore, PLAY_NOW, pickScore, find100x50, readWallCount, readFlowers, pickBoxes, handRowTiles, hasRedButtons, hasHint, hasCancelAuto, openReaders } from './readers.mjs';
 import { DATA } from './paths.mjs';
-import { buttons, CANCEL, LAYOUTS, litAt } from './buttons.mjs';
-import { lights } from './hl.mjs';
-import { makeReader } from './reader.mjs';
-import { readyBadges } from './badges.mjs';
-import { tableScore } from './table.mjs';
-import { findAgain } from './again.mjs';
-import { findTsumo } from './tsumo.mjs';
 // 上家／下家副露讀一次要 1 秒多：不在輪到你的時候、每 5 秒更新一次，做決定時用存著的
 let sideMelds = { L: [], R: [], T: [], at: 0 };
 // 副露同一局只會增加、不會消失：這次沒讀到的（被擋住、變暗）沿用之前讀到的；碰變槓就換成槓。新的一局（牌河清空）才清掉。
@@ -25,25 +18,23 @@ function stick(prev, now) {
   return out;
 }
 function newHand() { meldGen++; readyHand = null; ownBg = { sig: null, v: [] }; lastHand = null; lastHandWall = null; seenOnce = {}; sideMelds = { L: [], R: [], T: [], at: 0 }; }
-import { Worker } from 'node:worker_threads';
-// 三家副露各一條執行緒同時讀（對家最慢，約 1.4 秒；上下家各約 0.2 秒）
-const meldWorkers = ['L', 'R', 'T', 'O'].map((seat) => { const w = new Worker(new URL('./meldworker.mjs', import.meta.url), { workerData: { seat } }); w.idle = false; w.seat = seat;
-  w.on('message', (m) => { if (m.ready) { w.idle = true; return; } if (seat === 'O') { if (m.O) ownBg = { sig: m.sig, v: m.O.map((g) => g.map((label) => ({ label, score: 1 }))) }; w.idle = true; return; } if (!m.error && m.gen === meldGen && m[seat]) { const now = m[seat]; const ok = now.filter((g) => (seenOnce[seat] ?? []).some((x) => x.join() === g.join())); seenOnce[seat] = now; sideMelds = { ...sideMelds, [seat]: stick(sideMelds[seat], ok), at: Date.now() }; } w.idle = true; });
-  w.on('error', (e) => { log(`副露執行緒（${seat}）出錯：${e.message}`); }); return w; });
+const IO = await openReaders();
+// 三家副露與自己副露在背景執行緒同時讀，主程式不等
+const meldSeats = ['L', 'R', 'T', 'O'].map((seat) => ({ seat, idle: true }));
+function meldsSeen(seat, now, gen, sig) {
+  if (seat === 'O') { ownBg = { sig, v: now.map((g) => g.map((label) => ({ label, score: 1 }))) }; return; }
+  if (gen !== meldGen) return;
+  const ok = now.filter((g) => (seenOnce[seat] ?? []).some((x) => x.join() === g.join())); seenOnce[seat] = now; sideMelds = { ...sideMelds, [seat]: stick(sideMelds[seat], ok), at: Date.now() };
+}
+function readMeldsLater(w, im, sig) { w.idle = false; const gen = meldGen; IO.readMelds(w.seat, im).then((now) => meldsSeen(w.seat, now, gen, sig), (e) => log(`副露執行緒（${w.seat}）出錯：${e.message}`)).finally(() => { w.idle = true; }); }
 // 別家頭上有「聽」標記就告訴電腦打法（防守靠這個）
 const readyB = (im) => readyBadgesM(im);
 // 圈風、莊家：左下「東風X局」、右下「門風X」（讀不到就沿用上次）
-import { readRoundWind, readSeatWind, dealerSeat } from './wind.mjs';
 import { EMPTY as EMPTY_MARK } from '../../src/assist/recognize.js';
 // 連莊數：streak.mjs 有就用，只取數字；莊家是誰以門風推算為準（方塊位置對應哪一家跟門風對不上，先不採用）。數字被蓋住（null）就不填、沿用
-let readStreakFn = null;
-try { if (existsSync(new URL('./streak.mjs', import.meta.url))) readStreakFn = (await import('./streak.mjs')).readStreak; } catch (e) { console.log(`連莊模組載入失敗：${e.message}`); }
-function streakOf(im) { try { return readStreakFn ? readStreakFn(im) : null; } catch { return null; } }
+function streakOf(im) { try { return readStreak(im); } catch { return null; } }
 let lastRound = null, lastSeatW = null, lastWindIm = null, lastDealer = null, lastStakes = null;
 // 底台：左下狀態列「X底Y台」（stakes.mjs），讀到就交給 tracker 算分
-import { readStakes } from './stakes.mjs';
-import { readCoins } from './coins.mjs';
-import { findLitBlob } from './litblob.mjs';
 let lastCoins = null, coinSeen = null, lastHuClick = 0, kongWait = 0;
 const hasTriplet = (h) => h.some((x) => h.filter((y) => y === x).length >= 3);
 const kongLitX = (im) => [LAYOUTS.turn[2], LAYOUTS.claim[2]].find((x) => litAt(im, x)) ?? null;
@@ -55,20 +46,12 @@ import { kindFromLabel } from '../../src/core/tiles.js';
 import { isComplete } from '../../src/core/analysis.js';
 import { createBot } from '../../src/ai/bots.js';
 const bot = createBot('standard');
-/** 讀左邊（上家）放大圈裡的牌 */
-function readPopLeft(im) {
-  let b = null;
-  for (let x = 273 - 36; x <= 273 - 26; x += 2) for (let y = 430 - 48; y <= 430 - 40; y += 2) for (const w of [58, 64]) { const r = classify(T, vec(im, 0, 0, [x, y, w, 92])); if (!b || r.score > b.score) b = r; }
-  return b;
-}
 import { existsSync } from 'node:fs';
 import { Overlay } from '../../platform/windows/overlay.js';
 const overlay = new Overlay();
 // 資料夾裡有 GO 這個檔才真的點（使用者說接手時建立）
 const clickOn = () => CLICK || existsSync(`${DATA}/GO`);
 const CLICK = process.argv.includes('--click');
-import { trainCached } from './tcache.mjs';
-const T = trainCached();
 const s = new Screen(); const h = await s.findWindow('神來也麻將');
 // 截圖失敗（視窗被縮小等）不要整個當掉：每 2 秒再試，第一次失敗記一筆
 { const orig = s.captureWindow.bind(s); s.captureWindow = async (hh) => { let warned = false; for (;;) { try { const r = await orig(hh); if (warned) log('視窗恢復，繼續打'); return r; } catch (e) { if (!warned) { warned = true; log(`截圖失敗（${e.message}），2 秒後再試；請不要把遊戲視窗縮小`); } await new Promise((r) => setTimeout(r, 2000)); } } }; }
@@ -77,15 +60,10 @@ import { fitWindow } from './resize.mjs';
 await fitWindow(s, h, (m) => console.log(m));
 const log = (m) => { const line = `${new Date().toISOString().slice(11, 23)} ${m}`; console.log(line); appendFileSync(`${DATA}/play.log`, line + '\n'); };
 
-/** 讀手牌：整排可能左右偏幾像素，找最好的偏移 */
-const R0 = makeReader(T);
-// 手牌平行辨識：6 條比對執行緒同時算，結果跟單執行緒完全一樣（25 張截圖對照 0 差異；1.5 秒 → 約 0.3 秒）
-import { makePool, makeAsyncHand } from './handpool.mjs';
-const handPool = await makePool(6); const readHand = makeAsyncHand(handPool, R0); let readRiversT = null;
+const readHand = IO.readHand; let readRiversT = null;
 
 const advisor = new Advisor(/** @type {any} */ (null));
 let prevKey = '', acted = '', lastShot = 0, lastArea = '';
-import { findClose, lobbyScore, PLAY_NOW, pickScore, PICK_100_50, find100x50 } from './ads.mjs';
 let lastAd = 0, lastEnd = 0, lastHint = 0;
 let readyBadgesM = null; 
 let afterClaim = null, lastStuckShot = 0, lastFbMsg = '';
@@ -102,22 +80,18 @@ let preClick = null, lastHand = null, lastHandWall = null, lastSig = '', lastPre
 const memo = (f) => { let k = null, v = null; return (im) => (im === k ? v : (k = im, v = f(im))); };
 // 牌河：動作列、出牌放大圈會蓋住，讀到的比上次少就沿用上次的（牌河只會變長，一局重來才會變短）
 let lastRivers = [[], [], [], []];
-const readRiversRaw = memo(R0.readRivers);
+const readRiversRaw = memo(IO.readRivers);
 readRiversT = (im) => { const r = readRiversRaw(im); const total = r.reduce((a, x) => a + x.length, 0), lastTotal = lastRivers.reduce((a, x) => a + x.length, 0);
   // 全部加起來少了一半以上＝新的一局，直接換；否則只是某家被蓋住，那家沿用上次的
-  if (total * 2 < lastTotal) newHand(); const out = total * 2 < lastTotal ? r : r.map((x, i) => (x.length < lastRivers[i].length ? lastRivers[i] : x)); lastRivers = out; return out; }; var topMeldsM = memo(R0.readTopMelds); readyBadgesM = memo(readyBadges);
+  if (total * 2 < lastTotal) newHand(); const out = total * 2 < lastTotal ? r : r.map((x, i) => (x.length < lastRivers[i].length ? lastRivers[i] : x)); lastRivers = out; return out; }; readyBadgesM = memo(readyBadges);
 // 牌牆剩餘張數：畫面中間上方偏右藍框裡的數字（= 還能摸的張數）。讀不到就沿用上次讀到的
-import { readWallCount } from './counter.mjs';
 let lastWall = null, lastWallIm = null;
 function wallStr(im) { if (im && im !== lastWallIm) { lastWallIm = im; const n = readWallCount(im); if (n != null) lastWall = n; } return String(lastWall ?? 50); }
 // 花牌：四家 [自己, 下家, 對家, 上家]，標籤 f1..f8。flowers.mjs 還沒好或讀失敗就當作沒有（tracker 會保留讀過的最多張）
-let readFlowersFn = null;
-try { if (existsSync(new URL('./flowers.mjs', import.meta.url))) readFlowersFn = (await import('./flowers.mjs')).readFlowers; } catch (e) { log(`花牌模組載入失敗：${e.message}`); }
 // 看不清的花記成「?」：換成一張跟那家門風無關、也沒出現過的花，張數算得到、又不會多算門風花的台
 function flowersOf(im) {
-  if (!readFlowersFn) return [[], [], [], []];
   try {
-    const f = readFlowersFn(im); const raw = [0, 1, 2, 3].map((p) => (f?.[p] ?? []).filter((x) => x === '?' || /^f[1-8]$/.test(x)));
+    const f = readFlowers(im); const raw = [0, 1, 2, 3].map((p) => (f?.[p] ?? []).filter((x) => x === '?' || /^f[1-8]$/.test(x)));
     const used = new Set(raw.flat().filter((x) => x !== '?')); const d = dealerSeat(lastSeatW) ?? 0;
     return raw.map((fs, p) => { const w = (p - d + 4) % 4; const own = new Set([`f${w + 1}`, `f${w + 5}`]); return fs.map((x) => { if (x !== '?') return x; const sub = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8'].find((c) => !own.has(c) && !used.has(c)); if (sub) used.add(sub); return sub; }).filter(Boolean); });
   } catch { return [[], [], [], []]; }
@@ -129,8 +103,7 @@ function claimRest(hand, kind, k, base) {
   return { tiles: rest.sort((a, b) => kindFromLabel(a) - kindFromLabel(b)), at: Date.now() };
 }
 // 放大圈：剛打出的那張（哪一家、什麼牌），交給 tracker 當「最新一張捨牌」
-import { readPop } from './pop.mjs';
-function popOf(im) { try { const p = readPop(im, T); return p && p.position !== 0 ? { position: p.position, label: p.label } : null; } catch { return null; } }
+function popOf(im) { try { const p = IO.readPop(im); return p && p.position !== 0 ? { position: p.position, label: p.label } : null; } catch { return null; } }
 // 自己副露：手牌那一排的畫面沒變就沿用上次讀到的（一次要 0.15~0.3 秒）；沒有副露就不讀
 let meldCache = { sig: null, v: [] };
 // 自己副露改在背景執行緒讀：畫面一變就丟給它，主程式不等，先用最近一次讀到的（剛吃碰完還沒讀好時，ownMelds 會用記得的補）
@@ -138,8 +111,6 @@ let ownBg = { sig: null, v: [] };
 function readMeldsC(im, sig) { return ownBg.v; }
 function barMarks(bar, im) { const m = { counter: wallStr(im) }; if (bar?.layout === 'turn') { if (bar.ready === 'lit') m['btn.ready'] = '聽'; if (bar.kong === 'lit') m['btn.kong'] = '槓'; if (bar.win === 'lit') m['btn.win'] = '胡'; } return m; }
 let pendingClaim = null, multiChow = 0, chowPick = null;
-// 多種吃法時跳出的選擇框：y=520 一排橘色框，由左到右是順子由小到大
-function pickBoxes(im) { const y = 520, out = []; let run = null; for (let x = 0; x < im.width; x++) { const i = 4 * (y * im.width + x); const o = im.data[i] > 200 && im.data[i + 1] > 90 && im.data[i + 1] < 180 && im.data[i + 2] < 80; if (o && run == null) run = x; if (!o && run != null) { if (x - run > 100) out.push((run + x) >> 1); run = null; } } return out; }
 // 自己的副露：畫面讀不全（剛吃碰完、牌還在動）時，用自己記得的吃碰補上。
 // 17:12 碰 3 條後副露只讀到 1 組，電腦打法以為只有 1 組副露，把聽牌拆了打 3 筒
 let knownMelds = [];
@@ -175,13 +146,8 @@ for (;;) {
   if (cap.client.w !== 1053 || cap.client.h !== 812) { await fitWindow(s, h, log); continue; }
   // 不在牌桌（大廳、廣告）：把紅框收起來，回到牌桌再出現
   // 牌桌：左上角兩顆紅鈕（代打、戰況）中間是天空藍。只靠手牌判斷會把大廳、廣告當成牌桌亂點
-  const P = (x, y) => { const i = 4 * (y * im.width + x); return [im.data[i], im.data[i + 1], im.data[i + 2]]; };
-  const redBtn = ([r, g, b]) => r > 200 && g < 100 && b < 60;
-  // 另一個依據（紅鈕有時會被選單蓋掉）：手牌那一排最右邊 6 格至少 4 格像牌面（紙色、有墨跡）。桌面換色也不影響
-  const paperAt = (x0, y0) => { let n = 0, p = 0, a = 0, a2 = 0; for (let y = y0; y < y0 + 60; y += 3) for (let x = x0; x < x0 + 42; x += 3) { const c = P(x, y); const mx = Math.max(...c), mn = Math.min(...c); n++; if (mn > 120 && mx - mn < 50) p++; const l = (c[0] + c[1] + c[2]) / 3; a += l; a2 += l * l; } return p / n > 0.35 && Math.sqrt(Math.max(0, a2 / n - (a / n) ** 2)) > 22; };
-  const handRow = [668, 728, 788, 848, 908, 985].filter((x) => paperAt(x, 645)).length;
   // 三個依據任一個成立就是在牌桌：中間上方「場次」兩個字、左上角紅鈕、手牌排
-  const onTable = tableScore(im) > 0.3 || (redBtn(P(62, 188)) && redBtn(P(152, 188))) || (handRow >= 4 && lobbyScore(im) < 0.5);
+  const onTable = tableScore(im) > 0.3 || hasRedButtons(im) || (handRowTiles(im) >= 4 && lobbyScore(im) < 0.5);
   // 寄幣一變就記一筆（每局輸贏）：連續兩次讀到同一個新數字才算，避免轉場讀錯
   if (onTable) { const c = readCoins(im); if (c != null && c !== lastCoins) { if (c === coinSeen) { if (lastCoins != null) { const d = c - lastCoins; log(`寄幣 ${lastCoins} → ${c}（${d > 0 ? '+' : ''}${d}）［${d > 0 ? '我贏' : '我輸'}，${readyHand ? '已報聽' : '未報聽'}，${lastStakes ? lastStakes.base + '底' + lastStakes.perTai + '台' : '底台?'}］`); } lastCoins = c; } coinSeen = c; } }
   if (!onTable) { if (lastArea !== 'hidden') { await overlay.clear(); await overlay.area({ x: -20, y: -20, w: 1, h: 1 }); lastArea = 'hidden'; } // 一將結束的結算畫面：找「再玩一局」四個字（只看字形，不看顏色）→ 按它
@@ -202,22 +168,17 @@ for (;;) {
   const area = `${cap.client.x},${cap.client.y}`;
   if (area !== lastArea) { lastArea = area; await overlay.area({ x: cap.client.x, y: cap.client.y + 168, w: 1053, h: 592 }); overlay.last = ''; }
   // 右邊的「胡牌提示」面板會擋住下家的副露：看到綠色燈泡鈕就按掉（最多 10 秒按一次）
-  { const g = (x, y) => { const c = P(x, y); return c[1] > 80 && c[1] > c[0] + 40 && c[1] > c[2] + 40; };
-    if (g(990, 415) && g(1020, 415) && g(990, 440) && g(1020, 440) && Date.now() - lastHint > 10000) { lastHint = Date.now(); log('關掉胡牌提示'); await s.click(h, 1005, 425); } }
+  if (hasHint(im) && Date.now() - lastHint > 10000) { lastHint = Date.now(); log('關掉胡牌提示'); await s.click(h, 1005, 425); }
   // 被切成代打：中間下方出現紅色「取消代打」鈕，馬上按掉
-  {
-    const p = (x, y) => { const i = 4 * (y * im.width + x); return [im.data[i], im.data[i + 1], im.data[i + 2]]; };
-    const red = (c) => c[0] > 190 && c[1] < 80 && c[2] < 60;
-    if (red(p(440, 604)) && red(p(610, 604)) && red(p(526, 590))) {
-      log('出現「取消代打」→ 按掉');
-      await s.click(h, 526, 604);
-      await new Promise((r) => setTimeout(r, 500));
-      continue;
-    }
+  if (hasCancelAuto(im)) {
+    log('出現「取消代打」→ 按掉');
+    await s.click(h, 526, 604);
+    await new Promise((r) => setTimeout(r, 500));
+    continue;
   }
   let { hand, drawn, dx } = pre; hand = [...hand];
   // 副露交給背景執行緒：它閒著、而且不是吃碰選單的畫面，就把這張截圖丟給它
-  if (meldWorkers.some((w) => w.idle) && !buttons(im)) for (const w of meldWorkers) if (w.idle && !(w.seat === 'O' && (ownBg.sig === sig || hand.length >= 16))) { w.idle = false; const buf = new Uint8Array(im.data); w.postMessage({ width: im.width, height: im.height, data: buf.buffer, gen: meldGen, sig }, [buf.buffer]); }
+  if (meldSeats.some((w) => w.idle) && !buttons(im)) for (const w of meldSeats) if (w.idle && !(w.seat === 'O' && (ownBg.sig === sig || hand.length >= 16))) readMeldsLater(w, im, sig);
   // 在牌桌上卻讀不到手牌：多半是一局結束的結算畫面（「再玩一局」）。先存截圖，之後拿來做自動按
   if (hand.length < 4 && !drawn && Date.now() - lastEnd > 3000) { lastEnd = Date.now(); writeFileSync(`${DATA}/play/end-${Date.now()}.png`, encodePng(im)); }
   let bar = buttons(im);
@@ -288,11 +249,11 @@ for (;;) {
           if (b - a === 1) { if (a % 9 >= 1) cand.add(a - 1); if (b % 9 <= 7) cand.add(b + 1); }
           if (b - a === 2) cand.add(a + 1);
         }
-        const p = readPopLeft(im);
+        const p = IO.readPopLeft(im);
         const names = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 4p 5p 6p 7p 8p 9p 1s 2s 3s 4s 5s 6s 7s 8s 9s'.split(' ');
         if (p.score > 0.93 && (!cand.size || cand.has(kindFromLabel(p.label)))) label = p.label;
         else if (cand.size === 1) label = names[[...cand][0]];
-        else if (cand.size > 1) { const unk = [...cand].filter((c) => !T[names[c]]); if (unk.length === 1) label = names[unk[0]]; else if (cand.has(kindFromLabel(p.label))) label = p.label; }
+        else if (cand.size > 1 && cand.has(kindFromLabel(p.label))) label = p.label;
         if (label) from = 3;
       }
       if (!label && bar.pong === 'lit') { const pairs = Object.keys(cnt).filter((k) => cnt[k] >= 2); if (pairs.length === 1) label = pairs[0]; }
