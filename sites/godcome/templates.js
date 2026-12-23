@@ -1,6 +1,6 @@
 // @ts-check
 /** 用標註好的手牌截圖（assets/tiles）學每種牌的樣板。學一次要好幾秒，可以存成快取檔，各執行緒直接讀。 */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DIM, tileVector } from '../../src/vision/tiles.js';
 import { tileShots, tilesStamp } from './assets.js';
@@ -64,6 +64,7 @@ export function loadTiles(cacheDir = null, part) {
   // 先寫暫存檔再改名：好幾條執行緒同時算，也不會讀到寫一半的檔
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`;
   writeFileSync(tmp, Buffer.concat([len, head, ...body]));
-  renameSync(tmp, file);
+  // 別條執行緒正在讀那個檔時 Windows 不給改名：它已經寫好了，這份不用
+  try { renameSync(tmp, file); } catch { rmSync(tmp, { force: true }); }
   return T;
 }
