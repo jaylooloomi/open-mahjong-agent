@@ -145,6 +145,22 @@ function pickBoxes(im) { const y = 520, out = []; let run = null; for (let x = 0
 // 自己的副露：畫面讀不全（剛吃碰完、牌還在動）時，用自己記得的吃碰補上。
 // 17:12 碰 3 條後副露只讀到 1 組，電腦打法以為只有 1 組副露，把聽牌拆了打 3 筒
 let knownMelds = [];
+// 紅框只顯示精簡的動作（完整說明照樣寫進 log）：打 七條／聽 七條／吃／碰／槓／胡／自摸／不要
+const CN = { m: '萬', p: '筒', s: '條' }, NUM = '一二三四五六七八九', HONOR = { E: '東', S: '南', W: '西', N: '北', C: '中', F: '發', P: '白' };
+const cnTile = (t) => (/^[1-9][mps]$/.test(t) ? NUM[+t[0] - 1] + CN[t[1]] : HONOR[t] ?? t);
+function shortLabel(what) {
+  const w = String(what ?? '');
+  const tile = (w.match(/^打 (\S+?)(?:，|（|$)/) || [])[1];
+  if (w.startsWith('打 ')) return (w.includes('宣告聽牌') ? '聽 ' : '打 ') + cnTile(tile);
+  if (w.startsWith('不要')) return '不要';
+  if (w.startsWith('自摸')) return '自摸';
+  if (w.startsWith('胡')) return '胡';
+  if (w.startsWith('吃')) return '吃';
+  if (w.startsWith('碰')) return '碰';
+  if (w.startsWith('（')) return '';
+  if (w.includes('槓')) return '槓';
+  return w;
+}
 const NAMES34 = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 4p 5p 6p 7p 8p 9p 1s 2s 3s 4s 5s 6s 7s 8s 9s E S W N C F P'.split(' ');
 function ownMelds(melds, m) {
   if (m === 0) knownMelds = [];
@@ -247,7 +263,7 @@ for (;;) {
       else if (drawn) { what = `打 ${drawn}（聽牌中，摸什麼打什麼）`; at = [SLOTS[16] + 29, 668]; }
       if (what) {
         kongWait = 0; log(`${what}${at ? ` @${at}` : ''}　聽牌手 ${readyHand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''}`); acted = key;
-        if (clickOn()) { await overlay.show({ x: cap.client.x + at[0] - 30, y: cap.client.y + at[1] - 40, w: 60, h: 80 }, `［自動］${what}`); if (what.startsWith('胡')) lastHuClick = Date.now(); await s.click(h, at[0], at[1]); if (what.startsWith('打')) { await new Promise((r) => setTimeout(r, 300)); await s.click(h, at[0], at[1] - 10); } setTimeout(() => overlay.clear(), 500); }
+        if (clickOn()) { await overlay.show({ x: cap.client.x + at[0] - 30, y: cap.client.y + at[1] - 40, w: 60, h: 80 }, shortLabel(what)); if (what.startsWith('胡')) lastHuClick = Date.now(); await s.click(h, at[0], at[1]); if (what.startsWith('打')) { await new Promise((r) => setTimeout(r, 300)); await s.click(h, at[0], at[1] - 10); } setTimeout(() => overlay.clear(), 500); }
         continue;
       }
     }
@@ -369,8 +385,8 @@ for (;;) {
       if (at) {
         const tile = what.startsWith('打');
         const box = tile ? { x: at[0] - 30, y: 612, w: 60, h: 106 } : { x: at[0] - 45, y: at[1] - 45, w: 90, h: 90 };
-        await overlay.show({ x: cap.client.x + box.x, y: cap.client.y + box.y, w: box.w, h: box.h }, `${clickOn() ? '［自動］' : '［建議］'}${what}`);
-      } else await overlay.show(null, what);
+        await overlay.show({ x: cap.client.x + box.x, y: cap.client.y + box.y, w: box.w, h: box.h }, `${clickOn() ? '' : '建議 '}${shortLabel(what)}`);
+      } else await overlay.show(null, shortLabel(what));
       if (clickOn() && at && preClick) { await s.click(h, preClick[0], preClick[1]); await new Promise((r) => setTimeout(r, 500)); }
       preClick = null;
       if (clickOn() && at) {
