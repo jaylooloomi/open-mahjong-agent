@@ -1,11 +1,12 @@
 // 寄幣：畫面下方狀態列「幣 3,727」。和 stakes.mjs 同做法：白字二值化、切字，寬的是圖示（幣、分），窄而高的是數字，矮的是逗號。
 // 底台文字之後、隔一大段空白的第一個寬字是幣圖示，它到下一個寬字（分圖示）之間的數字就是寄幣。不寫死數字的 x 位置。
 // readCoins(im) → 數字或 null。字形樣板 coins.json（node scripts/real/coins.mjs train 產生）
-import { readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { bits, GW, GH } from './stakes.mjs';
-const TF = fileURLToPath(new URL('./coins.json', import.meta.url));
-let TPL = existsSync(TF) ? JSON.parse(readFileSync(TF, 'utf8')) : [];
+import { bits } from './stakes.mjs';
+import { readJson } from '../../sites/godcome/assets.js';
+const TF = fileURLToPath(new URL('../../sites/godcome/assets/coins.json', import.meta.url));
+const TPL = readJson('coins');
 const Y0 = 717, Y1 = 750;
 const on = (im, x, y) => { const i = 4 * (y * im.width + x); return Math.min(im.data[i], im.data[i + 1], im.data[i + 2]) > 170; };
 function glyphs(im, X0, X1) {
@@ -39,6 +40,6 @@ if (process.argv[1]?.endsWith('coins.mjs')) {
     const out = []; for (const ln of readFileSync(process.argv[3], 'utf8').trim().split('\n')) { const [f, n] = ln.split(' '); const im = load(f); const ds = coinGlyphs(im); if (!ds || ds.length !== n.length) { console.log('skip', f, n, ds?.length); continue; } ds.forEach((g, i) => { if (!out.some((t) => t.d === n[i] && t.src === f)) out.push({ d: n[i], src: f, v: bits(im, g).map((x) => +x.toFixed(2)) }); }); }
     // 每個數字留最多 4 個樣板
     const keep = []; for (const d of '0123456789') keep.push(...out.filter((t) => t.d === d).slice(0, 8));
-    writeFileSync(TF, JSON.stringify(keep)); console.log('templates', keep.length, [...new Set(keep.map((t) => t.d))].join(''));
+    writeFileSync(TF, `[\n${keep.map(({ d, v }) => JSON.stringify({ d, v })).join(',\n')}\n]\n`); console.log('templates', keep.length, [...new Set(keep.map((t) => t.d))].join(''));
   } else for (const f of process.argv.slice(2)) console.log(f, readCoins(load(f)));
 }

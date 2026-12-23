@@ -1,8 +1,7 @@
 // 牌牆剩餘張數：畫面上方中間偏右深色框裡的青色數字（x≈730 起，左對齊，每字寬≈13、間距≈15）
 // readWallCount(im) → 數字或 null。樣板在 digits.json（從 shots/purple/play 截圖切出的字形，二值化後縮成 8×12）
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-const TPL = JSON.parse(readFileSync(fileURLToPath(new URL('./digits.json', import.meta.url)), 'utf8'));
+import { readJson } from '../../sites/godcome/assets.js';
+const TPL = readJson('digits');
 export const GW = 8, GH = 12;
 const X0 = 720, X1 = 800, Y0 = 178, Y1 = 216;
 const on = (im, x, y) => { const i = 4 * (y * im.width + x), r = im.data[i], g = im.data[i + 1], b = im.data[i + 2]; return g > 160 && b > 160 && r < 140 && g - r > 70; };

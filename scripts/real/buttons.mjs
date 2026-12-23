@@ -28,4 +28,4 @@ export function buttons(im) {
   NAMES.forEach((n, i) => { const r = best.rs[i]; out[n] = r.filter((k) => k === 'lit').length >= 2 ? 'lit' : 'dark'; out[`${n}X`] = best.xs[i]; });
   return out;
 }
-if (process.argv[1]?.endsWith('buttons.mjs')) for (const f of process.argv.slice(2)) { const b = buttons(load(`output/real/shots/${f}`)); console.log(f, b ? `${b.layout}(${b.fit}) ` + NAMES.filter((n) => b[n] === 'lit').join(',') : '沒有動作列'); }
+if (process.argv[1]?.endsWith('buttons.mjs')) for (const f of process.argv.slice(2)) { const b = buttons(load(f)); console.log(f, b ? `${b.layout}(${b.fit}) ` + NAMES.filter((n) => b[n] === 'lit').join(',') : '沒有動作列'); }

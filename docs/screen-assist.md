@@ -42,13 +42,13 @@
 | `src/assist/advisor.js` | 整合：辨識 → 連續兩張一樣才算穩定 → Tracker → 電腦判斷 → `Advice`（文字＋要點的位置） |
 | `scripts/assist-train.js` | `train` 學樣板、`eval` 辨識準確率、`replay` 建議一致率 |
 | `scripts/assist-collect.js` | **自動收樣本**：自己開伺服器與瀏覽器、注入下面的瀏覽器腳本（`--prefix c5 --limit 3000`） |
-| `scripts/assist/png.js` | 存 PNG（`--verify --dump` 除錯用） |
+| `platform/png.js` | 存 PNG（`--verify --dump` 除錯用） |
 | `scripts/assist-collect.browser.js` | 在瀏覽器裡跑的收樣本腳本 |
 | `scripts/serve.js` | 新增 `--collect <資料夾>`：瀏覽器 POST `/__collect/<檔名>` 存檔 |
 | `src/assist/locate.js` | 在截圖裡找牌桌畫布（位置、縮放），只看像素 |
 | `scripts/assist.js` | **主程式**：截圖 → `advisor.look()` → 更新建議視窗；`--verify` 即時驗證 |
-| `scripts/assist/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗，或 `CopyFromScreen` 截螢幕；回傳 RGBA |
-| `scripts/assist/overlay.ps1`、`overlay.js` | 常駐 PowerShell WinForms 建議視窗 |
+| `platform/windows/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗，或 `CopyFromScreen` 截螢幕；回傳 RGBA |
+| `platform/windows/overlay.ps1`、`overlay.js` | 常駐 PowerShell WinForms 建議視窗 |
 | `scripts/assist/cdp.js` | **只給驗證用**：開自己的 Edge／Chrome（遠端除錯埠），用 DevTools Protocol 讀 `window.sandbox` |
 | `test/assist/locate.test.js` | 找畫布的單元測試 |
 | `test/assist/assist.test.js` | 單元測試（PNG、geometry、Templates、Tracker、legal） |
@@ -347,10 +347,12 @@ node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
 
 ## 實戰版程式（scripts/real/）
 
-神來也實戰用的程式碼放在 `scripts/real/`。截圖、樣板圖和 `labels.json` 很大，仍放在本機 `output/real/`，不進 repo。程式碼用的資料路徑都是 `output/real/...`，要從 repo 根目錄執行。
+神來也實戰用的程式碼放在 `scripts/real/`（正在依 `docs/refactor.md` 拆到 `sites/godcome/`）。
 
-- 主程式：`node scripts/real/play.mjs`。有 `output/real/GO` 這個檔案才真的點擊。
-- 回歸測試：`node scripts/real/regress.mjs`，56 筆真實截圖案例（含 16 筆人工核對牌河），目前 56/56 通過。牌河人工核對 454 張：正確率 87.7% → 96.9%（三萬／五萬改比下半段、遮蓋處記 ? 繼續讀、放大圈偵測金框、自己牌河一排上限 12）。
+- **樣板與回歸截圖都在 repo**：`sites/godcome/assets/`（牌面、按鈕字、數字、花）與 `sites/godcome/regress/`。截圖都裁掉瀏覽器外框，帳號、頭像、場次代碼塗黑。乾淨 clone 就能啟動。
+- 紀錄、截圖、樣板快取、`GO` 檔放在 `output/live/godcome/`，可用環境變數 `MAJ_DATA` 換地方（從 repo 根目錄執行）。
+- 主程式：`node scripts/real/play.mjs`。資料夾裡有 `GO` 這個檔案才真的點擊。
+- 回歸測試：`node scripts/real/regress.mjs`（117 筆，含自己副露的速度）；`npm test` 也跑同一套，但不量速度。
 
 ### 平行運算（2026-12-23）
 
@@ -385,7 +387,7 @@ node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
 
 **速度與穩定**
 - 三家副露各一條背景執行緒，上家、下家約 0.3 秒更新一次，對家約 1.5 秒。
-- 樣板快取存成 `output/real/cache/templates.bin`（`tcache.mjs`），重開約 2 秒就能開始打，原本約 8 秒。
+- 樣板快取存在資料夾的 `cache/templates.bin`（`tcache.mjs`），重開約 2 秒就能開始打，原本約 8 秒。
 - 啟動時會把視窗內容區調成 1053×812（`resize.mjs`）；打到一半尺寸被改也會調回去。
 - 重開前用 `offturn.mjs` 等到不是自己的回合。
 - 電腦打法的底台改用 `DEFAULT_RULES`（100/50），原本寫死成 500/200。
@@ -412,7 +414,7 @@ node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
 
 - 自己槓別人的牌（明槓）現在會記進 `knownMelds`。自己的組如果全是牌背，當作沒讀到。
 - 輪到自己時，電腦打法要暗槓或加槓、而且槓鈕亮著，程式才會按槓。
-- 回歸測試 110 筆，失敗的 4 筆都是「自己副露超過 150ms」：機器負載大時要 170～320ms，讀出的結果正確。合成圖案例的圖只在本機 `output/real/synth/`。
+- 回歸測試 110 筆，失敗的 4 筆都是「自己副露超過 150ms」：機器負載大時要 170～320ms，讀出的結果正確。
 
 ### 第四輪：自摸沒按胡、自己副露改背景讀
 

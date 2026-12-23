@@ -12,7 +12,7 @@
 - 只在自己的 worktree 裡工作，不要寫入其他 worktree，也不要讀其他本機專案。
 
 ## Git 與 PR
-- 暫存用：`git add -A -- src test docs index.html dev.html scripts README.md .gitignore CLAUDE.md`
+- 暫存用：`git add -A -- src test docs index.html dev.html scripts sites platform README.md .gitignore CLAUDE.md`
 - **不要 commit `doc/` 資料夾**（`docs/` 要 commit）。
 - 不要 force-push；不要印出 token。
 - main 有新進度時，把 main merge 進來，兩邊內容都保留。

@@ -6,10 +6,9 @@
 //   下家：右側 x≈877~905，最底一張白面底緣 y≈570，往上疊、每多一張上緣上移 6（單張上緣 561）
 //   對家：上方 y≈335~355，最右一張右緣 x≈697，往左排、每張 18~19（單張左緣 680）
 //   上家：左側 x≈287~307，最上一張上緣 y≈362，往下疊、每多一張底緣下移 6（單張白面底 371）
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readJson } from '../../sites/godcome/assets.js';
 import { readWallCount } from './counter.mjs';
-const TPL = JSON.parse(readFileSync(fileURLToPath(new URL('./flowers.json', import.meta.url)), 'utf8'));
+const TPL = readJson('flowers');
 export const OWN = { x0: 213, dx: 32, w: 28, y0: 574, h: 40, max: 8 };
 export function ownVec(im, x0) {
   const v = new Uint8Array(OWN.w * OWN.h); let k = 0;

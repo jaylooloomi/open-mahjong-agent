@@ -1,9 +1,10 @@
 // 神來也：看畫面打牌（第一版）。預設只看不點；加 --click 才真的點。
-import { readFileSync, appendFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { Screen } from '../../scripts/assist/screen.js';
-import { encodePng } from '../../scripts/assist/png.js';
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { Screen } from '../../platform/windows/screen.js';
+import { encodePng } from '../../platform/png.js';
 import { Advisor, describe } from '../../src/assist/advisor.js';
-import { train, trainMelds, readMelds, classify, vec, SLOTS } from './hand.mjs';
+import { classify, vec, SLOTS } from './hand.mjs';
+import { DATA } from './paths.mjs';
 import { buttons, CANCEL, LAYOUTS, litAt } from './buttons.mjs';
 import { lights } from './hl.mjs';
 import { makeReader } from './reader.mjs';
@@ -11,7 +12,6 @@ import { readyBadges } from './badges.mjs';
 import { tableScore } from './table.mjs';
 import { findAgain } from './again.mjs';
 import { findTsumo } from './tsumo.mjs';
-import { readLeftMelds, readRightMelds3 as readRightMelds } from './sidemelds.mjs';
 // 上家／下家副露讀一次要 1 秒多：不在輪到你的時候、每 5 秒更新一次，做決定時用存著的
 let sideMelds = { L: [], R: [], T: [], at: 0 };
 // 副露同一局只會增加、不會消失：這次沒讀到的（被擋住、變暗）沿用之前讀到的；碰變槓就換成槓。新的一局（牌河清空）才清掉。
@@ -62,22 +62,20 @@ function readPopLeft(im) {
   return b;
 }
 import { existsSync } from 'node:fs';
-import { Overlay } from '../../scripts/assist/overlay.js';
+import { Overlay } from '../../platform/windows/overlay.js';
 const overlay = new Overlay();
-// 有 output/real/GO 這個檔才真的點（使用者說接手時建立）
-const clickOn = () => CLICK || existsSync('output/real/GO');
+// 資料夾裡有 GO 這個檔才真的點（使用者說接手時建立）
+const clickOn = () => CLICK || existsSync(`${DATA}/GO`);
 const CLICK = process.argv.includes('--click');
-const L = JSON.parse(readFileSync('output/real/labels.json', 'utf8'));
 import { trainCached } from './tcache.mjs';
-const T = trainCached(), TM = trainMelds(L, 'output/real/shots');
+const T = trainCached();
 const s = new Screen(); const h = await s.findWindow('神來也麻將');
 // 截圖失敗（視窗被縮小等）不要整個當掉：每 2 秒再試，第一次失敗記一筆
 { const orig = s.captureWindow.bind(s); s.captureWindow = async (hh) => { let warned = false; for (;;) { try { const r = await orig(hh); if (warned) log('視窗恢復，繼續打'); return r; } catch (e) { if (!warned) { warned = true; log(`截圖失敗（${e.message}），2 秒後再試；請不要把遊戲視窗縮小`); } await new Promise((r) => setTimeout(r, 2000)); } } }; }
 // 首次啟動：把視窗內容區調成 1053×812，畫面才對得上所有位置設定
 import { fitWindow } from './resize.mjs';
 await fitWindow(s, h, (m) => console.log(m));
-const log = (m) => { const line = `${new Date().toISOString().slice(11, 23)} ${m}`; console.log(line); appendFileSync('output/real/play.log', line + '\n'); };
-mkdirSync('output/real/play', { recursive: true });
+const log = (m) => { const line = `${new Date().toISOString().slice(11, 23)} ${m}`; console.log(line); appendFileSync(`${DATA}/play.log`, line + '\n'); };
 
 /** 讀手牌：整排可能左右偏幾像素，找最好的偏移 */
 const R0 = makeReader(T);
@@ -188,9 +186,9 @@ for (;;) {
   if (onTable) { const c = readCoins(im); if (c != null && c !== lastCoins) { if (c === coinSeen) { if (lastCoins != null) { const d = c - lastCoins; log(`寄幣 ${lastCoins} → ${c}（${d > 0 ? '+' : ''}${d}）［${d > 0 ? '我贏' : '我輸'}，${readyHand ? '已報聽' : '未報聽'}，${lastStakes ? lastStakes.base + '底' + lastStakes.perTai + '台' : '底台?'}］`); } lastCoins = c; } coinSeen = c; } }
   if (!onTable) { if (lastArea !== 'hidden') { await overlay.clear(); await overlay.area({ x: -20, y: -20, w: 1, h: 1 }); lastArea = 'hidden'; } // 一將結束的結算畫面：找「再玩一局」四個字（只看字形，不看顏色）→ 按它
     { const ag = findAgain(im); const stk = readStakes(im) ?? lastStakes; if (ag && stk && (stk.base !== 100 || stk.perTai !== 50)) { if (Date.now() - lastAd > 30000) { lastAd = Date.now(); log(`結算畫面：這桌是 ${stk.base}底${stk.perTai}台，不是 100底50台 → 不按「再玩一局」，請手動換桌`); } await new Promise((r) => setTimeout(r, 500)); continue; } if (ag && Date.now() - lastAd > 3000) { lastAd = Date.now(); log(`結算畫面 → 按「再玩一局」 @${ag.x},${ag.y}`); await s.click(h, ag.x, ag.y); await new Promise((r) => setTimeout(r, 800)); continue; } }
-    const ad = findClose(im); if (ad && Date.now() - lastAd > 1500) { lastAd = Date.now(); log(`${ad.what} @${ad.x},${ad.y}`); writeFileSync(`output/real/play/ad-${Date.now()}.png`, encodePng(im)); await s.click(h, ad.x, ad.y); }
-    else if (!ad && Date.now() - lastAd > 15000) { lastAd = Date.now(); writeFileSync(`output/real/play/unknown-${Date.now()}.png`, encodePng(im)); }
-    else if (!ad && Date.now() - lastAd > 4000 && pickScore(im) > 0.7) { lastAd = Date.now(); const p = find100x50(im); if (p.x) { log(`自選底台 → 選 100 底 50 台 @${p.x},${p.y}（字形 ${p.j.toFixed(2)}）`); await s.click(h, p.x, p.y); } else { log(`自選底台：找不到 100 底 50 台那一列（最像 ${p.j.toFixed(2)}），不點`); writeFileSync(`output/real/play/pick-${Date.now()}.png`, encodePng(im)); } }
+    const ad = findClose(im); if (ad && Date.now() - lastAd > 1500) { lastAd = Date.now(); log(`${ad.what} @${ad.x},${ad.y}`); writeFileSync(`${DATA}/play/ad-${Date.now()}.png`, encodePng(im)); await s.click(h, ad.x, ad.y); }
+    else if (!ad && Date.now() - lastAd > 15000) { lastAd = Date.now(); writeFileSync(`${DATA}/play/unknown-${Date.now()}.png`, encodePng(im)); }
+    else if (!ad && Date.now() - lastAd > 4000 && pickScore(im) > 0.7) { lastAd = Date.now(); const p = find100x50(im); if (p.x) { log(`自選底台 → 選 100 底 50 台 @${p.x},${p.y}（字形 ${p.j.toFixed(2)}）`); await s.click(h, p.x, p.y); } else { log(`自選底台：找不到 100 底 50 台那一列（最像 ${p.j.toFixed(2)}），不點`); writeFileSync(`${DATA}/play/pick-${Date.now()}.png`, encodePng(im)); } }
     else if (!ad && Date.now() - lastAd > 4000 && lobbyScore(im) > 0.6) { lastAd = Date.now(); log('大廳 → 按「自選底台」'); await s.click(h, PLAY_NOW.x, PLAY_NOW.y); }
     await new Promise((r) => setTimeout(r, 500)); continue; }
   // 手牌那一排沒變就沿用上一次讀到的（讀一次要 0.7 秒；畫面穩定時第二張截圖就能馬上動作）
@@ -221,7 +219,7 @@ for (;;) {
   // 副露交給背景執行緒：它閒著、而且不是吃碰選單的畫面，就把這張截圖丟給它
   if (meldWorkers.some((w) => w.idle) && !buttons(im)) for (const w of meldWorkers) if (w.idle && !(w.seat === 'O' && (ownBg.sig === sig || hand.length >= 16))) { w.idle = false; const buf = new Uint8Array(im.data); w.postMessage({ width: im.width, height: im.height, data: buf.buffer, gen: meldGen, sig }, [buf.buffer]); }
   // 在牌桌上卻讀不到手牌：多半是一局結束的結算畫面（「再玩一局」）。先存截圖，之後拿來做自動按
-  if (hand.length < 4 && !drawn && Date.now() - lastEnd > 3000) { lastEnd = Date.now(); writeFileSync(`output/real/play/end-${Date.now()}.png`, encodePng(im)); }
+  if (hand.length < 4 && !drawn && Date.now() - lastEnd > 3000) { lastEnd = Date.now(); writeFileSync(`${DATA}/play/end-${Date.now()}.png`, encodePng(im)); }
   let bar = buttons(im);
   // 第二種認法：輪到自己（有摸牌）時，不看按鈕顏色，直接找「自摸」兩個字；找到就當作胡鈕亮著（避免官方換按鈕顏色就認不出）
   if (drawn && bar?.win !== 'lit') { const t = findTsumo(im); if (t) { if (!bar || bar.win !== 'lit') log(`  認到「自摸」字形 @${t.x},${t.y}（${t.j.toFixed(2)}）`); bar = { ...(bar ?? { layout: 'claim', chow: 'dark', pong: 'dark', kong: 'dark', ready: 'dark' }), win: 'lit', winX: t.x }; } }
@@ -230,7 +228,7 @@ for (;;) {
   // 吃碰完輪到自己打：畫面上手牌常讀不全（牌在移動、間距變了），17:46 吃 8 筒後只讀到「6s C 摸 C」卡住被系統代打掉紅中。
   // 吃碰前的手牌扣掉用掉的兩張就是現在的手牌（最右邊那張在摸牌位置）
   if (afterClaim && Date.now() - afterClaim.at < 15000 && bar?.layout !== 'claim' && (16 - hand.length) % 3 !== 0 && hand.length + (drawn ? 1 : 0) !== afterClaim.tiles.length) {
-    if (Date.now() - lastStuckShot > 5000) { lastStuckShot = Date.now(); writeFileSync(`output/real/play/stuck-${Date.now()}.png`, encodePng(im)); }
+    if (Date.now() - lastStuckShot > 5000) { lastStuckShot = Date.now(); writeFileSync(`${DATA}/play/stuck-${Date.now()}.png`, encodePng(im)); }
     log(`  吃碰後手牌讀成 ${hand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''}，改用吃碰前手牌推算：${afterClaim.tiles.join(' ')}`);
     hand = afterClaim.tiles.slice(0, -1); drawn = afterClaim.tiles[afterClaim.tiles.length - 1];
   }
@@ -381,7 +379,7 @@ for (;;) {
     if (!what && (drawn || bar)) log(`（沒做事）手 ${hand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''} 副露 ${m}${bar ? ` 鈕 ${bar.layout} ${['chow','pong','kong','ready','win'].filter((k) => bar[k] === 'lit').join(',')}` : ''}`);
     if (what) {
       log(`手 ${hand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''} 副露 ${m}${bar ? ` 鈕 ${bar.layout}` : ''} 聽[${readyB(im).map((b) => (b ? 1 : 0)).join('')}] 河 自[${readRiversT(im)[0].join(' ')}] 下[${readRiversT(im)[1].join(' ')}] 對[${readRiversT(im)[2].join(' ')}] 上[${readRiversT(im)[3].join(' ')}] 剩${lastWall ?? '?'} 圈${lastRound ?? '?'} 門${lastSeatW ?? '?'} 副露 上[${sideMelds.L.map((g) => g.join('')).join(' ')}] 對[${sideMelds.T.map((g) => g.join('')).join(' ')}] 下[${sideMelds.R.map((g) => g.join('')).join(' ')}] → ${what}${at ? ` @${at}` : ''}`);
-      if (Date.now() - lastShot > 2000) { writeFileSync(`output/real/play/${Date.now()}.png`, encodePng(im)); lastShot = Date.now(); }
+      if (Date.now() - lastShot > 2000) { writeFileSync(`${DATA}/play/${Date.now()}.png`, encodePng(im)); lastShot = Date.now(); }
       if (at) {
         const tile = what.startsWith('打');
         const box = tile ? { x: at[0] - 30, y: 612, w: 60, h: 106 } : { x: at[0] - 45, y: at[1] - 45, w: 90, h: 90 };
@@ -408,10 +406,10 @@ for (;;) {
       if (multiChow && chowPick && clickOn()) {
         for (let t = 0; t < 10; t++) { await new Promise((r) => setTimeout(r, 200)); const im2 = (await s.captureWindow(h)).img; const bx = pickBoxes(im2);
           if (bx.length === chowPick.n && chowPick.idx >= 0) { await s.click(h, bx[chowPick.idx], 550); log(`  選吃法 第 ${chowPick.idx + 1}／${bx.length} @${bx[chowPick.idx]},550`); break; }
-          if (t === 9) { log(`  找不到吃法選框（看到 ${bx.length} 個）`); writeFileSync(`output/real/play/chowpick-${Date.now()}.png`, encodePng(im2)); } }
+          if (t === 9) { log(`  找不到吃法選框（看到 ${bx.length} 個）`); writeFileSync(`${DATA}/play/chowpick-${Date.now()}.png`, encodePng(im2)); } }
         multiChow = 0; chowPick = null;
       }
-      if (multiChow && Date.now() - multiChow < 2000) { for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 300)); writeFileSync(`output/real/play/chowpick-${Date.now()}.png`, encodePng(await (await s.captureWindow(h)).img)); } multiChow = 0; }
+      if (multiChow && Date.now() - multiChow < 2000) { for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 300)); writeFileSync(`${DATA}/play/chowpick-${Date.now()}.png`, encodePng(await (await s.captureWindow(h)).img)); } multiChow = 0; }
     }
   }
   await new Promise((r) => setTimeout(r, 150));
