@@ -7,7 +7,7 @@ import { claimedTile, createBrain } from './brain.js';
 import { asksOf, commit, verdict } from './confirm.js';
 import { DETAILS, decide, rowsKey, scrolled } from './decide.js';
 import { labelOf } from './describe.js';
-import { createMemory, newHand, observe, seeMelds, syncReady } from './memory.js';
+import { createMemory, newHand, observe, seeMelds, syncReady, touched } from './memory.js';
 import { phaseOf, promptOf } from './phase.js';
 import { apply as neverPay } from './policies/g12-never-pay.js';
 import { withRetry } from './policies/g13-capture-retry.js';
@@ -75,7 +75,7 @@ const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
 /** 現在問的是什麼：只看亮著哪些鈕。手牌變暗時每張截圖讀到的可能不一樣，不能算進來；「取消代打」不是在問問題 @param {TableState} s */
 const askKey = (s) => JSON.stringify([s.prompt?.value ?? 'none', (s.buttons ?? []).filter((b) => b.lit && b.action !== 'cancelAuto').map((b) => [b.action, b.score >= SURE, b.pressed ?? false])]);
 /** 這一局記過東西了沒 @param {import('./memory.js').Memory} m */
-const used = (m) => m.tiles != null || m.turn != null || m.ready != null || m.claim != null || m.own.known.length > 0 || m.wall != null || m.rivers.some((r) => r.length > 0);
+const used = (m) => touched(m) || m.wall != null;
 /** 摸到的牌看不到：當成看不清楚 @param {View} v @returns {View} */
 const blindDraw = (v) => ({ ...v, drawn: '?', state: { ...v.state, drawn: seen('?') } });
 /** 記進紀錄的牌面（重播、查問題用） @param {View} v @param {import('./memory.js').Memory} m */
@@ -208,6 +208,12 @@ export function createController({ adapter, io, options = {}, brain = createBrai
       try { await (c.wheel ? io.wheel?.(c.x, c.y, c.wheel) : io.click(c.x, c.y)); } catch (e) { note(`沒點成：${/** @type {Error} */ (e).message}`); return false; }
     }
     return true;
+  }
+
+  /** 一將結束：記最後一局是第幾局、底台、有沒有報聽，剩多少寄幣（這頁沒寫、那一局也還沒記就是不知道） @param {TableState} raw */
+  function matchOver(raw) {
+    const { last, purse, coins } = memory, now = raw.coins?.value ?? null;
+    if (last) record('matchEnd', { hand: last.hand, coins: now != null && now === purse ? now : last.paid ? coins : null, stakes: last.stakes && [last.stakes.base, last.stakes.perTai], ready: last.ready });
   }
 
   /** 找位置，並擋下付費鈕 @param {Intent} intent @param {TableState} state */
@@ -400,7 +406,11 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (phase === 'waiting' || phase === 'handEnd') { memory.waits = {}; stuck = null; waited = ''; skip = { key: '', until: 0, n: 0 }; if (!litButton(raw, 'cancelAuto')) { advised = ''; if (!memory.pending) io.hide?.(); } }
     if (OFF_TABLE.has(phase)) { stuck = null; io.hide?.(); } else off = { key: '', n: 0 };
     // 離開牌桌了：這一局的記憶（手牌、報聽）不能帶到下一桌
-    if (LEFT_TABLE.has(phase) && same.n === 2 && used(memory)) { newHand(memory); record('newHand', { wall: null }); }
+    if (LEFT_TABLE.has(phase) && same.n === 2 && used(memory)) {
+      newHand(memory);
+      if (phase === 'matchEnd') matchOver(raw);
+      record('newHand', { wall: null });
+    }
     if (phase === 'unknown' && same.n === 2 && at - unknownAt >= UNKNOWN_EVERY) { unknownAt = at; note('認不得這個畫面，不點'); io.snapshot?.('unknown', im); }
 
     // 剩餘張數剛變多：可能換局了，記得的手牌、報聽不一定對，再看一張

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createController } from '../../src/live/controller.js';
-import { MISSING } from '../../src/live/table-state.js';
+import { MISSING, seen } from '../../src/live/table-state.js';
 import { X, fakeTable, lit, readyMemory, runFor, table, tiles } from './helpers.js';
 
 /** @typedef {import('../../src/live/table-state.js').TableState} TableState */
@@ -15,9 +15,9 @@ const TENPAI = tiles(HAND);
 const EMPTY = ['', '', '', ''];
 /** @param {TableState['screen']} screen @param {string} [buttons] @returns {TableState} */
 const off = (screen, buttons = '') => ({ at: 0, screen, buttons: lit(buttons), prompt: MISSING });
-/** @param {(at:number) => TableState} look @param {{brain?:any, onClick?:(x:number, at:number) => void, enabled?:boolean}} [o] */
-function play(look, { brain = brainOf(), onClick, enabled } = {}) {
-  const fake = fakeTable({ look, onClick, enabled }), c = createController({ adapter: fake.adapter, io: fake.io, brain });
+/** @param {(at:number) => TableState} look @param {{brain?:any, onClick?:(x:number, at:number) => void, enabled?:boolean, options?:import('../../src/live/controller.js').Options}} [o] */
+function play(look, { brain = brainOf(), onClick, enabled, options } = {}) {
+  const fake = fakeTable({ look, onClick, enabled }), c = createController({ adapter: fake.adapter, io: fake.io, brain, options });
   return { fake, c, m: c.memory, xs: () => fake.clicks.map((k) => k.x), run: (/** @type {number} */ ms) => runFor(c, fake, ms) };
 }
 
@@ -649,4 +649,101 @@ test('桌上別的資料一直讀失敗（不只牌河）：輪到自己照樣�
   g.fake.adapter.read = async (im, want) => { if (want.includes('lastDiscard')) throw new Error('放大圈壞了'); return read(im, want); };
   await g.run(600);
   assert.deepEqual(g.xs(), [2000, 2000]);
+});
+
+// ---- 一局、一將的輸贏紀錄（4.1、L3） ----
+
+const STAKES = /** @type {[number, number]} */ ([100, 50]), NONE = [0, 0, 0, 0];
+/** 牌桌：寄幣、底台都讀得到 @param {number} coins @param {Parameters<typeof table>[0]} [o] */
+const seat = (coins, o = {}) => table({ hand: HAND, wall: 40, rivers: RIVERS, badges: NONE, stakes: STAKES, coins, ...o });
+/** 牌桌外；沒寫寄幣就是這個畫面看不到 @param {TableState['screen']} screen @param {number} [coins] @param {string} [buttons] @returns {TableState} */
+const away = (screen, coins, buttons = '') => ({ ...off(screen, buttons), coins: seen(coins) });
+/** 假牌桌，畫面由測試換；報聽了沒、寄幣先放好 @param {{ready?:boolean, options?:any}} [o] */
+function ledger({ ready = false, options } = {}) {
+  let now = seat(1000, { badges: [Number(ready), 0, 0, 0] });
+  const g = play(() => now, { options });
+  Object.assign(g.m, { coins: 1000, stakes: { base: 100, perTai: 50 }, ...(ready ? { ready: { tiles: TENPAI, melds: 0 } } : { tiles: TENPAI }) });
+  const of = (/** @type {string} */ t) => g.fake.log.filter((e) => e.t === t);
+  return { ...g, show: async (/** @type {TableState} */ s, /** @type {number} */ ms) => { now = s; await g.run(ms); },
+    ends: () => of('handEnd').map((e) => [e.hand, e.coins, e.stakes, e.ready, e.winner]), matches: () => of('matchEnd').map((e) => [e.hand, e.coins, e.stakes, e.ready]), others: () => of('coins').map((e) => e.coins) };
+}
+/** 新的一局、別的底台 */
+const NEW = { hand: '1m 4m 7m 1p 4p 7p 1s 4s 7s E S W N P F C', wall: 64, rivers: EMPTY };
+
+test('一將的最後一局：結算頁看到寄幣就記，局次、底台、有沒有報聽都是那一局的；到了下一桌不再記一次', async () => {
+  const g = ledger({ ready: true });
+  await g.run(600);
+  await g.show(away('matchEnd', 700), 900);
+  assert.deepEqual(g.ends(), [[1, [1000, 700], STAKES, true, null]]);
+  await g.show(seat(700, { ...NEW, stakes: [300, 100] }), 1500);
+  assert.equal(g.ends().length, 1);
+  assert.deepEqual(g.matches(), [[1, 700, STAKES, true]], '一將也記一筆');
+});
+
+test('結算頁看不到寄幣：選桌頁、或下一桌看到時再記，還是記那一局的底台與報聽', async () => {
+  for (const pick of [true, false]) {
+    const g = ledger({ ready: true });
+    await g.run(600);
+    await g.show(away('matchEnd'), 900);
+    assert.deepEqual([g.ends(), g.matches()], [[], [[1, null, STAKES, true]]], '還不知道剩多少：寫 null');
+    if (pick) await g.show(away('pick', 700), 900);
+    await g.show(seat(700, { ...NEW, stakes: [300, 100] }), 1500);
+    assert.deepEqual(g.ends(), [[1, [1000, 700], STAKES, true, null]], pick ? '選桌頁' : '下一桌');
+    assert.equal(g.matches().length, 1);
+  }
+});
+
+test('寄幣低於下限、停在結算頁：讓它停下來的那一局也要有紀錄，而且只記一次', async () => {
+  const g = ledger({ options: { minCoins: 900 } });
+  await g.run(600);
+  await g.show(away('matchEnd', 700, 'again back'), 9000);
+  assert.deepEqual([g.xs(), g.ends(), g.matches()], [[], [[1, [1000, 700], STAKES, false, null]], [[1, 700, STAKES, false]]]);
+});
+
+test('結算頁前的畫面先看到新的寄幣、結算頁自己沒有寫：也照那個記', async () => {
+  const g = ledger();
+  await g.run(600);
+  await g.show(away('unknown', 1300), 900);
+  await g.show(away('matchEnd'), 900);
+  assert.deepEqual([g.ends(), g.matches()], [[[1, [1000, 1300], STAKES, false, 0]], [[1, 1300, STAKES, false]]]);
+});
+
+test('一將中間：先看到換局、過幾秒寄幣才變（實戰都是這樣），記在上一局', async () => {
+  const g = ledger({ ready: true });
+  await g.run(600);
+  await g.show(seat(1000, NEW), 3500);
+  assert.equal(g.m.hand, 2);
+  await g.show(seat(700, NEW), 900);
+  assert.deepEqual(g.ends(), [[1, [1000, 700], STAKES, true, null]]);
+  // 下一局自己的輸贏照記
+  await g.show(seat(700, { ...NEW, wall: 30, rivers: RIVERS }), 30000);
+  await g.show(seat(900, { ...NEW, wall: 30, rivers: RIVERS }), 900);
+  assert.deepEqual(g.ends()[1], [2, [700, 900], STAKES, false, 0]);
+});
+
+test('上一局流局（寄幣沒變）：之後變的是這一局的輸贏；換過桌也一樣，贏了知道是自己', async () => {
+  for (const left of [false, true]) {
+    const g = ledger({ ready: true });
+    await g.run(600);
+    if (left) { await g.show(away('matchEnd'), 900); await g.show(away('lobby', 1000), 900); }
+    await g.show(seat(1000, NEW), 25000);
+    await g.show(seat(1200, NEW), 900);
+    assert.deepEqual(g.ends(), [[2, [1000, 1200], STAKES, false, 0]]);
+  }
+});
+
+test('同一局的寄幣又變了一次：不再記一次輸贏，只記寄幣變了', async () => {
+  const g = ledger();
+  await g.run(600);
+  await g.show(seat(700), 900);
+  await g.show(seat(650), 900);
+  assert.deepEqual([g.ends(), g.others()], [[[1, [1000, 700], STAKES, false, null]], [[700, 650]]]);
+});
+
+test('可能報聽了、還沒看到標記就結束：有沒有報聽寫 null', async () => {
+  const g = ledger();
+  g.m.doubt = { tiles: TENPAI, melds: 0, at: 1000 };
+  await g.run(600);
+  await g.show(seat(700), 900);
+  assert.deepEqual(g.ends(), [[1, [1000, 700], STAKES, null, null]]);
 });

@@ -16,6 +16,7 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
 /** @typedef {{kind:'chow'|'pong', claimed:string, tiles:string[], rest:string[]|null, at:number, confirmed:boolean}} Claim  剛吃碰、還沒打牌；rest：扣掉用掉的兩張剩下的手牌 */
 /** @typedef {{rows:string, down:boolean, turns:number, blank:number, seenTop:boolean}} Scroll  上次捲之前看到哪幾列、往哪捲；turns 換過幾次方向、blank 連續幾次捲之前之後都沒有打得起的列、seenTop 捲到過最上面 */
 /** @typedef {{intent:Intent, step:'ready'|'choice'|'main', tries:number, at:number, since:number, before:{hand:string[], drawn:string, wall:number|null, own:number}, seen:number, key:string, shot?:string, asks?:string[], pressed?:boolean|'maybe', gone?:boolean, auto?:boolean}} Pending  按了、還沒確認：since 第一次按、at 最近一次按、key 按的時候問的是什麼、shot 畫面長怎樣、asks 亮著哪些鈕、pressed 聽鈕按成了沒、gone 詢問消失過、auto 等結果時被切成代打過 */
+/** @typedef {{hand:number, stakes:import('./table-state.js').Stakes|null, ready:boolean|null, paid:boolean}} Ended  打完的一局：第幾局、底台、有沒有報聽（不知道是 null）、輸贏記過了沒 */
 /** @typedef {{t:string, at:number, hand:number, [key:string]:any}} Event */
 
 /**
@@ -50,6 +51,9 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
  * @property {number|null} purse                     最近一次在任何畫面讀到的寄幣（結算頁比牌桌先更新）：只給「低於下限就停」用
  * @property {number|null} purseOnce
  * @property {boolean} away                          離開過牌桌：寄幣再變不一定是輸贏
+ * @property {Ended|null} last                       上一局。換局、離開牌桌比寄幣先看到（實戰差 4～17 秒）：清掉記憶之前先存起來，寄幣變了再記
+ * @property {boolean} paid                          這一局的輸贏記過了
+ * @property {number|null} calmAt                    在牌桌上，寄幣從什麼時候開始沒變
  * @property {boolean} heard                         這一輪已經按過「聽」（看不出有沒有按下的排法，再按一次會取消）
  * @property {number|null} winAt                      最近一次按胡
  * @property {Record<string, number>} waits    在等什麼、從什麼時候開始等（等別人時清掉）
@@ -67,14 +71,46 @@ export function createMemory() {
     hand: 1, tiles: null, seen17: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
     rivers: [[], [], [], []], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, doubt: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, wallOld: null, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null, purse: null, purseOnce: null, away: false, heard: false,
-    winAt: null, closedAt: null, scroll: null, listTop: false, waits: {}, asked: null, waiting: null, waitingAt: 0,
+    last: null, paid: false, calmAt: null, winAt: null, closedAt: null, scroll: null, listTop: false, waits: {}, asked: null, waiting: null, waitingAt: 0,
   };
 }
 
-/** 換局：這一局的都清掉；底台、寄幣、圈風、莊家沿用到讀到新的 @param {Memory} m */
+/** 這一局記過牌了 @param {Memory} m */
+export const touched = (m) => m.tiles != null || m.turn != null || m.ready != null || m.claim != null || m.own.known.length > 0 || m.rivers.some((r) => r.length > 0);
+/** 真的在打這一局：不是剛換局、還看得到上一局的牌河 @param {Memory} m */
+const played = (m) => m.wallOld == null && touched(m);
+/** 這一局現在的情況；沒看過牌、可能按了聽還沒確定：不知道有沒有報聽 @param {Memory} m @returns {Ended} */
+const present = (m) => ({ hand: m.hand, stakes: m.stakes, ready: !played(m) ? null : m.ready ? true : m.doubt || m.badges[0] ? null : false, paid: m.paid });
+
+/** 換局：這一局的都清掉（輸贏還沒記的先存起來）；底台、寄幣、圈風、莊家沿用到讀到新的 @param {Memory} m */
 export function newHand(m) {
-  const { hand, roundWind, seatWind, dealer, stakes, coins, coinsOnce, purse, purseOnce, away } = m;
-  Object.assign(m, createMemory(), { hand: hand + 1, roundWind, seatWind, dealer: dealer && { ...dealer, streak: null }, stakes, coins, coinsOnce, purse, purseOnce, away });
+  const { hand, roundWind, seatWind, dealer, stakes, coins, coinsOnce, purse, purseOnce, away } = m, last = played(m) ? present(m) : m.last;
+  Object.assign(m, createMemory(), { hand: hand + 1, roundWind, seatWind, dealer: dealer && { ...dealer, streak: null }, stakes, coins, coinsOnce, purse, purseOnce, away, last });
+}
+
+/** 新的一局開始這麼久、寄幣都沒變：上一局沒有輸贏（流局），之後再變就是這一局的 */
+const CALM = 20000;
+/** 離開牌桌了：寄幣不會再因為這一局變 */
+const LEFT = new Set(['matchEnd', 'lobby', 'pick']);
+
+/**
+ * 寄幣變了：記一筆輸贏。上一局還沒記就是上一局的，不然是這一局的；同一局不記兩次。
+ * @param {Memory} m @param {number} coins @param {TableState['screen']} screen @param {(t:string, rest:object) => void} log
+ */
+function payOff(m, coins, screen, log) {
+  const from = m.coins, table = screen === 'table', known = m.last && !m.last.paid ? m.last : !m.paid && played(m) && !(table && m.away) ? present(m) : null;
+  // 牌桌外看到的變化不知道是哪一局的（領了獎勵、儲值）：回到牌桌再說
+  if (!known && !table) return;
+  m.coins = coins;
+  // 結算頁上看到變多，就是最後一局贏的
+  const winner = from != null && coins > from && (screen === 'matchEnd' || !m.away) ? 0 : null;
+  if (table) { m.away = false; m.calmAt = null; }
+  if (from == null) return;
+  // 從啟動到現在還沒看過牌：有一局打完了，不知道別的
+  const end = known ?? (m.last || played(m) ? null : present(m));
+  if (!end) { log('coins', { coins: [from, coins] }); return; }
+  log('handEnd', { hand: end.hand, coins: [from, coins], stakes: end.stakes && [end.stakes.base, end.stakes.perTai], ready: end.ready, winner, dealtIn: null });
+  if (end === m.last) end.paid = true; else if (known) m.paid = true;
 }
 
 /**
@@ -88,16 +124,19 @@ export function observe(m, s, now) {
   if (s.stakes?.value) m.stakes = s.stakes.value;
   const coins = s.coins?.value;
   if (coins != null) { if (coins === m.purseOnce) m.purse = coins; m.purseOnce = coins; }
-  if (s.screen === 'matchEnd' || s.screen === 'lobby' || s.screen === 'pick') m.away = true;
+  if (LEFT.has(s.screen)) {
+    // 結算頁、大廳的寄幣比牌桌先更新：最後一局現在就記，不等下一桌（可能沒有下一桌）
+    if (m.coins != null && m.purse != null && m.purse !== m.coins) payOff(m, m.purse, s.screen, log);
+    m.away = true;
+    m.calmAt = null;
+  }
   if (s.screen !== 'table') return events;
 
   // 寄幣：連續兩次讀到同一個新數字才算，避免轉場時讀錯
-  if (coins != null && coins !== m.coins) {
-    if (coins === m.coinsOnce) {
-      if (m.coins != null) log('handEnd', { coins: [m.coins, coins], stakes: m.stakes && [m.stakes.base, m.stakes.perTai], ready: m.ready != null, winner: coins > m.coins && !m.away ? 0 : null, dealtIn: null });
-      m.coins = coins;
-      m.away = false;
-    }
+  if (coins != null && coins === m.coinsOnce) {
+    if (coins !== m.coins) payOff(m, coins, 'table', log);
+    m.calmAt ??= now;
+    if (now - m.calmAt >= CALM) { m.away = false; if (m.last) m.last.paid = true; }
   }
   if (coins != null) m.coinsOnce = coins;
 

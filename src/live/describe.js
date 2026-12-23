@@ -64,6 +64,8 @@ export function lineOf(e) {
     case 'missing': return `  要${full(e.intent)}，但畫面上找不到要點的地方`;
     case 'newHand': return `第 ${e.hand} 局開始，剩 ${e.wall ?? '?'} 張`;
     case 'handEnd': { const d = e.coins[1] - e.coins[0]; return `寄幣 ${e.coins[0]} → ${e.coins[1]}（${d > 0 ? '+' : ''}${d}）${e.ready ? '，已報聽' : ''}`; }
+    case 'coins': return `寄幣 ${e.coins[0]} → ${e.coins[1]}（不是這局的輸贏，或這局已經記過）`;
+    case 'matchEnd': return `一將結束（打到第 ${e.hand} 局），寄幣 ${e.coins ?? '看不到'}`;
     case 'note': return e.text;
     case 'error': return `出錯：${e.text}`;
     default: return '';
