@@ -32,11 +32,12 @@ const onTable = (im) => R.titleScore(im) > TITLE || R.hasRedButtons(im) || (R.ha
 
 /** 不在牌桌：這是什麼畫面、有什麼可以按 @param {Image} im @returns {{screen: import('../../src/live/table-state.js').ScreenKind, buttons: () => Button[]}} */
 function offTable(im) {
-  const again = R.findAgain(im);
-  if (again) return { screen: 'matchEnd', buttons: () => {
-    const back = R.findBack(im), bigger = R.findBigger(im, again);
+  // 寄幣不夠再打同一桌時只剩「返回」（神幣不足，將回到大廳）
+  const again = R.findAgain(im), back = R.findBack(im);
+  if (again || back) return { screen: 'matchEnd', buttons: () => {
+    const bigger = again && R.findBigger(im, again);
     /** @type {Button[]} */
-    const out = [{ action: 'again', lit: true, ...again, what: '再玩一局' }];
+    const out = again ? [{ action: 'again', lit: true, ...again, what: '再玩一局' }] : [];
     if (back) out.push({ action: 'back', lit: true, ...back, what: '返回' });
     if (bigger) out.push({ action: 'bigger', lit: true, ...bigger, what: '玩大局' });
     return out;

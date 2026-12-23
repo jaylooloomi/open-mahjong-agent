@@ -62,14 +62,26 @@ function afterReady(view, memory, banned, now, pace) {
   return drawn ? { type: 'discard', tile: drawn, ready: false, fromDrawn: true } : wait('等摸牌');
 }
 
-/** 選桌頁：有要的那一桌就進，沒有就捲動清單找（捲不動了就換方向） @param {View} view @param {Memory} memory @param {import('./policies/index.js').Settings} settings @returns {Intent} */
+/** 這麼多次捲之前、捲之後都看不到打得起的列（整頁都是暗的）：才當成捲到底了 */
+const BLANK = 8;
+/** 捲不動了：捲之後看到的跟捲之前一樣 @param {import('./memory.js').Scroll|null} last @param {string} rows */
+const ended = (last, rows) => last != null && last.rows === rows && (rows !== '' || last.blank >= BLANK);
+/** 記下這次捲動 @param {import('./memory.js').Scroll|null} last @param {string} rows 捲之前看到哪幾列 @param {boolean} down @returns {import('./memory.js').Scroll} */
+export const scrolled = (last, rows, down) => ({
+  rows, down,
+  turns: (last?.turns ?? 0) + (last && last.down !== down ? 1 : 0),
+  blank: rows === '' && last?.rows === '' && last.down === down ? last.blank + 1 : 0,
+  seenTop: last != null && (last.seenTop || (!last.down && down)),
+});
+
+/** 選桌頁：有要的那一桌就進，沒有就捲動清單找，捲不動了就換方向，兩頭都找過就停。要最大的桌時從最上面看起（重開程式時清單可能停在中間） @param {View} view @param {Memory} memory @param {import('./policies/index.js').Settings} settings @returns {Intent} */
 function pick({ state }, memory, { stakes, scroll, now }) {
-  const tables = tablesOf(state), table = tableFor(tables, stakes);
-  if (table) return { type: 'pickTable', stakes: table.stakes };
-  const none = wait(`找不到 ${stakesText(stakes)} 那一列，不點`, 'rows');
-  if (!scroll || waited(memory, 'rows', now) < SCROLL_AFTER) return none;
-  const last = memory.scroll;
-  return { type: 'scroll', down: last == null ? true : last.rows === rowsKey(state) ? !last.down : last.down };
+  const table = tableFor(tablesOf(state), stakes), last = memory.scroll, end = ended(last, rowsKey(state));
+  const top = stakes !== 'max' || !scroll || memory.listTop || last?.seenTop || (end && !last?.down);
+  if (table && top) return { type: 'pickTable', stakes: table.stakes };
+  if (!scroll || waited(memory, 'rows', now) < SCROLL_AFTER) return wait(table ? '先看清單最上面有沒有更大的桌' : `找不到 ${stakesText(stakes)} 那一列，不點`, 'rows');
+  if (end && last && last.turns > 0) return wait(`清單從頭到尾都沒有 ${stakesText(stakes)}（可能打不起）：請看一下遊戲視窗`, 'rows');
+  return { type: 'scroll', down: last == null ? !table : end ? !last.down : last.down };
 }
 /** 選桌清單現在看得到哪幾列、在哪裡 @param {View['state']} state */
 export const rowsKey = (state) => tablesOf(state).map((t) => `${t.stakes.base}/${t.stakes.perTai}@${t.y}`).join(' ');
