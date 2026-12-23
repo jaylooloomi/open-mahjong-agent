@@ -161,6 +161,30 @@ export const MARKS = (() => {
 })();
 
 /**
+ * 標記要多像、比第二像的高多少才算（量過 170 張有答案的沙盒畫面，加上把標記蓋掉一部分的試驗）：
+ * - 莊：對的 0.493 以上，壓暗的手牌被當成莊的最高 0.365。
+ * - 連莊：對的 0.822／0.060 以上；沒學過的 4～9 分數或差距都到不了。
+ * - 圈風：對的 0.937／0.334，蓋掉一截看錯的最高 0.420。
+ * - 動作鈕：對的 0.928／0.114 以上（搶槓粉紅的「胡」約 0.75／0.14，認成暗的），蓋掉一截看錯的沒有同時到 0.6／0.05。
+ * @type {Record<string, {score:number, gap:number}>}
+ */
+const MARK_MIN = { dealer: { score: 0.43, gap: 0.3 }, streak: { score: 0.82, gap: 0.055 }, round: { score: 0.6, gap: 0.1 }, button: { score: 0.6, gap: 0.05 }, cancel: { score: 0.6, gap: 0.3 } };
+/** 連莊的「沒有字」要比有字的像這麼多才算（對的 0.337 以上） */
+const NO_STREAK_GAP = 0.2;
+
+/**
+ * 標記寫什麼。認不清時：文字（連莊、圈風）是 HIDDEN，那裡可能有字；莊、動作鈕是 EMPTY，看不清的鈕不能按。
+ * @param {string} group @param {{label:string|null, score:number, second:number}} r @returns {string}
+ */
+function markText(group, { label, score, second }) {
+  if (label == null) return EMPTY;
+  const gap = score - second, min = MARK_MIN[group];
+  if (label === EMPTY) return group === 'streak' && gap < NO_STREAK_GAP ? HIDDEN : EMPTY;
+  if (score >= min.score && gap >= min.gap) return label;
+  return group === 'streak' || group === 'round' ? HIDDEN : EMPTY;
+}
+
+/**
  * @param {Image} img @param {Mark} m @param {PixelMap} map
  */
 export function sampleMark(img, m, map) {
@@ -173,7 +197,7 @@ export const PRESENT = 0.6;
 const WEAK = 0.3;
 /** 樣板裡「空格」的名稱 */
 export const EMPTY = '·';
-/** 被放大圈蓋住、看不清楚的牌 */
+/** 被放大圈蓋住、看不清楚的牌；看不清楚的字 */
 export const HIDDEN = '?';
 
 /**
@@ -267,7 +291,7 @@ export function recognize(img, map, T) {
   const markScores = {};
   for (const [name, m] of Object.entries(MARKS)) {
     const r = T.classify(m.group, sampleMark(img, m, map));
-    marks[name] = r.label ?? EMPTY;
+    marks[name] = markText(m.group, r);
     markScores[name] = r.score;
   }
   // 動作鈕有三種排法，位置互相重疊：取整排最像的那一種，其他兩種當作沒有
@@ -471,6 +495,7 @@ export function counterGlyphs(img, map) {
 
 /**
  * 剩餘張數（字串）；看不出來時 null。
+ * 門檻：對的字分數 0.815、差距 0.0197 以上；用這組門檻，數字蓋掉一截時看錯的從 1,335 次降到 308 次。
  * @param {Image} img @param {PixelMap} map @param {Templates} T
  */
 export function readCounter(img, map, T) {
@@ -479,7 +504,7 @@ export function readCounter(img, map, T) {
   let text = '';
   for (const g of glyphs) {
     const r = T.classify('digit', g);
-    if (r.score < 0.6 || r.label == null) return null;
+    if (r.label == null || r.score < 0.8 || r.score - r.second < 0.015) return null;
     text += r.label;
   }
   return text;

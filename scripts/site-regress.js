@@ -46,6 +46,8 @@ const SHOW = {
   byColor: [['hand', 'buttons'], (s) => (s.buttons ?? []).some((b) => b.action === 'win' && b.lit && b.byColor === true)],
   melds: [['melds0', 'melds1', 'melds2', 'melds3'], (s) => [0, 1, 2, 3].map((i) => s.melds?.[i]?.value?.map((m) => m.tiles.join(' ')).join('|') ?? null)],
   rivers: [['rivers'], (s) => [0, 1, 2, 3].map((i) => row(s.rivers?.[i]))],
+  /** 四家的牌河最後面有幾格被蓋住、看不出有沒有牌 */
+  riverCut: [['rivers'], (s) => s.riverCut ?? null],
   flowers: [['flowers'], (s) => [0, 1, 2, 3].map((i) => row(s.flowers?.[i]))],
   /** 剛打出的牌：[座位, 牌]，沒有是 false */
   lastDiscard: [['lastDiscard'], (s) => { const d = s.lastDiscard?.value; return d ? [d.seat, d.tile] : d ?? null; }],

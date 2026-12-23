@@ -3,6 +3,7 @@
 import { backRun } from '../../../src/vision/back.js';
 import { classify, packAbove, tileVector } from '../../../src/vision/tiles.js';
 import { layout } from '../layout.js';
+import { noMelds } from './bare.js';
 import { legalGroup, sortTiles } from './groups.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
@@ -29,7 +30,7 @@ function backs(im) {
   return out;
 }
 
-/** @param {TileTemplates} T @param {Image} im @returns {{tiles:string[], score:number}[]} */
+/** 一組都沒認出來、又看不到那裡是空的，回 null（讀不到） @param {TileTemplates} T @param {Image} im @returns {{tiles:string[], score:number}[]|null} */
 export function readTopMelds(T, im) {
   let above = ABOVE.get(T);
   if (!above) ABOVE.set(T, (above = packAbove(T, 0.75)));
@@ -72,5 +73,6 @@ export function readTopMelds(T, im) {
     const g = tiles.slice(i, i + 3), labels = sortTiles(g.map((t) => t.label));
     if (legalGroup(labels)) groups.push({ x: g[0].x, tiles: labels, score: Math.min(...g.map((t) => t.score)) });
   }
+  if (!groups.length && !noMelds(im, layout.noMelds[2])) return null;
   return groups.sort((a, b) => a.x - b.x).map(({ tiles: t, score }) => ({ tiles: t, score }));
 }
