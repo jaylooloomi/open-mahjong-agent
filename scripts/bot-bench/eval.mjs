@@ -6,9 +6,12 @@
  *   node scripts/bot-bench/eval.mjs run --file output/deals/lab20k.ndjson --bot taiwan-mahjong-ai:rule --table fast --deals 500 --jobs 2 --out output/bot-bench/x.ndjson
  *       --bot    我們的 standard｜fast｜aggressive，或「專案:打法」（見 bots.mjs；在 Docker 裡跑）
  *       --table  另外三家：fast（A 桌）｜standard（B 桌），或逗號分開的三種打法（同桌對打，依主角的下家、對家、上家）
- *       --deals  用前幾副牌（每副 4 局）
+ *       --deals  用幾副牌（每副 4 局）；--skip 先跳過前幾副（正式樣本分段跑用）
  *   node scripts/bot-bench/eval.mjs report --base output/bot-bench/標準.ndjson output/bot-bench/*.ndjson
- *       依每局輸贏排序；差異是同一副牌同一個座位的配對差。誤差是以「副」為單位的標準誤（同一副牌的四局不獨立）。
+ *       同一種打法、同一桌的多個分段會合併；依每局輸贏排序；差異是同一副牌同一個座位的配對差。誤差是以「副」為單位的標準誤（同一副牌的四局不獨立）。
+ *
+ *   node scripts/bot-bench/eval.mjs check 某次結果.ndjson
+ *       不合法（含錯誤）超過 1% 就以代碼 1 結束，正式樣本會跳過它
  *
  * 輸出每局一行 [副, 座位, 輸贏, 結果, 台]（結果：w 自摸、r 胡別人、f 放槍、- 其他），最後一行是決定時間與不合法統計。
  */
@@ -30,7 +33,7 @@ const quantile = (/** @type {number[]} */ sorted, /** @type {number} */ q) => (s
 
 /** 一個工作程序：打 index % jobs === slice 的那些副 @param {any} o */
 async function slice(o) {
-  const deals = await loadDeals(resolve(o.file), (i) => i % o.jobs === o.slice, o.deals);
+  const deals = await loadDeals(resolve(o.file), (i) => i >= (o.skip ?? 0) && i % o.jobs === o.slice, (o.skip ?? 0) + o.deals);
   const table = o.table.split(',').length === 3 ? o.table.split(',') : [o.table, o.table, o.table];
   /** @type {Map<string, ReturnType<typeof startExternal>>} */
   const procs = new Map();
@@ -80,7 +83,7 @@ async function run(o) {
   await waitForCpu();
   mkdirSync(dirname(resolve(o.out)), { recursive: true });
   const file = createWriteStream(resolve(o.out));
-  file.write(`${JSON.stringify({ t: 'header', bot: o.bot, table: o.table, bank: basename(o.file), deals: o.deals, jobs: o.jobs, created: new Date().toISOString() })}\n`);
+  file.write(`${JSON.stringify({ t: 'header', bot: o.bot, table: o.table, bank: basename(o.file), deals: o.deals, skip: o.skip ?? 0, jobs: o.jobs, created: new Date().toISOString() })}\n`);
   const started = performance.now();
   const parts = await Promise.all(Array.from({ length: o.jobs }, (_, i) => new Promise((ok, fail) => {
     const child = fork(SELF, ['slice', JSON.stringify({ ...o, slice: i })], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
@@ -101,9 +104,33 @@ async function run(o) {
     const list = parts.map((p) => p.stats[k]);
     return [k, { decisions: list.reduce((n, x) => n + x.decisions, 0), illegal: list.reduce((n, x) => n + x.illegal + x.errors, 0) }];
   }));
-  file.write(`${JSON.stringify({ t: 'stats', decisions: all.decisions, illegal: all.illegal, errors: all.errors, p50: quantile(all.ms, 0.5), p95: quantile(all.ms, 0.95), max: all.ms.at(-1) ?? 0, samples: all.samples, others, seconds: Math.round((performance.now() - started) / 1000) })}\n`);
+  file.write(`${JSON.stringify({ t: 'stats', decisions: all.decisions, illegal: all.illegal, errors: all.errors, p50: quantile(all.ms, 0.5), p95: quantile(all.ms, 0.95), max: all.ms.at(-1) ?? 0, samples: all.samples, hist: histogram(all.ms), others, seconds: Math.round((performance.now() - started) / 1000) })}\n`);
   await new Promise((done) => file.end(done));
-  report([o.out], null);
+  report([o.out], []);
+}
+
+/** 決定時間的直方圖（每格 5%），分段合併時才算得出整體的中位數與 95% @param {number[]} ms */
+function histogram(ms) {
+  /** @type {Record<string, number>} */
+  const h = {};
+  for (const x of ms) { const b = Math.round(Math.log(Math.max(x, 1e-4)) / Math.log(1.05)); h[b] = (h[b] ?? 0) + 1; }
+  return h;
+}
+
+/** 合併同一種打法、同一桌、同一個牌庫的分段 @param {any[]} parts */
+export function mergeResults(parts) {
+  if (parts.length === 1) return parts[0];
+  const rows = new Map(parts.flatMap((p) => [...p.rows]));
+  if (rows.size !== parts.reduce((n, p) => n + p.rows.size, 0)) throw new Error(`${parts[0].header.bot} 的分段有重複的牌局`);
+  const done = parts.map((p) => p.stats);
+  if (done.some((x) => !x)) return { header: parts[0].header, stats: null, rows };
+  const sum = (/** @type {string} */ k) => done.reduce((n, x) => n + x[k], 0);
+  /** @type {Map<number, number>} */
+  const h = new Map();
+  for (const x of done) for (const [b, n] of Object.entries(x.hist)) h.set(Number(b), (h.get(Number(b)) ?? 0) + Number(n));
+  const total = sum('decisions');
+  const at = (/** @type {number} */ q) => { let n = 0; for (const [b, c] of [...h].sort((x, y) => x[0] - y[0])) { n += c; if (n > q * total) return 1.05 ** b; } return 0; };
+  return { header: parts[0].header, rows, stats: { decisions: total, illegal: sum('illegal'), errors: sum('errors'), p50: at(0.5), p95: at(0.95), max: Math.max(...done.map((x) => x.max)) } };
 }
 
 /** @param {string} path */
@@ -131,13 +158,16 @@ export function clusterMean(items) {
   return { mean, se: G > 1 ? Math.sqrt((ss * G) / (G - 1)) / n : NaN, n };
 }
 
-/** @param {string[]} files @param {string|null} basePath */
-function report(files, basePath) {
-  const base = basePath ? readResult(basePath) : null;
+/** @param {string[]} files @param {string[]} basePaths */
+function report(files, basePaths) {
+  const base = basePaths.length ? mergeResults(basePaths.map(readResult)) : null;
+  /** @type {Map<string, any[]>} */
+  const groups = new Map();
+  for (const path of files) { const r = readResult(path); const k = `${r.header.bot}|${r.header.table}|${r.header.bank}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
   const f = (/** @type {number} */ x, d = 1) => `${x > 0 ? '+' : ''}${x.toFixed(d)}`;
-  const lines = files.map((path) => {
-    const r = readResult(path);
-    if (base && (base.header.table !== r.header.table || base.header.bank !== r.header.bank)) throw new Error(`${path} 跟基準不是同一桌或同一個牌庫`);
+  const lines = [...groups].map(([name, parts]) => {
+    const r = mergeResults(parts);
+    if (base && (base.header.table !== r.header.table || base.header.bank !== r.header.bank)) throw new Error(`${name} 跟基準不是同一桌或同一個牌庫`);
     const rows = [...r.rows.values()];
     const ev = clusterMean(rows.map((x) => [x[0], x[2]]));
     const rate = (/** @type {(x:any)=>boolean} */ p) => rows.filter(p).length / rows.length;
@@ -161,11 +191,16 @@ async function main() {
   if (command === 'slice') return slice(JSON.parse(rest[0]));
   const { values: v, positionals } = parseArgs({
     args: rest, allowPositionals: true,
-    options: { file: { type: 'string', default: 'output/deals/lab20k.ndjson' }, bot: { type: 'string', default: 'standard' }, table: { type: 'string', default: 'fast' }, deals: { type: 'string', default: '100' }, jobs: { type: 'string', default: '2' }, out: { type: 'string', default: 'output/bot-bench/run.ndjson' }, base: { type: 'string' } },
+    options: { file: { type: 'string', default: 'output/deals/lab20k.ndjson' }, bot: { type: 'string', default: 'standard' }, table: { type: 'string', default: 'fast' }, deals: { type: 'string', default: '100' }, jobs: { type: 'string', default: '2' }, out: { type: 'string', default: 'output/bot-bench/run.ndjson' }, skip: { type: 'string', default: '0' }, base: { type: 'string', multiple: true } },
   });
-  if (command === 'run') return run({ file: v.file, bot: v.bot, table: v.table, deals: Number(v.deals), jobs: Number(v.jobs), out: v.out });
-  if (command === 'report') return report(positionals, v.base ?? null);
-  throw new Error('用法：eval.mjs run｜report（見檔頭說明）');
+  if (command === 'run') return run({ file: v.file, bot: v.bot, table: v.table, deals: Number(v.deals), skip: Number(v.skip), jobs: Number(v.jobs), out: v.out });
+  if (command === 'report') return report(positionals, v.base ?? []);
+  if (command === 'check') {
+    const st = readResult(positionals[0]).stats;
+    process.exitCode = st && st.illegal + st.errors <= 0.01 * st.decisions ? 0 : 1;
+    return;
+  }
+  throw new Error('用法：eval.mjs run｜report｜check（見檔頭說明）');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {
