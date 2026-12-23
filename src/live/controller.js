@@ -8,7 +8,7 @@ import { asksOf, commit, verdict } from './confirm.js';
 import { DETAILS, decide, rowsKey, scrolled } from './decide.js';
 import { labelOf } from './describe.js';
 import { createMemory, newHand, observe, seeMelds, syncReady } from './memory.js';
-import { phaseOf } from './phase.js';
+import { phaseOf, promptOf } from './phase.js';
 import { apply as neverPay } from './policies/g12-never-pay.js';
 import { withRetry } from './policies/g13-capture-retry.js';
 import { litButton, seen, SURE } from './table-state.js';
@@ -284,7 +284,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     for (const e of observe(memory, raw, at)) io.record(e);
     // 剛發現換局：記得的手牌已經清掉，這張要讀
     if (needHand()) await readHand();
-    if (raw.prompt?.value === 'claim' && raw.drawn?.value && asksOf(raw).join() === 'kong') raw.prompt = seen(/** @type {const} */ ('turn'));
+    // 之後（確認結果、找位置）都照這個
+    if (raw.prompt?.value) raw.prompt = seen(promptOf(raw), raw.prompt.score);
 
     const cancel = litButton(raw, 'cancelAuto');
     if (table && !cancel) auto = { n: 0, until: 0 };
