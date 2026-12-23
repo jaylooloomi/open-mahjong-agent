@@ -76,3 +76,14 @@ test('命令列模擬：JSON 統計與文字畫面', async () => {
   assert.ok(text.stdout.length > 100);
   assert.match(text.stdout, /完成 1 將/);
 });
+
+test('贏家抽成：netTotals 是扣掉抽成後的輸贏，四家合計等於負的總抽成', async () => {
+  const c = createHeadlessContainer({ seed: 'fee', matchLimit: 1, rules: { rounds: 1, feePercent: 15 } });
+  const session = c.resolve(TOKENS.session);
+  await session.start();
+  const { totals, netTotals } = session.status().stats;
+  assert.equal(totals.reduce((a, b) => a + b, 0), 0);
+  const fee = -netTotals.reduce((a, b) => a + b, 0);
+  assert.ok(fee > 0, '有人胡牌就會被抽成');
+  for (let i = 0; i < 4; i++) assert.ok(netTotals[i] <= totals[i]);
+});

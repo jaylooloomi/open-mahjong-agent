@@ -21,6 +21,7 @@ const HELP = `用法：node src/cli/sim.js [選項]
   --rounds N       每將幾圈 1..4（預設 1）
   --seed TEXT      種子（預設 sim）
   --bots A,B,C,D   四家電腦 standard|fast|aggressive|cautious|basic|random（預設全部 standard；fast = 只求聽牌不防守）
+  --fee N          贏家抽成百分比 0..100（預設 0；神來也實測約 15）
   --log FILE       把事件寫成 NDJSON
   --audit          每一步檢查牌數守恆與輸贏總和
   --view text      注入文字畫面（輸出每局結果）；預設 none
@@ -52,6 +53,7 @@ async function main() {
       rounds: { type: 'string', default: '1' },
       seed: { type: 'string', default: 'sim' },
       bots: { type: 'string', default: 'standard,standard,standard,standard' },
+      fee: { type: 'string', default: '0' },
       log: { type: 'string' },
       audit: { type: 'boolean', default: false },
       view: { type: 'string', default: 'none' },
@@ -69,7 +71,7 @@ async function main() {
   const bots = String(values.bots).split(',').map((s) => s.trim());
 
   const container = createHeadlessContainer({
-    seed: String(values.seed), matchLimit: matches, rules: { rounds }, bots, audit: values.audit,
+    seed: String(values.seed), matchLimit: matches, rules: { rounds, feePercent: Number(values.fee) }, bots, audit: values.audit,
   });
   const fileLog = values.log ? new FileEventLog(resolve(String(values.log))) : null;
   container.register(TOKENS.eventLog, () => fileLog ?? new NullEventLog());
@@ -94,7 +96,7 @@ async function main() {
     avgTai: wins ? +(stats.taiTotal / wins).toFixed(2) : 0, maxTai: stats.maxTai,
     elapsedMs: Math.round(elapsed), handsPerSecond: +(stats.hands / (elapsed / 1000)).toFixed(1),
     seats: [0, 1, 2, 3].map((s) => ({
-      seat: s, name: names[s], bot: bots[s], total: stats.totals[s], wins: stats.wins[s], selfDraws: stats.selfDraws[s], dealIns: stats.dealIns[s],
+      seat: s, name: names[s], bot: bots[s], total: stats.totals[s], netTotal: stats.netTotals[s], wins: stats.wins[s], selfDraws: stats.selfDraws[s], dealIns: stats.dealIns[s],
     })),
     log: fileLog ? { path: resolve(String(values.log)), records: fileLog.count } : null,
   };
@@ -105,8 +107,8 @@ async function main() {
   const lines = [
     `完成 ${summary.matches} 將、${summary.hands} 局（流局 ${summary.draws}），耗時 ${(summary.elapsedMs / 1000).toFixed(2)} 秒，每秒 ${summary.handsPerSecond} 局`,
     `胡牌 ${wins} 次，平均 ${summary.avgTai} 台，最高 ${summary.maxTai} 台${values.audit ? '；不變量檢查全部通過' : ''}`,
-    '座位  名稱  電腦      累計輸贏    胡  自摸  放槍',
-    ...summary.seats.map((s) => `${String(s.seat).padEnd(4)}  ${s.name.padEnd(4, '　')}${s.bot.padEnd(9)} ${String(s.total).padStart(10)}  ${String(s.wins).padStart(3)}  ${String(s.selfDraws).padStart(4)}  ${String(s.dealIns).padStart(4)}`),
+    `座位  名稱  電腦      累計輸贏${Number(values.fee) ? '  扣抽成後' : ''}    胡  自摸  放槍`,
+    ...summary.seats.map((s) => `${String(s.seat).padEnd(4)}  ${s.name.padEnd(4, '　')}${s.bot.padEnd(9)} ${String(s.total).padStart(10)}${Number(values.fee) ? String(s.netTotal).padStart(10) : ''}  ${String(s.wins).padStart(3)}  ${String(s.selfDraws).padStart(4)}  ${String(s.dealIns).padStart(4)}`),
   ];
   if (summary.log) lines.push(`事件紀錄：${summary.log.path}（${summary.log.records} 筆）`);
   process.stdout.write(`${lines.join('\n')}\n`);
