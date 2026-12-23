@@ -1,5 +1,6 @@
 // @ts-check
 /** 把記憶與這張畫面交給電腦打法（不看牌模式），回傳它想做什麼。不碰座標，也不做保護（保護在 policies/）。 */
+import { BOT_STYLES } from '../ai/bots.js';
 import { Advisor } from '../assist/advisor.js';
 import { claimRequest } from '../assist/legal.js';
 import { EMPTY } from '../assist/recognize.js';
@@ -100,9 +101,13 @@ export function claimedTile(view) {
 /** 這張畫面看得到整張牌桌（四家牌河、副露都讀到了） @param {View['state']} s */
 const wholeTable = (s) => [s.rivers, s.melds].every((xs) => xs?.length === 4 && [0, 1, 2, 3].every((i) => xs[i]?.value != null));
 
-/** @param {{style?: string, watch?: boolean}} [o] watch：每張截圖都會用 see()、watch() 告訴它整張牌桌 */
-export function createBrain({ style = 'standard', watch = false } = {}) {
-  const advisor = new Advisor(/** @type {any} */ (null), { style }), { tracker } = advisor;
+/**
+ * @param {{style?: string, watch?: boolean, readyMin?: number, foldDraws?: number}} [o] watch：每張截圖都會用 see()、watch() 告訴它整張牌桌。readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
+ *   foldDraws：自己還能摸的張數（剩餘 ÷ 4）× 此值 < 還差幾張才聽牌，就不吃碰槓、只打最安全的牌；0 是不管。都沒寫就照電腦打法
+ */
+export function createBrain({ style = 'standard', watch = false, readyMin, foldDraws } = {}) {
+  const over = { ...(readyMin == null ? {} : { readyLive: readyMin }), ...(foldDraws == null ? {} : { foldDraws }) };
+  const advisor = new Advisor(/** @type {any} */ (null), { style: Object.keys(over).length ? { ...BOT_STYLES[style], ...over } : style }), { tracker } = advisor;
 
   /** 把剛吃碰的告訴它（吃碰後不能打同一張） @param {Memory} memory */
   const tellClaim = (memory) => {

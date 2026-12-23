@@ -28,4 +28,8 @@ export const timing = Object.freeze({
 /** 出現吃碰選單時只要看到一張就動作（要搶時間）；其他狀況要連續兩張截圖一樣 */
 export const stableFrames = Object.freeze({ claim: 1, turn: 2 });
 
-export const defaults = Object.freeze({ autoClick: true, timing, stableFrames, minCoins: 0 });
+/**
+ * readyMin：聽的牌剩 5 張以上才按聽（使用者決定：4 張以下先不按，才有機會轉成聽更多張）。
+ * foldDraws：剩餘張數 ÷ 4 < 還差幾張才聽牌，就不吃碰、只打安全牌（使用者決定：摸不到了就專心不放槍）
+ */
+export const defaults = Object.freeze({ autoClick: true, timing, stableFrames, minCoins: 0, readyMin: 5, foldDraws: 1 });

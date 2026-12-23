@@ -40,7 +40,7 @@ export function sameState(a, b) {
 export class Advisor {
   /**
    * @param {Templates} templates
-   * @param {{style?: string}} [o]  電腦打法（BOT_STYLES 的名稱）
+   * @param {{style?: string|object}} [o]  電腦打法（BOT_STYLES 的名稱，或要覆寫的參數）
    */
   constructor(templates, { style = 'standard' } = {}) {
     this.templates = templates;

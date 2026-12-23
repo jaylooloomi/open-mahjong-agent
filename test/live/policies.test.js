@@ -105,6 +105,12 @@ test('G1：認到「自摸」兩個字、手牌也有聽牌：摸牌認錯了照
   assert.equal(g01.apply(WIN, view({ ...o, hand: NOT_READY, buttons: 'win~' }), memoryOf()), null, '沒聽牌就不會是自摸');
 });
 
+test('G1：位置、顏色、「自摸」兩個字都對：手牌看起來沒聽也照按（是手牌認錯了）', () => {
+  const o = { hand: NOT_READY, drawn: '9s', prompt: /** @type {const} */ ('turn') };
+  assert.deepEqual(run(table({ ...o, buttons: 'win^~' }), memoryOf()), { intent: WIN, changed: [] });
+  assert.equal(g01.apply(WIN, view({ ...o, buttons: 'win^' }), memoryOf()), null, '只有顏色對還不夠');
+});
+
 // ── G2 胡別人的牌 ──
 test('G2：碰過 9 筒、沒聽牌卻亮胡鈕：不按胡，改按「不要」', () => {
   const state = table({ prompt: 'claim', buttons: 'win pass' }), memory = memoryOf({ tiles: tiles(NOT_READY), own: { read: groups(PONG9), known: [] } });
@@ -131,6 +137,13 @@ test('G2：手牌變暗、16 張只讀到右邊 14 張：不算讀得完整，�
   // 聽 4 條 7 條；還沒記過手牌（程式剛開、剛換局），只能看畫面
   const v = view({ hand: '3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 5s 6s E E', prompt: 'claim', buttons: 'win pass' });
   assert.deepEqual(g02.apply(WIN, v, memoryOf()), WIN);
+});
+
+test('G2：胡鈕的位置和顏色都對：手牌看起來沒聽也照按胡，不能改按碰（實戰：7 筒記成 6 筒，9 萬該胡卻去碰）', () => {
+  const wrong = '9m 9m 1p 1p 3p 4p 5p 6p 8p 9p 1s 2s 3s 4s 5s 6s', memory = memoryOf({ tiles: tiles(wrong) });
+  /** @type {Intent} */
+  const pong = { type: 'pong', tile: '9m' };
+  assert.deepEqual(run(table({ prompt: 'claim', buttons: 'pong win^ pass' }), memory, { brain: brainOf({ claim: () => pong }) }), { intent: WIN, changed: [] });
 });
 
 // ── G3 按胡後 3 秒 ──

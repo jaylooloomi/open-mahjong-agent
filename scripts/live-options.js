@@ -10,9 +10,10 @@ export const USAGE = `用法：node scripts/live.js --site godcome [選項]
   --stakes 100/50  只打這種底台（沒寫就照網站的設定）；打完按「再玩一局」
   --stakes max     能打多大就打多大：選桌時挑打得起的最大桌，打完有「玩大局」就按，沒有就回去重新挑
   --min-coins N    寄幣低於 N 就不再進下一桌
+  --ready-min N    聽的牌剩 N 張以上才按聽（沒寫就照網站的設定；神來也是 5）
   --no-overlay     不顯示提示框`;
 
-/** @typedef {{site:string, mode:'watch'|'click'|'go'|'stop', minCoins:number|undefined, stakes?:import('../src/live/table-state.js').StakesRule, overlay:boolean}} LiveOptions */
+/** @typedef {{site:string, mode:'watch'|'click'|'go'|'stop', minCoins:number|undefined, readyMin?:number, stakes?:import('../src/live/table-state.js').StakesRule, overlay:boolean}} LiveOptions */
 
 /** 打錯的參數要直接說，不能當作沒看到就開始打 @param {string[]} argv @returns {LiveOptions|{error:string}} */
 export function parseArgs(argv) {
@@ -28,6 +29,10 @@ export function parseArgs(argv) {
       const v = argv[++i];
       if (!/^\d+$/.test(v ?? '')) return { error: '--min-coins 後面要寫數字' };
       o.minCoins = Number(v);
+    } else if (k === '--ready-min') {
+      const v = argv[++i];
+      if (!/^[1-9]\d*$/.test(v ?? '')) return { error: '--ready-min 後面要寫 1 以上的數字' };
+      o.readyMin = Number(v);
     } else if (k === '--stakes') {
       const v = argv[++i] ?? '', m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(v);
       if (v !== 'max' && !m) return { error: '--stakes 後面要寫 max，或底/台，例如 100/50' };
