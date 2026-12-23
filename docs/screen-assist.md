@@ -49,7 +49,7 @@
 | `scripts/live.js` | **主程式**：`--site sandbox`，主控是 `src/live`，跟神來也同一套 |
 | `scripts/sandbox-verify.js` | 沙盒端到端驗證：主控自己看畫面打，跟直接接後端的電腦比對 |
 | `scripts/assist.js` | 舊指令的入口，只負責轉到上面兩支 |
-| `platform/windows/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗，或 `CopyFromScreen` 截螢幕；回傳 RGBA |
+| `platform/windows/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗（被蓋住也截得到），回傳 RGBA；點擊、滾輪送訊息進視窗，不動到滑鼠 |
 | `platform/windows/overlay.ps1`、`overlay.js` | 常駐 PowerShell WinForms 建議視窗 |
 | `scripts/assist/cdp.js` | **只給驗證用**：開自己的 Edge／Chrome（遠端除錯埠），用 DevTools Protocol 讀 `window.sandbox` |
 | `test/assist/locate.test.js` | 找畫布的單元測試 |
