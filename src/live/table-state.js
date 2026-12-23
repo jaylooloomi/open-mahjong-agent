@@ -22,7 +22,7 @@ import { LABELS } from '../core/tiles.js';
  * @property {number} x
  * @property {number} y
  * @property {number} score               多確定（1 最確定）；低於 SURE 的只在聽牌後拿來參考
- * @property {boolean} [pressed]          按下去的狀態（報聽鈕按過變成「取消聽」）
+ * @property {boolean} [pressed]          按下去的狀態：報聽鈕按過變成「取消聽」；吃碰槓胡按過變暗（lit 是 false），在等別家決定
  * @property {boolean} [byText]           是靠字形認出來的（不是顏色）
  * @property {Stakes} [stakes]            選桌：這一列是多少底台
  * @property {string} [what]              給人看的說明
@@ -102,6 +102,9 @@ export function litButton(state, action, min = 0) {
   for (const b of state.buttons ?? []) if (b.action === action && b.lit && b.score >= min && (!best || b.score > best.score)) best = b;
   return best;
 }
+
+/** 吃碰槓胡已經按下去、在等別家決定：這時再按、或按「不要」，都會把自己的取消掉 @param {{buttons?: Button[]}} state @param {ButtonAction} [action] 沒寫就是任何一顆 */
+export const isHeld = (state, action) => (state.buttons ?? []).some((b) => !b.lit && b.pressed === true && b.action !== 'ready' && (action == null || b.action === action));
 
 /** 牌種 0～33；花、認不出的回 -1 @param {string|null|undefined} label */
 export const kindOfLabel = (label) => { const k = label ? LABELS.indexOf(label) : -1; return k < 34 ? k : -1; };
