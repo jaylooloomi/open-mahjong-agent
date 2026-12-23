@@ -7,6 +7,15 @@
 - 畫面、牌面、背景、三家人物（原創的動物角色）與配色都是原創；只有版面位置與比例對齊參考畫面，沒有使用任何第三方遊戲的素材。
 - 需求整理成的目標與驗收證據見 [docs/goals.md](docs/goals.md)。
 
+<p align="center"><a href="https://cdn.jsdelivr.net/gh/jaylooloomi/open-mahjong-v2@main/docs/media/open-mahjong-intro-zh-TW.mp4"><img src="docs/media/open-mahjong-demo-zh-TW.gif" width="720" alt="動態示範：別家打出白板，按下碰，接著打開看四家手牌，三家的手牌全部翻開"></a><br><sub>▶ 點圖看有配樂的完整影片</sub></p>
+
+## 畫面
+
+| | |
+|---|---|
+| ![開局配牌完成後的牌桌全景，東風東局，還沒有人打牌，下方是自己的 16 張手牌](docs/images/table-overview.png)<br>開局配牌完成，東風東局，還沒人打牌 | ![別家打出可以碰的牌，被叫的牌放大在左側靠近打牌的上家，能按的按鈕亮起（這裡只有碰）](docs/images/call-prompt.png)<br>別家打出可碰的牌，能按的「碰」亮起 |
+| ![自摸胡牌的結算面板，碰白板後自摸 4 條，白板、自摸、花牌、莊家各 1 台，共 4 台，贏得 2,975](docs/images/win-settlement.png)<br>碰白板後自摸，共 4 台，贏得 2,975 | ![開啟看四家手牌後，上家、對家、下家的手牌全部翻開，下方是自己的手牌](docs/images/peek-four-hands.png)<br>看四家手牌：翻開三家手牌，只給你看 |
+
 ## 快速開始
 
 **直接開檔就能玩**：雙擊 `index.html`（或在編輯器、App 裡點開）。它是單檔版，所有程式都包在檔案裡，不需要伺服器。
