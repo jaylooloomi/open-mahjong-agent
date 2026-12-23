@@ -93,8 +93,6 @@ export function findPopup(im) {
   const close = findCloseX(im);
   return close ? { close, buys: findBuys(im) } : findConfirmPair(im);
 }
-/** 能關掉的廣告或確認框（舊主控用） @param {Image} im */
-export const findClose = (im) => findPopup(im)?.close ?? null;
 
 // ── 大廳、選底台頁：跟存下來的縮圖比 ──────────────────────
 /** @param {Image} im @param {{x0:number, y0:number, x1:number, y1:number, step:number}} r */
@@ -207,13 +205,10 @@ function findWord(im, name, min = 0.55) {
   const b = wordScore(im, name);
   return b.j > min ? { x: b.x + layout[name].w / 2, y: b.y + layout[name].h / 2, score: b.j } : null;
 }
-export const againScore = (/** @type {Image} */ im) => wordScore(im, 'again');
-export const backScore = (/** @type {Image} */ im) => wordScore(im, 'back');
 /** 「再玩一局」 @param {Image} im */
 export const findAgain = (im) => findWord(im, 'again');
 /** 「返回」：回去重新選桌 @param {Image} im */
 export const findBack = (im) => findWord(im, 'back');
-export const biggerScore = (/** @type {Image} */ im) => wordScore(im, 'bigger');
 /**
  * 「玩大局」：直接換到更大的桌（寄幣夠多才有）。「再玩一局」跟它有兩個字一樣，沒有「玩大局」時也有 0.64 分：門檻要高，而且要在「再玩一局」右邊另一顆鈕上。
  * @param {Image} im @param {{x:number}} again 「再玩一局」的中心

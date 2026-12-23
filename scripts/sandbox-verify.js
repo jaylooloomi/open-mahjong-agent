@@ -11,6 +11,7 @@
  *   --show 開真的視窗，截圖與點擊走跟實戰一樣的路（PrintWindow、PostMessage）；沒寫就用看不見的瀏覽器，不會蓋到別的視窗
  *
  * 主控只看得到截圖。window.sandbox 的真實狀態只拿來比對，以及它 10 秒內沒做成時替它按下，讓牌局繼續（算「沒點成」）。
+ * 標準答案是「從這一將開頭就坐在你位子上的電腦」：它記得有人報聽之後別家打過哪些牌（現物）。每次用全新電腦算的答案（舊的比法）另外列。
  * 紀錄在 output/live/sandbox-verify/。
  */
 import { spawn } from 'node:child_process';
@@ -117,10 +118,12 @@ async function nextPrompt(ended) {
   }
 }
 
-const tally = { total: 0, same: 0, missed: 0, /** @type {number[]} */ times: [] };
+const tally = { total: 0, same: 0, missed: 0, fresh: 0, /** @type {number[]} */ times: [] };
+/** 坐在你位子上的電腦：換將才換一隻 */
+let judge = createBot('standard');
 /** 自己點：等它把這次決定做完 @param {any} obs @param {string} seed */
 async function playPrompt(obs, seed) {
-  const asked = Date.now(), key = JSON.stringify(obs.request), truth = createBot('standard').decide(obs, obs.request), canWin = obs.request.options.some((/** @type {any} */ o) => o.type === 'ron' || o.type === 'tsumo');
+  const asked = Date.now(), key = JSON.stringify(obs.request), truth = judge.decide(obs, obs.request), fresh = createBot('standard').decide(obs, obs.request), canWin = obs.request.options.some((/** @type {any} */ o) => o.type === 'ron' || o.type === 'tsumo');
   let done = false;
   while (!done && Date.now() - asked < LIMIT) {
     await sleep(120);
@@ -130,15 +133,16 @@ async function playPrompt(obs, seed) {
   const did = last && last.at >= asked - 500 ? last : null, ok = done && did != null && keyOfIntent(did.intent) === keyOfAction(truth), ms = did ? Math.max(0, did.first - asked) : null;
   count++; tally.total++;
   if (!done) tally.missed++; else if (ok) tally.same++;
+  if (done && did && keyOfIntent(did.intent) === keyOfAction(fresh)) tally.fresh++;
   tally.times.push(done && ms != null ? ms : LIMIT);
-  const line = { t: 'prompt', n: count, seed, kind: obs.request.kind, canWin, truth: describe(truth, obs.request), did: did?.text ?? null, ms, tries: did?.tries ?? 0, policies: did?.policies, done, ok };
-  write(line);
+  const line = { t: 'prompt', n: count, seed, kind: obs.request.kind, canWin, truth: describe(truth, obs.request), fresh: describe(fresh, obs.request), did: did?.text ?? null, ms, tries: did?.tries ?? 0, policies: did?.policies, done, ok };
+  write(has('--dump') ? { ...line, obs } : line);
   if (!ok || canWin || (ms ?? LIMIT) > SLOW) console.log(`  ${ok ? '✓' : done ? '✗' : '－'}${canWin ? '［可胡］' : ''} 第 ${count} 次　後端：${line.truth}｜主控：${done ? line.did ?? '（不明）' : `${LIMIT / 1000} 秒內沒做成（${line.did ?? '沒有決定'}）`}　${ms ?? '－'} ms`);
   if (!ok) dump({ ...line, obs });
   if (!done) await actFor(truth);
 }
 
-const start = (/** @type {string} */ seed, /** @type {number} */ rounds, extra = '') => browser.eval(`(sandbox.session.eventLog.clear(), sandbox.newMatch({seed: ${JSON.stringify(seed)}, rounds: ${rounds}${extra}}), true)`);
+const start = (/** @type {string} */ seed, /** @type {number} */ rounds, extra = '') => { judge = createBot('standard'); return browser.eval(`(sandbox.session.eventLog.clear(), sandbox.newMatch({seed: ${JSON.stringify(seed)}, rounds: ${rounds}${extra}}), true)`); };
 /** 沙盒的事件紀錄裡這一將的結果；還沒打完回 null @param {string} seed @returns {Promise<{scores:number[], hands:any[]}|null>} */
 async function result(seed) {
   const lines = /** @type {any[]} */ (String(await browser.eval('sandbox.session.eventLog.toNdjson()')).split('\n').filter(Boolean).map((l) => JSON.parse(l)));
@@ -182,7 +186,7 @@ async function matches() {
   }
   console.log(`差（主控−後端）：每將 ${mean.toFixed(1)} ± ${((1.96 * sd) / Math.sqrt(rows.length)).toFixed(1)} 分（${rows.length} 將）`);
   const t = tally.times.slice().sort((a, b) => a - b), q = (/** @type {number} */ p) => t[Math.min(t.length - 1, Math.floor(p * t.length))] ?? 0;
-  console.log(`${tally.total} 次決定：一致 ${tally.same}（${pct(tally.same, tally.total)}）、不同 ${tally.total - tally.same - tally.missed}、沒點成 ${tally.missed}；3 秒內 ${pct(t.filter((x) => x <= SLOW).length, t.length)}（中位數 ${q(0.5)}、90% ${q(0.9)}、最慢 ${q(1)} ms）；看了 ${frames} 張`);
+  console.log(`${tally.total} 次決定：一致 ${tally.same}（${pct(tally.same, tally.total)}）、不同 ${tally.total - tally.same - tally.missed}、沒點成 ${tally.missed}；跟全新的電腦比 ${pct(tally.fresh, tally.total)}；3 秒內 ${pct(t.filter((x) => x <= SLOW).length, t.length)}（中位數 ${q(0.5)}、90% ${q(0.9)}、最慢 ${q(1)} ms）；看了 ${frames} 張`);
 }
 
 /** 只看不點：比對建議 */
@@ -194,7 +198,7 @@ async function advise() {
   await begin();
   while (tally.total < limit) {
     const obs = await nextPrompt(async () => { const { status } = await state(); if (!status.running && !status.waitingForHuman) await begin(); return false; });
-    const asked = Date.now(), truth = createBot('standard').decide(obs, obs.request);
+    const asked = Date.now(), truth = judge.decide(obs, obs.request);
     while (Date.now() - asked < LIMIT / 2 && !(last && last.at >= asked && Date.now() - asked >= SETTLE)) await sleep(100);
     const did = last && last.at >= asked ? last : null, ok = did != null && keyOfIntent(did.intent) === keyOfAction(truth);
     count++; tally.total++;
