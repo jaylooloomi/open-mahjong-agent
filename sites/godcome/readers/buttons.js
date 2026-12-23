@@ -8,22 +8,25 @@ import { layout } from '../layout.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
 /** @typedef {'chow'|'pong'|'kong'|'ready'|'win'} Action */
-/** @typedef {{layout:'claim'|'turn', fit:number, lit:Action[], x:Partial<Record<Action, number>>, late?:boolean}} Bar  layout：等別人出牌／輪到自己的排法；x：每顆鈕的位置；late：只有「補聽、補槓」兩顆 */
+/** @typedef {{layout:'claim'|'turn', fit:number, lit:Action[], held:Action[], x:Partial<Record<Action, number>>, late?:boolean}} Bar  layout：等別人出牌／輪到自己的排法；held：按下去了、在等別家決定；x：每顆鈕的位置；late：只有「補聽、補槓」兩顆 */
 
 const L = layout.bar;
 /** 亮著的鈕：橘、藍、綠、粉紅（自摸）；灰的是不能按 */
 const lit = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => (r > 180 && g > 50 && g < 150 && b < 70) || (b > 170 && r < 90) || (g > 120 && g > r + 60 && g > b + 40) || (r > 180 && b > 90 && g < 120 && r > g + 80);
 const grey = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => Math.abs(r - g) < 12 && Math.abs(g - b) < 12 && r > 40 && r < 120;
+/** 按下去之後顏色還在，但壓暗成原本的六成（等別家決定要不要碰、胡） */
+const DIM = 0.59;
+const dimmed = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => !lit(r, g, b) && lit(r / DIM, g / DIM, b / DIM);
 const cancelRed = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 160 && g < 60 && b < 60;
 
 /** 紅色取消鈕在不在：在才有動作列 @param {Image} im */
 export const hasBar = (im) => hit(im, L.cancel.probe[0], L.cancel.probe[1], cancelRed);
 
-/** 圓鈕外圈 4 點裡：亮的幾點、像按鈕的幾點 @param {Image} im @param {number} x */
+/** 圓鈕外圈 4 點裡：亮的幾點、壓暗的幾點、像按鈕的幾點 @param {Image} im @param {number} x */
 function ring(im, x) {
-  let on = 0, any = 0;
-  for (const [dx, dy] of L.ring) { if (hit(im, x + dx, L.y + dy, lit)) { on++; any++; } else if (hit(im, x + dx, L.y + dy, grey)) any++; }
-  return { on, any };
+  let on = 0, dim = 0, any = 0;
+  for (const [dx, dy] of L.ring) { if (hit(im, x + dx, L.y + dy, lit)) { on++; any++; } else if (hit(im, x + dx, L.y + dy, dimmed)) { dim++; any++; } else if (hit(im, x + dx, L.y + dy, grey)) any++; }
+  return { on, dim, any };
 }
 
 /** 某個 x 的圓鈕是不是亮的（不管版面認成哪一種） @param {Image} im @param {number} x */
@@ -38,12 +41,12 @@ export function readBar(im) {
     const xs = L.xs[kind], rings = xs.map((x) => ring(im, x)), fit = rings.reduce((s, r) => s + r.any, 0);
     if (best && fit <= best.fit) continue;
     const names = /** @type {Action[]} */ (L.names);
-    best = { layout: kind, fit, on: rings.map((r) => r.on), lit: names.filter((_, i) => rings[i].on >= 2), x: /** @type {Record<Action, number>} */ (Object.fromEntries(names.map((n, i) => [n, xs[i]]))) };
+    best = { layout: kind, fit, on: rings.map((r) => r.on), lit: names.filter((_, i) => rings[i].on >= 2), held: names.filter((_, i) => rings[i].dim === L.ring.length), x: /** @type {Record<Action, number>} */ (Object.fromEntries(names.map((n, i) => [n, xs[i]]))) };
   }
   if (!best) return null;
   // 「補聽、補槓」兩顆：別的排法對不齊、這兩個位置卻完整是圓鈕
   const late = /** @type {[Action, number][]} */ (Object.entries(L.late)), rings = late.map(([, x]) => ring(im, x));
-  if (best.fit < 12 && rings.every((r) => r.any === L.ring.length)) return { layout: 'turn', late: true, fit: 2 * L.ring.length, lit: late.filter((_, i) => rings[i].on >= 2).map(([n]) => n), x: L.late };
+  if (best.fit < 12 && rings.every((r) => r.any === L.ring.length)) return { layout: 'turn', late: true, fit: 2 * L.ring.length, lit: late.filter((_, i) => rings[i].on >= 2).map(([n]) => n), held: [], x: L.late };
   const { on: _, ...bar } = best;
   return bar;
 }

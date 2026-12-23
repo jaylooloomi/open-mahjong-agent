@@ -22,7 +22,7 @@ import { LABELS } from '../core/tiles.js';
  * @property {number} x
  * @property {number} y
  * @property {number} score               多確定（1 最確定）；低於 SURE 的只在聽牌後拿來參考
- * @property {boolean} [pressed]          按下去的狀態（報聽鈕按過變成「取消聽」）
+ * @property {boolean} [pressed]          按下去的狀態：報聽鈕按過變成「取消聽」；吃碰槓胡按過變暗（lit 是 false），在等別家決定
  * @property {boolean} [byText]           是靠字形認出來的（不是顏色）
  * @property {Stakes} [stakes]            選桌：這一列是多少底台
  * @property {string} [what]              給人看的說明
@@ -71,8 +71,8 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
 /** 一次點擊：after 是跟前一下隔幾毫秒；box 是提示框 @typedef {{x:number, y:number, after?:number, box?:{x:number, y:number, w:number, h:number}}} Click */
 
 /**
- * 畫面反應要多久（毫秒）：poll 每隔多久截圖、retry 至少隔多久才再按一次、readyWait 等報聽鈕、choiceWait 等吃法選擇框、lobby 大廳類動作的間隔
- * @typedef {{poll:number, retry:number, readyWait:number, choiceWait:number, lobby:number}} Timing
+ * 畫面反應要多久（毫秒）：poll 每隔多久截圖、retry 至少隔多久才再按一次、discard 打牌隔多久才再按一次（沒寫就跟 retry 一樣）、readyWait 等報聽鈕、choiceWait 等吃法選擇框、lobby 大廳類動作的間隔
+ * @typedef {{poll:number, retry:number, discard?:number, readyWait:number, choiceWait:number, lobby:number}} Timing
  */
 /**
  * 網站轉接層：主控只透過它看畫面、找位置。
@@ -102,6 +102,9 @@ export function litButton(state, action, min = 0) {
   for (const b of state.buttons ?? []) if (b.action === action && b.lit && b.score >= min && (!best || b.score > best.score)) best = b;
   return best;
 }
+
+/** 吃碰槓胡已經按下去、在等別家決定：這時再按、或按「不要」，都會把自己的取消掉 @param {{buttons?: Button[]}} state @param {ButtonAction} [action] 沒寫就是任何一顆 */
+export const isHeld = (state, action) => (state.buttons ?? []).some((b) => !b.lit && b.pressed === true && b.action !== 'ready' && (action == null || b.action === action));
 
 /** 牌種 0～33；花、認不出的回 -1 @param {string|null|undefined} label */
 export const kindOfLabel = (label) => { const k = label ? LABELS.indexOf(label) : -1; return k < 34 ? k : -1; };
