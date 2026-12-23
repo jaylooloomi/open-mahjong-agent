@@ -3,6 +3,7 @@
  * 花牌。自己的看得出是哪張（f1..f8：春夏秋冬梅蘭竹菊）；別家的很小、疊在一起，只數張數，每張記 '?'。
  */
 import { hit } from '../../../src/vision/color.js';
+import { maskOf } from '../../../src/vision/glyph.js';
 import { readJson } from '../assets.js';
 import { layout } from '../layout.js';
 import { isBare } from './bare.js';
@@ -17,6 +18,24 @@ const ink = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number
 const white = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 215 && g > 215 && b > 215;
 const blue = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => b > 220 && r < 140;
 
+/** 量過 738 張花（左右對齊之後）：對的最多 54 個點不一樣、比第二像的少 94 個以上；沒對齊時竹、蘭會看成菊 */
+const LIMIT = { maxErr: 100, minGap: 40 };
+
+/** 這一格是哪張花：左右各移幾像素找最像的（越右邊的花偏得越多）；不夠像、分不出來是 '?' @param {Image} im @param {number} x0 */
+function match(im, x0) {
+  const D = L.shift, W = L.w + 2 * D, { m } = maskOf(im, x0 - D, L.y0, W, L.h, ink);
+  const found = TEMPLATES.map(({ f, v }) => {
+    let err = Infinity;
+    for (let d = 0; d <= 2 * D; d++) {
+      let e = 0;
+      for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (m[y * W + x + d] !== Number(v[y * L.w + x])) e++;
+      err = Math.min(err, e);
+    }
+    return { f, err };
+  }).sort((a, b) => a.err - b.err);
+  return found[0].err <= LIMIT.maxErr && found[1].err - found[0].err >= LIMIT.minGap ? found[0].f : '?';
+}
+
 /** 自己的花；最後一張旁邊看不到桌面（被按鈕列、動畫蓋住，可能還有花）回 null @param {Image} im @returns {string[]|null} */
 export function readOwnFlowers(im) {
   /** @type {string[]} */
@@ -27,13 +46,7 @@ export function readOwnFlowers(im) {
     let ok = 0;
     for (let x = x0 + L.edge.from; x < x0 + L.edge.to; x++) if (hit(im, x, L.edge.blueY, blue) && hit(im, x, L.edge.whiteY, white)) ok++;
     if (ok < 20) { if (!isBare(im, [x0 + L.bare.dx, L.y0 + L.bare.dy, L.bare.w, L.bare.h])) return null; break; }
-    let err = Infinity, best = '?';
-    for (const t of TEMPLATES) {
-      let e = 0, i = 0;
-      for (let y = L.y0; y < L.y0 + L.h; y++) for (let x = x0; x < x0 + L.w; x++) if (hit(im, x, y, ink) !== (t.v[i++] === '1')) e++;
-      if (e < err) { err = e; best = t.f; }
-    }
-    out.push(err <= 220 ? best : '?');
+    out.push(match(im, x0));
   }
   return out;
 }

@@ -107,6 +107,7 @@
   {"name":"剩餘張數 27＋花：自己 春、下家1、對家2","file":"s0018.png","at":[210,176],"as":"table","expect":{"flowers":["f1","?","? ?","讀不到"],"wall":27}},
   {"name":"自己花 秋 菊","file":"s0079.png","at":[210,176],"as":"table","expect":{"flowers":["f3 f8",null,null,null]}},
   {"name":"自己花 梅 秋","file":"1797958708545.png","at":[210,176],"as":"table","expect":{"flowers":["f5 f3",null,null,null]}},
+  {"name":"自己花五張：越右邊的偏得越多，竹、蘭不能看成菊","file":"flowers-five.png","at":[204,568],"as":"table","expect":{"flowers":["f2 f8 f1 f7 f6",null,null,null]}},
   {"name":"大廳：沒有剩餘張數","file":"lobby2.png","at":[16,162],"as":"table","expect":{"flowers":["讀不到","讀不到","讀不到","讀不到"],"wall":null}},
   {"name":"花：下家3 對家1 上家1","file":"lobby1.png","at":[0,162],"as":"table","expect":{"flowers":["讀不到","? ? ?","?","?"]}},
   {"name":"開局真的沒有：副露、對家和下家的牌河、聽標記、上家和自己的花","file":"none-start.png","at":[0,176],"as":"table","expect":{"melds":["","","",""],"rivers":["","","","N"],"riverCut":[0,0,0,0],"flowers":["","?","?",""],"ready":[false,null,null,null]}},
