@@ -47,8 +47,10 @@ export const isWinColor = (im, x) => L.ring.filter(([dx, dy]) => hit(im, x + dx,
 /** 某個 x 的圓鈕是不是亮的（不管版面認成哪一種） @param {Image} im @param {number} x */
 export const litAt = (im, x) => hasBar(im) && ring(im, x).on >= 2;
 
-/** 顏色說不準：不是亮的，也不是完整的灰鈕（按下去的也算：換了顏色的亮鈕可能剛好像壓暗的） @param {ReturnType<typeof ring>} r */
-const doubtful = (r) => r.on < 2 && r.any - r.dim < GREY;
+/** 灰鈕，綠色牌桌上會偏綠、偏暗（39,44,44）；桌面本身比較綠，不會算進來 */
+const dull = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => Math.max(r, g, b) - Math.min(r, g, b) < 12 && Math.max(r, g, b) > 30 && Math.max(r, g, b) < 120;
+/** 顏色說不準：不是亮的，也不是完整的灰鈕（按下去的也算：換了顏色的亮鈕可能剛好像壓暗的） @param {Image} im @param {number} x @param {ReturnType<typeof ring>} r */
+const doubtful = (im, x, r) => r.on < 2 && L.ring.filter(([dx, dy]) => hit(im, x + dx, L.y + dy, dull)).length < GREY;
 
 /** 看顏色認動作列。doubt：顏色說不準、要認字的鈕 @param {Image} im @returns {(Bar & {doubt:Action[]})|null} */
 function colorBar(im) {
@@ -58,12 +60,12 @@ function colorBar(im) {
     const xs = L.xs[kind], rings = xs.map((x) => ring(im, x)), fit = rings.reduce((s, r) => s + r.any, 0);
     if (best && fit <= best.fit) continue;
     const names = /** @type {Action[]} */ (L.names);
-    best = { layout: kind, fit, doubt: names.filter((_, i) => doubtful(rings[i])), lit: names.filter((_, i) => rings[i].on >= 2), held: names.filter((_, i) => rings[i].dim === L.ring.length), x: /** @type {Record<Action, number>} */ (Object.fromEntries(names.map((n, i) => [n, xs[i]]))) };
+    best = { layout: kind, fit, doubt: names.filter((_, i) => doubtful(im, xs[i], rings[i])), lit: names.filter((_, i) => rings[i].on >= 2), held: names.filter((_, i) => rings[i].dim === L.ring.length), x: /** @type {Record<Action, number>} */ (Object.fromEntries(names.map((n, i) => [n, xs[i]]))) };
   }
   if (!best) return null;
   // 「補聽、補槓」兩顆：別的排法對不齊、這兩個位置卻完整是圓鈕
   const late = /** @type {[Action, number][]} */ (Object.entries(L.late)), rings = late.map(([, x]) => ring(im, x));
-  if (best.fit < ALIGNED && rings.every((r) => r.any === L.ring.length)) return { layout: 'turn', late: true, doubt: late.filter((_, i) => doubtful(rings[i])).map(([n]) => n), fit: 2 * L.ring.length, lit: late.filter((_, i) => rings[i].on >= 2).map(([n]) => n), held: [], x: L.late };
+  if (best.fit < ALIGNED && rings.every((r) => r.any === L.ring.length)) return { layout: 'turn', late: true, doubt: late.filter(([, x], i) => doubtful(im, x, rings[i])).map(([n]) => n), fit: 2 * L.ring.length, lit: late.filter((_, i) => rings[i].on >= 2).map(([n]) => n), held: [], x: L.late };
   return best;
 }
 
@@ -150,15 +152,17 @@ function findWord(im, name, cx, cy, inks = INKS) {
 const SAYS = { chow: ['chow'], pong: ['pong'], kong: ['kong'], ready: ['ready', PRESSED], win: ['win', 'tsumo'] };
 const LATE = /** @type {const} */ ({ ready: 'lateReady', kong: 'lateKong' });
 
-/** 這顆鈕上的字；跟別的字也差不多像就不算 @param {Image} im @param {Action} action @param {number} x @param {boolean} [late] @returns {Word|null} */
-function wordOn(im, action, x, late) {
+/** 這顆鈕上的字；跟別的字也差不多像就不算 @param {Image} im @param {Action} action @param {number} x @param {boolean} [late] @param {(w:Word) => boolean} [use] 用得到的才需要再跟別的字比（比較慢） @returns {Word|null} */
+function wordOn(im, action, x, late, use = () => true) {
   const says = late ? [LATE[/** @type {'ready'|'kong'} */ (action)]] : SAYS[action], others = late ? Object.values(LATE) : Object.values(SAYS).flat();
   for (const name of says) {
-    const w = findWord(im, name, x, L.y);
-    if (!w) continue;
-    const ink = w.state === 'held' ? INKS[1] : INKS[0], rival = (/** @type {WordName} */ o) => match(im, o, w.x, w.y, ink, { x: L.wordShift.step, y: L.wordShift.step })?.j ?? 0;
-    if (others.some((o) => !says.includes(o) && rival(o) > w.score - GAP)) return null;
-    return name === PRESSED ? { ...w, state: 'lit', pressed: true } : w;
+    const found = findWord(im, name, x, L.y);
+    if (!found) continue;
+    /** @type {Word} */
+    const w = name === PRESSED ? { ...found, state: 'lit', pressed: true } : found;
+    if (!use(w)) return null;
+    const ink = found.state === 'held' ? INKS[1] : INKS[0], rival = (/** @type {WordName} */ o) => match(im, o, w.x, w.y, ink, { x: L.wordShift.step, y: L.wordShift.step })?.j ?? 0;
+    return others.some((o) => !says.includes(o) && rival(o) > w.score - GAP) ? null : w;
   }
   return null;
 }
@@ -214,9 +218,9 @@ export function readBar(im, cancel = findCancel(im)) {
   /** @type {Partial<Record<Action, Word>>} */
   const words = {};
   for (const n of doubt) {
-    const w = wordOn(im, n, /** @type {number} */ (bar.x[n]), bar.late);
     // 顏色已經說沒亮：字真的是亮的、或看得出按下去了才改
-    if (w?.state === 'lit' || (w?.state === 'held' && !bar.held.includes(n))) words[n] = w;
+    const w = wordOn(im, n, /** @type {number} */ (bar.x[n]), bar.late, ({ state }) => state === 'lit' || (state === 'held' && !bar.held.includes(n)));
+    if (w) words[n] = w;
   }
   return Object.keys(words).length ? withWords(bar, words) : bar;
 }
@@ -257,8 +261,16 @@ const orange = (/** @type {number} */ r, /** @type {number} */ g, /** @type {num
 export const findLitBlob = (im) => densestBlob(im, orange, layout.litArea);
 
 const frameOrange = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 200 && g > 90 && g < 180 && b < 80;
-/** 多種吃法的選擇框，由左到右每個框的中心 x @param {Image} im */
-export const choiceBoxes = (im) => rowRuns(im, layout.choices.y, frameOrange).filter(([a, b]) => b - a > layout.choices.minWidth).map(([a, b]) => (a + b) >> 1);
+/** 選過的框壓暗，跟按下去的鈕一樣；整排要收掉時再暗一次 */
+const frameDark = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => !frameOrange(r, g, b) && (frameOrange(r / DIM, g / DIM, b / DIM) || frameOrange(r / DIM ** 2, g / DIM ** 2, b / DIM ** 2));
+const boxes = (/** @type {Image} */ im, /** @type {import('../../../src/vision/color.js').Test} */ on) => rowRuns(im, layout.choices.y, on).filter(([a, b]) => b - a > layout.choices.minWidth).map(([a, b]) => (a + b) >> 1);
+/** 多種吃法的選擇框（還能選的），由左到右每個框的中心 x @param {Image} im */
+export const choiceBoxes = (im) => boxes(im, frameOrange);
+/** 已經選了吃法、在等別家決定：壓暗的那個框的中心 x；沒有回 null @param {Image} im @returns {number|null} */
+export function chosenBox(im) {
+  const dark = boxes(im, frameDark);
+  return dark.length && dark.length + choiceBoxes(im).length > 1 ? dark[0] : null;
+}
 
 const stopRed = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 190 && g < 80 && b < 60;
 /** 「取消自動」鈕（超時被代打）是不是紅的 @param {Image} im */
