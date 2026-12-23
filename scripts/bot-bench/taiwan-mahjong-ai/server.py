@@ -6,7 +6,7 @@
   rule      規則式
   ev        期望值（對手聽牌一律宣告：undeclared_share=0，與作者的模擬器評測相同）
   nn        guard_plain 網路單獨
-  nnguard   guard_plain 網路＋實戰護欄（作者實戰用的版本）
+  nnguard   guard_plain 網路＋實戰護欄（作者實戰用的版本；護欄的抽成假設由 15% 改成 0，跟我們的計分一致）
 對手的暗手是 None：它若去讀就會丟錯、計為錯誤。
 """
 import sys
@@ -72,6 +72,12 @@ def _network(guard):
     from training.numpy_model import NumpyNet
 
     nn_agent.legal_actions = _legal_actions
+    if guard:
+        import agent.safety as safety
+
+        if safety.RAKE != 0.15:  # 上游改名或改值時要重新確認，不能默默失效
+            raise ValueError("護欄的抽成常數跟預期不同")
+        safety.RAKE = 0.0
     return nn_agent.NetworkPolicy(NumpyNet.from_file("/weights/guard_plain.npz"), guard=guard)
 
 
