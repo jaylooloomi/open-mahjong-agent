@@ -852,5 +852,34 @@
   "name": "沒有自摸字的畫面不能認成自摸",
   "file": "output/real/shots/win1.png",
   "tsumoText": false
+ },
+ {
+  "name": "底台 120底60台",
+  "file": "output/real/play/now.png",
+  "stakes": {
+   "base": 120,
+   "perTai": 60
+  }
+ },
+ {
+  "name": "底台 100底50台",
+  "file": "output/real/shots/three-s-left1.png",
+  "stakes": {
+   "base": 100,
+   "perTai": 50
+  }
+ },
+ {
+  "name": "底台：圈風字斷成兩段也讀得到",
+  "file": "output/real/shots/chk1.png",
+  "stakes": {
+   "base": 100,
+   "perTai": 50
+  }
+ },
+ {
+  "name": "底台：大廳沒有狀態列",
+  "file": "output/real/shots/lobby4.png",
+  "stakes": null
  }
 ]

@@ -88,3 +88,19 @@ test('Tracker：畫面寫了自己的門風（seat.wind），四家門風以它�
   assert.deepEqual(seats.map((x) => x.wind), [0, 1, 2, 3]);
   assert.equal(seats[2].isDealer, true);
 });
+
+test('Tracker：畫面讀到底台（rules.base／rules.perTai）就覆蓋，沒讀到用 DEFAULT_RULES', async () => {
+  const { DEFAULT_RULES } = await import('../../src/core/rules.js');
+  const a = new Advisor(/** @type {any} */ (null));
+  const s = { ...screen({}), pop: null, hand: ['1m', '2m', '3m', '4p', '5p', '6p', '7s', '8s', '9s', '1p', '1p', '2s', '3s', 'E', 'E', 'N'], drawn: 'F' };
+  a.tracker.update(s);
+  let m = a.tracker.observation().match;
+  assert.equal(m.base, DEFAULT_RULES.base);
+  assert.equal(m.perTai, DEFAULT_RULES.perTai);
+  a.tracker.update({ ...s, marks: { ...s.marks, 'rules.base': '120', 'rules.perTai': '60' } });
+  m = a.tracker.observation().match;
+  assert.equal(m.base, 120);
+  assert.equal(m.perTai, 60);
+  a.tracker.update({ ...s, marks: { ...s.marks, 'rules.base': 'x' } });
+  assert.equal(a.tracker.observation().match.base, 120);
+});
