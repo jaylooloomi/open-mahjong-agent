@@ -205,7 +205,9 @@ export class Tracker {
    * @returns {{claimed:number, from:number}|null}
    */
   claimSource(meld, s, p) {
-    for (let d = 1; d <= 3; d++) {
+    // 三張不一樣是吃：只能吃上家打的
+    const chow = new Set(meld).size === 3, prev = (p + 3) % 4;
+    for (let d = 1; d <= (chow ? 1 : 3); d++) {
       const from = (p + 4 - d) % 4;
       const own = this.discards[from];
       const lastIdx = own.length - 1;
@@ -222,7 +224,7 @@ export class Tracker {
     }
     // 牌河裡找不到：用最後看到的放大圈那張（打出到被拿走之間沒有穩定畫面），補進那家牌河、標成被拿走
     const lp = this.lastPop;
-    if (lp && lp.position !== p && meld.map(kindOfLabel).includes(lp.kind)) {
+    if (lp && lp.position !== p && (!chow || lp.position === prev) && meld.map(kindOfLabel).includes(lp.kind)) {
       const own = this.discards[lp.position];
       const last = own[own.length - 1];
       if (last && last.kind === lp.kind && !last.claimed) last.claimed = true;
