@@ -120,6 +120,8 @@
   {"name":"吃法選擇框三個","file":"bar-choices3.png","at":[0,490],"as":"table","expect":{"choices":[298,526,754],"prompt":"claim","lit":""}},
   {"name":"「補槓」在右邊、是橘色：不能認成胡（拆掉 789 筒）","file":"bar-late-kong.png","at":[0,490],"as":"table","expect":{"lit":"kong","prompt":"turn","drawn":"9s"}},
   {"name":"「補聽」：上一巡沒按到聽，這一巡可以補","file":"bar-late-ready.png","at":[0,490],"as":"table","expect":{"lit":"ready","prompt":"turn","drawn":"2s"}},
+  {"name":"自己摸到第四張、只有槓能按：按鈕用等別人出牌的排法，也是輪到自己","file":"bar-own-kong.png","at":[0,490],"as":"table","expect":{"lit":"kong","prompt":"turn","hand":"6m 7m 2p 3p 4p 6p 6p 6p 7p 8p 1s 2s 4s 4s 7s 9s","drawn":"6p"}},
+  {"name":"報聽後自摸：亮的胡鈕上面也要認出「自摸」兩個字","file":"tsumo1.png","at":[40,512],"as":"table","expect":{"prompt":"turn","byText":true}},
   {"name":"可碰可槓：手牌亮著的是能用的牌","file":"bar-pong-kong.png","at":[0,490],"as":"table","expect":{"lit":"pong,kong","prompt":"claim","litTiles":"0000000001110000"}},
   {"name":"自己摸到、可以聽也可以胡","file":"bar-ready-win.png","at":[0,490],"as":"table","expect":{"lit":"ready,win","hand":"4m 5m 6m 6m 6m 3p 3p 3p 3s 5s","drawn":"4s"}},
   {"name":"「自摸」兩個字：整張轉灰階也認得（不看按鈕顏色）","file":"bar-ready-win.png","at":[0,490],"as":"table","gray":true,"expect":{"byText":true}},
@@ -140,5 +142,6 @@
   {"name":"手牌 1115（16 張）","file":"hand-1115.png","at":[0,600],"as":"table","expect":{"hand":"2m 4m 6m 1p 2p 2p 3p 5p 7p 9p 4s 4s 6s 6s 9s 9s","drawn":""}},
   {"name":"手牌 1147（16 張）","file":"hand-1147.png","at":[0,600],"as":"table","expect":{"hand":"6m 7m 8m 3p 3p 4p 4p 6p 6p 7p 8p 9p 1s 2s 5s 6s","drawn":""}},
   {"name":"手牌 1217（13 張）","file":"hand-1217.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 5m 3p 3p 8p 9p 1s 2s 2s 4s 4s 5s","drawn":""}},
+  {"name":"手牌 剛吃完、副露緊鄰手牌：副露那三張不能算進手牌","file":"hand-chow-next.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 6m 6m 6m 7m 9m 3p 3p 3s","drawn":"9s"}},
   {"name":"胡牌慶祝畫面攤開的牌：不能當成在牌桌上","file":"row-celebrate.png","at":[650,616],"expect":{"screen":"unknown"}}
 ]
