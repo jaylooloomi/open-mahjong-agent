@@ -256,7 +256,7 @@ export function recognize(img, map, T) {
   for (const position of [1, 2, 3]) {
     const group = position === 2 ? 'meld2' : `side${position}`;
     for (let k = 0; k < 5; k++) {
-      let rs = readMeld((j) => look(group, G.opponentMeldSlot(position, k, j)), present);
+      let rs = readMeld((j) => look(group, G.opponentMeldSlot(position, k, j)), present, position === 1 ? 0 : position === 3 ? 2 : null);
       if (!rs || rs.length === 3) {
         const fit = fitMeld([0, 1, 2].map((j) => T.scores(group, sampleSlot(img, G.opponentMeldSlot(position, k, j), map))));
         if (fit && fit.mean >= MELD_FIT) rs = fit.rs;
@@ -530,16 +530,23 @@ function fitMeld(sc) {
  * 中間那張就是同一種牌。暗槓蓋著的三張是牌背。
  * @param {(j:number) => {label:string|null, score:number}} at  第 j 張（3 = 疊上去那張）
  * @param {(r:{label:string|null, score:number}) => boolean} present
+ * @param {number|null} [near] 左右兩家：靠近自己、沒被蓋住的是第幾張。平躺的牌疊上去會蓋掉另外兩張，只看這張跟疊的那張
  * @returns {Array<{label:string|null, score:number}>|null}
  */
-function readMeld(at, present) {
+export function readMeld(at, present, near = null) {
   const rs = [0, 1, 2].map(at);
   const top = at(3);
+  if (near != null && present(top) && present(rs[near]) && rs[near].label === top.label) return [rs[near], rs[near], rs[near], top];
   const kongTop = present(top) && top.label !== 'back';
   if (rs.every(present)) {
     const same = rs[0].label === rs[2].label;
     if (kongTop && (rs[1].label === top.label || (same && rs[0].label === top.label) || rs.every((r) => r.label === 'back'))) return [...rs, top];
     return rs;
+  }
+  // 自己與對家：只蓋住中間那張，兩邊跟疊的一樣就是槓；兩邊都是牌背是暗槓，疊的那張看不清楚就當作不知道是哪張
+  if (near == null && present(rs[0]) && present(rs[2]) && rs[0].label === rs[2].label) {
+    if (kongTop && top.label === rs[0].label) return [rs[0], rs[0], rs[2], top];
+    if (!kongTop && rs[0].label === 'back') return [rs[0], rs[0], rs[2], rs[2]];
   }
   // 疊上去的那張蓋住中間（左右兩家平躺的槓還會蓋到旁邊那張的一部分）：看得到的幾張都跟疊上去的一樣就是槓
   if (kongTop) {
