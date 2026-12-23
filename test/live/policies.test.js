@@ -98,6 +98,13 @@ test('G1：報聽後摸到的不是要胡的牌：胡鈕亮著也不按，摸什
   assert.deepEqual(run(table({ hand: WAIT_3S, drawn: '9s', prompt: 'turn', buttons: 'win' }), readyMemory(WAIT_3S, PONG9)).intent, drop('9s'));
 });
 
+test('G1：認到「自摸」兩個字、手牌也有聽牌：摸牌認錯了照樣按（不能因為一張牌認錯就把胡的牌打掉）', () => {
+  const o = { hand: WAIT_3S, drawn: '9s', prompt: /** @type {const} */ ('turn') };
+  assert.deepEqual(run(table({ ...o, buttons: 'win~' }), readyMemory(WAIT_3S, PONG9)).intent, WIN);
+  assert.deepEqual(run(table({ ...o, buttons: 'win~' }), memoryOf()).intent, WIN);
+  assert.equal(g01.apply(WIN, view({ ...o, hand: NOT_READY, buttons: 'win~' }), memoryOf()), null, '沒聽牌就不會是自摸');
+});
+
 // ── G2 胡別人的牌 ──
 test('G2：碰過 9 筒、沒聽牌卻亮胡鈕：不按胡，改按「不要」', () => {
   const state = table({ prompt: 'claim', buttons: 'win pass' }), memory = memoryOf({ tiles: tiles(NOT_READY), own: { read: groups(PONG9), known: [] } });

@@ -22,7 +22,7 @@ import { fitWindow } from '../platform/windows/resize.js';
 import { Screen } from '../platform/windows/screen.js';
 import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
-import { USAGE, dataDir, lock, parseArgs, running, unlock } from './live-options.js';
+import { USAGE, dataDir, lastStakes, lock, parseArgs, running, saveStakes, unlock } from './live-options.js';
 
 const quit = (/** @type {string} */ text) => { console.error(text); process.exit(1); };
 const parsed = parseArgs(process.argv.slice(2)), opt = 'error' in parsed ? quit(`${parsed.error}\n${USAGE}`) : parsed, { site, mode } = opt;
@@ -61,6 +61,9 @@ const safely = (/** @type {() => void} */ write) => { try { write(); broken = fa
 function record(e) {
   const when = new Date(e.at);
   safely(() => appendFileSync(path.join(DATA, `${when.toISOString().slice(0, 10)}.ndjson`), `${JSON.stringify(e)}\n`));
+  // 記下底台：停在結算畫面再重開時，那裡看不到
+  const stakes = /** @type {any} */ (e).state?.stakes;
+  if (stakes) safely(() => saveStakes(DATA, { base: stakes[0], perTai: stakes[1] }, e.at));
   const text = lineOf(e);
   if (!text) return;
   const line = `${when.toISOString().slice(11, 23)} ${text}`;
@@ -132,6 +135,7 @@ const io = {
 };
 
 const controller = createController({ adapter, io, options: opt.minCoins == null ? {} : { minCoins: opt.minCoins } });
+controller.memory.stakes = lastStakes(DATA, Date.now());
 note(`開始：${title}（${!allowed ? '這個網站還有不確定的規則，只顯示建議' : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}）`);
 let ending = false;
 process.on('SIGINT', () => { if (ending) process.exit(1); ending = true; note('收到中斷：等不是輪到自己時結束（再按一次馬上結束）'); });
