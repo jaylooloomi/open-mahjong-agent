@@ -202,14 +202,15 @@ export function findCancel(im) {
 }
 /**
  * 動作列；沒有動作列回 null。取消鈕是紅的就照顏色認，說不準的那幾顆才認字。
- * 取消鈕不是紅的（換了顏色或位置）就整列都認字。
+ * 整列都認字的情形：取消鈕不是紅的（換了顏色或位置），或哪一種排法都對不齊（綠色牌桌上「補聽、補槓」的灰鈕偏綠）。
  * @param {Image} im @param {Spot|null} [cancel] @returns {Bar|null}
  */
 export function readBar(im, cancel = findCancel(im)) {
   if (!cancel) return null;
   const color = cancel.byText ? null : colorBar(im);
   if (!color) return wordBar(im);
-  const { doubt, ...bar } = color;
+  const { doubt, ...bar } = color, whole = bar.late || bar.fit >= ALIGNED ? null : wordBar(im);
+  if (whole) return whole;
   /** @type {Partial<Record<Action, Word>>} */
   const words = {};
   for (const n of doubt) {
