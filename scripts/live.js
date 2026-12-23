@@ -26,7 +26,7 @@ import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
 import { stakesText } from '../src/live/policies/g11-stakes.js';
 import { clickBan, rulesOf } from '../src/live/site-rules.js';
-import { USAGE, dataDir, lastStakes, lock, parseArgs, running, saveStakes, sharedDir, startEntry, unlock } from './live-options.js';
+import { USAGE, dataDir, lastStakes, lock, mayClick, parseArgs, pointer, running, saveStakes, sharedDir, startEntry, unlock } from './live-options.js';
 
 const quit = (/** @type {string} */ text) => { console.error(text); process.exit(1); };
 const parsed = parseArgs(process.argv.slice(2)), opt = 'error' in parsed ? quit(`${parsed.error}\n${USAGE}`) : parsed, { site, mode } = opt;
@@ -134,11 +134,10 @@ const io = {
     await lookAround();
     return shot.img;
   },
-  click: (x, y) => screen.click(hwnd, x, y, title),
-  wheel: (x, y, notches) => screen.wheel(hwnd, x, y, notches, title),
+  ...pointer(screen, title, () => hwnd),
   now: Date.now,
   sleep,
-  enabled: () => ban == null && covered === 0 && (mode === 'click' || (mode === 'go' && existsSync(GO))),
+  enabled: () => mayClick({ ban, covered, mode, go: existsSync(GO) }),
   record,
   show(text, box) { void overlay?.show(box && { x: client.x + box.x, y: client.y + box.y, w: box.w, h: box.h }, text); },
   hide() { if (covered < 2) void overlay?.clear(); },
