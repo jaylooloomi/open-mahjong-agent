@@ -18,8 +18,8 @@ const comma = (/** @type {Segment} */ g) => g.h < 10;
 
 /** 底台自己的樣本只有打過的那幾種（0、1、2、5、6），其他數字用寄幣的（同一種字型）：300 底讀不到的話，會一直當成上一桌的底台 */
 const COINS = readJson('coins'), STAKES = [...readJson('stakes'), ...COINS];
-/** 夠不夠像；跟第二像的數字差多少才算分得開 */
-const LIMIT = { maxErr: 6, minGap: 0.5 };
+/** 夠不夠像；跟第二像的數字差多少才算分得開。實戰一千多張畫面：對的數字差距都在 6 以上，誤差最多 6.9（半像素的位移） */
+const LIMIT = { maxErr: 8, minGap: 4 };
 
 /** 底台 @param {Image} im @returns {{base:number, perTai:number}|null} */
 export function readStakes(im) {
