@@ -194,6 +194,7 @@
   {"name":"等別人出牌、手牌變成淡藍色：7 筒不能看成 6 筒（漏胡 9 萬那局的起因）","file":"hand-idle-7p.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 6m 7m 9m 4p 4p 5p 5p 7p 6s F F","drawn":""}},
   {"name":"別人打 9 萬，碰、胡一起亮：胡鈕是胡專用的綠色","file":"bar-win-pong.png","at":[0,490],"as":"table","expect":{"lit":"pong,win","prompt":"claim","byColor":true}},
   {"name":"自摸鈕閃到最亮、顏色變淡：還是胡專用的顏色","file":"bar-tsumo-bright.png","at":[0,490],"as":"table","expect":{"lit":"win","prompt":"turn","byText":true,"byColor":true,"drawn":"8p"}},
+  {"name":"選過吃法、別家還在想：選的框壓暗了，是按下去的「吃」，不是「碰」亮著（實戰接著按了取消）","file":"bar-choices-chosen.png","at":[0,490],"as":"table","expect":{"lit":"","held":"chow","prompt":"claim","click":{"pong":null,"kong":null}}},
   {"name":"「補聽」：綠色牌桌的灰鈕偏綠，看顏色對不齊，要認字（實戰漏了 5 張截圖）","file":"bar-late-ready-teal.png","at":[0,490],"as":"table","expect":{"lit":"ready","prompt":"turn","drawn":"9p","click":{"ready":[648,550],"pass":[947,551]}}},
   {"name":"灰階：吃、碰、取消都認得到字","file":"bar-chow-pong.png","at":[0,490],"as":"table","gray":true,"expect":{"lit":"chow,pong","held":"","prompt":"claim","click":{"chow":[126,550],"pong":[291,550],"pass":[947,551]}}},
   {"name":"灰階：碰、槓","file":"bar-pong-kong.png","at":[0,490],"as":"table","gray":true,"expect":{"lit":"pong,kong","prompt":"claim","click":{"kong":[455,550],"pass":[947,551]}}},

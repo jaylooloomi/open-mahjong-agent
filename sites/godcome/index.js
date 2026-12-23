@@ -59,7 +59,7 @@ function offTable(im) {
 /** 牌桌上的按鈕 @param {Image} im @param {string|null|undefined} drawn 剛摸的牌（知道的話）；有摸牌才找「自摸」兩個字 @returns {{buttons: Button[], prompt: 'claim'|'turn'|'none'}} */
 function tableButtons(im, drawn) {
   // 吃法選擇框是橘色的，跟亮著的鈕同色，會被認成按鈕：框跳出來時只剩「取消」能按
-  const cancel = R.findCancel(im), choosing = cancel != null && R.choiceBoxes(im).length > 1, bar = choosing ? null : R.readBar(im, cancel), y = B.y;
+  const cancel = R.findCancel(im), chosen = cancel && R.chosenBox(im), choosing = chosen != null || (cancel != null && R.choiceBoxes(im).length > 1), bar = choosing ? null : R.readBar(im, cancel), y = B.y;
   /** @type {Button[]} */
   const out = [];
   /** @type {'claim'|'turn'|'none'} */
@@ -76,6 +76,8 @@ function tableButtons(im, drawn) {
     }
   }
   if (choosing) prompt = 'claim';
+  // 選過了、在等別家決定：是按下去的吃，再按「取消」會把自己的吃取消掉
+  if (chosen != null) out.push({ action: 'chow', lit: false, x: chosen, y: layout.choices.clickY, score: 1, pressed: true });
   if (cancel && (bar || choosing)) out.push({ action: 'pass', ...cancel });
   if (!choosing && !bar?.lit.includes('kong')) {
     // 兩種排法的位置會重疊：旁邊已經認出一顆亮著的鈕就不是槓
