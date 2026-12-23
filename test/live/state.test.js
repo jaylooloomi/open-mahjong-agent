@@ -359,6 +359,19 @@ test('看不出聽鈕按成了沒：出現標記就確定，太久沒出現就�
   assert.equal(busy.ready, null);
 });
 
+test('看不出聽鈕按成了沒（還不算報聽）：看到標記才進入報聽；太久沒看到、聽鈕又亮了、自己吃碰了，就是沒報成', () => {
+  const doubt = () => memoryOf({ tiles: tiles(HAND), doubt: { tiles: tiles(HAND), melds: 0, at: 1000 } });
+  const yes = doubt();
+  assert.equal(sync(yes, { badges: OFF }, 12000), null, '還在等');
+  assert.ok(sync(yes, { badges: ON }, 12500));
+  assert.deepEqual([yes.ready, yes.doubt], [{ tiles: tiles(HAND), melds: 0 }, null]);
+  const late = doubt(), again = doubt(), pong = doubt();
+  assert.ok(sync(late, { badges: OFF }, 13000));
+  assert.ok(sync(again, { hand: HAND, drawn: 'E', prompt: 'turn', buttons: 'ready pass' }, 5000));
+  commit(pong, pend(PONG), table(), 3000);
+  for (const m of [late, again, pong]) assert.deepEqual([m.ready, m.doubt], [null, null]);
+});
+
 // ── view：補手牌 ──
 
 test('手牌從哪來：平常看畫面', () => {
@@ -692,7 +705,7 @@ test('報聽成功：聽鈕真的按成了才進入報聽狀態；看不出來�
   const after = (/** @type {Pending['pressed']} */ pressed) => { const m = memoryOf(); commit(m, pend(discard('9s', true), { drawn: 'E' }, { pressed }), table({ hand: `${less(HAND, '9s')} E` }), 5000); return m; };
   assert.deepEqual([after(false).ready, after(undefined).ready], [null, null]);
   assert.deepEqual([after(true).ready?.tiles, after(true).ready?.melds], [after(false).tiles, 0]);
-  assert.equal(after('maybe').ready?.doubt, 5000);
+  assert.deepEqual([after('maybe').ready, after('maybe').doubt], [null, { tiles: after(false).tiles, melds: 0, at: 5000 }], '看到自己頭上的「聽」標記才算報聽');
   assert.ok(Number(after(true).ready?.doubt) > 5000, '看到按下去了：還是要等自己的「聽」標記，只是多等一會兒');
 });
 
