@@ -111,6 +111,12 @@ test('G1：位置、顏色、「自摸」兩個字都對：手牌看起來沒聽
   assert.equal(g01.apply(WIN, view({ ...o, buttons: 'win^' }), memoryOf()), null, '只有顏色對還不夠');
 });
 
+test('G1：手牌一直讀不全，最多等 3 秒（想牌時間短的桌 1.8 秒）：顏色是自摸專用的就按胡，不是就不按、去打牌', () => {
+  const at = (/** @type {string} */ buttons, /** @type {number} */ now, pace = 1) => g01.apply(WIN, view({ hand: '9p 2s 4s E N', drawn: '3s', prompt: 'turn', buttons }), memoryOf({ waits: { unsure: 1000 } }), set({ now, pace }));
+  assert.deepEqual([at('win^', 3999)?.type, at('win^', 4000)?.type, at('win', 4000)], ['wait', 'win', null]);
+  assert.deepEqual([at('win^', 2799, 0.6)?.type, at('win^', 2800, 0.6)?.type], ['wait', 'win']);
+});
+
 // ── G2 胡別人的牌 ──
 test('G2：碰過 9 筒、沒聽牌卻亮胡鈕：不按胡，改按「不要」', () => {
   const state = table({ prompt: 'claim', buttons: 'win pass' }), memory = memoryOf({ tiles: tiles(NOT_READY), own: { read: groups(PONG9), known: [] } });

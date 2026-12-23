@@ -72,6 +72,8 @@ const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
 const askKey = (s) => JSON.stringify([s.prompt?.value ?? 'none', (s.buttons ?? []).filter((b) => b.lit && b.action !== 'cancelAuto').map((b) => [b.action, b.score >= SURE, b.pressed ?? false])]);
 /** 這一局記過東西了沒 @param {import('./memory.js').Memory} m */
 const used = (m) => m.tiles != null || m.turn != null || m.ready != null || m.claim != null || m.own.known.length > 0 || m.wall != null || m.rivers.some((r) => r.length > 0);
+/** 摸到的牌看不到：當成看不清楚 @param {View} v @returns {View} */
+const blindDraw = (v) => ({ ...v, drawn: '?', state: { ...v.state, drawn: seen('?') } });
 /** 記進紀錄的牌面（重播、查問題用） @param {View} v @param {import('./memory.js').Memory} m */
 const brief = (v, m) => ({
   hand: v.hand?.join(' ') ?? null, drawn: v.drawn, from: v.source, prompt: v.prompt,
@@ -193,6 +195,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
       phase = phaseOf(view, memory);
       if (auto.seen < stableFrames.turn || io.now() - auto.at < timing.retry) return true;
       record('decision', { phase, state: brief(view, memory), intent, policies: [{ id: G15, from: p.intent, to: intent }], click: true, ms: io.now() - view.state.at });
+      // 找不到位置也隔一下再試，不要每張截圖都記一筆
+      auto.at = io.now();
       await act(intent, view, im, viewKey(view));
       return true;
     }
@@ -209,8 +213,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     const release = () => { memory.pending = null; io.hide?.(); note('不能點了：剛才的動作不再重按'); return true; };
     const again = async (/** @type {Intent} */ intent) => {
       const b = p.before, h = view.hand;
-      // 牌變暗、被動畫蓋住時讀不全，照這張截圖找會點到別的格子：用按的時候的手牌找
-      const state = intent.type === 'discard' && b.hand.length && (!h || h.includes('?') || h.length < b.hand.length) ? { ...view.state, hand: seen(b.hand), drawn: seen(b.drawn) } : view.state;
+      // 牌變暗、被動畫蓋住時讀不全，照這張截圖找會點到別的格子：用按的時候的手牌找（按的時候就看不到摸牌的也是）
+      const state = intent.type === 'discard' && b.hand.length && (!h || h.includes('?') || h.length < b.hand.length || (b.drawn === '?' && !view.drawn)) ? { ...view.state, hand: seen(b.hand), drawn: seen(b.drawn) } : view.state;
       const clicks = spotsOf(intent, state);
       if (intent.type === 'win') memory.winAt = io.now();
       const done = !clicks || await press(clicks);
@@ -256,6 +260,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
 
   /** 照決定去按 @param {Intent} intent @param {View} view @param {Image} im @param {string} key */
   async function act(intent, view, im, key) {
+    // 一直看不到摸到的牌、只能打最右邊那格：當成有一張看不清楚的摸牌，才找得到位置、看得出打出去了沒
+    if (intent.type === 'discard' && intent.fromDrawn && !view.drawn) view = blindDraw(view);
     // 聽鈕已經是按下去的（這時它是「取消聽」）：再按就取消了，直接打牌
     const button = litButton(view.state, 'ready'), down = intent.type === 'discard' && intent.ready && (button?.pressed === true || (button?.pressed == null && memory.heard)), ready = intent.type === 'discard' && intent.ready && !down;
     const clicks = spotsOf(ready ? { type: 'ready' } : intent, view.state), aim = ready ? spotsOf(intent, view.state) ?? clicks : clicks, shot = shotOf(key);
