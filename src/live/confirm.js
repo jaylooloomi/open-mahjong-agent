@@ -44,7 +44,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
 
   // 最右邊換成別張牌了：上次的已經做完、又摸了一張，不能再按。還看不清楚（多半是摸牌動畫，或打出去的牌正在自己面前放大）就先等，太久就重新決定
   const blur = retry + (intent.type === 'discard' ? discard : retry);
-  const another = drawn && before.drawn && drawn !== before.drawn ? () => /** @type {Verdict} */ (drawn === '?' ? (idle >= blur ? 'lost' : 'wait') : ++p.seen >= TWICE ? 'ok' : 'wait') : null;
+  const other = drawn !== null && drawn !== '' && before.drawn !== '' && drawn !== before.drawn;
 
   if (p.step === 'ready') {
     // 摸到的牌能胡、能槓，鈕晚一點才跳出來：重新決定
@@ -60,7 +60,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
       if (prompt === 'claim' && !drawn) return hand == null || total == null || total < had ? 'ok' : slow;
       // 已經又輪到自己（中間漏看了）
       if (drew && drawn) return 'ok';
-      if (another) return another();
+      if (other) return drawn === '?' ? (idle >= blur ? 'lost' : 'wait') : ++p.seen >= TWICE ? 'ok' : 'wait';
       if (newAsk(p, s, m)) return 'lost';
       if (prompt !== 'none' || drawn || drawn == null) return drawn == null ? 'wait' : slow;
       // 吃碰後最右邊那張可能本來就不在摸牌的位置：手牌要真的少一張
@@ -111,8 +111,9 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
       if (drew || m.own.read.some((g) => g.length === 4 && g.includes(intent.tile ?? '')) || m.own.read.length > before.own) return 'ok';
       // 剩餘張數讀不到時看手牌：剛好少了槓掉的那幾張、又補進一張別的牌
       if (hand && drawn && drawn !== intent.tile && left([...before.hand, ...(before.drawn ? [before.drawn] : [])], intent.tile, intent.type === 'addedKong' ? 1 : 4)?.join() === sorted(hand).join()) return 'ok';
-      if (another) return another();
       if (newAsk(p, s, m)) return 'lost';
+      // 只有摸牌換了：可能是認錯，不算槓成；但也可能是補進來的，不能再按一次
+      if (other) return idle >= blur ? 'lost' : 'wait';
       if (litButton(s, 'kong')) return slow;
       return now - p.since >= GIVE_UP / 2 ? 'lost' : 'wait';
     }

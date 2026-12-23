@@ -532,3 +532,31 @@ test('看不出聽鈕按成了沒：不暗槓（手牌會變），胡鈕亮了�
   await win.run(1800);
   assert.deepEqual(await win.show({ prompt: 'claim', buttons: 'win pong pass', wall: 40, last: [1, '9s'] }, 300), [X.win]);
 });
+
+// ---- 暗槓、加槓的依據（C2） ----
+
+test('報聽後暗槓沒按成、摸到的 6 筒連續讀成 7 筒：剩餘張數沒變，聽牌手不能改', async () => {
+  const hand = '7m 8m 6p 6p 6p 1s 2s 3s 4s 5s 6s 7s 8s 9s E E';
+  let at0 = Infinity;
+  const g = play((at) => table({ hand, wall: 50, drawn: at >= at0 + 100 && at < at0 + 600 ? '7p' : '6p', prompt: 'turn', buttons: 'kong pass' }), { onClick: (x, at) => { if (x === X.kong) at0 = Math.min(at0, at); } });
+  Object.assign(g.m, readyMemory(hand));
+  await g.run(1500);
+  assert.equal(g.xs()[0], X.kong);
+  assert.deepEqual(g.m.ready, { tiles: tiles(hand), melds: 0 });
+  assert.ok(!g.fake.log.some((e) => e.t === 'confirm' && e.ok));
+});
+
+test('暗槓之後剩餘張數、手牌都讀不清楚，只看到摸牌換了：不能記成槓成；舊的手牌也不能再用', async () => {
+  const hand = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s E E E', rest = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s';
+  let kong = Infinity, clear = false;
+  const g = play((at) => (at < kong + 300 ? table({ hand, drawn: 'E', prompt: 'turn', buttons: 'kong pass' }) : table({ hand: clear ? rest : rest.replace('2p', '?'), drawn: '9s' })), {
+    onClick: (x, at) => { if (x === X.kong) kong = Math.min(kong, at); }, brain: brainOf({ turn: (/** @type {any} */ v) => (v.drawn === 'E' ? { type: 'concealedKong', tile: 'E' } : null) }),
+  });
+  g.m.tiles = tiles(hand);
+  await g.run(2500);
+  assert.deepEqual([g.m.own.known, g.m.pending, g.m.tiles], [[], null, null]);
+  assert.deepEqual(g.fake.log.filter((e) => e.t === 'confirm').map((e) => e.ok), [false]);
+  clear = true;
+  await g.run(600);
+  assert.deepEqual(g.m.own.known, [['E', 'back', 'back', 'back']], '看清楚少了四張才記');
+});
