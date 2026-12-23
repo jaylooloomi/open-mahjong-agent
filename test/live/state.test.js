@@ -65,7 +65,7 @@ test('換局：上一局的手牌、副露、牌河、聽牌手都清掉；底�
     wall: 3, waits: { G5: 1 }, winAt: 5, stakes: { base: 100, perTai: 50 }, coins: 2000, coinsOnce: 2000, roundWind: 1, seatWind: 2, dealer: { seat: 1, streak: 2, sure: true },
   });
   newHand(m);
-  assert.deepEqual(m, memoryOf({ hand: 4, stakes: { base: 100, perTai: 50 }, coins: 2000, coinsOnce: 2000, roundWind: 1, seatWind: 2, dealer: { seat: 1, streak: null, sure: true } }));
+  assert.deepEqual(m, memoryOf({ hand: 4, stakes: { base: 100, perTai: 50 }, coins: 2000, coinsOnce: 2000, roundWind: 1, seatWind: 2, dealer: { seat: 1, streak: null, sure: true }, last: { hand: 3, stakes: { base: 100, perTai: 50 }, ready: true, paid: false } }));
 });
 
 test('牌河：被蓋住變短的那家沿用上次的，別家照樣更新', () => {
