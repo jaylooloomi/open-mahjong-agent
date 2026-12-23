@@ -3,8 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { casesOf, imageOf } from '../../scripts/site-regress.js';
+import { createAdapter } from '../../sites/godcome/index.js';
 import { layout } from '../../sites/godcome/layout.js';
 import { findCancel, findCancelAuto, readBar } from '../../sites/godcome/readers/index.js';
+import { createController } from '../../src/live/controller.js';
 
 /** @typedef {import('../../src/vision/color.js').Image} Image */
 /** @typedef {import('../../sites/godcome/readers/buttons.js').Action} Action */
@@ -68,6 +70,24 @@ test('字的亮度落在亮與不能按的中間：不當成可以按', () => {
   assert.ok(bar?.words?.win, '認得到「胡」');
   assert.deepEqual(bar?.lit, []);
   assert.equal(bar?.words?.win?.state, null);
+});
+
+test('看不出胡是不是亮的：不能自己按「取消」把胡放掉', async () => {
+  // 三種都是整張灰階：看得出亮的照按胡；胡的字不夠亮、五顆都是白字就是分不出來
+  const box = /** @type {[number, number, number, number]} */ ([735, 500, 835, 600]), all = /** @type {[number, number, number, number]} */ ([60, 500, 880, 600]);
+  const flat = (/** @type {number} */ v) => (/** @type {[number, number, number]} */ c) => (Math.min(...c) > 185 ? [v, v, v] : c);
+  const gray = () => shot('win1.png', { gray: true }, [0, 162]), home = L.xs.claim[L.names.indexOf('win')];
+  for (const [what, im, wins] of /** @type {[string, Image, boolean][]} */ ([['看得出來', gray(), true], ['字不夠亮', repaint(gray(), box, flat(226)), false], ['五顆都是白字', repaint(gray(), all, flat(255)), false]])) {
+    const adapter = await createAdapter({ threads: false, isTable: () => true });
+    let now = 1e5;
+    /** @type {number[]} */
+    const clicks = [];
+    const c = createController({ adapter, io: { capture: async () => ({ ...im }), click: async (/** @type {number} */ x) => { clicks.push(x); }, now: () => now, sleep: async (/** @type {number} */ ms) => { now += ms; }, enabled: () => true, record: () => {} }, options: {} });
+    while (now < 103000) { await c.tick(); now += 500; }
+    await adapter.close();
+    if (wins) assert.ok(clicks.length && clicks.every((x) => Math.abs(x - home) < 20), `${what}：要按胡，按了 ${clicks}`);
+    else assert.deepEqual(clicks, [], `${what}：什麼都不按`);
+  }
 });
 
 test('鈕的位置寫著別的字，不能認成胡、槓或取消', () => {

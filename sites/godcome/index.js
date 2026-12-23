@@ -78,7 +78,9 @@ function tableButtons(im, drawn) {
   if (choosing) prompt = 'claim';
   // 選過了、在等別家決定：是按下去的吃，再按「取消」會把自己的吃取消掉
   if (chosen != null) out.push({ action: 'chow', lit: false, x: chosen, y: layout.choices.clickY, score: 1, pressed: true });
-  if (cancel && (bar || choosing)) out.push({ action: 'pass', ...cancel });
+  // 有一顆分不出能不能按（可能就是胡）：取消也不能算可以按，按了會把胡放掉
+  const unsure = Object.values(bar?.words ?? {}).some((w) => !w.state);
+  if (cancel && (bar || choosing)) out.push({ action: 'pass', ...cancel, ...(unsure ? { lit: false } : {}) });
   if (!choosing && !bar?.lit.includes('kong')) {
     // 兩種排法的位置會重疊：旁邊已經認出一顆亮著的鈕就不是槓
     const taken = (/** @type {number} */ x) => bar?.lit.some((a) => Math.abs(/** @type {number} */ (bar.x[a]) - x) < B.frame.w) ?? false;
