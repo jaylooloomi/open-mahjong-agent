@@ -139,6 +139,22 @@ export const layout = Object.freeze({
     /** 報聽鈕按過之後變成「取消聽」：字的範圍 */
     readyPressed: { w: 54, h: 58, at: [499, 523], shift: [-4, 4] },
     frame: { w: 90, h: 90 },
+    /** 鈕上的字（顏色認不出來時用）。at：樣板的左上角；of：取樣板那張圖裡，這顆鈕的中心 */
+    words: {
+      chow: { glyph: 'word-chow', w: 51, h: 49, at: [101, 527], of: [126, 550] },
+      pong: { glyph: 'word-pong', w: 53, h: 48, at: [263, 527], of: [291, 550] },
+      kong: { glyph: 'word-kong', w: 53, h: 51, at: [428, 526], of: [455, 550] },
+      ready: { glyph: 'word-ready', w: 53, h: 50, at: [500, 527], of: [526, 550] },
+      win: { glyph: 'word-win', w: 53, h: 52, at: [756, 525], of: [784, 550] },
+      tsumo: { glyph: 'tsumo', w: 78, h: 40, at: [745, 530], of: [784, 550] },
+      readyPressed: { glyph: 'ready-pressed', w: 54, h: 58, at: [499, 523], of: [526, 550] },
+      lateReady: { glyph: 'word-late-ready', w: 79, h: 40, at: [609, 531], of: [648, 550] },
+      lateKong: { glyph: 'word-late-kong', w: 79, h: 40, at: [773, 531], of: [812, 550] },
+      cancel: { glyph: 'word-cancel', w: 58, h: 30, at: [919, 535], of: [947, 551] },
+      cancelAuto: { glyph: 'word-cancel-auto', w: 117, h: 30, at: [468, 589], of: [526, 604] },
+    },
+    /** 字可以離原位多遠（鈕稍微移動還認得到；兩種排法的同一顆鈕差 31 以上，不會混在一起） */
+    wordShift: { x: 15, y: 12, step: 3 },
   },
   /** 橘色亮鈕（槓、補槓）不在固定位置時：在這一帶找 */
   litArea: { y0: 490, y1: 610 },
