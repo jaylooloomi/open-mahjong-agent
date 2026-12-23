@@ -16,7 +16,9 @@ export function readWall(im) {
   for (let y = L.dark.y0; y < L.dark.y1; y += L.dark.step) for (const x of L.dark.xs) if (hit(im, x, y, dark)) n++;
   if (n < 14) return null;
   const gs = segments(im, L.digits, cyan).filter((g) => g.h >= 15);
-  if (!gs.length || gs.length > 3 || Math.abs(gs[0].a - L.firstX) > 3) return null;
+  if (!gs.length || gs.length > 3) return null;
+  // 數字是置中的：兩位數只露出一個字時，那個字會偏 7 像素以上，不能當成個位數
+  if (Math.abs((gs[0].a + gs[gs.length - 1].b) / 2 - L.midX) > 2) return null;
   if (gs.some((g, k) => g.h > 25 || g.w > 19 || (k > 0 && g.a - gs[k - 1].b > 8))) return null;
   const s = readDigits(im, gs, cyan, DIGITS, { maxErr: 8, minGap: 0.5 });
   return s == null ? null : Number(s);
