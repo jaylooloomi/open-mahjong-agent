@@ -124,6 +124,7 @@
   {"name":"聽牌後摸到自摸：粉紅「自摸」鈕在第 5 格要認成亮的胡","file":"tsumo1.png","at":[40,512],"as":"table","expect":{"lit":"win"}},
   {"name":"沒有自摸字的畫面不能認成自摸","file":"win1.png","at":[0,162],"as":"table","expect":{"byText":false}},
   {"name":"底台 120底60台","file":"now.png","at":[0,712],"as":"table","expect":{"stakes":[120,60]}},
+  {"name":"底台 300底100台","file":"status-300.png","at":[0,717],"as":"table","expect":{"coins":1294,"stakes":[300,100],"seatWind":"北"}},
   {"name":"底台 100底50台","file":"three-s-left1.png","at":[0,176],"as":"table","expect":{"stakes":[100,50]}},
   {"name":"底台：圈風字斷成兩段也讀得到","file":"chk1.png","at":[0,690],"as":"table","expect":{"stakes":[100,50]}},
   {"name":"底台：大廳沒有狀態列","file":"lobby4.png","at":[0,162],"as":"table","expect":{"stakes":null}},
