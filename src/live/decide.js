@@ -63,6 +63,8 @@ function propose(view, memory, phase, brain, banned, now) {
   // 胡：能胡一定胡（真的能胡由 G1、G2 確認）；靠字形認出來的門檻低一點
   if (!banned.has('win') && (litButton(state, 'win', SURE) || litButton(state, 'win')?.byText)) return { type: 'win' };
   if (phase === 'claim') {
+    // 別人打的能槓就一定也能碰：只有槓亮著，是自己摸到第四張、摸牌還沒看清楚。這時當成別人打的，會把暗槓按成「不要」
+    if (litButton(state, 'kong', SURE) && !has('pong') && !view.drawn && waited(memory, 'kongOnly', now) < UNLIT) return wait('只有槓亮著，等看清楚摸到什麼', 'kongOnly');
     const any = /** @type {const} */ (['chow', 'pong', 'kong']).some((a) => litButton(state, a, SURE));
     if (any) return brain.claim(view, memory);
     return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '不能胡' } : wait('按鈕還沒看清楚', 'unlit');
