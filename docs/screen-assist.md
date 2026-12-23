@@ -369,7 +369,7 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
 - **樣板與回歸截圖都在 repo**：`sites/godcome/assets/`（牌面、按鈕字、數字、花）與 `sites/godcome/regress/`。截圖都裁掉瀏覽器外框，帳號、頭像、場次代碼塗黑。乾淨 clone 就能啟動。
 - 紀錄、截圖、樣板快取、`GO` 檔放在 `output/live/godcome/`，可用環境變數 `MAJ_DATA` 換地方（從 repo 根目錄執行）。
 - 主程式：`node scripts/real/play.mjs`。資料夾裡有 `GO` 這個檔案才真的點擊。
-- 回歸測試：`node scripts/site-regress.js --site godcome`（145 筆，走轉接層的 `read()`，印每筆花幾毫秒）；`npm test` 也跑同一套。
+- 回歸測試：`node scripts/site-regress.js --site godcome`（161 筆，走轉接層的 `read()`，印每筆花幾毫秒）；`npm test` 也跑同一套。
 
 ### 平行運算（2026-12-23）
 
