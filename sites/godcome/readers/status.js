@@ -71,12 +71,15 @@ function windMasks() {
   return winds;
 }
 
+/** 夠不夠像、比第二像的風高多少。量過 3,502 張牌桌：對的 0.895 以上、差距 0.459 以上；不是牌桌的最高 0.414、差距 0.003 */
+const WIND = { min: 0.65, gap: 0.3 };
 /** @param {Image} im @param {WindSpot} spot @returns {{wind:string, score:number}|null} */
 function readWind(im, { x, y }) {
-  /** @type {{wind:string, score:number}|null} */
-  let best = null;
-  for (const [key, m] of windMasks()) { const { j } = findMask(im, m, ink, [x - 4, x + 4], [y - 4, y + 4]); if (j > (best?.score ?? 0)) best = { wind: key[0], score: j }; }
-  return best && best.score > 0.6 ? best : null;
+  /** @type {Map<string, number>} */
+  const by = new Map();
+  for (const [key, m] of windMasks()) by.set(key[0], Math.max(by.get(key[0]) ?? 0, findMask(im, m, ink, [x - 4, x + 4], [y - 4, y + 4]).j));
+  const [[wind, score], [, second]] = [...by].sort((a, b) => b[1] - a[1]);
+  return score > WIND.min && score - second > WIND.gap ? { wind, score } : null;
 }
 
 /** 圈風 @param {Image} im */

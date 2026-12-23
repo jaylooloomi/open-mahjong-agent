@@ -10,6 +10,19 @@ import { layout } from '../layout.js';
 
 const L = layout.hand, DRAWN = 16;
 
+/** 某一格的牌面從 y 開始這一段，有幾成是紙色 @param {Image} im @param {number} x @param {number} y @param {number} h */
+function paperPart(im, x, y, h) {
+  let n = 0, p = 0;
+  for (let yy = y; yy < y + h; yy += 2) for (let xx = x + L.top.dx; xx < x + L.top.dx + L.top.w; xx += 2) {
+    const i = 4 * (yy * im.width + xx);
+    n++;
+    if (paperLike(im.data[i], im.data[i + 1], im.data[i + 2])) p++;
+  }
+  return p / n;
+}
+/** 手牌比副露高：牌面上緣也是紙色，副露在那裡是背景 @param {Image} im @param {number} x 那一格的左緣 @param {number} y */
+export const topIsPaper = (im, x, y) => paperPart(im, x, y, L.top.h) > 0.6;
+
 /**
  * 讀手牌的步驟：每次交出一批向量，等比對結果再往下走。這樣同一份流程可以自己比（readHand），
  * 也可以分給好幾條執行緒一起比（readHandWith），結果完全一樣。
@@ -57,20 +70,9 @@ function* steps(im) {
   const last = yield cand.map(([d, y]) => vector(DRAWN, d, y));
   found[DRAWN] = last.reduce((a, b) => (b.score > a.score ? b : a));
 
-  // 手牌比副露高：牌面上緣也是紙色，副露在那裡是背景
-  const paperPart = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ h) => {
-    let n = 0, p = 0;
-    for (let yy = y; yy < y + h; yy += 2) for (let xx = x + L.top.dx; xx < x + L.top.dx + L.top.w; xx += 2) {
-      const i = 4 * (yy * im.width + xx);
-      n++;
-      if (paperLike(im.data[i], im.data[i + 1], im.data[i + 2])) p++;
-    }
-    return p / n;
-  };
-  const topIsPaper = (/** @type {number} */ x, /** @type {number} */ y) => paperPart(x, y, L.top.h) > 0.6;
   // 選起來抬高的牌從上緣一路都是紙色；自己的花牌排在副露正上方，跟副露中間隔著桌面
-  const lifted = (/** @type {number} */ x) => topIsPaper(x, L.top.liftedY + dy) && paperPart(x, L.top.liftedY + L.top.h, L.top.gap) > 0.2;
-  const isTile = (/** @type {number} */ x) => (topIsPaper(x, L.top.y + dy) || lifted(x)) && inkedPaper(im, x + L.paper.dx, L.paper.y + dy, L.paper.w, L.paper.h);
+  const lifted = (/** @type {number} */ x) => topIsPaper(im, x, L.top.liftedY + dy) && paperPart(im, x, L.top.liftedY + L.top.h, L.top.gap) > 0.2;
+  const isTile = (/** @type {number} */ x) => (topIsPaper(im, x, L.top.y + dy) || lifted(x)) && inkedPaper(im, x + L.paper.dx, L.paper.y + dy, L.paper.w, L.paper.h);
   // 手牌是靠右連續的一段（左邊是副露，位置對不上格子）
   /** @type {string[]} */
   const hand = [];

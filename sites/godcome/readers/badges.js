@@ -1,11 +1,12 @@
 // @ts-check
-/** 別家頭上的「聽」標記：只比亮度（深色字配淺色底），不看顏色。 */
+/** 頭上的「聽」標記：只比亮度（深色字配淺色底），不看顏色。 */
 import { dot, unit } from '../../../src/vision/glyph.js';
 import { glyph } from '../assets.js';
 import { layout } from '../layout.js';
+import { isBare } from './bare.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
-const { w: W, h: H, seats, own } = layout.badges;
+const { w: W, h: H, seats, own, bare } = layout.badges;
 const READY = 0.7;
 
 /** @param {Image} im @param {number} x0 @param {number} y0 */
@@ -31,5 +32,5 @@ export function badgeScores(im) {
   return out;
 }
 
-/** 哪幾家報聽了 @param {number[]} scores badgeScores 的結果 */
-export const readyFrom = (scores) => scores.map((s) => s > READY);
+/** 哪幾家報聽了。自己的標記在胡鈕底下：看不到標記、也看不到桌面時是被蓋住了，回 null @param {Image} im @param {number[]} scores badgeScores 的結果 @returns {(boolean|null)[]} */
+export const readyFrom = (im, scores) => scores.map((s, seat) => s > READY || (seat === 0 && !isBare(im, bare) ? null : false));

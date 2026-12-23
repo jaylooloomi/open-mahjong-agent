@@ -99,6 +99,20 @@ function tableButtons(im, drawn) {
   return { buttons: out, prompt };
 }
 
+/** 不在牌桌上：牌桌才有的欄位都是讀不到（沒要求讀的不填） @param {readonly Field[]} want @returns {Partial<TableState>} */
+function missing(want) {
+  /** @type {Partial<TableState>} */
+  const out = {};
+  for (const f of want) {
+    if (f === 'buttons') continue;
+    if (f.startsWith('melds')) (out.melds ??= [])[Number(f.slice(-1))] = MISSING;
+    else if (f === 'rivers' || f === 'flowers' || f === 'ready') out[f] = [MISSING, MISSING, MISSING, MISSING];
+    else out[/** @type {'wall'} */ (f)] = MISSING;
+    if (f === 'hand') out.drawn = MISSING;
+  }
+  return out;
+}
+
 /** 整排手牌 → 不含摸牌的手牌、摸牌；分數太低的記 '?' @param {HandRead} h */
 function handOf({ hand, drawn, first, scores }) {
   const sure = (/** @type {string} */ label, /** @type {number} */ k) => (scores[k] >= TILE ? label : '?');
@@ -138,14 +152,19 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
   const readers = {
     async hand(im, out) { const h = await handRead(im); if (h.hand.length) dx = h.dx; Object.assign(out, handOf(h)); out.site = { dx: h.dx }; },
     ...Object.fromEntries([0, 1, 2, 3].map((seat) => [`melds${seat}`, async (/** @type {Image} */ im, /** @type {TableState} */ out) => {
-      const groups = /** @type {{tiles:string[]}[]} */ (await pool.field(/** @type {'melds0'} */ (`melds${seat}`), im));
-      (out.melds ??= [])[seat] = seen(groups.map((g) => meldOf(g.tiles)));
+      const groups = /** @type {{tiles:string[]}[]|null} */ (await pool.field(/** @type {'melds0'} */ (`melds${seat}`), im));
+      (out.melds ??= [])[seat] = seen(groups?.map((g) => meldOf(g.tiles)));
     }])),
-    async rivers(im, out) { out.rivers = /** @type {{tiles:string[]}[]} */ (await pool.field('rivers', im)).map((r) => seen(r.tiles)); },
+    async rivers(im, out) {
+      const rivers = /** @type {{tiles:string[], cut:number}[]} */ (await pool.field('rivers', im));
+      // 第一格就被蓋住（按鈕列、放大圈、結算面板）：有沒有牌都不知道
+      out.rivers = rivers.map((r) => (r.cut && !r.tiles.length ? MISSING : seen(r.tiles)));
+      out.riverCut = rivers.map((r) => r.cut);
+    },
     flowers(im, out) {
       // 剩餘張數讀得到（上方沒有浮層）時才數別家的花
       const others = R.readWall(im) != null ? R.countOppFlowers(im) : null;
-      out.flowers = [seen(R.readOwnFlowers(im)), ...[0, 1, 2].map((i) => (others ? seen(/** @type {string[]} */ (Array(others[i]).fill('?'))) : MISSING))];
+      out.flowers = [seen(R.readOwnFlowers(im)), ...[0, 1, 2].map((i) => { const n = others?.[i]; return n == null ? MISSING : seen(/** @type {string[]} */ (Array(n).fill('?'))); })];
     },
     async lastDiscard(im, out) {
       const pop = await pool.field('pop', im), circle = pop ? seen({ seat: pop.seat, tile: pop.tile, floating: true }, pop.score) : seen(/** @type {const} */ (false));
@@ -164,7 +183,7 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
       const seat = dealerFromSeatWind(windIndex(R.readSeatWind(im)?.wind));
       out.dealer = seat == null ? MISSING : seen({ seat, streak: null }, 0.5);
     },
-    ready(im, out) { const s = R.badgeScores(im); out.ready = R.readyFrom(s).map((on, i) => seen(on, Math.abs(s[i]))); },
+    ready(im, out) { const s = R.badgeScores(im); out.ready = R.readyFrom(im, s).map((on, i) => seen(on, Math.abs(s[i]))); },
     stakes(im, out) { out.stakes = seen(R.readStakes(im)); },
     coins(im, out) { out.coins = seen(R.readCoins(im)); },
     choices(im, out) { out.choices = seen(R.choiceBoxes(im).map((x) => ({ x, y: layout.choices.clickY }))); },
@@ -183,7 +202,7 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
       if (!m.table) {
         m.off ??= offTable(im);
         /** @type {TableState} */
-        const out = { at: 0, screen: m.off.screen };
+        const out = { at: 0, screen: m.off.screen, ...missing(want) };
         if (want.includes('buttons')) { out.buttons = m.off.buttons(); out.prompt = seen(/** @type {const} */ ('none')); }
         if (want.includes('stakes')) readers.stakes(im, out);
         if (want.includes('coins')) out.coins = seen(R.readCoinsAway(im));

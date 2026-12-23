@@ -59,6 +59,20 @@ function readChoices(im, map, T) {
   return null;
 }
 
+/** 看不到牌桌：要讀的欄位都是讀不到（沒要求讀的不填） @param {readonly Field[]} want @returns {Partial<TableState>} */
+function missing(want) {
+  /** @type {Partial<TableState>} */
+  const out = {};
+  for (const f of want) {
+    if (f === 'buttons') continue;
+    if (f.startsWith('melds')) (out.melds ??= [])[Number(f.slice(-1))] = MISSING;
+    else if (f === 'rivers' || f === 'flowers' || f === 'ready') out[f] = [MISSING, MISSING, MISSING, MISSING];
+    else out[/** @type {'wall'} */ (f)] = MISSING;
+    if (f === 'hand') out.drawn = MISSING;
+  }
+  return out;
+}
+
 /** 動作列 @param {ScreenState} s @param {{tiles:number, list:Choice[]}|null} choices @param {(p:{x:number, y:number}) => {x:number, y:number}} at @returns {{buttons:Button[], prompt:'claim'|'turn'|'none'}} */
 export function barOf(s, choices, at) {
   // 結算面板蓋住整張牌桌：一張手牌都沒有，認到的鈕都不是真的
@@ -123,7 +137,7 @@ export async function createAdapter({ templates } = {}) {
     rules, defaults,
     async read(im, want) {
       const got = look(im);
-      if (!got) return { at: 0, screen: 'unknown', ...(want.includes('buttons') ? { buttons: [], prompt: seen(/** @type {const} */ ('none')) } : {}) };
+      if (!got) return { at: 0, screen: 'unknown', ...missing(want), ...(want.includes('buttons') ? { buttons: [], prompt: seen(/** @type {const} */ ('none')) } : {}) };
       const { map, state: s, choices } = got, at = (/** @type {{x:number, y:number}} */ p) => ({ x: Math.round(p.x * map.sx + map.ox), y: Math.round(p.y * map.sy + map.oy) });
       const { marks } = s, ask = new Set(want);
       /** @type {TableState} */
@@ -149,7 +163,7 @@ export async function createAdapter({ templates } = {}) {
       if (ask.has('stakes')) out.stakes = MISSING;
       if (ask.has('coins')) out.coins = MISSING;
       // 莊家只會有一個：認到兩個就是認錯了
-      if (ask.has('dealer')) { const at = SEATS.filter((p) => marks[`dealer${p}`] !== EMPTY); out.dealer = at.length === 1 ? seen({ seat: at[0], streak: Number(marks[`streak${at[0]}`]) || 0 }) : MISSING; }
+      if (ask.has('dealer')) { const at = SEATS.filter((p) => marks[`dealer${p}`] !== EMPTY); const text = marks[`streak${at[0]}`]; out.dealer = at.length === 1 ? seen({ seat: at[0], streak: text === HIDDEN ? null : Number(text) || 0 }) : MISSING; }
       // 你的聽牌圓章會被動作列蓋住：這時看不到，不是沒有
       if (ask.has('ready')) out.ready = SEATS.map((p) => (p === 0 && bar.prompt !== 'none' ? MISSING : seen(marks[`badge${p}`] !== EMPTY)));
       if (ask.has('choices')) out.choices = seen(choices?.tiles === 3 ? choices.list.map(at) : []);
