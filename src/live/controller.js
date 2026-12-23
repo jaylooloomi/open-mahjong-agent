@@ -308,7 +308,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (OFF_TABLE.has(phase) && off.key !== key) off = { key, n: 0 };
     if (at - pressedAt < (OFF_TABLE.has(phase) ? (off.n >= OFF_TRIES ? OFF_SLOW : phase === 'popup' ? timing.lobby / 2 : timing.lobby) : litButton(raw, 'cancelAuto') ? timing.retry : 0)) return;
 
-    const more = DETAILS[phase];
+    // 報聽後不用讀別的；剩餘張數讀不到時靠牌河看是不是已經換局了
+    const more = DETAILS[phase] ?? (phase === 'ready' && raw.wall?.value == null ? /** @type {const} */ (['rivers']) : null);
     if (more) {
       const hand = memory.hand, details = await adapter.read(im, more);
       Object.assign(raw, Object.fromEntries(Object.entries(details).filter(([k, v]) => v !== undefined && !['at', 'screen'].includes(k))));

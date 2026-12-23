@@ -114,8 +114,10 @@ async function lookAround() {
 const io = {
   async capture() {
     // 每次都確認標題：分頁切走、網頁跳回首頁時不能拿別的畫面來判斷
-    hwnd = await screen.pickWindow(title, hwnd);
-    if (!hwnd) throw new Error(`找不到標題是「${title}」的視窗，請把遊戲分頁切到最前面`);
+    // 找不到時記得原本是哪個視窗：分頁切回來就接著用，不會換到標題差不多的別的視窗
+    const found = await screen.pickWindow(title, hwnd);
+    if (!found) throw new Error(`找不到標題是「${title}」的視窗，請把遊戲分頁切到最前面`);
+    hwnd = found;
     let shot = await screen.captureWindow(hwnd);
     if (shot.client.w !== frame.width || shot.client.h !== frame.height) {
       if (!await fitWindow(screen, hwnd, frame, note)) throw new Error('視窗大小不對');

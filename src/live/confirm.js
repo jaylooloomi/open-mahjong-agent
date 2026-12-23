@@ -6,7 +6,7 @@
  */
 import { missingOne, settle, wholeHand } from './memory.js';
 import { restAfterClaim } from './policies/g10-after-claim.js';
-import { litButton, sorted, SURE, without } from './table-state.js';
+import { isHeld, litButton, sorted, SURE, without } from './table-state.js';
 
 /** @typedef {import('./memory.js').Memory} Memory */
 /** @typedef {import('./memory.js').Pending} Pending */
@@ -17,6 +17,8 @@ import { litButton, sorted, SURE, without } from './table-state.js';
 const GIVE_UP = 8000;
 /** 看到聽鈕按下去了：比看不出來的多等這麼久，還沒看到「聽」標記才當作沒報成 */
 const SEEN = 18000;
+/** 按到了、在等別家決定：最多等這麼久（每家想的時間約 10 秒） */
+const HOLD = 30000;
 /** 牌剛離開時畫面會閃：同樣的結果要連續看到兩次（手牌讀得完整時一次就夠） */
 const TWICE = 2;
 /** 要回答的鈕（取消、關閉、取消代打不算） */
@@ -66,9 +68,11 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
       // 詢問消失過、現在又在問：是下一張牌了（剩餘張數讀不到時只能這樣看），再按就是沒想過就吃
       if (prompt === 'none' && !asksOf(s).length) p.gone = true;
       if (prompt === 'claim') {
-        if ((p.gone && idle >= retry) || (drew && need === 2) || newAsk(p, s, m)) return 'lost';
+        // 按過的那顆變暗：還是同一次詢問（按下去時按鈕列會閃一下）
+        const held = isHeld(s, intent.type);
+        if (!held && ((p.gone && idle >= retry) || (drew && need === 2) || newAsk(p, s, m))) return 'lost';
         // 明槓：剩餘張數先變少、按鈕列還沒收掉，是正在補牌
-        if (drew || p.gone) return idle >= 2 * retry ? 'lost' : 'wait';
+        if (!held && (drew || p.gone)) return idle >= 2 * retry ? 'lost' : 'wait';
         if (intent.type === 'chow' && intent.choice.of > 1 && p.step === 'main') {
           const boxes = s.choices?.value?.length ?? 0;
           if (boxes === intent.choice.of) return 'choose';
@@ -76,6 +80,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
           if (boxes) return idle >= choiceWait ? 'lost' : 'wait';
           if (idle < choiceWait) return 'wait';
         }
+        if (held) return now - p.since >= HOLD ? 'lost' : 'wait';
         return now - p.since >= GIVE_UP ? 'lost' : slow;
       }
       if (m.own.read.length > before.own) return 'ok';
@@ -98,6 +103,8 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
     case 'concealedKong': case 'addedKong': {
       // 槓完會補一張：自己的回合裡剩餘張數只會因為這樣變少
       if (drew || m.own.read.some((g) => g.length === 4 && g.includes(intent.tile ?? '')) || m.own.read.length > before.own) return 'ok';
+      // 剩餘張數讀不到時看手牌：剛好少了槓掉的那幾張、又補進一張別的牌
+      if (hand && drawn && drawn !== intent.tile && left([...before.hand, ...(before.drawn ? [before.drawn] : [])], intent.tile, intent.type === 'addedKong' ? 1 : 4)?.join() === sorted(hand).join()) return 'ok';
       if (newAsk(p, s, m)) return 'lost';
       if (litButton(s, 'kong')) return slow;
       return now - p.since >= GIVE_UP / 2 ? 'lost' : 'wait';
