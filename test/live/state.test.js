@@ -286,7 +286,7 @@ test('使用者自己按了聽：連續兩次看到自己的「聽」標記才�
 });
 
 test('報聽標記：不記得手牌就看畫面；一直讀不清楚就不管手牌', () => {
-  const shown = memoryOf(), hand = less(HAND, '1p 2p 9s');
+  const shown = memoryOf({ own: { read: groups('E E E'), known: [] } }), hand = less(HAND, '1p 2p 9s');
   sync(shown, { badges: ON, hand });
   sync(shown, { badges: ON, hand });
   assert.deepEqual([shown.ready?.tiles?.length, shown.ready?.melds], [13, 1]);
@@ -811,4 +811,15 @@ test('輪到自己：畫面比記得的少一組，自己的副露也讀到多�
   const turn = memoryOf({ turn: { tiles: tiles(HAND), drawn: 'E' } });
   assert.deepEqual([view({ hand: '5s 5s', drawn: 'E' }, turn).source, view({ hand: '5s 5s', drawn: 'E' }, turn).hand], ['memory', tiles(HAND)], '這一輪剛才讀全過');
   assert.equal(view({ hand: '5s 5s', drawn: 'W' }, turn).source, 'screen', '已經是下一輪');
+});
+
+test('中途重開、手牌剛好只讀到右邊 13 張又看到「聽」標記：跟自己副露的組數對不上，不能當成聽牌手', () => {
+  const m = memoryOf(), hand = '4m 5m 6m 7m 8m 9m 1p 2p 3p 7s 8s E E';
+  for (const drawn of ['9p', '9p']) observe(m, table({ hand, drawn }), 0);
+  const v = () => viewOf(table({ hand, drawn: '9p', ready: '0' }), m, 0);
+  m.badges[0] = true;
+  for (let i = 0; i < 9; i++) syncReady(m, v(), i, 12000);
+  assert.equal(m.ready, null);
+  syncReady(m, v(), 10, 12000);
+  assert.equal(m.ready?.tiles, null, '一直對不上：只知道報聽了，不管手牌');
 });

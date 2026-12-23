@@ -66,8 +66,8 @@ test('彈窗蓋在牌桌上：不是換局，報聽還在', async () => {
 });
 
 test('摸到能胡的牌，胡鈕晚一點才跳出來：改按胡，不再把牌打掉', async () => {
-  // 第一下打牌沒生效，700 毫秒後胡鈕亮了
-  const { fake, xs, run } = play((at) => table({ hand: HAND, drawn: '9s', wall: 40, ...(at >= 1700 ? { prompt: 'turn', buttons: 'win' } : {}) }), { brain: brainOf({ turn: () => ({ type: 'discard', tile: '9s', ready: false, fromDrawn: true }) }) });
+  // 摸到 9 條認成 8 條（看不出能胡）；第一下打牌沒生效，700 毫秒後「自摸」亮了
+  const { fake, xs, run } = play((at) => table({ hand: HAND, drawn: '8s', wall: 40, ...(at >= 1700 ? { prompt: 'turn', buttons: 'win~' } : {}) }), { brain: brainOf({ turn: () => ({ type: 'discard', tile: '8s', ready: false, fromDrawn: true }) }) });
   await run(2500);
   assert.deepEqual(xs().slice(0, 3), [2000, 2000, X.win]);
   assert.ok(!fake.clicks.some((k) => k.at > 1700 && k.x === 2000), '胡鈕亮著還打牌');
@@ -336,4 +336,43 @@ test('上一局報聽、換局時沒看到畫面、新桌又讀不到剩餘張�
   await run(900);
   assert.equal(m.ready, null);
   assert.deepEqual(xs().slice(0, 1), [X.pong]);
+});
+
+test('報聽後摸到能胡的牌、胡鈕慢一點才亮：等鈕，不能把它打掉（模擬對打找到的）', async () => {
+  const { m, xs, run } = play((at) => table({ hand: TENPAI.join(' '), drawn: at >= 300 ? '9s' : '', wall: 40, prompt: at >= 300 ? 'turn' : 'none', buttons: at >= 1500 ? 'win pass' : '' }));
+  Object.assign(m, { ready: { tiles: TENPAI, melds: 0 } });
+  await run(2500);
+  assert.equal(xs()[0], X.win);
+  assert.ok(!xs().includes(2000));
+});
+
+test('報聽後看起來能胡、胡鈕卻一直沒亮（摸牌認錯了）：等三秒就照打，不會超時', async () => {
+  const { fake, m, xs, run } = play(() => table({ hand: TENPAI.join(' '), drawn: '9s', wall: 40 }));
+  Object.assign(m, { ready: { tiles: TENPAI, melds: 0 } });
+  await run(2900);
+  assert.deepEqual(xs(), []);
+  await run(700);
+  assert.equal(xs()[0], 2000);
+  assert.ok(fake.clicks[0].at < 4600);
+});
+
+test('沒報聽、摸到湊成胡的牌：胡鈕晚亮時先等；鈕認得不太確定時，手牌能證明就按', async () => {
+  const late = play((at) => table({ hand: TENPAI.join(' '), drawn: '9s', wall: 40, prompt: 'turn', buttons: at >= 900 ? 'win pass' : '' }), { brain: brainOf({ turn: () => discardOf('9s') }) });
+  await late.run(1500);
+  assert.equal(late.xs()[0], X.win);
+  assert.ok(!late.xs().includes(2000));
+  const loose = play(() => table({ hand: TENPAI.join(' '), drawn: '9s', wall: 40, prompt: 'turn', buttons: 'win? pass' }), { brain: brainOf({ turn: () => discardOf('9s') }) });
+  await loose.run(600);
+  assert.equal(loose.xs()[0], X.win);
+});
+
+test('打出去之後很快又輪到自己、新摸的牌還看不清楚：不能當成上次沒按到又按一次', async () => {
+  let at = Infinity;
+  const { m, xs, run } = play((now) => (now < at ? table({ hand: TENPAI.join(' '), drawn: 'C' }) : table({ hand: TENPAI.join(' '), drawn: now < at + 1600 ? '?' : 'P' })), { onClick: (_, now) => { at = Math.min(at, now + 200); } });
+  Object.assign(m, { ready: { tiles: TENPAI, melds: 0 } });
+  await run(1700);
+  const first = xs().length;
+  assert.ok(first <= 2, `按了 ${first} 次`);
+  await run(200);
+  assert.equal(xs().length, first, '新摸的牌還沒看清楚，不按');
 });
