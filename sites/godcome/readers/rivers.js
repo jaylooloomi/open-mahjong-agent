@@ -1,9 +1,10 @@
 // @ts-check
-/** 四家的牌河。牌小，只比牌面下半段（兩種框的平均分數）；被計時器、放大圈、箭頭蓋住的記 '?'。 */
+/** 四家的牌河。牌小，只比牌面下半段（兩種框的平均分數）；中間被計時器、放大圈、箭頭蓋住的記 '?'，最後面被蓋住的只數有幾格。 */
 import { rimShare } from '../../../src/vision/blob.js';
 import { inkedPaper } from '../../../src/vision/color.js';
 import { pack, tileVector } from '../../../src/vision/tiles.js';
 import { layout } from '../layout.js';
+import { isBare } from './bare.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
 /** @typedef {{x:number, y:number}} Cell */
@@ -25,7 +26,7 @@ export function makeRiverReader(parts) {
     for (let k = 0; k < avg.length; k++) avg[k] /= packs.length;
     return packs[0].pick(avg);
   };
-  /** @param {Image} im @returns {{tiles:string[], score:number}[]} 依座位；score 是認得的牌裡最低的分數 */
+  /** @param {Image} im @returns {{tiles:string[], score:number, cut:number}[]} 依座位；score 是認得的牌裡最低的分數；cut：最後面連續幾格被蓋住、看不出有沒有牌 */
   return function readRivers(im) {
     const C = layout.pop.covers;
     const covers = C.seats.map((s) => layout.pop.centers[s]).filter(([x, y]) => rimShare(im, x, y, { radii: C.radii, points: C.points, rim: gold }) > 0.3);
@@ -54,7 +55,9 @@ export function makeRiverReader(parts) {
         out.push('?');
       }
       while (out.length && out[out.length - 1] === '?') out.pop();
-      return { tiles: out, score };
+      // 接下來那格看得到桌面 → 真的到這裡結束；看不到 → 數到第一格看得到桌面的為止
+      const rest = cells.flat().slice(out.length), end = rest.findIndex((c) => isBare(im, [c.x + L.bare.dx, c.y + L.bare.dy, L.bare.w, L.bare.h]));
+      return { tiles: out, score, cut: end < 0 ? rest.length : end };
     });
   };
 }

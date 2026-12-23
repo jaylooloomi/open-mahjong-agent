@@ -7,7 +7,7 @@ import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regres
 import { choiceBoxes, drawnTile, handTile } from '../../sites/sandbox/layout.js';
 import { barOf, locate } from '../../sites/sandbox/index.js';
 import { EMPTY } from '../../src/assist/recognize.js';
-import { litButton } from '../../src/live/table-state.js';
+import { FIELDS, MISSING, litButton } from '../../src/live/table-state.js';
 import { ACTION_BAR } from '../../src/view/layout.js';
 
 /** @typedef {import('../../src/live/table-state.js').Intent} Intent */
@@ -36,6 +36,14 @@ test('每一筆案例的截圖都在 repo 裡、沒有多餘的圖', () => {
 });
 
 for (const c of cases) test(`沙盒辨識：${c.name}`, async () => assert.deepEqual(await check(adapters, SITE, c), []));
+
+test('找不到畫布：要讀的欄位都回「讀不到」，不能沒有這一格', async () => {
+  const blank = { width: 800, height: 600, data: new Uint8Array(800 * 600 * 4).fill(255) }, { adapter } = await openAdapters(SITE), s = /** @type {any} */ (await adapter.read(blank, FIELDS));
+  assert.equal(s.screen, 'unknown');
+  const four = ['melds', 'rivers', 'flowers', 'ready'];
+  for (const f of four) assert.deepEqual(s[f], Array(4).fill(MISSING), f);
+  for (const f of [...FIELDS.filter((x) => !x.startsWith('melds') && !four.includes(x) && x !== 'buttons'), 'drawn']) assert.deepEqual(s[f], MISSING, f);
+});
 
 test('選槓法：要槓哪種就點那一框，沒有那種就不點', async () => {
   const s = await read(shot('two-kongs.png')), [two, three] = choiceBoxes(2, 4);

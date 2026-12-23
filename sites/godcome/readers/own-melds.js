@@ -8,6 +8,7 @@ import { classify, thin, tileVector } from '../../../src/vision/tiles.js';
 import { LABELS } from '../../../src/core/tiles.js';
 import { layout } from '../layout.js';
 import { kindOf, legalGroup, sortTiles } from './groups.js';
+import { topIsPaper } from './hand.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
 /** @typedef {import('../../../src/vision/tiles.js').TileTemplates} TileTemplates */
@@ -21,7 +22,7 @@ const MAYBE = 0.7, SURE = 0.86;
 const LITE = new WeakMap();
 const lite = (/** @type {TileTemplates} */ T) => { let t = LITE.get(T); if (!t) LITE.set(T, (t = thin(T, 3))); return t; };
 
-/** @param {TileTemplates} T @param {Image} im @returns {{tiles:string[], score:number}[]} */
+/** 一組都沒認出來時：最左邊那格是手牌（16 張都在手上）才是真的沒有，不然回 null（讀不到） @param {TileTemplates} T @param {Image} im @returns {{tiles:string[], score:number}[]|null} */
 export function readOwnMelds(T, im) {
   const quick = lite(T);
   const at = (/** @type {number} */ x, /** @type {number} */ dy) => classify(quick, tileVector(im, [x, Y + dy, W, H]));
@@ -95,7 +96,7 @@ export function readOwnMelds(T, im) {
     out.push({ tiles: sortTiles(g.map((t) => t.label)), score: Math.min(...g.map((t) => t.score)) });
     next(g[g.length - 1].x);
   }
-  return out;
+  return out.length || topIsPaper(im, layout.hand.slots[0], layout.hand.top.y) ? out : null;
 }
 
 /**

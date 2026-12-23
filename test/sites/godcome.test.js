@@ -6,7 +6,8 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
-import { FIELDS } from '../../src/live/table-state.js';
+import { createMemory, observe } from '../../src/live/memory.js';
+import { FIELDS, MISSING } from '../../src/live/table-state.js';
 import { picture, tileShots } from '../../sites/godcome/assets.js';
 import { locate } from '../../sites/godcome/index.js';
 import { layout } from '../../sites/godcome/layout.js';
@@ -51,6 +52,22 @@ test('每個欄位都至少有一筆回歸案例', () => {
 });
 
 for (const c of cases) test(`神來也辨識：${c.name}`, async () => assert.deepEqual(await check(adapters, SITE, c), []));
+
+test('不在牌桌上：牌桌才有的欄位要回「讀不到」，不能是「沒有」，也不能沒有這一格', async () => {
+  const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'lobby4.png' && !x.swap)), s = /** @type {any} */ (await adapters.adapter.read(imageOf(SITE, c, layout.frame), FIELDS));
+  assert.equal(s.screen, 'lobby');
+  const four = ['melds', 'rivers', 'flowers', 'ready'], one = FIELDS.filter((f) => !f.startsWith('melds') && !four.includes(f) && !['buttons', 'stakes', 'coins'].includes(f));
+  for (const f of four) assert.deepEqual(s[f], Array(4).fill(MISSING), f);
+  for (const f of [...one, 'drawn']) assert.deepEqual(s[f], MISSING, f);
+});
+
+test('蓋住時記得的東西不會變：自己的花連續兩次被蓋住，還是記得剛才那幾張', async () => {
+  const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'bar-chow-pong.png')), m = createMemory();
+  m.flowers[0] = ['f1', 'f4'];
+  m.flowers[1] = ['?', '?'];
+  for (const now of [0, 1]) observe(m, await adapters.asTable.read(imageOf(SITE, c, layout.frame), ['flowers', 'ready']), now);
+  assert.deepEqual([m.flowers[0], m.flowers[1]], [['f1', 'f4'], ['?', '?']]);
+});
 
 test('手牌樣板的標籤沒有標錯：每張牌都要最像別處同名的牌（實戰：一張 7 筒標成 6 筒，等別人時的 7 筒全看成 6 筒）', () => {
   const { slots, face } = layout.hand;
