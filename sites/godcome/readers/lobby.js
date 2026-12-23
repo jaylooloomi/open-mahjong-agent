@@ -1,8 +1,8 @@
 // @ts-check
 /** 不在牌桌上時：廣告的關閉鈕、「放棄優惠？」確認框、大廳、選底台清單、結算的「再玩一局」。 */
 import { hit } from '../../../src/vision/color.js';
-import { dot, findMask, maskOf, unit } from '../../../src/vision/glyph.js';
-import { glyph, picture } from '../assets.js';
+import { dot, findMask, maskOf, readDigits, segments, unit } from '../../../src/vision/glyph.js';
+import { glyph, picture, readJson } from '../assets.js';
 import { layout } from '../layout.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
@@ -74,26 +74,39 @@ export const lobbyScore = (im) => dot(thumb(im, layout.lobby.thumb), template('l
 /** 像不像「自選底台」頁 @param {Image} im */
 export const pickScore = (im) => dot(thumb(im, layout.lobby.thumb), template('pick'));
 
-const bright = (/** @type {number} */ r, /** @type {number} */ g) => r > 200 && g > 190;
-/** @type {import('../../../src/vision/glyph.js').Mask|null} */
-let row = null;
+const rowInk = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 200 && g > 190 && b < 120;
+/** 黃字在紅底上：看綠色有多亮（邊緣算一部分） */
+const rowShade = (/** @type {number} */ r, /** @type {number} */ g) => Math.max(0, Math.min(1, (g - 60) / 170));
+const ROWS = readJson('rows');
+/** 同一個數字最多差 2.6，別的數字至少差 11 */
+const ROW_LIMIT = { maxErr: 5, minGap: 4 };
+
 /**
- * 「100 底 50 台」那一列（位置會變、清單會捲動）：用那一列的字形整個清單上下掃。找不到就不點。
- * @param {Image} im @returns {{j:number, x:number, y:number}} 左上角
+ * 選底台清單裡每一列的「N 底 M 台」（列數、位置會變，也能捲動）：把黃色的數字真的讀出來。
+ * 不能整列比像不像：「120 底 60 台」跟「100 底 50 台」很像，曾經因此進錯桌。有一個數字讀不出來，那一列就不算。
+ * @param {Image} im @returns {{x:number, y:number, score:number, stakes:{base:number, perTai:number}}[]}
  */
-export function stakesRowScore(im) {
-  const { w, h, at: [ax, ay], dx, y } = layout.lobby.row;
-  row ??= maskOf(glyph('row100x50'), ax, ay, w, h, bright);
-  // 上下要逐像素找：字是橫的，差 1 像素分數就從 0.95 掉到 0.69，跟別列（300 底 100 台 0.67）分不開
-  const b = findMask(im, row, bright, [ax + dx[0], ax + dx[1], dx[2]], /** @type {Range} */ (/** @type {unknown} */ (y)));
-  return findMask(im, row, bright, [b.x - dx[2], b.x + dx[2]], [b.y - 1, b.y + 1], b);
-}
-/** 那一列要多像：是的 0.95，別列最高 0.67 */
-const ROW = 0.8;
-/** 要點的地方；不夠像回 null @param {Image} im @returns {{x:number, y:number, score:number}|null} */
-export function findStakesRow(im) {
-  const b = stakesRowScore(im), [cx, cy] = layout.lobby.row.click;
-  return b.j > ROW ? { x: b.x + cx, y: b.y + cy, score: b.j } : null;
+export function stakesRows(im) {
+  const { x: [x0, mid, x1], y: [top, bottom], h: [min, max], click } = layout.lobby.row;
+  const number = (/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ y0, /** @type {number} */ y1) => {
+    const ds = segments(im, { x0: from, x1: to, y0, y1 }, rowInk);
+    if (!ds.length || ds.length > 5 || ds.some((d, k) => d.h < min || (k > 0 && d.a - ds[k - 1].b > 6))) return null;
+    const s = readDigits(im, ds, rowShade, ROWS, ROW_LIMIT);
+    return s == null || s[0] === '0' ? null : Number(s);
+  };
+  const out = [];
+  let a = -1;
+  for (let y = top; y < bottom; y++) {
+    let ink = false;
+    for (let x = x0; x < x1 && !ink; x++) ink = hit(im, x, y, rowInk);
+    if (ink) { if (a < 0) a = y; continue; }
+    if (a > top && y - a >= min && y - a <= max) {
+      const base = number(x0, mid, a, y), perTai = base == null ? null : number(mid, x1, a, y);
+      if (base != null && perTai != null) out.push({ x: click, y: Math.round((a + y - 1) / 2), score: 1, stakes: { base, perTai } });
+    }
+    a = -1;
+  }
+  return out;
 }
 
 // ── 結算：「再玩一局」────────────────────────────────
