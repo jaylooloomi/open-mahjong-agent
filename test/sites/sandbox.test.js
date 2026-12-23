@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
 import { choiceBoxes, drawnTile, handTile } from '../../sites/sandbox/layout.js';
-import { locate } from '../../sites/sandbox/index.js';
+import { barOf, locate } from '../../sites/sandbox/index.js';
+import { EMPTY } from '../../src/assist/recognize.js';
+import { litButton } from '../../src/live/table-state.js';
 import { ACTION_BAR } from '../../src/view/layout.js';
 
 /** @typedef {import('../../src/live/table-state.js').Intent} Intent */
@@ -73,4 +75,25 @@ test('打牌：剛摸的那張優先，其他點手牌裡最右邊那張；手�
   inside(clickAt({ type: 'discard', tile: '7p' }, s), drawnTile(), '剛摸到的 7 筒');
   inside(clickAt({ type: 'discard', tile: '5p' }, s), handTile(7, 3), '手牌的 5 筒');
   assert.equal(locate({ type: 'discard', tile: '1s' }, s), null);
+});
+
+/** 動作列的字 → 看得懂的狀態（字後面有「-」是暗的） @param {Record<string, string>} marks @param {{position:number, label:string}|null} pop */
+function bar(marks, pop = null) {
+  const s = /** @type {any} */ ({ hand: ['1m'], drawn: null, pop, marks: { 'btn.chow': EMPTY, 'btn.pong': EMPTY, 'btn.kong': EMPTY, 'btn.ready': EMPTY, 'btn.win': EMPTY, cancel: EMPTY, ...marks } });
+  const state = /** @type {TableState} */ ({ at: 0, screen: 'table', site: { map: { sx: 1, sy: 1, ox: 0, oy: 0 }, kongs: null }, ...barOf(s, null, (p) => p) });
+  return { state, prompt: state.prompt, x: (/** @type {Intent} */ i) => { const c = locate(i, state); return c && Math.round(c[0].x); } };
+}
+
+test('動作列：亮著的鈕點它的中心，暗的（吃-）不算；不要是按「取消」', () => {
+  const { x } = bar({ 'btn.chow': '吃-', 'btn.pong': '碰', cancel: '取消' }, { position: 1, label: '5p' });
+  assert.equal(x({ type: 'pong' }), Math.round(ACTION_BAR.x.pong));
+  assert.equal(x({ type: 'chow', tiles: ['4p', '5p', '6p'], claimed: '5p', choice: { index: 0, of: 1 } }), null);
+  assert.ok(Number(x({ type: 'pass' })) > ACTION_BAR.x.win, '取消在最右邊');
+});
+
+test('搶槓的「胡」發光、會認成暗的：別家的牌亮著、又只剩「取消」能按時，要胡照樣點它', () => {
+  const marks = { 'btn.win': '胡-', cancel: '取消' }, rob = bar(marks, { position: 2, label: 'N' });
+  assert.equal(rob.x({ type: 'win' }), Math.round(ACTION_BAR.x.win));
+  assert.equal(litButton(bar(marks).state, 'win'), null, '沒有別家的牌：暗的就是暗的');
+  assert.equal(litButton(bar({ ...marks, 'btn.pong': '碰' }, { position: 2, label: 'N' }).state, 'win'), null, '還有別的鈕能按：暗的就是暗的');
 });

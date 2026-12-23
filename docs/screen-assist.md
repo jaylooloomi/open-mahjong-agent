@@ -38,7 +38,6 @@
 | `src/assist/templates.json` | 學好的樣板（約 120 KB）。由 `scripts/assist-train.js train` 產生，**改了取樣方式要重新產生** |
 | `src/assist/tracker.js` | 把穩定的畫面串成一局：誰打了什麼（含被吃碰走的）、誰聽牌、換局，組成引擎格式的 `Observation` |
 | `src/assist/legal.js` | 你現在能做的動作（同引擎 `computeTurnOptions`／`computeClaimOptions`）；`litButtons` 讀亮著的動作鈕 |
-| `src/assist/click.js` | **自動點擊計畫**：決定 → 依序要點哪裡（亮著的鈕、手牌那張、吃法／槓法選項框第幾個） |
 | `src/assist/advisor.js` | 整合：辨識 → 連續兩張一樣才算穩定 → Tracker → 電腦判斷 → `Advice`（文字＋要點的位置） |
 | `scripts/assist-train.js` | `train` 學樣板、`eval` 辨識準確率、`replay` 建議一致率 |
 | `scripts/assist-collect.js` | **自動收樣本**：自己開伺服器與瀏覽器、注入下面的瀏覽器腳本（`--prefix c5 --limit 3000`） |
@@ -378,14 +377,12 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
   - **不到一圈的桌一律不打**（120/60 是「1/4 圈（1 手）」）：清單每一列的圈數也讀，不到 1 圈、或圈數讀不出來的，兩種選法都不進（`src/live/table-state.js` 的 `MIN_ROUNDS`）。只剩這種桌打得起時，停在選桌頁說明。
   - 底台越大，一把輸贏越大：`--stakes max` 會把大部分寄幣押在一張桌上，可以搭配 `--min-coins N`。
 
-## 舊的實戰版程式（scripts/real/）
+## 神來也辨識、打法的修正紀錄
 
-舊主控，重構階段 7 會刪掉。
+這一節是舊主控（重構階段 7 已刪）時期的紀錄，留著查原因。裡面提到的 `*.mjs` 檔都不在了：讀畫面的程式在 `sites/godcome/readers/`，主控在 `src/live/`。
 
-- **樣板與回歸截圖都在 repo**：`sites/godcome/assets/`（牌面、按鈕字、數字、花）與 `sites/godcome/regress/`。截圖都裁掉瀏覽器外框，帳號、頭像、場次代碼塗黑。乾淨 clone 就能啟動。
-- 紀錄、截圖、樣板快取、`GO` 檔放在 `output/live/godcome/`，可用環境變數 `MAJ_DATA` 換地方（從 repo 根目錄執行）。
-- 主程式：`node scripts/real/play.mjs`。資料夾裡有 `GO` 這個檔案才真的點擊。
-- 回歸測試：`node scripts/site-regress.js --site godcome`（161 筆，走轉接層的 `read()`，印每筆花幾毫秒）；`npm test` 也跑同一套。
+- 樣板與回歸截圖在 `sites/godcome/assets/`、`sites/godcome/regress/`，都裁掉瀏覽器外框，帳號、頭像、場次代碼塗黑。
+- 回歸測試：`node scripts/site-regress.js --site godcome`（沙盒用 `--site sandbox`），印每筆花幾毫秒；`npm test` 也跑同一套。
 
 ### 平行運算（2026-12-23）
 
@@ -422,7 +419,7 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
 - 三家副露各一條背景執行緒，上家、下家約 0.3 秒更新一次，對家約 1.5 秒。
 - 樣板快取存在資料夾的 `cache/templates.bin`（`tcache.mjs`），重開約 2 秒就能開始打，原本約 8 秒。
 - 啟動時會把視窗內容區調成 1053×812（`resize.mjs`）；打到一半尺寸被改也會調回去。
-- 重開前用 `offturn.mjs` 等到不是自己的回合。
+- 重開前先等到不是自己的回合（現在是 `node scripts/live.js --stop`）。
 - 電腦打法的底台改用 `DEFAULT_RULES`（100/50），原本寫死成 500/200。
 
 **這輪修掉的錯**
@@ -442,7 +439,7 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
 | 門風 | 畫面右下「門風X」以 `marks['seat.wind']` 傳給 tracker；四家門風照座位順序往下推，不再從莊家推 | `test/assist/advisor.test.js` 新增測試 |
 | 連莊數 | 莊家方塊右邊的「X1」「X2」 | 只看過 1、2；連莊 3 以上沒有樣本，讀到會回 null、沿用 |
 | 放大圈（最新捨牌） | 四家固定圓心，金框加圈內大牌辨識（`pop.mjs`） | 目視核對 64 張全對；平均 31ms |
-| 別家花牌 | 沿固定線數白色牌面張數，每張回 `?`；play.mjs 再換成跟那家門風無關的花 | 人工核對 9 張的張數全對；下家副露多時讀不到 |
+| 別家花牌 | 沿固定線數白色牌面張數，每張回 `?`；主控再換成跟那家門風無關的花 | 人工核對 9 張的張數全對；下家副露多時讀不到 |
 | 暗槓 | 依形狀判斷牌背（`backs.mjs`）：同色、不是紙色、跟牌一樣大、連續 2～4 張 | **沒有真實暗槓截圖**，只用合成圖驗證 |
 
 - 自己槓別人的牌（明槓）現在會記進 `knownMelds`。自己的組如果全是牌背，當作沒讀到。
