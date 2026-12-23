@@ -360,7 +360,15 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
 - 同時只能跑一支。要換新版：先 `--stop`，再啟動。
 - 紀錄、截圖、樣板快取、`GO` 檔放在 `output/live/godcome/`（環境變數 `MAJ_DATA` 可以換地方）：`<日期>.ndjson` 一行一筆，`live.log` 是同樣內容的中文版，`shots/` 只留最新的。
 - 遊戲視窗被整個蓋住時，瀏覽器會停止更新畫面：程式會先不點並提醒，露出一部分就繼續。
-- 只打 `sites/godcome/rules.js` 設定的底台；其他底台不選、不按「再玩一局」。
+- 打多大的桌有兩種選法（`--stakes`）：
+
+| 選項 | 選桌 | 一將打完 |
+|---|---|---|
+| 不寫，或 `--stakes 100/50` | 只打這個底台（預設在 `sites/godcome/rules.js`），其他一律不進 | 底台對就按「再玩一局」；底台不對就按「返回」重選 |
+| `--stakes max` | 打得起的最大桌（照網站開放的；打不起的是暗的，不算） | 有「玩大局」就按；沒有就按「返回」照現在的寄幣重新挑。不按「再玩一局」 |
+
+  - 清單太長看不到要的那一列時會捲動去找。300 底以上的桌出牌時間只有 3 秒，等待時間會自動縮短。
+  - 底台越大，一把輸贏越大：`--stakes max` 會把大部分寄幣押在一張桌上，可以搭配 `--min-coins N`。
 
 ## 舊的實戰版程式（scripts/real/）
 
@@ -369,7 +377,7 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
 - **樣板與回歸截圖都在 repo**：`sites/godcome/assets/`（牌面、按鈕字、數字、花）與 `sites/godcome/regress/`。截圖都裁掉瀏覽器外框，帳號、頭像、場次代碼塗黑。乾淨 clone 就能啟動。
 - 紀錄、截圖、樣板快取、`GO` 檔放在 `output/live/godcome/`，可用環境變數 `MAJ_DATA` 換地方（從 repo 根目錄執行）。
 - 主程式：`node scripts/real/play.mjs`。資料夾裡有 `GO` 這個檔案才真的點擊。
-- 回歸測試：`node scripts/site-regress.js --site godcome`（142 筆，走轉接層的 `read()`，印每筆花幾毫秒）；`npm test` 也跑同一套。
+- 回歸測試：`node scripts/site-regress.js --site godcome`（161 筆，走轉接層的 `read()`，印每筆花幾毫秒）；`npm test` 也跑同一套。
 
 ### 平行運算（2026-12-23）
 

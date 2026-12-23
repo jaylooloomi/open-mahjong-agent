@@ -61,12 +61,22 @@ async function team(size, cacheDir) {
  */
 export async function openPool({ cacheDir = null, compare = 6, fields = 5 } = {}) {
   const [hands, slow] = await Promise.all([team(compare, cacheDir), team(fields, cacheDir)]);
-  /** 同一張截圖只複製一次，各執行緒共用 @type {WeakMap<Image, SharedArrayBuffer>} */
+  /**
+   * 截圖複製一份給各執行緒共用。同一張只複製一次；都讀完就收回來給下一張用：
+   * 每張都開新的話，執行緒很久才回收一次，一小時會佔到 6 GB。
+   * @type {WeakMap<Image, {data:SharedArrayBuffer, jobs:number}>}
+   */
   const shared = new WeakMap();
+  /** @type {SharedArrayBuffer[]} */
+  const spare = [];
   const share = (/** @type {Image} */ im) => {
-    let b = shared.get(im);
-    if (!b) { b = new SharedArrayBuffer(im.data.length); new Uint8Array(b).set(im.data); shared.set(im, b); }
-    return b;
+    let s = shared.get(im);
+    if (!s) {
+      const i = spare.findIndex((b) => b.byteLength === im.data.length), data = i >= 0 ? spare.splice(i, 1)[0] : new SharedArrayBuffer(im.data.length);
+      new Uint8Array(data).set(im.data);
+      shared.set(im, s = { data, jobs: 0 });
+    }
+    return s;
   };
   return {
     /** 每個向量最像哪張牌（結果跟自己算完全一樣） @param {Float32Array[]} vs @returns {Promise<Match[]>} */
@@ -81,7 +91,14 @@ export async function openPool({ cacheDir = null, compare = 6, fields = 5 } = {}
       return (await Promise.all(parts)).flat();
     },
     /** 在背景讀一個欄位 @param {SlowField} field @param {Image} im @returns {Promise<any>} */
-    field: (field, im) => slow.run({ field, width: im.width, height: im.height, data: share(im) }),
+    async field(field, im) {
+      const s = share(im);
+      s.jobs++;
+      try { return await slow.run({ field, width: im.width, height: im.height, data: s.data }); } finally {
+        // 視窗大小變過，舊大小的用不到了：最多留幾塊
+        if (--s.jobs === 0) { shared.delete(im); spare.unshift(s.data); spare.length = Math.min(spare.length, fields); }
+      }
+    },
     close: () => Promise.all([hands.close(), slow.close()]).then(() => {}),
   };
 }

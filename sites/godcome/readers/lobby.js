@@ -1,12 +1,16 @@
 // @ts-check
 /** 不在牌桌上時：廣告的關閉鈕、「放棄優惠？」確認框、大廳、選底台清單、結算的「再玩一局」。 */
+import { rowRuns } from '../../../src/vision/blob.js';
 import { hit } from '../../../src/vision/color.js';
 import { dot, findMask, maskOf, readDigits, segments, unit } from '../../../src/vision/glyph.js';
 import { glyph, picture, readJson } from '../assets.js';
 import { layout } from '../layout.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
-/** @typedef {{x:number, y:number, what:string, avoid?:{x:number, y:number}}} Spot  avoid：旁邊絕不能按的鈕 */
+/** @typedef {{x:number, y:number, what:string}} Spot */
+/** @typedef {Spot & {size:{w:number, h:number}}} Buy  付費鈕：以中心算，多大的範圍都不能點 */
+/** @typedef {{close:Spot|null, buys:Buy[]}} Popup  close：認得出來的關閉鈕 */
+/** @typedef {import('../../../src/vision/glyph.js').Mask} Mask */
 /** @typedef {import('../../../src/vision/glyph.js').Range} Range */
 
 const white = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 215 && g > 215 && b > 215;
@@ -15,10 +19,23 @@ const yellow = (/** @type {number} */ r, /** @type {number} */ g, /** @type {num
 /** 鮮豔的按鈕色 */
 const vivid = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => Math.max(r, g, b) - Math.min(r, g, b) > 90 && Math.max(r, g, b) > 170;
 
+const PAY = '付費鈕，不能按';
+/** 「確定關閉」多像才算（一樣的 1，同字型重畫的 0.9，「把握機會」0.29），兩顆至少差多少 */
+const CLOSE_TEXT = { min: 0.6, gap: 0.2 };
+/** 前半「確定」、後半「關閉」 @type {Mask[]|null} */
+let closeText = null;
+/** 這顆鈕上的字多像「確定關閉」：兩半分開比，取比較不像的那一半（整串一起比，「確定加購」光靠前兩個字就有 0.6） @param {Image} im @param {number} x 鈕的中心 @param {number} y 找到鈕的那條線 */
+function closeScore(im, x, y) {
+  const { w, h, at: [tx, ty], dx, dy } = layout.close.pair.text, left = x - w / 2;
+  const half = w / 2;
+  closeText ??= [0, half].map((d) => maskOf(glyph('confirm-close'), tx + d, ty, half, h, white));
+  return Math.min(...closeText.map((m, k) => findMask(im, m, white, [left + k * half + dx[0], left + k * half + dx[1]], [y + dy[0], y + dy[1]]).j));
+}
+
 /**
- * 「放棄優惠？」：中間左右並排、一樣大的兩顆鈕 → 一律按左邊（確定關閉），絕不按右邊（把握機會）。
+ * 「放棄優惠？」：中間左右並排、一樣大的兩顆鈕。寫「確定關閉」的才是關閉鈕（不管在哪邊），其他都當付費鈕（把握機會）；認不出來就兩顆都是付費鈕。
  * 單獨一顆大按鈕（儲值、購買、馬上去）不會被當成這種框。
- * @param {Image} im @returns {Spot|null}
+ * @param {Image} im @returns {Popup|null}
  */
 export function findConfirmPair(im) {
   const P = layout.close.pair, [y0, y1, step] = P.y;
@@ -34,7 +51,12 @@ export function findConfirmPair(im) {
     for (let x = P.gap[0]; x < P.gap[1] && !gap; x++) gap = hit(im, x, y, vivid);
     // 按鈕只有 50 像素高：再上去、再下來就不是按鈕色了（大廳的遊戲卡片很高，會被排除）
     if (gap || [a.mid, b.mid].some((x) => hit(im, x, y + P.above, vivid) || hit(im, x, y + P.below, vivid))) continue;
-    return { x: a.mid, y: y + P.dy, what: '確認框按左邊（確定關閉）', avoid: { x: b.mid, y: y + P.dy } };
+    const xs = [a.mid, b.mid], like = xs.map((x) => closeScore(im, x, y)), best = Math.max(...like);
+    const k = best > CLOSE_TEXT.min && best - Math.min(...like) > CLOSE_TEXT.gap ? like.indexOf(best) : -1;
+    return {
+      close: k < 0 ? null : { x: xs[k], y: y + P.dy, what: '確認框按「確定關閉」' },
+      buys: xs.filter((_, i) => i !== k).map((x) => ({ x, y: y + P.dy, what: PAY, size: { w: P.width[1], h: 2 * P.h } })),
+    };
   }
   return null;
 }
@@ -51,8 +73,28 @@ export function findCloseX(im) {
   return null;
 }
 
-/** 能關掉的廣告或確認框 @param {Image} im */
-export const findClose = (im) => findCloseX(im) ?? findConfirmPair(im);
+/** 用 X 關的廣告：中下方鮮豔的大按鈕（NTD 70 購買…）都當付費鈕 @param {Image} im @returns {Buy[]} */
+function findBuys(im) {
+  const { x: [x0, x1], y: [y0, y1, step], w: [minW, maxW], h: [minH, maxH], edge, margin } = layout.close.buy;
+  /** @type {Buy[]} */
+  const out = [];
+  for (let y = y0; y < y1; y += step) for (const [a, b] of rowRuns(im, y, vivid, x0, x1)) {
+    const x = (a + b) >> 1, w = b - a;
+    if (w < minW || w > maxW || out.some((o) => Math.abs(x - o.x) < o.size.w / 2 && y < o.y + o.size.h / 2)) continue;
+    let end = y;
+    while (end < y1 && hit(im, a + edge, end, vivid) && hit(im, b - edge, end, vivid)) end++;
+    if (end - y >= minH && end - y <= maxH) out.push({ x, y: (y + end) >> 1, what: PAY, size: { w: w + 2 * margin, h: end - y + 2 * margin } });
+  }
+  return out;
+}
+
+/** 廣告或確認框：關閉鈕，和絕不能按的付費鈕 @param {Image} im @returns {Popup|null} */
+export function findPopup(im) {
+  const close = findCloseX(im);
+  return close ? { close, buys: findBuys(im) } : findConfirmPair(im);
+}
+/** 能關掉的廣告或確認框（舊主控用） @param {Image} im */
+export const findClose = (im) => findPopup(im)?.close ?? null;
 
 // ── 大廳、選底台頁：跟存下來的縮圖比 ──────────────────────
 /** @param {Image} im @param {{x0:number, y0:number, x1:number, y1:number, step:number}} r */
@@ -73,6 +115,38 @@ function template(name) {
 export const lobbyScore = (im) => dot(thumb(im, layout.lobby.thumb), template('lobby'));
 /** 像不像「自選底台」頁 @param {Image} im */
 export const pickScore = (im) => dot(thumb(im, layout.lobby.thumb), template('pick'));
+
+/** 卡片上的字：上白下黃 */
+const cardInk = (/** @type {number} */ r, /** @type {number} */ g) => r > 200 && g > 190;
+/** 「自選底台」多像才算（一樣的 1，畫面暗一成還有 0.87，別的卡片最高 0.46），跟別張卡至少差多少 */
+const CARD = { min: 0.6, gap: 0.2 };
+/** @type {Mask|null} */
+let card = null;
+/**
+ * 大廳的「自選底台」卡：卡片會換位置，所以在那一排裡找這四個字，找不到回 null（隔壁「馬上玩」會直接開打，底台不是我們選的）。
+ * 樣板只有縮圖（每 step 像素取一點），畫面也照樣取點，但每個像素位置都比一次。
+ * @param {Image} im @returns {{x:number, y:number, score:number}|null}
+ */
+export function findPickCard(im) {
+  const { thumb: { x0, y0, step }, pickTable: [cx, cy], pickText: { at: [tx, ty], w, h, x: [left, right], dy, apart } } = layout.lobby;
+  card ??= maskOf(picture('lobby'), (tx - x0) / step, (ty - y0) / step, w, h, cardInk);
+  const tpl = card, search = (/** @type {number} */ from, /** @type {number} */ to) => {
+    let best = { j: 0, x: 0, y: 0 };
+    for (let y = ty + dy[0]; y <= ty + dy[1]; y++) for (let x = from; x < from + step; x++) {
+      const b = findMask(everyNth(im, x, y, Math.floor((to - x) / step), h, step), tpl, cardInk, [0, Math.floor((to - x) / step) - w], [0, 0]);
+      if (b.j > best.j) best = { j: b.j, x: x + step * b.x, y };
+    }
+    return best;
+  };
+  const best = search(left, right), other = Math.max(search(left, best.x - apart + w * step).j, search(best.x + apart, right).j);
+  return best.j > CARD.min && best.j - other > CARD.gap ? { x: best.x + cx - tx, y: best.y + cy - ty, score: best.j } : null;
+}
+/** 每 step 像素取一點的小圖 @param {Image} im @param {number} x0 @param {number} y0 @param {number} w @param {number} h @param {number} step @returns {Image} */
+function everyNth(im, x0, y0, w, h, step) {
+  const data = new Uint8Array(4 * Math.max(0, w) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = 4 * ((y0 + step * y) * im.width + x0 + step * x); data.set(im.data.subarray(i, i + 4), 4 * (y * w + x)); }
+  return { width: Math.max(0, w), height: h, data };
+}
 
 const rowInk = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 200 && g > 190 && b < 120;
 /** 黃字在紅底上：看綠色有多亮（邊緣算一部分） */
@@ -109,19 +183,35 @@ export function stakesRows(im) {
   return out;
 }
 
-// ── 結算：「再玩一局」────────────────────────────────
+// ── 結算：「再玩一局」「返回」「玩大局」───────────────────────────
 const blackInk = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => Math.max(r, g, b) < 90;
-/** @type {import('../../../src/vision/glyph.js').Mask|null} */
-let again = null;
-/** 位置會變（多了「玩大局」就往左移）：整條底部粗掃，再在最像的附近細掃 @param {Image} im @returns {{j:number, x:number, y:number}} 左上角 */
-export function againScore(im) {
-  const { w, h, at: [ax, ay], x, y } = layout.again;
-  again ??= maskOf(glyph('again'), ax, ay, w, h, blackInk);
-  const b = findMask(im, again, blackInk, /** @type {Range} */ (/** @type {unknown} */ (x)), /** @type {Range} */ (/** @type {unknown} */ (y)));
-  return findMask(im, again, blackInk, [b.x - 4, b.x + 4], [b.y - 4, b.y + 4], b);
+/** @type {Map<string, Mask>} */
+const words = new Map();
+/** 位置會變（多了「玩大局」就往左移）：整條底部粗掃，再在最像的附近細掃 @param {Image} im @param {'again'|'back'|'bigger'} name @returns {{j:number, x:number, y:number}} 左上角 */
+function wordScore(im, name) {
+  const { w, h, at: [ax, ay], x, y } = layout[name];
+  let mask = words.get(name);
+  if (!mask) words.set(name, (mask = maskOf(glyph(name), ax, ay, w, h, blackInk)));
+  const b = findMask(im, mask, blackInk, /** @type {Range} */ (/** @type {unknown} */ (x)), /** @type {Range} */ (/** @type {unknown} */ (y)));
+  return findMask(im, mask, blackInk, [b.x - 4, b.x + 4], [b.y - 4, b.y + 4], b);
 }
-/** @param {Image} im @returns {{x:number, y:number, score:number}|null} 中心 */
-export function findAgain(im) {
-  const b = againScore(im);
-  return b.j > 0.55 ? { x: b.x + layout.again.w / 2, y: b.y + layout.again.h / 2, score: b.j } : null;
+/** @param {Image} im @param {'again'|'back'|'bigger'} name @param {number} [min] 多像才算 @returns {{x:number, y:number, score:number}|null} 中心 */
+function findWord(im, name, min = 0.55) {
+  const b = wordScore(im, name);
+  return b.j > min ? { x: b.x + layout[name].w / 2, y: b.y + layout[name].h / 2, score: b.j } : null;
+}
+export const againScore = (/** @type {Image} */ im) => wordScore(im, 'again');
+export const backScore = (/** @type {Image} */ im) => wordScore(im, 'back');
+/** 「再玩一局」 @param {Image} im */
+export const findAgain = (im) => findWord(im, 'again');
+/** 「返回」：回去重新選桌 @param {Image} im */
+export const findBack = (im) => findWord(im, 'back');
+export const biggerScore = (/** @type {Image} */ im) => wordScore(im, 'bigger');
+/**
+ * 「玩大局」：直接換到更大的桌（寄幣夠多才有）。「再玩一局」跟它有兩個字一樣，沒有「玩大局」時也有 0.64 分：門檻要高，而且要在「再玩一局」右邊另一顆鈕上。
+ * @param {Image} im @param {{x:number}} again 「再玩一局」的中心
+ */
+export function findBigger(im, again) {
+  const b = findWord(im, 'bigger', 0.75);
+  return b && b.x - again.x > layout.bigger.apart ? b : null;
 }

@@ -6,7 +6,7 @@
  */
 import { missingOne, settle, wholeHand } from './memory.js';
 import { restAfterClaim } from './policies/g10-after-claim.js';
-import { litButton, sorted, SURE, without } from './table-state.js';
+import { isHeld, litButton, sorted, SURE, without } from './table-state.js';
 
 /** @typedef {import('./memory.js').Memory} Memory */
 /** @typedef {import('./memory.js').Pending} Pending */
@@ -15,35 +15,42 @@ import { litButton, sorted, SURE, without } from './table-state.js';
 
 /** 吃碰之後一直看不出結果，過這麼久就當作沒吃到 */
 const GIVE_UP = 8000;
+/** 看到聽鈕按下去了：比看不出來的多等這麼久，還沒看到「聽」標記才當作沒報成 */
+const SEEN = 18000;
+/** 按到了、在等別家決定：最多等這麼久（每家想的時間約 10 秒） */
+const HOLD = 30000;
 /** 牌剛離開時畫面會閃：同樣的結果要連續看到兩次（手牌讀得完整時一次就夠） */
 const TWICE = 2;
 /** 要回答的鈕（取消、關閉、取消代打不算） */
 const ASKING = new Set(['chow', 'pong', 'kong', 'win', 'ready']);
 
-/** 現在亮著哪些要回答的鈕（確定是的才算） @param {TableState} s */
-export const asksOf = (s) => (s.buttons ?? []).filter((b) => b.lit && ASKING.has(b.action) && (b.score >= SURE || b.byText)).map((b) => b.action).sort();
-/** 不是自己按出來的新鈕：畫面已經換了一個問題，再按就會把新的機會（甚至胡）按掉 @param {Pending} p @param {TableState} s */
-const newAsk = (p, s) => { const old = p.asks; return old != null && asksOf(s).some((a) => !old.includes(a)); };
+/** 現在亮著哪些要回答的鈕（確定是的才算） @param {TableState} s @param {boolean} [ready] 報聽後：不太確定的槓鈕也算（只跳出右下角小框的加槓） */
+export const asksOf = (s, ready = false) => (s.buttons ?? []).filter((b) => b.lit && ASKING.has(b.action) && (b.score >= SURE || b.byText || (ready && b.action === 'kong'))).map((b) => b.action).sort();
+/** 不是自己按出來的新鈕：畫面已經換了一個問題，再按就會把新的機會（甚至胡）按掉 @param {Pending} p @param {TableState} s @param {Memory} m */
+const newAsk = (p, s, m) => { const old = p.asks; return old != null && asksOf(s, m.ready != null).some((a) => !old.includes(a)); };
 
 /**
  * @param {Pending} p @param {TableState} s 這張截圖（沒有用記憶補過的） @param {Memory} m 已經看過這張截圖的記憶
- * @param {{now:number, retry:number, choiceWait:number, key?:string}} o key：現在問的是什麼（跟按的時候不一樣，就是換了一個問題） @returns {Verdict}
+ * @param {{now:number, retry:number, choiceWait:number, discard?:number, key?:string}} o discard：打牌隔多久才再按一次（動畫比較慢）；key：現在問的是什麼（跟按的時候不一樣，就是換了一個問題） @returns {Verdict}
  */
-export function verdict(p, s, m, { now, retry, choiceWait, key }) {
-  const { intent, before } = p, idle = now - p.at, slow = idle >= retry ? 'again' : 'wait';
+export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key }) {
+  const { intent, before } = p, idle = now - p.at, slow = idle >= (p.step === 'main' && intent.type === 'discard' ? discard : retry) ? 'again' : 'wait';
   // 離開牌桌（彈窗、認不得的畫面、結算）：看不到結果，不能當成功。只有胡和「不要」本來就不用改記憶
   if (s.screen !== 'table') return idle < retry ? 'wait' : intent.type === 'win' || intent.type === 'pass' ? 'ok' : 'lost';
   // 剩餘張數讀錯一次不算數：用記憶過濾過的
   const prompt = s.prompt?.value ?? 'none', hand = s.hand?.value ?? null, drawn = s.drawn?.value ?? null, wall = s.wall?.value == null ? null : m.wall;
   const drew = wall != null && before.wall != null && wall < before.wall, total = hand ? hand.length + (drawn ? 1 : 0) : null, had = before.hand.length + (before.drawn ? 1 : 0);
 
+  // 最右邊換成別張牌了：上次的已經做完、又摸了一張，不能再按。還看不清楚（多半是摸牌動畫）就先等，太久就重新決定
+  const another = drawn && before.drawn && drawn !== before.drawn ? () => /** @type {Verdict} */ (drawn === '?' ? (idle >= 2 * retry ? 'lost' : 'wait') : ++p.seen >= TWICE ? 'ok' : 'wait') : null;
+
   if (p.step === 'ready') {
     // 摸到的牌能胡、能槓，鈕晚一點才跳出來：重新決定
-    if (newAsk(p, s)) return 'lost';
+    if (newAsk(p, s, m)) return 'lost';
     const b = s.buttons?.find((x) => x.action === 'ready');
     if (b?.pressed) return 'ok';
     // 看不出有沒有按下（或按完鈕就不見了）：等一下就繼續，成不成功看自己頭上的「聽」標記
-    return b?.pressed == null ? (idle >= retry / 2 ? 'ok' : 'wait') : slow;
+    return b?.pressed == null ? (idle >= retry / 2 ? 'ok' : 'wait') : idle >= 2 * retry ? 'again' : 'wait'; // 鈕變得慢：太早再按一次就變成取消
   }
   switch (intent.type) {
     case 'discard': {
@@ -51,17 +58,25 @@ export function verdict(p, s, m, { now, retry, choiceWait, key }) {
       if (prompt === 'claim' && !drawn) return hand == null || total == null || total < had ? 'ok' : slow;
       // 已經又輪到自己（中間漏看了）
       if (drew && drawn) return 'ok';
-      if (newAsk(p, s)) return 'lost';
+      if (another) return another();
+      if (newAsk(p, s, m)) return 'lost';
       if (prompt !== 'none' || drawn || drawn == null) return drawn == null ? 'wait' : slow;
       // 吃碰後最右邊那張可能本來就不在摸牌的位置：手牌要真的少一張
       if (total != null && total >= had) return slow;
-      return (hand != null && hand.length % 3 === 1) || ++p.seen >= TWICE ? 'ok' : 'wait';
+      // 剛好少一張才一次就算；只讀到右邊一截時張數也可能很像，要連續兩次
+      return (hand != null && missingOne([...before.hand, ...(before.drawn ? [before.drawn] : [])], hand) != null) || ++p.seen >= TWICE ? 'ok' : 'wait';
     }
     case 'chow': case 'pong': case 'kong': {
       const need = intent.type === 'kong' ? 3 : 2, used = intent.type === 'chow' ? intent.tiles.find((t) => t !== intent.claimed) : intent.tile;
       const count = (/** @type {string[]} */ ts) => ts.filter((t) => t === used).length, clear = hand != null && total != null && !hand.includes('?');
+      // 詢問消失過、現在又在問：是下一張牌了（剩餘張數讀不到時只能這樣看），再按就是沒想過就吃
+      if (prompt === 'none' && !asksOf(s).length) p.gone = true;
       if (prompt === 'claim') {
-        if (drew || newAsk(p, s)) return 'lost';
+        // 按過的那顆變暗：還是同一次詢問（按下去時按鈕列會閃一下）
+        const held = isHeld(s, intent.type);
+        if (!held && ((p.gone && idle >= retry) || (drew && need === 2) || newAsk(p, s, m))) return 'lost';
+        // 明槓：剩餘張數先變少、按鈕列還沒收掉，是正在補牌
+        if (!held && (drew || p.gone)) return idle >= 2 * retry ? 'lost' : 'wait';
         if (intent.type === 'chow' && intent.choice.of > 1 && p.step === 'main') {
           const boxes = s.choices?.value?.length ?? 0;
           if (boxes === intent.choice.of) return 'choose';
@@ -69,6 +84,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, key }) {
           if (boxes) return idle >= choiceWait ? 'lost' : 'wait';
           if (idle < choiceWait) return 'wait';
         }
+        if (held) return now - p.since >= HOLD ? 'lost' : 'wait';
         return now - p.since >= GIVE_UP ? 'lost' : slow;
       }
       if (m.own.read.length > before.own) return 'ok';
@@ -91,7 +107,10 @@ export function verdict(p, s, m, { now, retry, choiceWait, key }) {
     case 'concealedKong': case 'addedKong': {
       // 槓完會補一張：自己的回合裡剩餘張數只會因為這樣變少
       if (drew || m.own.read.some((g) => g.length === 4 && g.includes(intent.tile ?? '')) || m.own.read.length > before.own) return 'ok';
-      if (newAsk(p, s)) return 'lost';
+      // 剩餘張數讀不到時看手牌：剛好少了槓掉的那幾張、又補進一張別的牌
+      if (hand && drawn && drawn !== intent.tile && left([...before.hand, ...(before.drawn ? [before.drawn] : [])], intent.tile, intent.type === 'addedKong' ? 1 : 4)?.join() === sorted(hand).join()) return 'ok';
+      if (another) return another();
+      if (newAsk(p, s, m)) return 'lost';
       if (litButton(s, 'kong')) return slow;
       return now - p.since >= GIVE_UP / 2 ? 'lost' : 'wait';
     }
@@ -124,8 +143,8 @@ export function commit(m, p, s, now) {
       settle(m, rest);
       // 手牌本來就沒讀全：不記殘缺的，下次重讀
       if (!whole) m.tiles = null;
-      // 聽鈕真的按成了才進入報聽狀態
-      if (intent.ready && p.pressed) m.ready = { tiles: whole ? sorted(rest) : null, melds, ...(p.pressed === 'maybe' ? { doubt: now } : {}) };
+      // 聽鈕按成了才進入報聽狀態；鈕變得慢時可能又被按掉，所以一律等看到自己頭上的「聽」標記（syncReady）
+      if (intent.ready && p.pressed) m.ready = { tiles: whole ? sorted(rest) : null, melds, doubt: now + (p.pressed === true ? SEEN : 0) };
       return;
     }
     case 'chow': case 'pong': {

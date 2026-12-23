@@ -5,7 +5,7 @@
  */
 import { claimedTile, createBrain } from './brain.js';
 import { asksOf, commit, verdict } from './confirm.js';
-import { DETAILS, decide } from './decide.js';
+import { DETAILS, decide, rowsKey } from './decide.js';
 import { labelOf } from './describe.js';
 import { createMemory, newHand, observe, seeMelds, syncReady } from './memory.js';
 import { phaseOf } from './phase.js';
@@ -27,6 +27,7 @@ import { fresh, viewKey, viewOf } from './view.js';
  * @typedef {Object} Io
  * @property {() => Promise<Image>} capture
  * @property {(x:number, y:number) => Promise<void>} click
+ * @property {(x:number, y:number, notches:number) => Promise<void>} [wheel]  在這裡轉滾輪（負的往下）；沒有就不會捲選桌清單
  * @property {() => number} now
  * @property {(ms:number) => Promise<void>} sleep
  * @property {() => boolean} enabled                                     現在可不可以真的點（不行就只顯示建議）
@@ -35,7 +36,7 @@ import { fresh, viewKey, viewOf } from './view.js';
  * @property {() => void} [hide]
  * @property {(name:string, im:Image) => void} [snapshot]               存截圖，之後拿來查問題
  */
-/** @typedef {{stakes?:import('./table-state.js').Stakes, minCoins?:number, style?:string, syncMelds?:boolean}} Options  syncMelds：副露讀完才往下走（重播用） */
+/** @typedef {{stakes?:import('./table-state.js').StakesRule, minCoins?:number, style?:string, syncMelds?:boolean}} Options  syncMelds：副露讀完才往下走（重播用） */
 
 /** 每張截圖都要讀的；手牌比較慢，要搶時間的時候不讀 @type {readonly Field[]} */
 const BASE = ['buttons', 'wall', 'coins', 'ready', 'stakes'];
@@ -59,6 +60,8 @@ const DOUBT = 12000;
 const OFF_TABLE = new Set(['lobby', 'pick', 'matchEnd', 'popup', 'unknown']);
 /** 看到這些畫面，剛才那一局一定結束了（彈窗、認不得的畫面可能只是蓋在牌桌上） */
 const LEFT_TABLE = new Set(['lobby', 'pick', 'matchEnd']);
+/** 做成了手牌會變少的動作 */
+const TAKES = new Set(['chow', 'pong', 'kong', 'concealedKong', 'addedKong']);
 /** 沒事做、可以安全停下來的時候 */
 const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
 
@@ -78,7 +81,7 @@ const brief = (v, m) => ({
  * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, brain?:import('./decide.js').Brain}} o
  */
 export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style }) }) {
-  const { timing, stableFrames } = adapter.defaults, memory = createMemory();
+  const { timing, stableFrames } = adapter.defaults, { fast } = timing, memory = createMemory();
   const stakes = options.stakes ?? { base: adapter.rules.base ?? 0, perTai: adapter.rules.perTai ?? 0 }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
   /** 連續幾張截圖一樣 */
   let same = { key: '', n: 0 };
@@ -86,6 +89,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
   let skip = { key: '', until: 0, n: 0 };
   /** 牌桌外同一個畫面按了幾次 */
   let off = { key: '', n: 0 };
+  /** 「取消代打」按了幾次還亮著；按了很多次都沒用就先不管它，照常打牌 */
+  let auto = { n: 0, until: 0 };
   /** 大廳類動作、取消代打最近一次按的時間 */
   let pressedAt = 0;
   /** 上一次記下的「等」，同樣的理由不重複記 */
@@ -140,7 +145,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
       if (c.after) await io.sleep(c.after);
       if (!io.enabled()) return false;
       // 分頁剛被切走、視窗關了：這次當作沒按
-      try { await io.click(c.x, c.y); } catch (e) { note(`沒點成：${/** @type {Error} */ (e).message}`); return false; }
+      try { await (c.wheel ? io.wheel?.(c.x, c.y, c.wheel) : io.click(c.x, c.y)); } catch (e) { note(`沒點成：${/** @type {Error} */ (e).message}`); return false; }
     }
     return true;
   }
@@ -171,17 +176,22 @@ export function createController({ adapter, io, options = {}, brain = createBrai
 
   /** 按了之後看結果 @param {Pending} p @param {View} view @param {TableState} raw @param {Image} im @returns {Promise<boolean>} 這張截圖到此為止 */
   async function follow(p, view, raw, im) {
-    const now = io.now(), v = verdict(p, raw, memory, { now, retry: timing.retry, choiceWait: timing.choiceWait, key: askKey(raw) });
+    const now = io.now(), v = verdict(p, raw, memory, { now, retry: timing.retry, discard: timing.discard, choiceWait: timing.choiceWait, key: askKey(raw) });
     /** 使用者中途接手：放掉這個動作，之後照畫面判斷他做了什麼 */
     const release = () => { memory.pending = null; io.hide?.(); note('不能點了：剛才的動作不再重按'); return true; };
     const again = async (/** @type {Intent} */ intent) => {
-      const clicks = spotsOf(intent, view.state);
+      const b = p.before, h = view.hand;
+      // 牌變暗、被動畫蓋住時讀不全，照這張截圖找會點到別的格子：用按的時候的手牌找
+      const state = intent.type === 'discard' && b.hand.length && (!h || h.includes('?') || h.length < b.hand.length) ? { ...view.state, hand: seen(b.hand), drawn: seen(b.drawn) } : view.state;
+      const clicks = spotsOf(intent, state);
       if (intent.type === 'win') memory.winAt = io.now();
       const done = !clicks || await press(clicks);
       p.at = io.now();
       return done || release();
     };
     if (v === 'wait') return true;
+    // 看不到結果：可能做成了，記得的手牌不能再用
+    if (v === 'lost' && raw.screen !== 'table' && TAKES.has(p.intent.type) && !memory.ready) memory.tiles = null;
     if (v === 'lost') { fail(p, im, raw.screen === 'table' ? '沒做成（被別人搶走，或已經換了一個問題）' : '離開牌桌，看不到結果'); return false; }
     if (v !== 'ok' && !io.enabled()) return release();
     if (p.step === 'ready') {
@@ -217,7 +227,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
   /** 照決定去按 @param {Intent} intent @param {View} view @param {Image} im @param {string} key */
   async function act(intent, view, im, key) {
     // 聽鈕已經是按下去的（這時它是「取消聽」）：再按就取消了，直接打牌
-    const down = intent.type === 'discard' && intent.ready && litButton(view.state, 'ready')?.pressed === true, ready = intent.type === 'discard' && intent.ready && !down;
+    const button = litButton(view.state, 'ready'), down = intent.type === 'discard' && intent.ready && (button?.pressed === true || (button?.pressed == null && memory.heard)), ready = intent.type === 'discard' && intent.ready && !down;
     const clicks = spotsOf(ready ? { type: 'ready' } : intent, view.state), aim = ready ? spotsOf(intent, view.state) ?? clicks : clicks, shot = shotOf(key);
     if (!clicks) {
       giveUp(shot, view.prompt !== 'claim');
@@ -231,12 +241,19 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     const now = io.now();
     if (intent.type === 'win') memory.winAt = now;
     if (intent.type === 'close' && view.state.screen === 'table') memory.closedAt = now;
+    if (intent.type === 'bigger') memory.waits.bigger ??= now;
+    if (intent.type === 'scroll') memory.scroll = { rows: rowsKey(view.state), down: intent.down };
     if (!await press(clicks)) return;
     pressedAt = io.now();
+    if (ready && button?.pressed == null) memory.heard = true;
+    if (intent.type === 'cancelAuto' && ++auto.n >= OFF_TRIES) {
+      auto.until = pressedAt + OFF_SLOW;
+      if (auto.n === OFF_TRIES) { note(`「取消代打」按了 ${OFF_TRIES} 次還在：先照常打牌，${OFF_SLOW / 1000} 秒後再按`); io.snapshot?.('stuck-cancelAuto', im); }
+    }
     // 大廳類的動作、關面板、取消代打：下一張截圖自然看得出來，不用確認
     if (view.state.screen !== 'table' || intent.type === 'close' || intent.type === 'cancelAuto') return;
     memory.pending = {
-      intent, step: ready ? 'ready' : 'main', tries: 0, at: pressedAt, since: pressedAt, seen: 0, key: askKey(view.state), shot, asks: asksOf(view.state), ...(down ? { pressed: true } : {}),
+      intent, step: ready ? 'ready' : 'main', tries: 0, at: pressedAt, since: pressedAt, seen: 0, key: askKey(view.state), shot, asks: asksOf(view.state, memory.ready != null), ...(down ? { pressed: button?.pressed ?? 'maybe' } : {}),
       // 剩餘張數這張截圖讀不到就不拿來比；自己的副露可能還沒讀到，用手牌張數推的
       before: { hand: view.hand ?? [], drawn: view.drawn, wall: view.state.wall?.value == null ? null : memory.wall, own: Math.max(memory.own.read.length, view.melds ?? 0) },
     };
@@ -260,10 +277,14 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (needHand()) await readHand();
     if (raw.prompt?.value === 'claim' && raw.drawn?.value && asksOf(raw).join() === 'kong') raw.prompt = seen(/** @type {const} */ ('turn'));
 
+    const cancel = litButton(raw, 'cancelAuto');
+    if (table && !cancel) auto = { n: 0, until: 0 };
+    if (cancel && at < auto.until) raw.buttons = raw.buttons?.filter((b) => b.action !== 'cancelAuto');
+
     let view = viewOf(raw, memory, at);
     const synced = syncReady(memory, view, at, DOUBT);
     if (synced) { note(synced); view = viewOf(raw, memory, at); }
-    if (table && view.prompt === 'none') { const jobs = Promise.all([readMelds(im, at, view.melds), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
+    if (table && view.prompt === 'none') { const n = raw.hand?.value?.length ?? 16, jobs = Promise.all([readMelds(im, at, Math.max(view.melds ?? 0, Math.floor((16 - n) / 3))), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
 
     if (memory.pending) {
       const p = memory.pending;
@@ -276,8 +297,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     const key = viewKey(view);
     same = key === same.key ? { key, n: same.n + 1 } : { key, n: 1 };
     // 回到等別人：下一次詢問就算手牌、鈕都一樣，也是新的一張牌
-    if (phase === 'waiting' || phase === 'handEnd') { memory.waits = {}; stuck = null; waited = advised = ''; skip = { key: '', until: 0, n: 0 }; if (!memory.pending) io.hide?.(); }
-    if (OFF_TABLE.has(phase)) { stuck = null; advised = ''; io.hide?.(); }
+    if (phase === 'waiting' || phase === 'handEnd') { memory.waits = {}; stuck = null; waited = ''; skip = { key: '', until: 0, n: 0 }; if (!litButton(raw, 'cancelAuto')) { advised = ''; if (!memory.pending) io.hide?.(); } }
+    if (OFF_TABLE.has(phase)) { stuck = null; advised = ''; io.hide?.(); } else off = { key: '', n: 0 };
     // 離開牌桌了：這一局的記憶（手牌、報聽）不能帶到下一桌
     if (LEFT_TABLE.has(phase) && same.n === 2 && used(memory)) { newHand(memory); record('newHand', { wall: null }); }
     if (phase === 'unknown' && same.n === 2 && at - unknownAt >= UNKNOWN_EVERY) { unknownAt = at; note('認不得這個畫面，不點'); io.snapshot?.('unknown', im); }
@@ -287,20 +308,22 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (same.n < (view.prompt === 'claim' ? stableFrames.claim : stableFrames.turn)) return;
     if (skip.key === shotOf(key) && at < skip.until) return;
     if (!io.enabled() && advised === shotOf(key)) return;
-    if (OFF_TABLE.has(phase) && off.key !== key) off = { key, n: 0 };
+    if (OFF_TABLE.has(phase) && off.key !== key) { off = { key, n: 0 }; delete memory.waits.rows; }
+    if (phase !== 'pick') memory.scroll = null;
     if (at - pressedAt < (OFF_TABLE.has(phase) ? (off.n >= OFF_TRIES ? OFF_SLOW : phase === 'popup' ? timing.lobby / 2 : timing.lobby) : litButton(raw, 'cancelAuto') ? timing.retry : 0)) return;
 
-    const more = DETAILS[phase];
+    // 報聽後不用讀別的；剩餘張數讀不到時靠牌河看是不是已經換局了
+    const more = DETAILS[phase] ?? (phase === 'ready' && raw.wall?.value == null ? /** @type {const} */ (['rivers']) : null);
     if (more) {
       const hand = memory.hand, details = await adapter.read(im, more);
       Object.assign(raw, Object.fromEntries(Object.entries(details).filter(([k, v]) => v !== undefined && !['at', 'screen'].includes(k))));
       for (const e of observe(memory, { at, screen: details.screen, rivers: details.rivers, flowers: details.flowers, roundWind: details.roundWind, seatWind: details.seatWind, dealer: details.dealer, stakes: details.stakes }, at)) io.record(e);
       if (hand !== memory.hand) return;
       view = viewOf(raw, memory, at);
-      if (phase === 'claim' && view.whole) { const c = claimedTile(view); if (c) memory.asked = { tile: c.tile, tiles: view.hand ?? [] }; }
+      if (phase === 'claim' && view.whole) memory.asked = { tile: claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
     }
 
-    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, live: io.enabled() } });
+    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, live: io.enabled(), scroll: io.wheel != null, pace: fast && (memory.stakes?.base ?? 0) >= fast.base ? fast.pace : 1 } });
     if (intent.type === 'wait') {
       if (intent.key) memory.waits[intent.key] ??= at;
       if (phase !== 'waiting' && phase !== 'handEnd' && phase !== 'unknown') {

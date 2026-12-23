@@ -10,6 +10,7 @@
 #                             mode=post（預設）：PostMessage 送進視窗，不動到你的滑鼠，視窗被蓋住也點得到；
 #                             mode=real：真的移動滑鼠並按下（SendInput），點完把滑鼠移回原處
 #                             有寫標題時，視窗標題不是以它開頭（分頁被切走）就不點，印 err title
+#   wheel hwnd x y 格數 [標題] → 在視窗內容區的 (x,y) 轉滾輪（負的往下），送訊息進視窗、不動到你的滑鼠，印出「ok」
 #   quit                    → 結束
 # 行程設成 DPI aware：座標一律是實體像素，不受 Windows 顯示縮放影響。
 $ErrorActionPreference = 'Stop'
@@ -87,19 +88,37 @@ public static class OmgCap {
   }
   static string TitleOf(IntPtr h) { var sb = new StringBuilder(512); GetWindowText(h, sb, 512); return sb.ToString(); }
   static bool IsGame(string text, string title) { return text.StartsWith(title, StringComparison.Ordinal) && !text.Contains("搜尋") && !text.Contains("Search"); }
+  // 上次選到的視窗的完整標題
+  static string picked = null;
   public static long Pick(long prefer, string title) {
-    IntPtr best = IntPtr.Zero; int len = int.MaxValue;
+    IntPtr best = IntPtr.Zero; int len = int.MaxValue; string name = null; bool alive = false;
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
-      var text = TitleOf(h);
+      var text = TitleOf(h); bool same = h.ToInt64() == prefer;
+      if (same) alive = true;
       if (!IsGame(text, title)) return true;
-      if (h.ToInt64() == prefer) { best = h; return false; }
-      if (text.Length < len) { best = h; len = text.Length; }
+      if (same) { best = h; name = text; return false; }
+      if (text.Length < len) { best = h; len = text.Length; name = text; }
       return true;
     }, IntPtr.Zero);
+    // 原本的視窗還開著、只是切到別的分頁：標題要完全一樣才算是同一個遊戲搬過去，不然寧可當作找不到
+    if (alive && best.ToInt64() != prefer && picked != null && name != picked) return 0;
+    if (best != IntPtr.Zero) picked = name;
     return best.ToInt64();
   }
   static IntPtr Lp(int x, int y) { return new IntPtr((y << 16) | (x & 0xFFFF)); }
+  // 這個位置最深的子視窗（Chromium 的畫面在 Chrome_RenderWidgetHostHWND），座標換成它的內容區
+  static IntPtr Deepest(IntPtr top, ref POINT cp) {
+    var target = top;
+    for (int i = 0; i < 8; i++) {
+      var child = ChildWindowFromPointEx(target, cp, 0x1 | 0x4); // SKIPINVISIBLE | SKIPTRANSPARENT
+      if (child == IntPtr.Zero || child == target) break;
+      var sp = cp; ClientToScreen(target, ref sp);
+      cp = sp; ScreenToClient(child, ref cp);
+      target = child;
+    }
+    return target;
+  }
   public static string Click(long hwnd, int x, int y, string mode, string title) {
     var top = new IntPtr(hwnd);
     if (!IsWindow(top)) return "err gone";
@@ -118,21 +137,27 @@ public static class OmgCap {
       SetCursorPos(old.X, old.Y);
       return "ok";
     }
-    // 找點下去那個位置最深的子視窗（Chromium 的畫面在 Chrome_RenderWidgetHostHWND），座標換成它的內容區
-    var target = top;
     var cp = p;
-    for (int i = 0; i < 8; i++) {
-      var child = ChildWindowFromPointEx(target, cp, 0x1 | 0x4); // SKIPINVISIBLE | SKIPTRANSPARENT
-      if (child == IntPtr.Zero || child == target) break;
-      var sp = cp; ClientToScreen(target, ref sp);
-      cp = sp; ScreenToClient(child, ref cp);
-      target = child;
-    }
+    var target = Deepest(top, ref cp);
     PostMessage(target, 0x0200, IntPtr.Zero, Lp(cp.X, cp.Y));              // WM_MOUSEMOVE
     System.Threading.Thread.Sleep(30);
     PostMessage(target, 0x0201, new IntPtr(1), Lp(cp.X, cp.Y));            // WM_LBUTTONDOWN
     System.Threading.Thread.Sleep(50);
     PostMessage(target, 0x0202, IntPtr.Zero, Lp(cp.X, cp.Y));              // WM_LBUTTONUP
+    return "ok";
+  }
+  public static string Wheel(long hwnd, int x, int y, int notches, string title) {
+    var top = new IntPtr(hwnd);
+    if (!IsWindow(top)) return "err gone";
+    if (title.Length > 0 && !IsGame(TitleOf(top), title)) return "err title";
+    var p = new POINT(); p.X = x; p.Y = y;
+    var target = Deepest(top, ref p);
+    // 滾輪訊息的座標是螢幕座標
+    var sp = new POINT(); sp.X = x; sp.Y = y; ClientToScreen(top, ref sp);
+    for (int i = 0; i < Math.Abs(notches); i++) {
+      PostMessage(target, 0x020A, new IntPtr((notches < 0 ? -120 : 120) << 16), Lp(sp.X, sp.Y)); // WM_MOUSEWHEEL
+      System.Threading.Thread.Sleep(80);
+    }
     return "ok";
   }
   public static string WinCap(long hwnd, string path) {
@@ -176,6 +201,9 @@ while ($true) {
       $mode = 'post'; if ($p.Length -ge 5) { $mode = $p[4] }
       $title = ''; if ($p.Length -ge 6) { $title = $p[5] }
       [Console]::Out.WriteLine([OmgCap]::Click([long]$p[1], [int]$p[2], [int]$p[3], $mode, $title))
+    } elseif ($p[0] -eq 'wheel') {
+      $title = ''; if ($p.Length -ge 6) { $title = $p[5] }
+      [Console]::Out.WriteLine([OmgCap]::Wheel([long]$p[1], [int]$p[2], [int]$p[3], [int]$p[4], $title))
     } elseif ($p[0] -eq 'vis') {
       [Console]::Out.WriteLine([OmgCap]::Visible([long]$p[1], [int]$p[2], [int]$p[3], [int]$p[4], [int]$p[5]))
     } elseif ($p[0] -eq 'wcap') {

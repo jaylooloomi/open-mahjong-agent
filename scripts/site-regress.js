@@ -5,21 +5,22 @@
  *   node scripts/site-regress.js --site godcome        全部跑一次，有一筆不對就 exit 1
  * npm test 也跑同一套（test/sites/）。
  *
- * 一筆案例：{ name, file, at:[x,y], as?, gray?, expect }
+ * 一筆案例：{ name, file, at:[x,y], as?, swap?, gray?, expect }
  *   file、at  regress/ 裡的裁切圖，貼回整個視窗的哪裡
  *   as        裁切後看不出是哪種畫面時自己給（例如 "table"）
+ *   swap      讀之前把兩塊一樣大的地方對調：[[x,y], [x,y], [w,h]]（按鈕換位置時還要按對）
  *   gray      轉成灰階再讀（驗證不靠顏色的認法）
  *   expect    要讀到什麼；欄位見 SHOW，牌用空白隔開、副露的組用 | 隔開；四家依座位 0～3，其中 null＝這家不檢查、"讀不到"＝要老實回報讀不到
  */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { loadPng, placeAt } from '../platform/png.js';
-import { SURE, litButton } from '../src/live/table-state.js';
+import { SURE, litButton, tableFor, tablesOf } from '../src/live/table-state.js';
 
 /** @typedef {import('../src/live/table-state.js').TableState} TableState */
 /** @typedef {import('../src/live/table-state.js').Field} Field */
 /** @typedef {import('../src/live/table-state.js').SiteAdapter} SiteAdapter */
-/** @typedef {{name:string, file:string, at:[number, number], as?:'table', gray?:boolean, expect:Record<string, any>}} Case */
+/** @typedef {{name:string, file:string, at:[number, number], as?:'table', swap?:[number[], number[], number[]], gray?:boolean, expect:Record<string, any>}} Case */
 
 const NEAR = 15;
 const wind = (/** @type {number|null|undefined} */ w) => (w == null ? null : '東南西北'[w]);
@@ -35,6 +36,8 @@ const SHOW = {
   lit: [['buttons'], (s) => ACTIONS.filter((a) => litButton(s, a, SURE)).join(',')],
   /** 報聽鈕已經按下去 */
   pressed: [['buttons'], (s) => (s.buttons ?? []).some((b) => b.action === 'ready' && b.pressed === true)],
+  /** 按下去了、在等別家決定的鈕 */
+  held: [['buttons'], (s) => ACTIONS.filter((a) => (s.buttons ?? []).some((b) => b.action === a && !b.lit && b.pressed === true)).join(',')],
   /** 靠「自摸」兩個字認出來的胡鈕 */
   byText: [['hand', 'buttons'], (s) => (s.buttons ?? []).some((b) => b.action === 'win' && b.byText === true)],
   melds: [['melds0', 'melds1', 'melds2', 'melds3'], (s) => [0, 1, 2, 3].map((i) => s.melds?.[i]?.value?.map((m) => m.tiles.join(' ')).join('|') ?? null)],
@@ -51,17 +54,29 @@ const SHOW = {
   stakes: [['stakes'], (s) => (s.stakes?.value ? [s.stakes.value.base, s.stakes.value.perTai] : null)],
   coins: [['coins'], (s) => s.coins?.value ?? null],
   /** 吃法選擇框的 x */
+  tables: [['buttons'], (s) => tablesOf(s).map((t) => `${t.stakes.base}/${t.stakes.perTai}`).join(' ')],
+  biggest: [['buttons'], (s) => { const t = tableFor(tablesOf(s), 'max'); return t && [`${t.stakes.base}/${t.stakes.perTai}`, t.x, t.y]; }],
   choices: [['choices'], (s) => s.choices?.value?.map((c) => c.x) ?? null],
   litTiles: [['litTiles'], (s) => s.litTiles?.value?.map(Number).join('') ?? null],
 };
-/** click：{動作: [x,y] 或 null}——該按的地方（差 NEAR 像素以內） */
-const CLICK = 'click';
+/** click：{動作: [x,y] 或 null}——該按的地方（差 NEAR 像素以內）；avoid：[[x,y], …]——一定要在付費鈕的範圍裡 */
+const CLICK = 'click', AVOID = 'avoid';
+/** 付費鈕的範圍有沒有蓋到這一點（跟主控的「付費鈕一律不按」同一種算法） @param {import('../src/live/table-state.js').Button} b @param {number} x @param {number} y */
+const covers = (b, x, y) => b.size != null && Math.abs(x - b.x) <= b.size.w / 2 && Math.abs(y - b.y) <= b.size.h / 2;
 
 /** @param {string} site */
 export const casesOf = (site) => /** @type {Case[]} */ (JSON.parse(readFileSync(new URL(`../sites/${site}/regress.json`, import.meta.url), 'utf8')));
 /** 裁切圖貼回整個視窗 @param {string} site @param {Case} c @param {{width:number, height:number}} frame */
 export function imageOf(site, c, { width, height }) {
   const im = placeAt(loadPng(new URL(`../sites/${site}/regress/${c.file}`, import.meta.url)), c.at, width, height), d = im.data;
+  if (c.swap) {
+    const [[ax, ay], [bx, by], [w, h]] = c.swap;
+    for (let y = 0; y < h; y++) {
+      const a = 4 * ((ay + y) * width + ax), b = 4 * ((by + y) * width + bx), row = d.slice(a, a + 4 * w);
+      d.copyWithin(a, b, b + 4 * w);
+      d.set(row, b);
+    }
+  }
   if (c.gray) for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.round((d[i] + d[i + 1] + d[i + 2]) / 3);
   return im;
 }
@@ -77,14 +92,23 @@ const same = (/** @type {any} */ got, /** @type {any} */ want) => (Array.isArray
  */
 export async function check({ adapter, asTable }, site, c) {
   const a = c.as === 'table' ? asTable : adapter, keys = Object.keys(c.expect);
-  const unknown = keys.filter((k) => k !== CLICK && !SHOW[k]);
+  const unknown = keys.filter((k) => k !== CLICK && k !== AVOID && !SHOW[k]);
   if (unknown.length || !keys.length) return [`看不懂的欄位 ${unknown.join('、') || '（沒有要檢查的）'}`];
-  const want = [...new Set(keys.flatMap((k) => (k === CLICK ? /** @type {Field[]} */ (['buttons']) : SHOW[k][0])))];
+  const want = [...new Set(keys.flatMap((k) => (k === CLICK || k === AVOID ? /** @type {Field[]} */ (['buttons']) : SHOW[k][0])))];
   const state = await a.read(imageOf(site, c, adapter.window), want), errs = [];
+  // 不管案例要檢查什麼：付費鈕一定要有大小，而且不能蓋到關閉鈕（蓋到的話主控就關不掉）
+  const pay = (state.buttons ?? []).filter((b) => b.action === 'buy'), close = litButton(state, 'close');
+  if (pay.some((b) => !b.size)) errs.push('付費鈕沒有大小');
+  if (close && pay.some((b) => covers(b, close.x, close.y))) errs.push('付費鈕的範圍蓋到關閉鈕');
   for (const k of keys) {
+    if (k === AVOID) {
+      for (const [x, y] of c.expect.avoid) if (!pay.some((b) => covers(b, x, y))) errs.push(`付費鈕 ${JSON.stringify(pay.map((b) => [b.x, b.y, b.size]))} 沒有包含 ${x},${y}`);
+      continue;
+    }
     if (k === CLICK) {
       for (const [action, at] of Object.entries(c.expect.click)) {
-        const b = litButton(state, /** @type {any} */ (action));
+        // 選桌頁有好幾桌：這裡檢查的是網站設定的那一種底台
+        const b = action === 'pickTable' && state.screen === 'pick' ? tableFor(tablesOf(state), /** @type {any} */ (adapter.rules)) : litButton(state, /** @type {any} */ (action));
         if (at ? !b || Math.abs(b.x - at[0]) >= NEAR || Math.abs(b.y - at[1]) >= NEAR : b) errs.push(`${action} 鈕 ${b ? `${b.x},${b.y}` : '沒有'} ≠ ${at ?? '沒有'}`);
       }
       continue;
