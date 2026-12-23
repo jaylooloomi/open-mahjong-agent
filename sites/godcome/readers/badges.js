@@ -5,7 +5,7 @@ import { glyph } from '../assets.js';
 import { layout } from '../layout.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
-const { w: W, h: H, seats } = layout.badges;
+const { w: W, h: H, seats, own } = layout.badges;
 const READY = 0.7;
 
 /** @param {Image} im @param {number} x0 @param {number} y0 */
@@ -18,12 +18,12 @@ function patch(im, x0, y0) {
 /** @type {Float32Array[]|null} */
 let templates = null;
 
-/** 每家的分數 [自己 0, 下家, 對家, 上家] @param {Image} im @returns {number[]} */
+/** 每家的分數 [自己, 下家, 對家, 上家] @param {Image} im @returns {number[]} */
 export function badgeScores(im) {
   const spots = Object.entries(seats);
   templates ??= spots.map(([seat, [x, y]]) => patch(glyph(`badge${seat}`), x - W / 2, y - H / 2));
   const out = [0, 0, 0, 0];
-  for (const [seat, [cx, cy]] of spots) {
+  for (const [seat, [cx, cy]] of /** @type {[string, number[]][]} */ ([['0', own], ...spots])) {
     let best = -1;
     for (let dy = -6; dy <= 6; dy += 2) for (let dx = -6; dx <= 6; dx += 2) { const v = patch(im, cx - W / 2 + dx, cy - H / 2 + dy); for (const t of templates) best = Math.max(best, dot(v, t)); }
     out[Number(seat)] = +best.toFixed(2);

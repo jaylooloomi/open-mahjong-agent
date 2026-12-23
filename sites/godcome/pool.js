@@ -1,7 +1,8 @@
 // @ts-check
 /** 執行緒池：手牌分給好幾條執行緒一起比；慢的欄位各自在背景讀，不擋住出牌。 */
 import { Worker } from 'node:worker_threads';
-import { DIM } from '../../src/vision/tiles.js';
+import { DIM, classify } from '../../src/vision/tiles.js';
+import { SLOW, makeContext } from './readers/index.js';
 
 /** @typedef {import('../../src/vision/color.js').Image} Image */
 /** @typedef {import('../../src/vision/tiles.js').Match} Match */
@@ -85,3 +86,13 @@ export async function openPool({ cacheDir = null, compare = 6, fields = 5 } = {}
   };
 }
 /** @typedef {Awaited<ReturnType<typeof openPool>>} Pool */
+
+/** 不開執行緒，直接在這裡算（測試、量速度用） @param {string|null} cacheDir @returns {Pool} */
+export function openInline(cacheDir) {
+  const context = makeContext(cacheDir);
+  return {
+    compare: async (vs) => vs.map((v) => classify(context.tiles, v)),
+    field: async (field, im) => SLOW[field](context, im),
+    close: async () => {},
+  };
+}

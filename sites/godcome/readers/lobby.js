@@ -6,7 +6,7 @@ import { glyph, picture } from '../assets.js';
 import { layout } from '../layout.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
-/** @typedef {{x:number, y:number, what:string}} Spot */
+/** @typedef {{x:number, y:number, what:string, avoid?:{x:number, y:number}}} Spot  avoid：旁邊絕不能按的鈕 */
 /** @typedef {import('../../../src/vision/glyph.js').Range} Range */
 
 const white = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 215 && g > 215 && b > 215;
@@ -34,7 +34,7 @@ export function findConfirmPair(im) {
     for (let x = P.gap[0]; x < P.gap[1] && !gap; x++) gap = hit(im, x, y, vivid);
     // 按鈕只有 50 像素高：再上去、再下來就不是按鈕色了（大廳的遊戲卡片很高，會被排除）
     if (gap || [a.mid, b.mid].some((x) => hit(im, x, y + P.above, vivid) || hit(im, x, y + P.below, vivid))) continue;
-    return { x: a.mid, y: y + P.dy, what: '確認框按左邊（確定關閉）' };
+    return { x: a.mid, y: y + P.dy, what: '確認框按左邊（確定關閉）', avoid: { x: b.mid, y: y + P.dy } };
   }
   return null;
 }
@@ -84,12 +84,16 @@ let row = null;
 export function stakesRowScore(im) {
   const { w, h, at: [ax, ay], dx, y } = layout.lobby.row;
   row ??= maskOf(glyph('row100x50'), ax, ay, w, h, bright);
-  return findMask(im, row, bright, [ax + dx[0], ax + dx[1], dx[2]], /** @type {Range} */ (/** @type {unknown} */ (y)));
+  // 上下要逐像素找：字是橫的，差 1 像素分數就從 0.95 掉到 0.69，跟別列（300 底 100 台 0.67）分不開
+  const b = findMask(im, row, bright, [ax + dx[0], ax + dx[1], dx[2]], /** @type {Range} */ (/** @type {unknown} */ (y)));
+  return findMask(im, row, bright, [b.x - dx[2], b.x + dx[2]], [b.y - 1, b.y + 1], b);
 }
+/** 那一列要多像：是的 0.95，別列最高 0.67 */
+const ROW = 0.8;
 /** 要點的地方；不夠像回 null @param {Image} im @returns {{x:number, y:number, score:number}|null} */
 export function findStakesRow(im) {
   const b = stakesRowScore(im), [cx, cy] = layout.lobby.row.click;
-  return b.j > 0.75 ? { x: b.x + cx, y: b.y + cy, score: b.j } : null;
+  return b.j > ROW ? { x: b.x + cx, y: b.y + cy, score: b.j } : null;
 }
 
 // ── 結算：「再玩一局」────────────────────────────────
