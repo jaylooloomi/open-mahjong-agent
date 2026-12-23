@@ -2,9 +2,12 @@
 /** G14：寄幣低於設定下限：打完就停，不選桌、不按再玩一局。有設下限卻一直讀不到寄幣，也不能當作夠。 */
 export const id = 'G14', title = '寄幣低於下限就停', stage = 'intent';
 
+/** 會走到下一桌的動作 */
+const ENTER = new Set(['again', 'back', 'bigger', 'pickTable']);
+
 /** @type {import('./index.js').IntentPolicy} */
 export function apply(intent, view, memory, { minCoins }) {
-  if (intent.type !== 'again' && intent.type !== 'pickTable') return intent;
+  if (!ENTER.has(intent.type)) return intent;
   // 結算頁、大廳的數字比牌桌先更新：用最近讀到的
   const coins = memory.purse ?? memory.coins;
   if (minCoins <= 0 || (coins != null && coins >= minCoins)) return intent;

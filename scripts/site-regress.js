@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { loadPng, placeAt } from '../platform/png.js';
-import { SURE, litButton } from '../src/live/table-state.js';
+import { SURE, litButton, tableFor, tablesOf } from '../src/live/table-state.js';
 
 /** @typedef {import('../src/live/table-state.js').TableState} TableState */
 /** @typedef {import('../src/live/table-state.js').Field} Field */
@@ -54,6 +54,8 @@ const SHOW = {
   stakes: [['stakes'], (s) => (s.stakes?.value ? [s.stakes.value.base, s.stakes.value.perTai] : null)],
   coins: [['coins'], (s) => s.coins?.value ?? null],
   /** 吃法選擇框的 x */
+  tables: [['buttons'], (s) => tablesOf(s).map((t) => `${t.stakes.base}/${t.stakes.perTai}`).join(' ')],
+  biggest: [['buttons'], (s) => { const t = tableFor(tablesOf(s), 'max'); return t && [`${t.stakes.base}/${t.stakes.perTai}`, t.x, t.y]; }],
   choices: [['choices'], (s) => s.choices?.value?.map((c) => c.x) ?? null],
   litTiles: [['litTiles'], (s) => s.litTiles?.value?.map(Number).join('') ?? null],
 };
@@ -105,7 +107,8 @@ export async function check({ adapter, asTable }, site, c) {
     }
     if (k === CLICK) {
       for (const [action, at] of Object.entries(c.expect.click)) {
-        const b = litButton(state, /** @type {any} */ (action));
+        // 選桌頁有好幾桌：這裡檢查的是網站設定的那一種底台
+        const b = action === 'pickTable' && state.screen === 'pick' ? tableFor(tablesOf(state), /** @type {any} */ (adapter.rules)) : litButton(state, /** @type {any} */ (action));
         if (at ? !b || Math.abs(b.x - at[0]) >= NEAR || Math.abs(b.y - at[1]) >= NEAR : b) errs.push(`${action} 鈕 ${b ? `${b.x},${b.y}` : '沒有'} ≠ ${at ?? '沒有'}`);
       }
       continue;

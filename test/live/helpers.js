@@ -1,7 +1,7 @@
 // @ts-check
 /** 測試用：假時鐘、假轉接層。桌面狀態直接給，不用真的截圖。 */
 import { createMemory } from '../../src/live/memory.js';
-import { seen } from '../../src/live/table-state.js';
+import { seen, sameStakes } from '../../src/live/table-state.js';
 import { viewOf } from '../../src/live/view.js';
 
 /** @typedef {import('../../src/live/table-state.js').TableState} TableState */
@@ -15,7 +15,7 @@ export const tiles = (text) => (text ? text.split(' ') : []);
 export const groups = (text) => (text ? text.split('|').map(tiles) : []);
 
 /** 每種鈕放在不同的 x，看點了哪裡就知道按了什麼 @type {Record<string, number>} */
-export const X = { chow: 100, pong: 200, kong: 300, ready: 400, win: 500, pass: 600, again: 700, close: 800, pickTable: 900, cancelAuto: 1000, buy: 1100 };
+export const X = { chow: 100, pong: 200, kong: 300, ready: 400, win: 500, pass: 600, again: 700, close: 800, pickTable: 900, cancelAuto: 1000, buy: 1100, back: 1200, bigger: 1300 };
 /**
  * 亮著的鈕。寫法："win"、"kong?"（不太確定）、"ready*"（已經按下去）、"win~"（靠字形認出來、不太確定）、"chow!"（按過了、變暗，在等別家）
  * @param {string} text 用空白隔開 @returns {Button[]}
@@ -83,6 +83,8 @@ export function fakeTable({ look, onClick, enabled = true, poll = 150, stableFra
       return x < 0 ? null : [{ x, y: 0 }, { x, y: 0, after: 300 }];
     }
     if (intent.type === 'chow' && intent.choice.of > 1 && s.choices?.value?.length) { const c = s.choices.value[intent.choice.index]; return c ? [c] : null; }
+    if (intent.type === 'scroll') return [{ x: 1900, y: 0, wheel: intent.down ? -1 : 1 }];
+    if (intent.type === 'pickTable' && s.screen === 'pick') { const t = s.buttons?.find((b) => intent.stakes && sameStakes(b.stakes, intent.stakes)); return t ? [{ x: t.x, y: t.y }] : null; }
     const action = intent.type === 'concealedKong' || intent.type === 'addedKong' ? 'kong' : intent.type, b = s.buttons?.filter((x) => x.action === action && x.lit).sort((a, b) => b.score - a.score)[0];
     return b ? [{ x: b.x, y: b.y }] : null;
   };

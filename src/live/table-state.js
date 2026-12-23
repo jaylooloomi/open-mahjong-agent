@@ -13,8 +13,9 @@ import { LABELS } from '../core/tiles.js';
 /** @typedef {'chow'|'pong'|'kong'|'concealedKong'} MeldType  加槓跟明槓從畫面上分不出來，都是 kong */
 /** @typedef {{type:MeldType, tiles:string[]}} Meld */
 /** @typedef {'lobby'|'pick'|'table'|'matchEnd'|'popup'|'unknown'} ScreenKind */
-/** @typedef {'chow'|'pong'|'kong'|'ready'|'win'|'pass'|'again'|'close'|'pickTable'|'cancelAuto'|'buy'} ButtonAction  buy：要付錢的鈕，回報出來只是為了避開 */
+/** @typedef {'chow'|'pong'|'kong'|'ready'|'win'|'pass'|'again'|'back'|'bigger'|'close'|'pickTable'|'cancelAuto'|'buy'} ButtonAction  back：結算頁回去重新選桌；bigger：結算頁直接換到更大的桌；buy：要付錢的鈕，回報出來只是為了避開 */
 /** @typedef {{base:number, perTai:number}} Stakes */
+/** 要打多大：固定的底台，或 'max'＝打得起的最大桌 @typedef {Stakes|'max'} StakesRule */
 /**
  * @typedef {Object} Button
  * @property {ButtonAction} action
@@ -64,15 +65,17 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
  *  | {type:'chow', tiles:string[], claimed:string, choice:{index:number, of:number}}
  *  | {type:'pong'|'kong', tile:string}
  *  | {type:'concealedKong'|'addedKong', tile:string|null}
- *  | {type:'win'|'ready'|'again'|'close'|'pickTable'|'cancelAuto'}
+ *  | {type:'win'|'ready'|'again'|'back'|'bigger'|'close'|'cancelAuto'}
+ *  | {type:'pickTable', stakes?:Stakes}
+ *  | {type:'scroll', down:boolean}
  *  | {type:'pass', reason?:string}
- *  | {type:'wait', reason:string, key?:string}} Intent  key：從什麼時候開始等，記在 memory.waits
+ *  | {type:'wait', reason:string, key?:string}} Intent  pickTable 在大廳沒有 stakes；scroll：選桌清單往下／往上捲一格；key：從什麼時候開始等，記在 memory.waits
  */
-/** 一次點擊：after 是跟前一下隔幾毫秒；box 是提示框 @typedef {{x:number, y:number, after?:number, box?:{x:number, y:number, w:number, h:number}}} Click */
+/** 一次點擊：after 是跟前一下隔幾毫秒；wheel 是在這裡轉滾輪、不是點（負的往下）；box 是提示框 @typedef {{x:number, y:number, after?:number, wheel?:number, box?:{x:number, y:number, w:number, h:number}}} Click */
 
 /**
- * 畫面反應要多久（毫秒）：poll 每隔多久截圖、retry 至少隔多久才再按一次、discard 打牌隔多久才再按一次（沒寫就跟 retry 一樣）、readyWait 等報聽鈕、choiceWait 等吃法選擇框、lobby 大廳類動作的間隔
- * @typedef {{poll:number, retry:number, discard?:number, readyWait:number, choiceWait:number, lobby:number}} Timing
+ * 畫面反應要多久（毫秒）：poll 每隔多久截圖、retry 至少隔多久才再按一次、discard 打牌隔多久才再按一次（沒寫就跟 retry 一樣）、readyWait 等報聽鈕、choiceWait 等吃法選擇框、lobby 大廳類動作的間隔、fast 底多少以上的桌想牌時間比較短（各種等待乘上 pace）
+ * @typedef {{poll:number, retry:number, discard?:number, readyWait:number, choiceWait:number, lobby:number, fast?:{base:number, pace:number}}} Timing
  */
 /**
  * 網站轉接層：主控只透過它看畫面、找位置。
@@ -101,6 +104,16 @@ export function litButton(state, action, min = 0) {
   let best = null;
   for (const b of state.buttons ?? []) if (b.action === action && b.lit && b.score >= min && (!best || b.score > best.score)) best = b;
   return best;
+}
+
+/** @param {Stakes|null|undefined} a @param {Stakes|null|undefined} b */
+export const sameStakes = (a, b) => a != null && b != null && a.base === b.base && a.perTai === b.perTai;
+/** 選桌頁現在能進的桌（打不起的是暗的，不會在裡面） @param {{buttons?: Button[]}} state @returns {(Button & {stakes:Stakes})[]} */
+export const tablesOf = (state) => /** @type {(Button & {stakes:Stakes})[]} */ ((state.buttons ?? []).filter((b) => b.action === 'pickTable' && b.lit && b.stakes != null));
+/** 照設定該進哪一桌；沒有回 null。輸贏多半看每台多少，一樣才比底 @param {(Button & {stakes:Stakes})[]} tables @param {StakesRule} rule */
+export function tableFor(tables, rule) {
+  if (rule !== 'max') return tables.find((t) => sameStakes(t.stakes, rule)) ?? null;
+  return tables.reduce((/** @type {(Button & {stakes:Stakes})|null} */ best, t) => (best && (best.stakes.perTai - t.stakes.perTai || best.stakes.base - t.stakes.base) >= 0 ? best : t), null);
 }
 
 /** 吃碰槓胡已經按下去、在等別家決定：這時再按、或按「不要」，都會把自己的取消掉 @param {{buttons?: Button[]}} state @param {ButtonAction} [action] 沒寫就是任何一顆 */

@@ -16,6 +16,13 @@ test('參數：認得的都收，打錯的直接說，不會默默開始打', ()
   for (const bad of ['', '--site', '--site ../x', '--site godcome --stopp', '--site godcome --min-coins', '--site godcome --min-coins --watch', '--site godcome --min-coins 1.5k', '--site godcome --watch --click']) assert.ok('error' in args(bad), bad);
 });
 
+test('--stakes：固定底台或 max，寫錯要說', () => {
+  assert.deepEqual(/** @type {any} */ (args('--site godcome --stakes max')).stakes, 'max');
+  assert.deepEqual(/** @type {any} */ (args('--site godcome --stakes 100/50')).stakes, { base: 100, perTai: 50 });
+  assert.equal(/** @type {any} */ (args('--site godcome')).stakes, undefined);
+  for (const bad of ['--stakes', '--stakes MAX', '--stakes 100', '--stakes 0/50', '--stakes 100/50/1', '--stakes --watch']) assert.ok('error' in args(`--site godcome ${bad}`), bad);
+});
+
 test('截圖放哪：repo 裡只能放在 output/', () => {
   const root = path.resolve('/repo');
   assert.deepEqual(dataDir(root, 'godcome', undefined), { dir: path.join(root, 'output', 'live', 'godcome') });

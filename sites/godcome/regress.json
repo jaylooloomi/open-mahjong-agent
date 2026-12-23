@@ -177,5 +177,12 @@
   {"name":"單局結算：自己的 2,349，不是下面的增減與戰績","file":"coins-end-2349.png","at":[68,539],"expect":{"coins":2349}},
   {"name":"寄幣（合成）2,349 最後一個字被蓋住：不能讀成 234","file":"coins-end-cut.png","at":[68,539],"expect":{"coins":null}},
   {"name":"整場結算的「幣 273」是這一場的增減，不是寄幣","file":"coins-match-end.png","at":[72,553],"expect":{"coins":null}},
-  {"name":"手牌 剛吃完、副露緊鄰手牌：副露那三張不能算進手牌","file":"hand-chow-next.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 6m 6m 6m 7m 9m 3p 3p 3s","drawn":"9s"}}
+  {"name":"手牌 剛吃完、副露緊鄰手牌：副露那三張不能算進手牌","file":"hand-chow-next.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 6m 6m 6m 7m 9m 3p 3p 3s","drawn":"9s"}},
+  {"name":"結算：有「玩大局」時「再玩一局」往左移，「返回」在左下角","file":"again-bigger.png","at":[0,690],"expect":{"screen":"matchEnd","click":{"again":[730,732],"back":[82,732],"bigger":[890,732]}}},
+  {"name":"結算：返回 1","file":"again-end1.png","at":[16,176],"expect":{"click":{"back":[82,732],"bigger":null}}},
+  {"name":"結算：返回 2","file":"again-end2.png","at":[16,690],"expect":{"click":{"back":[82,732],"bigger":null}}},
+  {"name":"非結算的畫面沒有「返回」","file":"win1.png","at":[0,162],"expect":{"click":{"back":null}}},
+  {"name":"選桌清單：打不起的 3000/1000（暗的、神幣不足）不能算，最大的是 500/200","file":"pick-locked.png","at":[280,345],"expect":{"screen":"pick","tables":"500/200 300/100 100/50","biggest":["500/200",660,512],"click":{"pickTable":[660,717]}}},
+  {"name":"選桌清單：打得起 1000/500","file":"pick-1000.png","at":[280,234],"expect":{"screen":"pick","tables":"1000/500 500/200 300/100 100/50","biggest":["1000/500",660,380],"click":{"pickTable":[660,688]}}},
+  {"name":"選桌清單：最大的不一定在最上面（120/60 在 100/50 下面）","file":"pick-top.png","at":[280,250],"expect":{"tables":"100/50 120/60","biggest":["120/60",660,409]}}
 ]

@@ -47,6 +47,7 @@ import { countsOf, sorted, without } from './table-state.js';
  * @property {boolean} heard                         這一輪已經按過「聽」（看不出有沒有按下的排法，再按一次會取消）
  * @property {number|null} winAt                      最近一次按胡
  * @property {Record<string, number>} waits    在等什麼、從什麼時候開始等（等別人時清掉）
+ * @property {{rows:string, down:boolean}|null} scroll  選桌清單上一次往哪邊捲、捲之前看到哪幾列
  * @property {number|null} closedAt                   最近一次關掉牌桌上的提示面板
  * @property {{tile:string|null, tiles:string[]}|null} asked  最近一次問要不要吃碰的那張（看不出來是 null），與當時的手牌
  * @property {string[]|null} waiting             等別人時上一次讀到的手牌（連續兩次一樣才採用）
@@ -58,7 +59,7 @@ export function createMemory() {
     hand: 1, tiles: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
     rivers: [[], [], [], []], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null, purse: null, purseOnce: null, away: false, heard: false,
-    winAt: null, closedAt: null, waits: {}, asked: null, waiting: null,
+    winAt: null, closedAt: null, scroll: null, waits: {}, asked: null, waiting: null,
   };
 }
 

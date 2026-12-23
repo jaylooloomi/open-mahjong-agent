@@ -7,10 +7,12 @@ export const USAGE = `用法：node scripts/live.js --site godcome [選項]
   --watch          只顯示建議，不點
   --click          直接點（都不寫：資料夾裡有 GO 這個檔才點）
   --stop           叫正在跑的那支停下來，等它結束
+  --stakes 100/50  只打這種底台（沒寫就照網站的設定）；打完按「再玩一局」
+  --stakes max     能打多大就打多大：選桌時挑打得起的最大桌，打完一律回選桌頁重新挑
   --min-coins N    寄幣低於 N 就不再進下一桌
   --no-overlay     不顯示提示框`;
 
-/** @typedef {{site:string, mode:'watch'|'click'|'go'|'stop', minCoins:number|undefined, overlay:boolean}} LiveOptions */
+/** @typedef {{site:string, mode:'watch'|'click'|'go'|'stop', minCoins:number|undefined, stakes?:import('../src/live/table-state.js').StakesRule, overlay:boolean}} LiveOptions */
 
 /** 打錯的參數要直接說，不能當作沒看到就開始打 @param {string[]} argv @returns {LiveOptions|{error:string}} */
 export function parseArgs(argv) {
@@ -26,6 +28,10 @@ export function parseArgs(argv) {
       const v = argv[++i];
       if (!/^\d+$/.test(v ?? '')) return { error: '--min-coins 後面要寫數字' };
       o.minCoins = Number(v);
+    } else if (k === '--stakes') {
+      const v = argv[++i] ?? '', m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(v);
+      if (v !== 'max' && !m) return { error: '--stakes 後面要寫 max，或底/台，例如 100/50' };
+      o.stakes = m ? { base: Number(m[1]), perTai: Number(m[2]) } : 'max';
     } else if (k === '--no-overlay') o.overlay = false;
     else return { error: `不認得的參數：${k}` };
   }
