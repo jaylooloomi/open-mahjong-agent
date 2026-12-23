@@ -7,9 +7,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
 import { FIELDS } from '../../src/live/table-state.js';
+import { tileShots } from '../../sites/godcome/assets.js';
 import { locate } from '../../sites/godcome/index.js';
 import { layout } from '../../sites/godcome/layout.js';
 import { findPickCard } from '../../sites/godcome/readers/index.js';
+import { tileVector } from '../../src/vision/tiles.js';
 
 const SITE = 'godcome', DIR = new URL(`../../sites/${SITE}/regress/`, import.meta.url), cases = casesOf(SITE);
 const cache = mkdtempSync(path.join(os.tmpdir(), 'maj-regress-'));
@@ -34,6 +36,18 @@ test('每個欄位都至少有一筆回歸案例', () => {
 });
 
 for (const c of cases) test(`神來也辨識：${c.name}`, async () => assert.deepEqual(await check(adapters, SITE, c), []));
+
+test('手牌樣板的標籤沒有標錯：每張牌都要最像別處同名的牌（實戰：一張 7 筒標成 6 筒，等別人時的 7 筒全看成 6 筒）', () => {
+  const { slots, face } = layout.hand;
+  const all = tileShots().flatMap(({ im, shot }) => [...shot.hand, shot.drawn].flatMap((label, k) => (label ? [{ label, at: `${shot.file} 第 ${k + 1} 格`, v: [-3, 0, 3].map((dy) => tileVector(im, [slots[k] + face.dx, face.y + dy, face.w, face.h])) }] : [])));
+  const like = (/** @type {Float32Array} */ a, /** @type {Float32Array[]} */ vs) => Math.max(...vs.map((b) => a.reduce((s, x, i) => s + x * b[i], 0)));
+  const wrong = all.filter((t) => {
+    const others = all.filter((o) => o !== t), same = others.filter((o) => o.label === t.label);
+    const best = (/** @type {typeof all} */ list) => Math.max(...list.map((o) => like(t.v[1], o.v)));
+    return same.length > 0 && best(same) <= best(others.filter((o) => o.label !== t.label));
+  });
+  assert.deepEqual(wrong.map((t) => `${t.at} 標 ${t.label}`), []);
+});
 
 test('大廳的「自選底台」：樣板取自別張圖，原尺寸的字也認得；換到哪一格就跟到哪一格，不會認成「馬上玩」', () => {
   const lobby = { name: '', file: 'lobby-loading.png', at: /** @type {[number, number]} */ ([110, 508]), expect: {} }, [x, y] = layout.lobby.pickTable, size = [160, 52];

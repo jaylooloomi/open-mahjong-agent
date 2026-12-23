@@ -42,7 +42,7 @@ export const SLOW = {
 
 export { edgeLights, readHandWith, stripKey } from './hand.js';
 export { badgeScores, readyFrom } from './badges.js';
-export { choiceBoxes, findLitBlob, findTsumo, hasBar, hasCancelAuto, hasHint, isReadyPressed, litAt, readBar, readyPressedScore } from './buttons.js';
+export { choiceBoxes, findLitBlob, findTsumo, hasBar, hasCancelAuto, hasHint, isReadyPressed, isWinColor, litAt, readBar, readyPressedScore } from './buttons.js';
 export { readCoinsAway } from './coins-away.js';
 export { findDealer, readDealer } from './dealer.js';
 export { countOppFlowers, readOwnFlowers } from './flowers.js';

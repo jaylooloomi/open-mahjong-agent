@@ -7,7 +7,7 @@ import { commit, verdict } from '../../src/live/confirm.js';
 import { createController } from '../../src/live/controller.js';
 import { missingOne, newHand, observe, seeMelds, settle, syncReady, wholeHand } from '../../src/live/memory.js';
 import { phaseOf } from '../../src/live/phase.js';
-import { MISSING, seen } from '../../src/live/table-state.js';
+import { MISSING, seen, sorted } from '../../src/live/table-state.js';
 import { ownMelds, viewKey, viewOf } from '../../src/live/view.js';
 import { fakeTable, groups, lit, memoryOf, readyMemory, runFor, table, tiles, view } from './helpers.js';
 
@@ -185,6 +185,20 @@ test('按鈕列剛跳出來時手牌連續讀錯兩次（7筒看成 6筒）：�
   const n = memoryOf({ tiles: tiles(hand) }), look = (/** @type {number} */ at, /** @type {any} */ o) => observe(n, { ...table(o), at }, at);
   look(0, { hand: wrong }); look(100, { hand: wrong, prompt: 'claim', buttons: 'pong pass' }); look(5000, { hand: wrong }); look(5100, { hand: wrong });
   assert.deepEqual(n.tiles, tiles(hand));
+});
+
+test('自己回合看清楚的 17 張裡沒有那張牌：等別人時不管讀錯多久都不採用（實戰：7 筒一直看成 6 筒，聽 9 萬卻以為沒聽）', () => {
+  const hand = '9m 9m 1p 1p 3p 4p 5p 7p 8p 9p 1s 2s 3s 4s 5s 6s', wrong = hand.replace('7p', '6p'), m = memoryOf();
+  const look = (/** @type {number} */ at, /** @type {any} */ o) => observe(m, { ...table(o), at }, at);
+  look(0, { hand, drawn: '9p' });
+  look(1000, { hand });
+  assert.deepEqual(m.tiles, tiles(hand), '打掉 9 筒');
+  for (let at = 1500; at < 20000; at += 500) look(at, { hand: wrong });
+  assert.deepEqual(m.tiles, tiles(hand));
+  // 真的打出去的是別張（使用者自己按）：每一張都在那 17 張裡，看久一點就採用
+  const other = `${less(hand, '9m')} 9p`;
+  for (const at of [20000, 21000, 22000]) look(at, { hand: other });
+  assert.deepEqual(m.tiles, sorted(tiles(other)));
 });
 
 test('等別人時只讀到右邊 13 張：沒有吃碰過，不會少 3 張', () => {
