@@ -142,5 +142,6 @@
   {"name":"手牌 1115（16 張）","file":"hand-1115.png","at":[0,600],"as":"table","expect":{"hand":"2m 4m 6m 1p 2p 2p 3p 5p 7p 9p 4s 4s 6s 6s 9s 9s","drawn":""}},
   {"name":"手牌 1147（16 張）","file":"hand-1147.png","at":[0,600],"as":"table","expect":{"hand":"6m 7m 8m 3p 3p 4p 4p 6p 6p 7p 8p 9p 1s 2s 5s 6s","drawn":""}},
   {"name":"手牌 1217（13 張）","file":"hand-1217.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 5m 3p 3p 8p 9p 1s 2s 2s 4s 4s 5s","drawn":""}},
+  {"name":"手牌 剛吃完、副露緊鄰手牌：副露那三張不能算進手牌","file":"hand-chow-next.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 6m 6m 6m 7m 9m 3p 3p 3s","drawn":"9s"}},
   {"name":"胡牌慶祝畫面攤開的牌：不能當成在牌桌上","file":"row-celebrate.png","at":[650,616],"expect":{"screen":"unknown"}}
 ]
