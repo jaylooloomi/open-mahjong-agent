@@ -180,6 +180,7 @@
   {"name":"整場結算的「幣 273」是這一場的增減，不是寄幣","file":"coins-match-end.png","at":[72,553],"expect":{"coins":null}},
   {"name":"手牌 剛吃完、副露緊鄰手牌：副露那三張不能算進手牌","file":"hand-chow-next.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 6m 6m 6m 7m 9m 3p 3p 3s","drawn":"9s"}},
   {"name":"結算：有「玩大局」時「再玩一局」往左移，「返回」在左下角","file":"again-bigger.png","at":[0,690],"expect":{"screen":"matchEnd","click":{"again":[730,732],"back":[82,732],"bigger":[890,732]}}},
+  {"name":"結算：神幣不足，只剩「返回」","file":"end-broke.png","at":[0,690],"expect":{"screen":"matchEnd","click":{"back":[82,732],"again":null,"bigger":null}}},
   {"name":"結算：返回 1","file":"again-end1.png","at":[16,176],"expect":{"click":{"back":[82,732],"bigger":null}}},
   {"name":"結算：返回 2","file":"again-end2.png","at":[16,690],"expect":{"click":{"back":[82,732],"bigger":null}}},
   {"name":"非結算的畫面沒有「返回」","file":"win1.png","at":[0,162],"expect":{"click":{"back":null}}},
