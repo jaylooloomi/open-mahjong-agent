@@ -169,7 +169,8 @@ export function observe(m, s, now) {
   if (s.seatWind?.value != null) m.seatWind = s.seatWind.value;
   // 莊家：以看到的莊家標記為準；用門風推的只在從沒看過標記時才用（這個網站的門風不一定跟著莊家轉）
   const d = s.dealer;
-  if (d?.value && (d.score >= 0.8 || !m.dealer?.sure)) m.dealer = { ...d.value, sure: d.score >= 0.8 };
+  // 同一家、這次看不清楚連幾：留著記得的
+  if (d?.value && (d.score >= 0.8 || !m.dealer?.sure)) m.dealer = { ...d.value, streak: d.value.streak ?? (d.value.seat === m.dealer?.seat ? m.dealer.streak : null), sure: d.score >= 0.8 };
 
   s.melds?.forEach((r, seat) => { if (r?.value) seeMelds(m, seat, r.value.map((g) => g.tiles)); });
   if (s.hand?.value) seeHand(m, s, now);

@@ -100,6 +100,19 @@ export const SURE = 0.8;
 export const MISSING = Object.freeze({ value: null, score: 0 });
 /** null／undefined 當成讀不到 @template T @param {T|null|undefined} value @param {number} [score] @returns {Read<T>} */
 export const seen = (value, score = 1) => (value == null ? MISSING : { value, score });
+/** 不在牌桌、找不到畫面：牌桌才有的欄位都是讀不到（沒要求讀的不填） @param {readonly Field[]} want @returns {Partial<TableState>} */
+export function missing(want) {
+  /** @type {Partial<TableState>} */
+  const out = {};
+  for (const f of want) {
+    if (f === 'buttons') continue;
+    if (f.startsWith('melds')) (out.melds ??= [])[Number(f.slice(-1))] = MISSING;
+    else if (f === 'rivers' || f === 'flowers' || f === 'ready') out[f] = [MISSING, MISSING, MISSING, MISSING];
+    else out[/** @type {'wall'} */ (f)] = MISSING;
+    if (f === 'hand') out.drawn = MISSING;
+  }
+  return out;
+}
 
 /** 某個動作的鈕（亮著、最確定的那顆） @param {{buttons?: Button[]}} state @param {ButtonAction} action @param {number} [min] 至少多確定 @returns {Button|null} */
 export function litButton(state, action, min = 0) {

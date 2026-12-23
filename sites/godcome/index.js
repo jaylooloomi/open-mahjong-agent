@@ -1,6 +1,6 @@
 // @ts-check
 /** 神來也的轉接層：一張截圖 → TableState；意圖 → 要點哪裡。不記得上一張截圖，也不替主控做決定。 */
-import { MISSING, dealerFromSeatWind, litButton, meldOf, seen, tableFor, tablesOf, windIndex } from '../../src/live/table-state.js';
+import { MISSING, dealerFromSeatWind, litButton, meldOf, missing, seen, tableFor, tablesOf, windIndex } from '../../src/live/table-state.js';
 import { FRAME, layout } from './layout.js';
 import { openInline, openPool } from './pool.js';
 import * as R from './readers/index.js';
@@ -99,20 +99,6 @@ function tableButtons(im, drawn) {
   return { buttons: out, prompt };
 }
 
-/** 不在牌桌上：牌桌才有的欄位都是讀不到（沒要求讀的不填） @param {readonly Field[]} want @returns {Partial<TableState>} */
-function missing(want) {
-  /** @type {Partial<TableState>} */
-  const out = {};
-  for (const f of want) {
-    if (f === 'buttons') continue;
-    if (f.startsWith('melds')) (out.melds ??= [])[Number(f.slice(-1))] = MISSING;
-    else if (f === 'rivers' || f === 'flowers' || f === 'ready') out[f] = [MISSING, MISSING, MISSING, MISSING];
-    else out[/** @type {'wall'} */ (f)] = MISSING;
-    if (f === 'hand') out.drawn = MISSING;
-  }
-  return out;
-}
-
 /** 整排手牌 → 不含摸牌的手牌、摸牌；分數太低的記 '?' @param {HandRead} h */
 function handOf({ hand, drawn, first, scores }) {
   const sure = (/** @type {string} */ label, /** @type {number} */ k) => (scores[k] >= TILE ? label : '?');
@@ -120,7 +106,7 @@ function handOf({ hand, drawn, first, scores }) {
   return {
     // 一張都沒有：不是真的沒牌，是讀不到
     hand: tiles.length ? seen(tiles, Math.min(...used)) : MISSING,
-    drawn: seen(drawn ? sure(drawn, DRAWN) : '', drawn ? scores[DRAWN] : 1),
+    drawn: drawn ? seen(sure(drawn, DRAWN), scores[DRAWN]) : tiles.length ? seen('') : MISSING,
   };
 }
 

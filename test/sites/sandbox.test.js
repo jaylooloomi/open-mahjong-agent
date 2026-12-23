@@ -45,6 +45,14 @@ test('找不到畫布：要讀的欄位都回「讀不到」，不能沒有這�
   for (const f of [...FIELDS.filter((x) => !x.startsWith('melds') && !four.includes(x) && x !== 'buttons'), 'drawn']) assert.deepEqual(s[f], MISSING, f);
 });
 
+test('整排手牌都看不到：剛摸的牌也是「讀不到」，不能說沒有（會被當成已經打出去）', async () => {
+  const im = shot('two-kongs.png'), { map } = /** @type {any} */ ((await read(shot('two-kongs.png'))).site), top = Math.round((drawnTile().y - 12) * map.sy + map.oy), hide = im.data.subarray(4 * im.width * top);
+  for (let i = 0; i < hide.length; i += 4) hide.set([20, 90, 70], i);
+  const s = await adapters.adapter.read(im, ['hand']);
+  assert.equal(s.screen, 'table');
+  assert.deepEqual([s.hand, s.drawn], [MISSING, MISSING]);
+});
+
 test('選槓法：要槓哪種就點那一框，沒有那種就不點', async () => {
   const s = await read(shot('two-kongs.png')), [two, three] = choiceBoxes(2, 4);
   inside(clickAt({ type: 'concealedKong', tile: '2m' }, s), two.box, '暗槓二萬');

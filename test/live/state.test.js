@@ -777,6 +777,7 @@ test('別人打哪張：亮的牌有兩種可能，要跟上家的放大圈對�
   assert.deepEqual(claimed({ ...two, last: [3, '6m'], score: 0.5, floating: false }), { tile: '6m', from: 3 }, '不夠像，但對得上');
   assert.equal(claimed({ ...two, last: [3, '9s'], score: 0.5, floating: false }), null);
   assert.equal(claimed(two), null, '沒有放大圈就不猜');
+  assert.equal(claimed({ ...two, last: [3, '?'], floating: false }), null, '看不清楚是哪張也不猜');
 });
 
 test('別人打哪張：放大圈不夠像、又跟亮的牌對不上，不能用', () => {
@@ -947,4 +948,12 @@ test('每張截圖都看牌桌：「碰」的大字、放大圈、按鈕蓋住�
   const taken = look({ rivers: [...rivers.slice(0, 3), 'S 9s 3m C'], melds: [melds[0], '7s 7s 7s', ...melds.slice(2)] });
   assert.deepEqual([taken[3], taken[1]], [['S 9s 3m C', 2], ['S N C 1m', 1]]);
   assert.equal(brain.advisor.tracker.observation().seats[1].melds[0].fromSeat, 3);
+});
+
+test('同一局裡莊家沒變、連莊的數字這次看不清楚：留著記得的；換了莊家或換局才忘掉', () => {
+  const m = memoryOf(), dealer = (/** @type {number} */ seat, /** @type {number|null} */ streak) => { observe(m, { ...table({}), dealer: seen({ seat, streak }) }, 0); return m.dealer?.streak; };
+  assert.equal(dealer(1, 2), 2);
+  assert.equal(dealer(1, null), 2, '看不清楚不是沒有連莊');
+  assert.equal(dealer(1, 3), 3);
+  assert.equal(dealer(2, null), null, '換人做莊：不知道連幾');
 });
