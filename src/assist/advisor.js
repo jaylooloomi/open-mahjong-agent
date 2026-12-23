@@ -4,6 +4,7 @@
  * 只依賴像素；跟畫面怎麼來的（瀏覽器畫布、螢幕截圖）無關。
  */
 import { createBot } from '../ai/bots.js';
+import { DEFAULT_RULES } from '../core/rules.js';
 import { LABELS, NAMES, kindOf } from '../core/tiles.js';
 import * as G from './geometry.js';
 import { claimRequest, litButtons, turnRequest } from './legal.js';
@@ -40,12 +41,13 @@ export function sameState(a, b) {
 export class Advisor {
   /**
    * @param {Templates} templates
-   * @param {{style?: string|object}} [o]  電腦打法（BOT_STYLES 的名稱，或要覆寫的參數）
+   * @param {{style?: string|object, rules?: import('../core/rules.js').Rules}} [o]  style：電腦打法（BOT_STYLES 的名稱，或要覆寫的參數）；rules：牌局規則，決定哪些動作合法
    */
-  constructor(templates, { style = 'standard' } = {}) {
+  constructor(templates, { style = 'standard', rules = DEFAULT_RULES } = {}) {
     this.templates = templates;
     this.style = style;
-    this.tracker = new Tracker();
+    this.rules = rules;
+    this.tracker = new Tracker({ rules });
     this.bot = createBot('standard', { style });
     /** @type {ScreenState|null} */
     this.prev = null;
@@ -92,7 +94,7 @@ export class Advisor {
     const robKong = othersTile && lit.size === 1 && lit.has('cancel');
     if (othersTile && (robKong || lit.has('chow') || lit.has('pong') || lit.has('kong') || lit.has('win'))) {
       const last = obs0.lastDiscard;
-      if (last && !robKong) req = claimRequest(obs0, last.seat, last.tile);
+      if (last && !robKong) req = claimRequest(obs0, last.seat, last.tile, { rules: this.rules });
       // 胡鈕亮著，但手牌、副露沒認準而算不出能胡：照畫面直接建議胡（同自摸）
       if ((lit.has('win') || robKong) && !req?.options.some((o) => o.type === 'ron')) {
         const ron = /** @type {Action} */ ({ type: 'ron' });
@@ -100,7 +102,7 @@ export class Advisor {
         return { kind: 'claim', action: ron, text: describe(ron, req), target: targetOf(ron, s), request: req, state: s };
       }
     } else {
-      req = turnRequest(obs0, this.tracker.myClaim, { loose });
+      req = turnRequest(obs0, this.tracker.myClaim, { loose, rules: this.rules });
       // 槓鈕亮著、剛摸的那張停在歪斜的摸牌動畫認不到（手牌少一張）：從能槓的牌推回摸到哪張
       if (!req && lit.has('kong') && obs0.seats[0].drawn == null) {
         const me = obs0.seats[0];
@@ -118,7 +120,7 @@ export class Advisor {
           const id = [0, 1, 2, 3].map((i) => k * 4 + i).find((x) => !used.has(x));
           if (id == null) continue;
           const guess = { ...obs0, seats: obs0.seats.map((p, i) => (i === 0 ? { ...p, drawn: id, hasDrawnTile: true } : p)) };
-          const r = turnRequest(guess, this.tracker.myClaim, { loose });
+          const r = turnRequest(guess, this.tracker.myClaim, { loose, rules: this.rules });
           if (r && r.options.some((o) => (o.type === 'concealedKong' || o.type === 'addedKong') && o.kind === k)) {
             req = r;
             obsGuess = guess;

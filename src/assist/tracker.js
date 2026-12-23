@@ -23,14 +23,16 @@ const kindOfLabel = (/** @type {string} */ l) => LABELS.indexOf(l);
  */
 
 export class Tracker {
-  constructor() {
+  /** @param {{rules?: import('../core/rules.js').Rules}} [o] */
+  constructor({ rules = DEFAULT_RULES } = {}) {
+    this.rules = rules;
     this.handNumber = 0;
     /** 圈風（0 東～3 北，狀態列第一個字；跨局保留） */
     this.roundWind = 0;
     /** @type {number|null} */
     this.seatWind = null;
-    /** 底、台（畫面左下「100底50台」讀到才有；沒有就用 DEFAULT_RULES） @type {{base:number, perTai:number}} */
-    this.stakes = { base: DEFAULT_RULES.base, perTai: DEFAULT_RULES.perTai };
+    /** 底、台（畫面左下「100底50台」讀到才有；沒有就用規則寫的） @type {{base:number, perTai:number}} */
+    this.stakes = { base: rules.base, perTai: rules.perTai };
     /** 連莊數：換局後莊家標記還在同一家就加 1，換莊歸 0（從中途開始看時第一局當 0） */
     this.dealerStreak = 0;
     /** @type {number|null} 上一局的莊家 */
@@ -281,19 +283,19 @@ export class Tracker {
     if (pop && pop.label !== HIDDEN && pop.position !== 0 && kindOfLabel(pop.label) >= 0) {
       lastDiscard = { seat: pop.position, tile: idOf(kindOfLabel(pop.label)) };
     }
-    const drawable = this.drawable ?? 60;
+    const drawable = this.drawable ?? 60, reserve = this.rules.reserveTiles;
     return /** @type {Observation} */ ({
       viewer: 0,
       phase: request ? request.kind : 'turn',
       turnSeat: request?.kind === 'turn' ? 0 : pop ? pop.position : 0,
-      wall: { remaining: drawable + 16, drawable, reserve: 16, total: 144, head: 0, tail: 0, dice: [], breakSeat: 0, breakStack: 0 },
+      wall: { remaining: drawable + reserve, drawable, reserve, total: 144, head: 0, tail: 0, dice: [], breakSeat: 0, breakStack: 0 },
       seats,
       lastDiscard,
       request,
       result: null,
       match: {
         names: ['', '', '', ''], scores: [0, 0, 0, 0], netScores: [0, 0, 0, 0], startingChips: 0, handNumber: this.handNumber,
-        roundWind: this.roundWind, roundHand: 0, dealer, dealerStreak: this.dealerStreak, base: this.stakes.base, perTai: this.stakes.perTai, roundsTotal: 4, seed: 'screen',
+        roundWind: this.roundWind, roundHand: 0, dealer, dealerStreak: this.dealerStreak, base: this.stakes.base, perTai: this.stakes.perTai, roundsTotal: this.rules.rounds, seed: 'screen',
       },
     });
   }

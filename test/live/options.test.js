@@ -6,7 +6,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { dataDir, lastStakes, lock, parseArgs, running, saveStakes, unlock } from '../../scripts/live-options.js';
+import { createRules } from '../../src/core/rules.js';
+import { dataDir, lastStakes, lock, parseArgs, running, saveStakes, startEntry, unlock } from '../../scripts/live-options.js';
 
 const args = (/** @type {string} */ text) => parseArgs(text.split(' ').filter(Boolean));
 
@@ -27,6 +28,13 @@ test('--stakes：固定底台或 max，寫錯要說', () => {
   assert.deepEqual(/** @type {any} */ (args('--site godcome --stakes 100/50')).stakes, { base: 100, perTai: 50 });
   assert.equal(/** @type {any} */ (args('--site godcome')).stakes, undefined);
   for (const bad of ['--stakes', '--stakes MAX', '--stakes 100', '--stakes 0/50', '--stakes 100/50/1', '--stakes --watch']) assert.ok('error' in args(`--site godcome ${bad}`), bad);
+});
+
+test('開始那一筆紀錄寫明底台與抽成：寄幣是抽完才進帳的，分析輸贏要知道', () => {
+  const rules = createRules({ base: 100, perTai: 50, feePercent: 15 });
+  assert.deepEqual(startEntry({ site: 'x', rules }, 7), { t: 'start', at: 7, hand: 0, site: 'x', stakes: [100, 50], feePercent: 15 });
+  assert.deepEqual(startEntry({ site: 'x', rules, stakes: 'max' }, 7).stakes, 'max');
+  assert.deepEqual(startEntry({ site: 'x', rules, stakes: { base: 300, perTai: 100 } }, 7).stakes, [300, 100]);
 });
 
 test('截圖放哪：repo 裡只能放在 output/', () => {
