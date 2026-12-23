@@ -186,5 +186,9 @@
   {"name":"非結算的畫面沒有「返回」","file":"win1.png","at":[0,162],"expect":{"click":{"back":null}}},
   {"name":"選桌清單：打不起的 3000/1000（暗的、神幣不足）不能算，最大的是 500/200","file":"pick-locked.png","at":[280,345],"expect":{"screen":"pick","tables":"500/200 300/100 100/50","biggest":["500/200",660,512],"click":{"pickTable":[660,717]}}},
   {"name":"選桌清單：打得起 1000/500","file":"pick-1000.png","at":[280,234],"expect":{"screen":"pick","tables":"1000/500 500/200 300/100 100/50","biggest":["1000/500",660,380],"click":{"pickTable":[660,688]}}},
-  {"name":"選桌清單：最大的不一定在最上面（120/60 在 100/50 下面）","file":"pick-top.png","at":[280,250],"expect":{"tables":"100/50 120/60","biggest":["120/60",660,409]}}
+  {"name":"選桌清單：120/60 是 1/4 圈（1 手），不打；最大的是 100/50","file":"pick-top.png","at":[280,250],"expect":{"tables":"100/50 120/60","rounds":"1 0.25","biggest":["100/50",660,306]}},
+  {"name":"選桌清單：只看得到 1/4 圈的桌時，沒有能進的","file":"pick-120.png","at":[280,366],"expect":{"tables":"120/60","rounds":"0.25","biggest":null}},
+  {"name":"選桌清單：都是 1 圈的桌","file":"pick-1000.png","at":[280,234],"expect":{"rounds":"1 1 1 1"}},
+  {"name":"選桌清單：圈數被蓋住（合成，換成右邊的底色）就不進那一桌","file":"pick-rows.png","at":[280,440],"swap":[[660,694],[752,694],[52,44]],"expect":{"tables":"500/200 300/100 100/50","rounds":"1 1 ?","click":{"pickTable":null}}},
+  {"name":"狀態列：寄幣 509（0 跟樣本差得比較多，但不像別的數字）","file":"coins-509.png","at":[0,717],"as":"table","expect":{"stakes":[120,60],"coins":509}}
 ]

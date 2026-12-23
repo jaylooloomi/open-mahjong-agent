@@ -158,15 +158,22 @@ const ROW_LIMIT = { maxErr: 5, minGap: 4 };
 /**
  * 選底台清單裡每一列的「N 底 M 台」（列數、位置會變，也能捲動）：把黃色的數字真的讀出來。
  * 不能整列比像不像：「120 底 60 台」跟「100 底 50 台」很像，曾經因此進錯桌。有一個數字讀不出來，那一列就不算。
- * @param {Image} im @returns {{x:number, y:number, score:number, stakes:{base:number, perTai:number}}[]}
+ * rounds 是打幾圈（「1/4」是 0.25），讀不出來是 null。
+ * @param {Image} im @returns {{x:number, y:number, score:number, stakes:{base:number, perTai:number}, rounds:number|null}[]}
  */
 export function stakesRows(im) {
-  const { x: [x0, mid, x1], y: [top, bottom], h: [min, max], click } = layout.lobby.row;
-  const number = (/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ y0, /** @type {number} */ y1) => {
-    const ds = segments(im, { x0: from, x1: to, y0, y1 }, rowInk);
+  const { x: [x0, mid, x1], rounds: [r0, r1], slash, y: [top, bottom], h: [min, max], click } = layout.lobby.row;
+  const cut = (/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ y0, /** @type {number} */ y1) => segments(im, { x0: from, x1: to, y0, y1 }, rowInk);
+  const number = (/** @type {import('../../../src/vision/glyph.js').Segment[]} */ ds) => {
     if (!ds.length || ds.length > 5 || ds.some((d, k) => d.h < min || (k > 0 && d.a - ds[k - 1].b > 6))) return null;
     const s = readDigits(im, ds, rowShade, ROWS, ROW_LIMIT);
     return s == null || s[0] === '0' ? null : Number(s);
+  };
+  const rounds = (/** @type {number} */ y0, /** @type {number} */ y1) => {
+    const ds = cut(r0, r1, y0 - 4, y1 + 4), k = ds.findIndex((d) => d.h >= slash);
+    if (k < 0) return number(ds);
+    const n = number(ds.slice(0, k)), of = number(ds.slice(k + 1));
+    return n == null || of == null ? null : n / of;
   };
   const out = [];
   let a = -1;
@@ -175,8 +182,8 @@ export function stakesRows(im) {
     for (let x = x0; x < x1 && !ink; x++) ink = hit(im, x, y, rowInk);
     if (ink) { if (a < 0) a = y; continue; }
     if (a > top && y - a >= min && y - a <= max) {
-      const base = number(x0, mid, a, y), perTai = base == null ? null : number(mid, x1, a, y);
-      if (base != null && perTai != null) out.push({ x: click, y: Math.round((a + y - 1) / 2), score: 1, stakes: { base, perTai } });
+      const base = number(cut(x0, mid, a, y)), perTai = base == null ? null : number(cut(mid, x1, a, y));
+      if (base != null && perTai != null) out.push({ x: click, y: Math.round((a + y - 1) / 2), score: 1, stakes: { base, perTai }, rounds: rounds(a, y) });
     }
     a = -1;
   }
