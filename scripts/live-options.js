@@ -8,7 +8,7 @@ export const USAGE = `用法：node scripts/live.js --site godcome [選項]
   --click          直接點（都不寫：資料夾裡有 GO 這個檔才點）
   --stop           叫正在跑的那支停下來，等它結束
   --stakes 100/50  只打這種底台（沒寫就照網站的設定）；打完按「再玩一局」
-  --stakes max     能打多大就打多大：選桌時挑打得起的最大桌，打完一律回選桌頁重新挑
+  --stakes max     能打多大就打多大：選桌時挑打得起的最大桌，打完有「玩大局」就按，沒有就回去重新挑
   --min-coins N    寄幣低於 N 就不再進下一桌
   --no-overlay     不顯示提示框`;
 
