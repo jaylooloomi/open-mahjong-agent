@@ -25,6 +25,7 @@ import { createBot } from '../src/ai/bots.js';
 import { describe } from '../src/assist/advisor.js';
 import { decodePng } from '../src/assist/image.js';
 import { kindOf } from '../src/core/tiles.js';
+import { createBrain } from '../src/live/brain.js';
 import { createController } from '../src/live/controller.js';
 import { labelOf } from '../src/live/describe.js';
 import { kindOfLabel } from '../src/live/table-state.js';
@@ -64,10 +65,12 @@ let recent = [];
 let image = null;
 let clicking = false, stopped = false, frames = 0;
 
-const adapter = await createAdapter(), screen = show ? new Screen() : null;
+const adapter = await createAdapter(), screen = show ? new Screen() : null, brain = createBrain({ watch: adapter.defaults.watch });
+/** 主控最近一次決定時，它以為的牌面（跟真的比，查為什麼決定不一樣） @type {any} */
+let believed = null;
 let hwnd = 0;
 const controller = createController({
-  adapter,
+  adapter, brain,
   io: {
     async capture() {
       frames++;
@@ -82,6 +85,7 @@ const controller = createController({
       recent.push(e);
       if (recent.length > 60) recent = recent.slice(-40);
       const x = /** @type {any} */ (e);
+      if (e.t === 'decision') believed = brain.advisor.tracker.observation();
       if (e.t === 'decision') last = { intent: x.intent, text: labelOf(x.intent, { drawn: x.state?.drawn }) ?? x.intent.type, at: e.at, first: last && last.intent === x.intent ? last.first : e.at, tries: 1, policies: x.policies };
       if (e.t === 'confirm' && last) last.tries = Math.max(last.tries, x.tries);
       if (e.t === 'error') console.log(`  出錯：${x.text}`);
@@ -98,7 +102,7 @@ function dump(info) {
   if (!has('--dump') || !image) return;
   const base = path.join(DIR, `${STAMP}-${String(count).padStart(4, '0')}`);
   writeFileSync(`${base}.png`, encodePng(image));
-  writeFileSync(`${base}.json`, JSON.stringify({ ...info, memory: controller.memory, recent }, null, 1));
+  writeFileSync(`${base}.json`, JSON.stringify({ ...info, believed, memory: controller.memory, recent }, null, 1));
 }
 
 /** 等到輪到你決定；牌局結束回 null @param {() => Promise<boolean>} ended */
