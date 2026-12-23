@@ -38,17 +38,19 @@
 | `src/assist/templates.json` | 學好的樣板（約 120 KB）。由 `scripts/assist-train.js train` 產生，**改了取樣方式要重新產生** |
 | `src/assist/tracker.js` | 把穩定的畫面串成一局：誰打了什麼（含被吃碰走的）、誰聽牌、換局，組成引擎格式的 `Observation` |
 | `src/assist/legal.js` | 你現在能做的動作（同引擎 `computeTurnOptions`／`computeClaimOptions`）；`litButtons` 讀亮著的動作鈕 |
-| `src/assist/click.js` | **自動點擊計畫**：決定 → 依序要點哪裡（亮著的鈕、手牌那張、吃法／槓法選項框第幾個） |
 | `src/assist/advisor.js` | 整合：辨識 → 連續兩張一樣才算穩定 → Tracker → 電腦判斷 → `Advice`（文字＋要點的位置） |
 | `scripts/assist-train.js` | `train` 學樣板、`eval` 辨識準確率、`replay` 建議一致率 |
 | `scripts/assist-collect.js` | **自動收樣本**：自己開伺服器與瀏覽器、注入下面的瀏覽器腳本（`--prefix c5 --limit 3000`） |
-| `scripts/assist/png.js` | 存 PNG（`--verify --dump` 除錯用） |
+| `platform/png.js` | 存 PNG（`--verify --dump` 除錯用） |
 | `scripts/assist-collect.browser.js` | 在瀏覽器裡跑的收樣本腳本 |
 | `scripts/serve.js` | 新增 `--collect <資料夾>`：瀏覽器 POST `/__collect/<檔名>` 存檔 |
 | `src/assist/locate.js` | 在截圖裡找牌桌畫布（位置、縮放），只看像素 |
-| `scripts/assist.js` | **主程式**：截圖 → `advisor.look()` → 更新建議視窗；`--verify` 即時驗證 |
-| `scripts/assist/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗，或 `CopyFromScreen` 截螢幕；回傳 RGBA |
-| `scripts/assist/overlay.ps1`、`overlay.js` | 常駐 PowerShell WinForms 建議視窗 |
+| `sites/sandbox/` | 沙盒的轉接層：`read()` 用上面的辨識讀畫面、`locate()` 算要點哪裡（跟神來也同一種介面） |
+| `scripts/live.js` | **主程式**：`--site sandbox`，主控是 `src/live`，跟神來也同一套 |
+| `scripts/sandbox-verify.js` | 沙盒端到端驗證：主控自己看畫面打，跟直接接後端的電腦比對 |
+| `scripts/assist.js` | 舊指令的入口，只負責轉到上面兩支 |
+| `platform/windows/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗，或 `CopyFromScreen` 截螢幕；回傳 RGBA |
+| `platform/windows/overlay.ps1`、`overlay.js` | 常駐 PowerShell WinForms 建議視窗 |
 | `scripts/assist/cdp.js` | **只給驗證用**：開自己的 Edge／Chrome（遠端除錯埠），用 DevTools Protocol 讀 `window.sandbox` |
 | `test/assist/locate.test.js` | 找畫布的單元測試 |
 | `test/assist/assist.test.js` | 單元測試（PNG、geometry、Templates、Tracker、legal） |
@@ -85,31 +87,33 @@ node scripts/assist-train.js replay --prefix c3
 ### 4. 自動點擊（第二版）
 
 ```
-node scripts/assist.js --auto                          # 照建議自動點
-node scripts/assist.js --verify --auto --prompts 120   # 驗證：不替你按，看自動點擊有沒有點成、跟直接接後端是否一樣
+node scripts/live.js --site sandbox --click                # 照建議自動點
+node scripts/sandbox-verify.js --match 10 --seed cmp1      # 驗證：同一個種子，先讓後端的電腦打一將，再讓主控自己看畫面點完同一將
 ```
 
-- 點法同沙盒：打牌點那張（點一下就打；設成兩下時第一下只選起，1.5 秒後畫面沒變會再點，最多 3 次）；宣告聽牌先按「聽」再點牌；
-  吃、槓有多種時按鈕後再點選項框第幾個（順序同引擎）；不要按「取消」；胡、自摸按那顆鈕。
-- 預設用 `PostMessage`（WM_LBUTTONDOWN/UP）送進點下去那個位置最深的子視窗（Chromium 的 `Chrome_RenderWidgetHostHWND`）：**不動你的滑鼠、視窗被蓋住也點得到**。
-  `--real-mouse` 改成真的移動滑鼠點（點完移回原處）。`--delay N`：看到穩定的新建議後等幾毫秒再點（預設 400）。
-- 同一個決定（建議＋當時畫面）只點一次；已宣告聽牌、只能打剛摸那張時沙盒會自己打掉，不用點。
+- 點法同沙盒：打牌點那張；宣告聽牌先按「聽」再點牌；吃、槓有多種時按鈕後再點選項框第幾個（順序同引擎）；不要按「取消」；胡、自摸按那顆鈕。
+- 用 `PostMessage`（WM_LBUTTONDOWN/UP）送進點下去那個位置最深的子視窗（Chromium 的 `Chrome_RenderWidgetHostHWND`）：**不動你的滑鼠、視窗被蓋住也點得到**。
+- 按完會確認有沒有做成，沒做成就重新截圖再按（`src/live/confirm.js`）；已宣告聽牌、只能打剛摸那張時沙盒會自己打掉，不用點。
+- `sandbox-verify.js` 的標準答案是「從這一將開頭就坐在你位子上的電腦」：它記得有人報聽之後別家打過哪些牌（現物）。每次用全新電腦算的答案（2026-12-24 以前的比法）另外列一個數字，才能跟舊紀錄比。
+- `--dump` 會把不一致那一刻的截圖、真的牌面、主控以為的牌面存到 `output/live/sandbox-verify/`；`--show` 開真的視窗，截圖與點擊走跟實戰一樣的路。
 
 ### 3. 即時給建議（第一版）
 
 ```
 node scripts/serve.js            # 另開瀏覽器到 http://127.0.0.1:8790/dev.html
-node scripts/assist.js           # 找標題含「台灣十六張麻將沙盒」的視窗，每秒 4 張
-node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
+node scripts/live.js --site sandbox --watch            # 找標題含「台灣十六張麻將沙盒」的視窗，只顯示建議
+node scripts/sandbox-verify.js --prompts 100 [--seed 文字] [--speed 1]
 ```
 
-- 預設**跟著遊戲視窗**截圖（`--window 標題` 可換）：用 `PrintWindow`（`PW_RENDERFULLCONTENT`）直接截視窗內容，**被別的視窗蓋住也截得到**；
-  視窗移動、改大小時自動重找畫布並移動建議框；最小化時暫停。`--screen` 改成截整個螢幕（舊做法，被蓋住就看不到）。
+- **跟著遊戲視窗**截圖：用 `PrintWindow`（`PW_RENDERFULLCONTENT`）直接截視窗內容，**被別的視窗蓋住也截得到**；
+  視窗移動、改大小時自動重找畫布並移動建議框；最小化時暫停。
 - 建議視窗：紅框框住要點的牌或按鈕，上面黃字寫建議。`OMG_OVERLAY_VISIBLE=1` 讓建議視窗也會被截到（除錯截圖用）。
-- `--verify`：自己開伺服器（8791）與一個瀏覽器 app 視窗（`output/assist/browser-profile`），每次「等你決定」時，
-  比對看畫面的建議與「拿真實 Observation 的同一隻電腦」，然後替你按下真實的決定讓牌局繼續；結果寫到 `output/assist/verify-*.ndjson`。
+- `sandbox-verify.js --prompts N`：自己開伺服器（`--port`，預設 8792）與一個看不見的瀏覽器，每次「等你決定」時，
+  比對看畫面的建議與「拿真實 Observation 的電腦」，然後替你按下真實的決定讓牌局繼續；結果寫到 `output/live/sandbox-verify/*.ndjson`。
 
 ## 即時驗證數字
+
+這一節到「打哪張不一樣的原因」為止是舊主控（舊 `scripts/assist.js`）的紀錄；現在的數字在 `docs/refactor.md` 的「階段 6 的沙盒對照」。
 
 ### 自動點擊（2026-12-21，`--verify --auto --prompts 120 --seed a3`）
 
@@ -345,12 +349,40 @@ node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
 8. **聽牌圓章、剩餘張數**用整塊樣板比會認錯，改成顏色判斷與逐字辨識。
 9. **莊家標記**要剛好一個位置有才採用（結算面板蓋住時會亂認）。
 
-## 實戰版程式（scripts/real/）
+## 看畫面打牌（scripts/live.js）
 
-神來也實戰用的程式碼放在 `scripts/real/`。截圖、樣板圖和 `labels.json` 很大，仍放在本機 `output/real/`，不進 repo。程式碼用的資料路徑都是 `output/real/...`，要從 repo 根目錄執行。
+新的主控，跟網站無關；神來也的辨識與座標在 `sites/godcome/`，規則見 `docs/refactor.md`。只能在 Windows 上用，視窗大小會自動調好。
 
-- 主程式：`node scripts/real/play.mjs`。有 `output/real/GO` 這個檔案才真的點擊。
-- 回歸測試：`node scripts/real/regress.mjs`，56 筆真實截圖案例（含 16 筆人工核對牌河），目前 56/56 通過。牌河人工核對 454 張：正確率 87.7% → 96.9%（三萬／五萬改比下半段、遮蓋處記 ? 繼續讀、放大圈偵測金框、自己牌河一排上限 12）。
+```
+node scripts/live.js --site godcome            資料夾裡有 GO 這個檔才真的點，沒有就只顯示建議（隨時可切換）
+node scripts/live.js --site godcome --watch    只顯示建議，不點
+node scripts/live.js --site godcome --click    直接點
+node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：等不是輪到自己才結束
+```
+
+- 摸不到聽牌就收手（神來也預設開，`sites/godcome/rules.js` 的 `foldDraws: 1`）：剩餘張數 ÷ 4 < 還差幾張才聽牌時，不吃不碰不槓別人的牌，只打最安全的那張；能胡照樣胡
+- `--ready-min N`：聽的牌（自己看不到的）剩 N 張以上才按聽。神來也預設 5：剩 4 張以下先不按，手牌不鎖，之後能轉成聽更多張；沒按聽一樣可以胡，只是少報聽那一台。
+- `--min-coins N`：寄幣低於 N 就不再進下一桌；`--no-overlay`：不顯示提示框。打錯的參數會直接說，不會開始打。
+- 同時只能跑一支。要換新版：先 `--stop`，再啟動。
+- 紀錄、截圖、樣板快取、`GO` 檔放在 `output/live/godcome/`（環境變數 `MAJ_DATA` 可以換地方）：`<日期>.ndjson` 一行一筆，`live.log` 是同樣內容的中文版，`shots/` 只留最新的。
+- 遊戲視窗被整個蓋住時，瀏覽器會停止更新畫面：程式會先不點並提醒，露出一部分就繼續。
+- 打多大的桌有兩種選法（`--stakes`）：
+
+| 選項 | 選桌 | 一將打完 |
+|---|---|---|
+| 不寫，或 `--stakes 100/50` | 只打這個底台（預設在 `sites/godcome/rules.js`），其他一律不進 | 底台對就按「再玩一局」；底台不對就按「返回」重選 |
+| `--stakes max` | 打得起的最大桌（照網站開放的；打不起的是暗的，不算） | 有「玩大局」就按；沒有就按「返回」照現在的寄幣重新挑。不按「再玩一局」 |
+
+  - 清單太長看不到要的那一列時會捲動去找，兩頭都找過還沒有就停下來說明。`max` 時如果不是自己剛從大廳進來的，會先捲回最上面再挑。300 底以上的桌出牌時間只有 3 秒，等待時間會自動縮短。
+  - **不到一圈的桌一律不打**（120/60 是「1/4 圈（1 手）」）：清單每一列的圈數也讀，不到 1 圈、或圈數讀不出來的，兩種選法都不進（`src/live/table-state.js` 的 `MIN_ROUNDS`）。只剩這種桌打得起時，停在選桌頁說明。
+  - 底台越大，一把輸贏越大：`--stakes max` 會把大部分寄幣押在一張桌上，可以搭配 `--min-coins N`。
+
+## 神來也辨識、打法的修正紀錄
+
+這一節是舊主控（重構階段 7 已刪）時期的紀錄，留著查原因。裡面提到的 `*.mjs` 檔都不在了：讀畫面的程式在 `sites/godcome/readers/`，主控在 `src/live/`。
+
+- 樣板與回歸截圖在 `sites/godcome/assets/`、`sites/godcome/regress/`，都裁掉瀏覽器外框，帳號、頭像、場次代碼塗黑。
+- 回歸測試：`node scripts/site-regress.js --site godcome`（沙盒用 `--site sandbox`），印每筆花幾毫秒；`npm test` 也跑同一套。
 
 ### 平行運算（2026-12-23）
 
@@ -385,9 +417,9 @@ node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
 
 **速度與穩定**
 - 三家副露各一條背景執行緒，上家、下家約 0.3 秒更新一次，對家約 1.5 秒。
-- 樣板快取存成 `output/real/cache/templates.bin`（`tcache.mjs`），重開約 2 秒就能開始打，原本約 8 秒。
+- 樣板快取存在資料夾的 `cache/templates.bin`（`tcache.mjs`），重開約 2 秒就能開始打，原本約 8 秒。
 - 啟動時會把視窗內容區調成 1053×812（`resize.mjs`）；打到一半尺寸被改也會調回去。
-- 重開前用 `offturn.mjs` 等到不是自己的回合。
+- 重開前先等到不是自己的回合（現在是 `node scripts/live.js --stop`）。
 - 電腦打法的底台改用 `DEFAULT_RULES`（100/50），原本寫死成 500/200。
 
 **這輪修掉的錯**
@@ -407,12 +439,12 @@ node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
 | 門風 | 畫面右下「門風X」以 `marks['seat.wind']` 傳給 tracker；四家門風照座位順序往下推，不再從莊家推 | `test/assist/advisor.test.js` 新增測試 |
 | 連莊數 | 莊家方塊右邊的「X1」「X2」 | 只看過 1、2；連莊 3 以上沒有樣本，讀到會回 null、沿用 |
 | 放大圈（最新捨牌） | 四家固定圓心，金框加圈內大牌辨識（`pop.mjs`） | 目視核對 64 張全對；平均 31ms |
-| 別家花牌 | 沿固定線數白色牌面張數，每張回 `?`；play.mjs 再換成跟那家門風無關的花 | 人工核對 9 張的張數全對；下家副露多時讀不到 |
+| 別家花牌 | 沿固定線數白色牌面張數，每張回 `?`；主控再換成跟那家門風無關的花 | 人工核對 9 張的張數全對；下家副露多時讀不到 |
 | 暗槓 | 依形狀判斷牌背（`backs.mjs`）：同色、不是紙色、跟牌一樣大、連續 2～4 張 | **沒有真實暗槓截圖**，只用合成圖驗證 |
 
 - 自己槓別人的牌（明槓）現在會記進 `knownMelds`。自己的組如果全是牌背，當作沒讀到。
 - 輪到自己時，電腦打法要暗槓或加槓、而且槓鈕亮著，程式才會按槓。
-- 回歸測試 110 筆，失敗的 4 筆都是「自己副露超過 150ms」：機器負載大時要 170～320ms，讀出的結果正確。合成圖案例的圖只在本機 `output/real/synth/`。
+- 回歸測試 110 筆，失敗的 4 筆都是「自己副露超過 150ms」：機器負載大時要 170～320ms，讀出的結果正確。
 
 ### 第四輪：自摸沒按胡、自己副露改背景讀
 

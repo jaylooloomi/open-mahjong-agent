@@ -7,6 +7,15 @@
 - 畫面、牌面、背景、三家人物（原創的動物角色）與配色都是原創；只有版面位置與比例對齊參考畫面，沒有使用任何第三方遊戲的素材。
 - 需求整理成的目標與驗收證據見 [docs/goals.md](docs/goals.md)。
 
+<p align="center"><a href="https://cdn.jsdelivr.net/gh/jaylooloomi/open-mahjong-v2@main/docs/media/open-mahjong-intro-zh-TW.mp4"><img src="docs/media/open-mahjong-demo-zh-TW.gif" width="720" alt="動態示範：別家打出白板，按下碰，接著打開看四家手牌，三家的手牌全部翻開"></a><br><sub>▶ 點圖看有配樂的完整影片</sub></p>
+
+## 畫面
+
+| | |
+|---|---|
+| ![開局配牌完成後的牌桌全景，東風東局，還沒有人打牌，下方是自己的 16 張手牌](docs/images/table-overview.png)<br>開局配牌完成，東風東局，還沒人打牌 | ![別家打出可以碰的牌，被叫的牌放大在左側靠近打牌的上家，能按的按鈕亮起（這裡只有碰）](docs/images/call-prompt.png)<br>別家打出可碰的牌，能按的「碰」亮起 |
+| ![自摸胡牌的結算面板，碰白板後自摸 4 條，白板、自摸、花牌、莊家各 1 台，共 4 台，贏得 2,975](docs/images/win-settlement.png)<br>碰白板後自摸，共 4 台，贏得 2,975 | ![開啟看四家手牌後，上家、對家、下家的手牌全部翻開，下方是自己的手牌](docs/images/peek-four-hands.png)<br>看四家手牌：翻開三家手牌，只給你看 |
+
 ## 快速開始
 
 **直接開檔就能玩**：雙擊 `index.html`（或在編輯器、App 裡點開）。它是單檔版，所有程式都包在檔案裡，不需要伺服器。
@@ -41,6 +50,8 @@ npm run sim -- --matches 20 --rounds 1 --audit
 | `--log FILE` | 事件寫成 NDJSON |
 | `--view text` | 改注入文字畫面，逐行印出打牌過程與每局結果 |
 | `--json` | 統計以 JSON 輸出 |
+
+看畫面打牌（截圖認牌、算打法、需要時代點）：`node scripts/live.js --site godcome --watch`，用法見 [docs/screen-assist.md](docs/screen-assist.md)，分層與規則見 [docs/refactor.md](docs/refactor.md)。
 
 評估電腦打法（無畫面，預設不看別家手牌）：`node scripts/bot-eval.js --hands 100 --seed eval` 統計前 100 局每家的輸贏、胡牌率、自摸率、放槍率、流局率、平均台數與巡數、宣告聽牌與吃碰的成效，以及放槍當時自己離聽牌多遠。加 `--peek` 改成開著看四家手牌。加 `--old 另一份bots.js --mix new,old,new,old --rotate` 可以讓兩個版本對打並輪換座位，`--by-seat` 分座位列出。
 
@@ -119,6 +130,27 @@ Node 端的 `npm run sim` 用的是同一個 Session，只是容器裡只註冊�
 
 ## 架構
 
+![重構後的架構：應用使用主控，主控只透過介面做事，網站、電腦打法、畫面、作業系統各自實作介面](docs/architecture.svg)
+
+主控只認得介面，不認得任何網站。要多支援一個網站，只要在 `sites/` 加一個資料夾實作 `SiteAdapter`，主控和電腦打法都不用改。
+
+| 應用 | 怎麼開 | 用哪個主控 |
+| --- | --- | --- |
+| 自己打牌 | 打開 `index.html`，或 `npm start` | 牌局 `Session` |
+| 模擬對局 | `npm run sim` | 牌局 `Session` |
+| 看畫面打牌 | `node scripts/live.js --site godcome --watch` | 看畫面主控 `Controller` |
+| 沙盒驗證 | `node scripts/sandbox-verify.js --match 1` | 看畫面主控 `Controller` |
+
+| 介面 | 負責什麼 | 定義在 | 誰實作 |
+| --- | --- | --- | --- |
+| `SiteAdapter` | `read()` 把截圖讀成桌面狀態 `TableState`；`locate()` 把意圖 `Intent` 換成要點的位置；讀不到就回 `null`，不猜 | `src/live/table-state.js` | `sites/godcome`、`sites/sandbox` |
+| `Io` | 截圖、點擊、滾輪、時鐘、紀錄、提示框 | `src/live/controller.js` | `scripts/live.js` 用 `platform/windows` 組成；測試換成假的 |
+| `Brain` | 看畫面時，輪到自己或別人打牌要做什麼 | `src/live/decide.js` | `src/live/brain.js`（`src/assist` 記牌，`src/ai` 算打法） |
+| `Agent` | 一個座位的決定 | `src/ai/bots.js` | `src/ai` 的電腦、`src/runtime/human.js` 的真人 |
+| `ViewPort` | `present()` 畫出最新狀態 | `src/core/contracts.js` | `src/view` 的畫布、不繪製、文字畫面 |
+
+看畫面主控的規則與各階段進度見 [docs/refactor.md](docs/refactor.md)。
+
 ```
 src/
   core/      規則引擎（純函式與同步狀態機，不碰 DOM、計時器）
@@ -129,9 +161,15 @@ src/
   di/        DI 容器、token、兩種模式的組態
   browser/   瀏覽器組裝點與工具列
   cli/       無畫面模擬指令
+  live/      看畫面打牌的主控（純函式，不認得任何網站）
+  assist/    看畫面時的記牌與建議，沙盒畫面的辨識
+  vision/    影像工具：讀字、比對牌面、找色塊
+platform/    開視窗、截圖、點擊、紅框（只有這裡碰作業系統）
+sites/       每個網站一個轉接層：畫面 → 牌桌狀態，要做的事 → 點哪裡
 scripts/
   serve.js   本機靜態伺服器（零相依）
   build.js   打包單檔版 index.html（零相依）
+  live.js    看畫面打牌的進入點，用法見 docs/screen-assist.md
 dev.html     開發版頁面：直接載入 src/ 的 ES 模組，改程式後重新整理即可（需經 npm start）
 index.html   單檔版：npm run build 由 dev.html 與 src/ 產生，可直接開檔
 preview.html 畫面預覽：逐一檢視各種局面（需經 npm start）
@@ -139,7 +177,7 @@ preview.html 畫面預覽：逐一檢視各種局面（需經 npm start）
 
 改了 `src/` 或 `dev.html` 之後執行 `npm run build`（`npm start` 也會自動執行）；`npm test` 會檢查 `index.html` 是否為最新。打包器把每個模組包成一個函式、import／export 改成模組表上的取用，分層與 DI 結構不變。
 
-資料只往一個方向流：
+牌局（`Session`）的資料只往一個方向流：
 
 ```
 HandEngine / Match ──observe()──▶ Observation ─┐

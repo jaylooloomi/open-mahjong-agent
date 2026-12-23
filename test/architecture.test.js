@@ -25,8 +25,12 @@ const ALLOWED = {
   di: ['core', 'ai', 'runtime', 'view'],
   // 比對：影片與重播畫面的逐元素比對（純像素運算，不碰牌局）
   compare: [],
+  // 影像工具：讀字、認牌面、找色塊（純像素運算，不知道是哪個網站）
+  vision: [],
   // 看畫面給建議：只看像素，用版面公式找牌、用電腦打法判斷（不碰引擎、DI、執行期）
   assist: ['core', 'ai', 'view'],
+  // 看畫面打牌的主控：記憶、現在是什麼情況、決定、保護規則（不知道是哪個網站，也不碰像素）
+  live: ['core', 'ai', 'assist'],
   browser: ['core', 'ai', 'runtime', 'view', 'di', 'audio', 'compare'],
   cli: ['core', 'ai', 'runtime', 'view', 'di'],
 };
@@ -109,4 +113,18 @@ test('邏輯層、DI 與純畫面模組在沒有 DOM 的 Node 裡都能載入', 
   const pure = modules.filter((m) => m.layer !== 'browser' && !DOM_MODULES.has(m.rel) && m.layer !== 'cli');
   for (const m of pure) await import(pathToFileURL(m.file).href);
   assert.ok(pure.length > 15);
+});
+
+test('src/live 不寫網站名、座標、顏色；時間、截圖、點擊都由外面給', () => {
+  const live = modules.filter((m) => m.layer === 'live'), bad = [];
+  assert.ok(live.length > 0);
+  for (const m of live) {
+    const raw = readFileSync(m.file, 'utf8');
+    for (const hit of raw.matchAll(/godcome|gamesofa|神來也|明星|sandbox|沙盒/g)) bad.push(`${m.rel}: ${hit[0]}`);
+    for (const hit of m.code.matchAll(/\b(Date\.now|performance|setTimeout|setInterval|Math\.random|process)\b|new Date\(\s*\)/g)) bad.push(`${m.rel}: ${hit[0]}`);
+    // 座標與顏色都是數字：主控裡大於 40 的只能是毫秒（整百），或還沒讀到張數時的預設值
+    const code = m.code.replace(/'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, "''").replace(/const WALL = \d+/, '');
+    for (const hit of code.matchAll(/(?<![\w$.#])\d+(?:\.\d+)?(?![\w$])/g)) { const n = Number(hit[0]); if (n > 40 && n % 100) bad.push(`${m.rel}: ${hit[0]}`); }
+  }
+  assert.deepEqual(bad, []);
 });
