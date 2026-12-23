@@ -461,6 +461,13 @@ test('現在是什麼情況：報聽之後只有等或動作兩種', () => {
   assert.equal(is({ buttons: 'kong?' }), 'ready', '槓鈕不在固定位置也算');
 });
 
+test('現在是什麼情況：按鈕用等吃碰的排法、卻有摸牌又只有槓亮：是自己摸到第四張', () => {
+  const o = { hand: HAND, drawn: 'C', prompt: /** @type {const} */ ('claim') }, is = (/** @type {Parameters<typeof table>[0]} */ x) => { const v = view(x); return [phaseOf(v, memoryOf()), v.prompt]; };
+  assert.deepEqual(is({ ...o, buttons: 'kong pass' }), ['myTurn', 'turn']);
+  assert.deepEqual(is({ ...o, buttons: 'kong pong pass' }), ['claim', 'claim'], '別人打的能槓就一定也能碰');
+  assert.deepEqual(is({ ...o, drawn: '', buttons: 'kong pass' }), ['claim', 'claim'], '還沒看到摸牌：不能猜');
+});
+
 // ── confirm：按完看結果 ──
 
 /** 按了、等結果：0 秒按的 @param {Intent} intent @param {Partial<Pending['before']>} [before] @param {Partial<Pending>} [o] @returns {Pending} */
