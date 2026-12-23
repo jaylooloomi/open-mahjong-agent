@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
 import { FIELDS } from '../../src/live/table-state.js';
-import { tileShots } from '../../sites/godcome/assets.js';
+import { picture, tileShots } from '../../sites/godcome/assets.js';
 import { locate } from '../../sites/godcome/index.js';
 import { layout } from '../../sites/godcome/layout.js';
 import { findPickCard } from '../../sites/godcome/readers/index.js';
@@ -26,6 +26,21 @@ test('每一筆案例的截圖都在 repo 裡、沒有多餘的圖', () => {
   assert.deepEqual(readdirSync(DIR).filter((f) => !used.has(f)), []);
   assert.ok(cases.length >= 138, `案例只剩 ${cases.length} 筆`);
   assert.equal(new Set(cases.map((c) => c.name)).size, cases.length, '案例名稱不能重複');
+});
+
+test('進 repo 的圖看不到個人資料（頭像、名稱、跑馬燈、場次代碼）：那幾塊都塗成一種顏色', () => {
+  const { width, height } = layout.frame, { x0, y0, step } = layout.lobby.thumb;
+  /** 大廳上方：頭像與名稱、跑馬燈（別人的名稱）、標誌下面那一行；牌桌上方：「場次」後面的代碼 [x, y, 寬, 高] */
+  const LOBBY = [[304, 170, 377, 124], [488, 298, 284, 34], [20, 246, 224, 52]], CODE = [[456, 170, 200, 22]];
+  /** @param {import('../../src/vision/color.js').Image} im @param {number[]} r @param {(x:number, y:number) => number[]} at 有幾種顏色（黑的是裁掉的部分，不算） */
+  const colors = (im, [x, y, w, h], at) => { const s = new Set(); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { const [u, v] = at(i, j), p = 4 * (v * im.width + u); if (Number.isInteger(u) && Number.isInteger(v) && (im.data[p] || im.data[p + 1] || im.data[p + 2])) s.add(im.data.subarray(p, p + 3).join()); } return s.size; };
+  const lobby = ['lobby2.png', 'lobby4.png', 'lobby5.png', 'lobby-swapped.png', 'end1.png'], bad = [];
+  for (const file of [...lobby, 'win1.png']) {
+    const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === file)), im = imageOf(SITE, { ...c, swap: undefined }, { width, height });
+    for (const r of file === 'win1.png' ? CODE : LOBBY) if (colors(im, r, (x, y) => [x, y]) > 1) bad.push(`${file} ${r}`);
+  }
+  for (const r of LOBBY) if (colors(picture('lobby'), r, (x, y) => [(x - x0) / step, (y - y0) / step].map((v) => (v < 0 ? NaN : v))) > 1) bad.push(`樣板 lobby ${r}`);
+  assert.deepEqual(bad, []);
 });
 
 test('每個欄位都至少有一筆回歸案例', () => {
