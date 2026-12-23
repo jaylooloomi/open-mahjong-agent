@@ -39,9 +39,11 @@ import { EMPTY as EMPTY_MARK } from '../../src/assist/recognize.js';
 let readStreakFn = null;
 try { if (existsSync(new URL('./streak.mjs', import.meta.url))) readStreakFn = (await import('./streak.mjs')).readStreak; } catch (e) { console.log(`連莊模組載入失敗：${e.message}`); }
 function streakOf(im) { try { return readStreakFn ? readStreakFn(im) : null; } catch { return null; } }
-let lastRound = null, lastSeatW = null, lastWindIm = null, lastDealer = null;
+let lastRound = null, lastSeatW = null, lastWindIm = null, lastDealer = null, lastStakes = null;
+// 底台：左下狀態列「X底Y台」（stakes.mjs），讀到就交給 tracker 算分
+import { readStakes } from './stakes.mjs';
 // 莊家：以牌桌上紅色莊家方塊的位置為準（跟遊戲底部「莊」徽章一致）；門風不跟著莊家轉，只在讀不到方塊時備用
-function windMarks(im, m) { if (im !== lastWindIm) { lastWindIm = im; lastRound = readRoundWind(im) ?? lastRound; lastSeatW = readSeatWind(im) ?? lastSeatW; } if (lastRound) m['round.wind'] = lastRound; if (lastSeatW) m['seat.wind'] = lastSeatW; const st0 = streakOf(im); if (st0 && st0.seat != null) lastDealer = st0.seat; const d = lastDealer ?? dealerSeat(lastSeatW); if (d != null) { m[`dealer${d}`] = '莊'; const st = streakOf(im); if (st && typeof st.streak === 'number') m[`streak${d}`] = st.streak > 0 ? String(st.streak) : EMPTY_MARK; } return m; }
+function windMarks(im, m) { if (im !== lastWindIm) { lastWindIm = im; lastRound = readRoundWind(im) ?? lastRound; lastStakes = readStakes(im) ?? lastStakes; lastSeatW = readSeatWind(im) ?? lastSeatW; } if (lastStakes) { m['rules.base'] = String(lastStakes.base); m['rules.perTai'] = String(lastStakes.perTai); } if (lastRound) m['round.wind'] = lastRound; if (lastSeatW) m['seat.wind'] = lastSeatW; const st0 = streakOf(im); if (st0 && st0.seat != null) lastDealer = st0.seat; const d = lastDealer ?? dealerSeat(lastSeatW); if (d != null) { m[`dealer${d}`] = '莊'; const st = streakOf(im); if (st && typeof st.streak === 'number') m[`streak${d}`] = st.streak > 0 ? String(st.streak) : EMPTY_MARK; } return m; }
 const badgeMarks = (im, m0) => { const m = windMarks(im, m0); readyB(im).forEach((on, p) => { if (on) m[`badge${p}`] = '聽'; }); return m; };
 import { claimRequest } from '../../src/assist/legal.js';
 import { kindFromLabel } from '../../src/core/tiles.js';
