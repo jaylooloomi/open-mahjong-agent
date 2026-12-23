@@ -5,11 +5,13 @@
  *   node scripts/site-regress.js --site godcome        全部跑一次，有一筆不對就 exit 1
  * npm test 也跑同一套（test/sites/）。
  *
- * 一筆案例：{ name, file, at:[x,y], as?, swap?, gray?, expect }
+ * 一筆案例：{ name, file, at:[x,y], as?, swap?, shift?, gray?, hue?, expect }
  *   file、at  regress/ 裡的裁切圖，貼回整個視窗的哪裡
  *   as        裁切後看不出是哪種畫面時自己給（例如 "table"）
  *   swap      讀之前把兩塊一樣大的地方對調：[[x,y], [x,y], [w,h]]（按鈕換位置時還要按對）
+ *   shift     [右, 下]：整張往旁邊移幾個像素再讀（按鈕稍微換位置時還要認得到）
  *   gray      轉成灰階再讀（驗證不靠顏色的認法）
+ *   hue       整張換色相幾度再讀（網站把按鈕換顏色；白字、灰鈕不會變）
  *   expect    要讀到什麼；欄位見 SHOW，牌用空白隔開、副露的組用 | 隔開；四家依座位 0～3，其中 null＝這家不檢查、"讀不到"＝要老實回報讀不到
  */
 import { readFileSync } from 'node:fs';
@@ -20,7 +22,7 @@ import { SURE, litButton, tableFor, tablesOf } from '../src/live/table-state.js'
 /** @typedef {import('../src/live/table-state.js').TableState} TableState */
 /** @typedef {import('../src/live/table-state.js').Field} Field */
 /** @typedef {import('../src/live/table-state.js').SiteAdapter} SiteAdapter */
-/** @typedef {{name:string, file:string, at:[number, number], as?:'table', swap?:[number[], number[], number[]], gray?:boolean, expect:Record<string, any>}} Case */
+/** @typedef {{name:string, file:string, at:[number, number], as?:'table', swap?:[number[], number[], number[]], shift?:[number, number], gray?:boolean, hue?:number, expect:Record<string, any>}} Case */
 
 const NEAR = 15;
 const wind = (/** @type {number|null|undefined} */ w) => (w == null ? null : '東南西北'[w]);
@@ -38,7 +40,7 @@ const SHOW = {
   pressed: [['buttons'], (s) => (s.buttons ?? []).some((b) => b.action === 'ready' && b.pressed === true)],
   /** 按下去了、在等別家決定的鈕 */
   held: [['buttons'], (s) => ACTIONS.filter((a) => (s.buttons ?? []).some((b) => b.action === a && !b.lit && b.pressed === true)).join(',')],
-  /** 靠「自摸」兩個字認出來的胡鈕 */
+  /** 靠字認出來的胡鈕（自摸、胡） */
   byText: [['hand', 'buttons'], (s) => (s.buttons ?? []).some((b) => b.action === 'win' && b.byText === true)],
   /** 胡鈕是胡專用的顏色 */
   byColor: [['hand', 'buttons'], (s) => (s.buttons ?? []).some((b) => b.action === 'win' && b.lit && b.byColor === true)],
@@ -68,12 +70,23 @@ const CLICK = 'click', AVOID = 'avoid';
 /** 付費鈕的範圍有沒有蓋到這一點（跟主控的「付費鈕一律不按」同一種算法） @param {import('../src/live/table-state.js').Button} b @param {number} x @param {number} y */
 const covers = (b, x, y) => b.size != null && Math.abs(x - b.x) <= b.size.w / 2 && Math.abs(y - b.y) <= b.size.h / 2;
 
+/** 換色相：繞著灰色軸轉幾度（白、灰、黑不變） @param {Uint8Array|Uint8ClampedArray} d @param {number} degrees */
+function turnHue(d, degrees) {
+  const a = (degrees * Math.PI) / 180, c = Math.cos(a), k = (1 - c) / 3, q = Math.sin(a) / Math.sqrt(3), byte = (/** @type {number} */ v) => Math.max(0, Math.min(255, Math.round(v)));
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, g, b] = [d[i], d[i + 1], d[i + 2]];
+    d[i] = byte((c + k) * r + (k - q) * g + (k + q) * b);
+    d[i + 1] = byte((k + q) * r + (c + k) * g + (k - q) * b);
+    d[i + 2] = byte((k - q) * r + (k + q) * g + (c + k) * b);
+  }
+}
+
 /** @param {string} site */
 export const casesOf = (site) => /** @type {Case[]} */ (JSON.parse(readFileSync(new URL(`../sites/${site}/regress.json`, import.meta.url), 'utf8')));
 /** 裁切圖貼回整個視窗；網站沒寫視窗大小（畫面跟著視窗縮放）時，圖就是整個視窗 @param {string} site @param {Case} c @param {{width?:number, height?:number}} frame */
 export function imageOf(site, c, frame) {
-  const shot = loadPng(new URL(`../sites/${site}/regress/${c.file}`, import.meta.url)), { width = shot.width, height = shot.height } = frame;
-  const im = placeAt(shot, c.at, width, height), d = im.data;
+  const shot = loadPng(new URL(`../sites/${site}/regress/${c.file}`, import.meta.url)), { width = shot.width, height = shot.height } = frame, [right, down] = c.shift ?? [0, 0];
+  const im = placeAt(shot, [c.at[0] + right, c.at[1] + down], width, height), d = im.data;
   if (c.swap) {
     const [[ax, ay], [bx, by], [w, h]] = c.swap;
     for (let y = 0; y < h; y++) {
@@ -83,6 +96,7 @@ export function imageOf(site, c, frame) {
     }
   }
   if (c.gray) for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.round((d[i] + d[i + 1] + d[i + 2]) / 3);
+  if (c.hue) turnHue(d, c.hue);
   return im;
 }
 
