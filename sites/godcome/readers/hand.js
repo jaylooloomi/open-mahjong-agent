@@ -58,16 +58,19 @@ function* steps(im) {
   found[DRAWN] = last.reduce((a, b) => (b.score > a.score ? b : a));
 
   // 手牌比副露高：牌面上緣也是紙色，副露在那裡是背景
-  const topIsPaper = (/** @type {number} */ x, /** @type {number} */ y) => {
+  const paperPart = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ h) => {
     let n = 0, p = 0;
-    for (let yy = y; yy < y + L.top.h; yy += 2) for (let xx = x + L.top.dx; xx < x + L.top.dx + L.top.w; xx += 2) {
+    for (let yy = y; yy < y + h; yy += 2) for (let xx = x + L.top.dx; xx < x + L.top.dx + L.top.w; xx += 2) {
       const i = 4 * (yy * im.width + xx);
       n++;
       if (paperLike(im.data[i], im.data[i + 1], im.data[i + 2])) p++;
     }
-    return p / n > 0.6;
+    return p / n;
   };
-  const isTile = (/** @type {number} */ x) => (topIsPaper(x, L.top.y + dy) || topIsPaper(x, L.top.liftedY + dy)) && inkedPaper(im, x + L.paper.dx, L.paper.y + dy, L.paper.w, L.paper.h);
+  const topIsPaper = (/** @type {number} */ x, /** @type {number} */ y) => paperPart(x, y, L.top.h) > 0.6;
+  // 選起來抬高的牌從上緣一路都是紙色；自己的花牌排在副露正上方，跟副露中間隔著桌面
+  const lifted = (/** @type {number} */ x) => topIsPaper(x, L.top.liftedY + dy) && paperPart(x, L.top.liftedY + L.top.h, L.top.gap) > 0.2;
+  const isTile = (/** @type {number} */ x) => (topIsPaper(x, L.top.y + dy) || lifted(x)) && inkedPaper(im, x + L.paper.dx, L.paper.y + dy, L.paper.w, L.paper.h);
   // 手牌是靠右連續的一段（左邊是副露，位置對不上格子）
   /** @type {string[]} */
   const hand = [];

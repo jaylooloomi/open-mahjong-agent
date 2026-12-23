@@ -56,9 +56,11 @@ function tableButtons(im, drawn) {
   /** @type {'claim'|'turn'|'none'} */
   let prompt = 'none';
   if (bar) {
-    prompt = bar.layout;
-    // 「補聽」按下去長什麼樣還沒看過：不寫 pressed，報聽有沒有成功看自己頭上的標記
-    for (const [name, x] of /** @type {[import('./readers/buttons.js').Action, number][]} */ (Object.entries(bar.x))) out.push({ action: name, lit: bar.lit.includes(name), x, y, score: 1, ...(name === 'ready' && !bar.late ? { pressed: R.isReadyPressed(im) } : {}) });
+    // 能報聽、有「自摸」兩個字、手上有剛摸的牌：一定是輪到自己（這時按鈕可能用等別人出牌的排法）
+    const tsumo = bar.lit.includes('win') && R.findTsumo(im) != null;
+    prompt = bar.lit.includes('ready') || tsumo || R.hasDrawn(im) ? 'turn' : bar.layout;
+    // 只有輪到自己那種排法看過「聽」按下去的樣子；別的排法不寫 pressed，報聽有沒有成功看自己頭上的標記
+    for (const [name, x] of /** @type {[import('./readers/buttons.js').Action, number][]} */ (Object.entries(bar.x))) out.push({ action: name, lit: bar.lit.includes(name), x, y, score: 1, ...(name === 'win' && tsumo ? { byText: true } : {}), ...(name === 'ready' && !bar.late && bar.layout === 'turn' ? { pressed: R.isReadyPressed(im) } : {}) });
   }
   if (choosing) prompt = 'claim';
   if (bar || choosing) out.push({ action: 'pass', lit: true, x: B.cancel.x, y: B.cancel.y, score: 1 });
@@ -100,6 +102,8 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
   /** 同一張截圖分兩次讀（先看按鈕、再讀手牌）時不重做 @type {WeakMap<Image, {table?:boolean, off?:ReturnType<typeof offTable>, hand?:Promise<HandRead>}>} */
   const memo = new WeakMap();
   const about = (/** @type {Image} */ im) => { let m = memo.get(im); if (!m) memo.set(im, (m = {})); return m; };
+  /** 整排手牌偏幾像素：換牌桌才會變 @type {number|null} */
+  let dx = null;
   /** 手牌那一帶的畫面沒變就用同一個結果（同樣的像素，讀出來一定一樣） @type {{key:string, read:Promise<HandRead>}|null} */
   let same = null;
   const handRead = (/** @type {Image} */ im) => {
@@ -114,7 +118,7 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
 
   /** 每個欄位怎麼讀：把讀到的填進 out @type {Record<Exclude<Field, 'buttons'>, (im:Image, out:TableState) => void|Promise<void>>} */
   const readers = {
-    async hand(im, out) { const h = await handRead(im); Object.assign(out, handOf(h)); out.site = { dx: h.dx }; },
+    async hand(im, out) { const h = await handRead(im); if (h.hand.length) dx = h.dx; Object.assign(out, handOf(h)); out.site = { dx: h.dx }; },
     ...Object.fromEntries([0, 1, 2, 3].map((seat) => [`melds${seat}`, async (/** @type {Image} */ im, /** @type {TableState} */ out) => {
       const groups = /** @type {{tiles:string[]}[]} */ (await pool.field(/** @type {'melds0'} */ (`melds${seat}`), im));
       (out.melds ??= [])[seat] = seen(groups.map((g) => meldOf(g.tiles)));
@@ -146,7 +150,8 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
     stakes(im, out) { out.stakes = seen(R.readStakes(im)); },
     coins(im, out) { out.coins = seen(R.readCoins(im)); },
     choices(im, out) { out.choices = seen(R.choiceBoxes(im).map((x) => ({ x, y: layout.choices.clickY }))); },
-    async litTiles(im, out) { out.litTiles = seen(R.edgeLights(im, (await handRead(im)).dx).slice(0, DRAWN).map((v) => v > LIT)); },
+    // 吃碰時要搶時間：不為了這個重讀手牌
+    async litTiles(im, out) { out.litTiles = seen(R.edgeLights(im, dx ?? (await handRead(im)).dx).slice(0, DRAWN).map((v) => v > LIT)); },
   };
 
   return {
