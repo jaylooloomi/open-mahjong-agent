@@ -71,8 +71,8 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
 /** 一次點擊：after 是跟前一下隔幾毫秒；box 是提示框 @typedef {{x:number, y:number, after?:number, box?:{x:number, y:number, w:number, h:number}}} Click */
 
 /**
- * 畫面反應要多久（毫秒）：poll 每隔多久截圖、retry 至少隔多久才再按一次、readyWait 等報聽鈕、choiceWait 等吃法選擇框、lobby 大廳類動作的間隔
- * @typedef {{poll:number, retry:number, readyWait:number, choiceWait:number, lobby:number}} Timing
+ * 畫面反應要多久（毫秒）：poll 每隔多久截圖、retry 至少隔多久才再按一次、discard 打牌隔多久才再按一次（沒寫就跟 retry 一樣）、readyWait 等報聽鈕、choiceWait 等吃法選擇框、lobby 大廳類動作的間隔
+ * @typedef {{poll:number, retry:number, discard?:number, readyWait:number, choiceWait:number, lobby:number}} Timing
  */
 /**
  * 網站轉接層：主控只透過它看畫面、找位置。

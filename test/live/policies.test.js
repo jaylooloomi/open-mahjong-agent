@@ -117,7 +117,7 @@ test('G2：碰過 9 筒、沒聽牌卻亮胡鈕：不按胡，改按「不要」
 test('G2：胡被擋下、槓鈕也亮著：改問電腦要不要槓', () => {
   /** @type {Intent} */
   const kong = { type: 'kong', tile: '9p' };
-  assert.deepEqual(run(table({ prompt: 'claim', buttons: 'win kong pass' }), memoryOf({ tiles: tiles(NOT_READY) }), { brain: brainOf({ claim: () => kong }) }).intent, kong);
+  assert.deepEqual(run(table({ prompt: 'claim', buttons: 'win kong pong pass' }), memoryOf({ tiles: tiles(NOT_READY) }), { brain: brainOf({ claim: () => kong }) }).intent, kong);
 });
 
 test('G2：有聽牌、已經報聽、或手牌有認不出的：照按胡', () => {
@@ -320,7 +320,7 @@ function readyTable({ pressed, works }) {
 
 test('G7：聽鈕怎麼按都沒反應：牌照打，不進入報聽狀態（免得之後摸什麼打什麼）', async () => {
   const { fake, c } = readyTable({ pressed: false, works: false });
-  await runFor(c, fake, 5000);
+  await runFor(c, fake, 6500);
   assert.deepEqual(fake.clicks.map((k) => k.x), [X.ready, X.ready, X.ready, 3090, 3090]);
   assert.equal(c.memory.ready, null);
   assert.ok(c.memory.tiles && !c.memory.tiles.includes('3p'));
@@ -518,11 +518,22 @@ test('G14：寄幣低於下限：不按再玩一局，也不選桌', () => {
   assert.equal(run(pickRow([100, 50]), memory, { minCoins: 1000 }).intent.type, 'wait');
 });
 
-test('G14：剛好等於下限、還不知道寄幣、或這局還沒打完：不擋', () => {
+test('G14：剛好等於下限、沒設下限、或這局還沒打完：不擋', () => {
   const v = view({}), o = set({ minCoins: 1000 }), play = drop('E');
   assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: 1000 }), o), AGAIN);
-  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: null }), o), AGAIN);
+  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: null }), set({ minCoins: 0 })), AGAIN);
+  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: 0 }), set({ minCoins: 0 })), AGAIN);
   assert.equal(g14.apply(play, v, memoryOf({ coins: 0 }), o), play);
+});
+
+test('G14：設了下限卻還沒讀到寄幣：不能當作夠，先不進下一桌', () => {
+  assert.equal(g14.apply(AGAIN, view({}), memoryOf(), set({ minCoins: 1000 }))?.type, 'wait');
+});
+
+test('G14：結算頁的寄幣比牌桌上記的新：照新的算', () => {
+  const o = set({ minCoins: 1000 }), v = view({});
+  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: 1200, purse: 900 }), o)?.type, 'wait', '最後一局輸掉了');
+  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: 900, purse: 1200 }), o), AGAIN);
 });
 
 // ── G15 取消代打 ──
