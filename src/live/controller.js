@@ -5,7 +5,7 @@
  */
 import { claimedTile, createBrain } from './brain.js';
 import { asksOf, commit, verdict } from './confirm.js';
-import { DETAILS, decide, rowsKey } from './decide.js';
+import { DETAILS, decide, rowsKey, scrolled } from './decide.js';
 import { labelOf } from './describe.js';
 import { createMemory, newHand, observe, seeMelds, syncReady } from './memory.js';
 import { phaseOf } from './phase.js';
@@ -244,7 +244,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (intent.type === 'bigger') memory.waits.bigger ??= now;
     // 換桌了：底台是剛選的那種，還沒讀到之前不能當成上一桌的
     if (intent.type === 'bigger' || intent.type === 'back' || intent.type === 'pickTable') memory.stakes = (intent.type === 'pickTable' && intent.stakes) || null;
-    if (intent.type === 'scroll') memory.scroll = { rows: rowsKey(view.state), down: intent.down };
+    if (intent.type === 'scroll') memory.scroll = scrolled(memory.scroll, rowsKey(view.state), intent.down);
+    if (intent.type === 'pickTable') memory.listTop = view.state.screen === 'lobby';
     if (!await press(clicks)) return;
     pressedAt = io.now();
     if (ready && button?.pressed == null) memory.heard = true;
@@ -300,7 +301,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     same = key === same.key ? { key, n: same.n + 1 } : { key, n: 1 };
     // 回到等別人：下一次詢問就算手牌、鈕都一樣，也是新的一張牌
     if (phase === 'waiting' || phase === 'handEnd') { memory.waits = {}; stuck = null; waited = ''; skip = { key: '', until: 0, n: 0 }; if (!litButton(raw, 'cancelAuto')) { advised = ''; if (!memory.pending) io.hide?.(); } }
-    if (OFF_TABLE.has(phase)) { stuck = null; advised = ''; io.hide?.(); } else off = { key: '', n: 0 };
+    if (OFF_TABLE.has(phase)) { stuck = null; io.hide?.(); } else off = { key: '', n: 0 };
     // 離開牌桌了：這一局的記憶（手牌、報聽）不能帶到下一桌
     if (LEFT_TABLE.has(phase) && same.n === 2 && used(memory)) { newHand(memory); record('newHand', { wall: null }); }
     if (phase === 'unknown' && same.n === 2 && at - unknownAt >= UNKNOWN_EVERY) { unknownAt = at; note('認不得這個畫面，不點'); io.snapshot?.('unknown', im); }
@@ -342,7 +343,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (OFF_TABLE.has(phase)) {
       // 要停了就不再進桌
       if (stopping()) return;
-      if (++off.n === OFF_TRIES) { note(`按了 ${OFF_TRIES} 次畫面都沒有變：改成 ${OFF_SLOW / 1000} 秒才試一次，請看一下遊戲視窗`); io.snapshot?.(`stuck-${intent.type}`, im); }
+      // 捲清單不算：整頁都是暗的時候看不出有沒有動，捲到底由 decide.js 判斷
+      if (intent.type !== 'scroll' && ++off.n === OFF_TRIES) { note(`按了 ${OFF_TRIES} 次畫面都沒有變：改成 ${OFF_SLOW / 1000} 秒才試一次，請看一下遊戲視窗`); io.snapshot?.(`stuck-${intent.type}`, im); }
     }
     record('decision', { phase, state: OFF_TABLE.has(phase) ? null : brief(view, memory), intent, ...(changed.length ? { policies: changed } : {}), click: io.enabled(), ms: io.now() - at });
     await act(intent, view, im, key);

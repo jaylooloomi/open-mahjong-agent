@@ -12,15 +12,15 @@ const ALL = [[1000, 500, 2500], [500, 200, 1500], [300, 100, 1000], [100, 50, 0]
 const HAND = '1m 4m 7m 1p 4p 7p 1s 4s 7s E S W N P F C';
 
 /**
- * 假網站：大廳 → 選桌（清單一次看得到 size 列，可以捲）→ 打一將 → 結算。
- * @param {{coins:number[], stakes?:any, size?:number, wheel?:boolean, back?:boolean, bigger?:'works'|'dead', minCoins?:number}} o coins：每一將開始前的寄幣；bigger：結算頁有「玩大局」，按了有用或沒反應
+ * 假網站：大廳 → 選桌（清單一次看得到 size 列，可以捲；打不起的也占位置，但是暗的、讀不到）→ 打一將 → 結算。
+ * @param {{coins:number[], stakes?:any, size?:number, wheel?:boolean, back?:boolean, bigger?:'works'|'dead', minCoins?:number, all?:[number, number, number][], start?:'lobby'|'pick', at?:number}} o start、at：一開始停在選桌頁、清單捲到第幾列；coins：每一將開始前的寄幣；bigger：結算頁有「玩大局」，按了有用或沒反應
  */
-function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minCoins }) {
-  let where = 'lobby', top = 0, match = 0, since = 0, playing = /** @type {number[]} */ ([]);
+function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minCoins, all = ALL, start = 'lobby', at: from = 0 }) {
+  let where = /** @type {string} */ (start), top = from, match = 0, since = 0, playing = /** @type {number[]} */ ([]);
   /** @type {string[]} */
   const entered = [], pressed = [];
-  const open = () => ALL.filter((t) => coins[Math.min(match, coins.length - 1)] >= t[2]);
-  const rows = () => open().slice(top, top + size).map(([base, perTai], i) => ({ ...lit('pickTable')[0], x: 2000 + 10 * ALL.findIndex((t) => t[0] === base), y: 100 * i, stakes: { base, perTai } }));
+  const can = (/** @type {number[]} */ t) => coins[Math.min(match, coins.length - 1)] >= t[2], open = () => all.filter(can);
+  const rows = () => all.slice(top, top + size).flatMap((t, i) => (can(t) ? [{ ...lit('pickTable')[0], x: 2000 + 10 * all.indexOf(t), y: 100 * i, stakes: { base: t[0], perTai: t[1] } }] : []));
   const fake = fakeTable({
     look: (at) => {
       const now = seen(coins[Math.min(match, coins.length - 1)]);
@@ -37,7 +37,7 @@ function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minC
       if (where === 'end' && x === X.again) { pressed.push('再玩一局'); entered.push(playing.join('/')); where = 'table'; since = at; }
     },
   });
-  if (wheel) fake.io.wheel = async (x, y, n) => { const next = Math.max(0, Math.min(open().length - size, top - n)); pressed.push(next === top ? '捲不動' : n < 0 ? '往下捲' : '往上捲'); top = next; };
+  if (wheel) fake.io.wheel = async (x, y, n) => { const next = Math.max(0, Math.min(all.length - size, top - n)); pressed.push(next === top ? '捲不動' : n < 0 ? '往下捲' : '往上捲'); top = next; };
   const c = createController({ adapter: fake.adapter, io: fake.io, options: { ...(stakes ? { stakes } : {}), ...(minCoins ? { minCoins } : {}) } });
   return { fake, c, entered, pressed, run: (/** @type {number} */ ms) => runFor(c, fake, ms) };
 }
@@ -69,6 +69,48 @@ test('固定 100/50：清單太長、那一列在下面，捲下去找；捲過�
   const m = site({ coins: [5000], size: 1, stakes: { base: 1000, perTai: 500 } });
   await m.run(60000);
   assert.equal(m.entered[0], '1000/500');
+});
+
+/** 八種打不起的，後面才是打得起的 @type {[number, number, number][]} */
+const DARK = [...Array.from({ length: 8 }, (_, i) => /** @type {[number, number, number]} */ ([9000 - i, 4000, 1e6])), ...ALL];
+
+test('整頁都是打不起的（暗的，一列都讀不到）：不能當成捲到底了，繼續往下找', async () => {
+  for (const [stakes, want] of /** @type {const} */ ([[undefined, '100/50'], ['max', '1000/500']])) {
+    const s = site({ coins: [5000], size: 4, all: DARK, stakes });
+    await s.run(90000);
+    assert.equal(s.entered[0], want);
+    assert.ok(!s.pressed.slice(0, s.pressed.indexOf('往下捲') + 6).includes('往上捲'), s.pressed.join());
+  }
+});
+
+test('能打多大就打多大：重開程式時清單停在中間，先捲回最上面看有沒有更大的；從大廳進來的本來就在最上面，不用捲', async () => {
+  const s = site({ coins: [5000], size: 2, stakes: 'max', start: 'pick', at: 2 });
+  await s.run(30000);
+  assert.deepEqual([s.entered[0], s.pressed.slice(0, 3)], ['1000/500', ['往上捲', '往上捲', '捲不動']]);
+  const l = site({ coins: [5000], size: 2, stakes: 'max' });
+  await l.run(12000);
+  assert.equal(l.entered[0], '1000/500');
+  assert.ok(!l.pressed.some((p) => p.includes('捲')), l.pressed.join());
+});
+
+test('清單從頭到尾都沒有要的那一桌：兩頭找過就停下來說明，不一直捲', async () => {
+  for (const at of [0, 1, 3]) {
+    const s = site({ coins: [5000], size: 2, stakes: { base: 200, perTai: 100 }, start: 'pick', at });
+    await s.run(200000);
+    assert.deepEqual(s.entered, []);
+    assert.ok(s.pressed.length <= 9, s.pressed.join());
+    assert.equal(s.fake.log.filter((e) => e.t === 'wait' && /從頭到尾都沒有 200底100台/.test(e.reason)).length, 1);
+  }
+});
+
+test('只顯示建議：停在選桌頁、結算頁時同一句話只說一次', async () => {
+  for (const o of [{ stakes: { base: 200, perTai: 100 }, start: /** @type {const} */ ('pick'), size: 2 }, { stakes: 'max', start: /** @type {const} */ ('pick'), size: 2 }]) {
+    const s = site({ coins: [5000], ...o });
+    s.fake.io.enabled = () => false;
+    await s.run(20000);
+    assert.ok(s.fake.log.filter((e) => e.t === 'decision').length <= 1);
+    assert.deepEqual(s.pressed, []);
+  }
 });
 
 test('剛打開選桌頁還在載入（一列都沒有）：先等一下，不急著捲；不能捲的網站就一直等', async () => {
