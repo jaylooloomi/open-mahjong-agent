@@ -67,4 +67,4 @@ export function viewOf(state, memory, now) {
 }
 
 /** 畫面上一直在變的部分不算，只比會影響判斷的：連續幾張一樣才動作 @param {View} v */
-export const viewKey = (v) => JSON.stringify([v.state.screen, v.prompt, v.hand, v.drawn, (v.state.buttons ?? []).filter((b) => b.lit).map((b) => [b.action, b.score >= 0.8, b.pressed ?? false])]);
+export const viewKey = (v) => JSON.stringify([v.state.screen, v.prompt, v.hand, v.drawn, (v.state.buttons ?? []).filter((b) => b.lit).map((b) => [b.action, b.score >= 0.8, b.pressed ?? false, ...(b.stakes ? [b.stakes.base, b.stakes.perTai, b.y] : [])])]);

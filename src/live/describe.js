@@ -35,8 +35,11 @@ function full(i, prompt) {
     case 'pass': return `不要${i.reason ? `（${i.reason}）` : ''}`;
     case 'ready': return '按「聽」';
     case 'again': return '再玩一局';
+    case 'bigger': return '玩大局';
+    case 'back': return '返回，重新選桌';
     case 'close': return '關閉';
-    case 'pickTable': return '選桌';
+    case 'pickTable': return i.stakes ? `選桌 ${i.stakes.base}底${i.stakes.perTai}台` : '選桌';
+    case 'scroll': return `選桌清單往${i.down ? '下' : '上'}捲`;
     case 'cancelAuto': return '取消代打';
     case 'wait': return `等：${i.reason}`;
   }
