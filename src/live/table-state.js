@@ -39,6 +39,7 @@ import { LABELS } from '../core/tiles.js';
  * @property {Read<string[]>} [hand]                不含剛摸的牌
  * @property {Read<string>} [drawn]                 剛摸的牌；沒有是 value ''
  * @property {(Read<Meld[]>|undefined)[]} [melds]   四家
+ * @property {number[]} [riverCut]         四家牌河最後面有幾格被蓋住、看不出有沒有牌（rivers 裡沒算進去）
  * @property {(Read<string[]>|undefined)[]} [rivers]  四家
  * @property {(Read<string[]>|undefined)[]} [flowers] 四家；別家看不清是哪張記 '?'
  * @property {Read<{seat:number, tile:string, floating:boolean}|false>} [lastDiscard]  剛打出的那張；floating：還在放大圈裡。沒有是 false
@@ -83,10 +84,10 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
  * 網站轉接層：主控只透過它看畫面、找位置。
  * @typedef {Object} SiteAdapter
  * @property {string} id
- * @property {{title:string, width:number, height:number}} window
+ * @property {{title:string, width?:number, height?:number}} window  沒寫大小：跟著視窗縮放的畫面，不調視窗
  * @property {{x:number, y:number, w:number, h:number}} [overlay]  浮層蓋住的範圍（沒寫就是整個視窗）
  * @property {Partial<import('../core/rules.js').Rules>} rules  交給 createRules()，含 feePercent
- * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number, readyMin?:number, foldDraws?:number}} defaults  readyMin：聽的牌剩幾張以上才按聽；foldDraws：剩下能摸的次數 × 此值不夠摸到聽牌，就不吃碰、只打安全牌（沒寫就照電腦打法）
+ * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number, watch?:boolean, readyMin?:number, foldDraws?:number}} defaults  watch：整張牌桌一次讀完、不費時的網站，每張截圖都讀全部並交給電腦記牌（誰吃了誰的牌、哪張是報聽時打的）；readyMin：聽的牌剩幾張以上才按聽；foldDraws：剩下能摸的次數 × 此值不夠摸到聽牌，就不吃碰、只打安全牌（沒寫就照電腦打法）
  * @property {(im:Image, want:readonly Field[]) => Promise<TableState>} read  只讀 want 指定的欄位；at 由主控填
  * @property {(intent:Intent, state:TableState) => Click[]|null} locate  找不到回 null，不可以回猜的位置
  * @property {() => Promise<void>|void} close
