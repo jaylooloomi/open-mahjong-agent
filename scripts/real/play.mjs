@@ -68,6 +68,8 @@ const L = JSON.parse(readFileSync('output/real/labels.json', 'utf8'));
 import { trainCached } from './tcache.mjs';
 const T = trainCached(), TM = trainMelds(L, 'output/real/shots');
 const s = new Screen(); const h = await s.findWindow('神來也麻將');
+// 截圖失敗（視窗被縮小等）不要整個當掉：每 2 秒再試，第一次失敗記一筆
+{ const orig = s.captureWindow.bind(s); s.captureWindow = async (hh) => { let warned = false; for (;;) { try { const r = await orig(hh); if (warned) log('視窗恢復，繼續打'); return r; } catch (e) { if (!warned) { warned = true; log(`截圖失敗（${e.message}），2 秒後再試；請不要把遊戲視窗縮小`); } await new Promise((r) => setTimeout(r, 2000)); } } }; }
 // 首次啟動：把視窗內容區調成 1053×812，畫面才對得上所有位置設定
 import { fitWindow } from './resize.mjs';
 await fitWindow(s, h, (m) => console.log(m));
@@ -88,6 +90,12 @@ let readyBadgesM = null;
 let afterClaim = null, lastStuckShot = 0, lastFbMsg = '';
 // 宣告聽牌後的手牌（聽牌模式）與當時的副露組數；換局清掉
 let readyHand = null, readyMelds = 0;
+// 聽牌手拿掉三張 k 當暗槓後，聽的牌是否和原本一樣
+function sameWaits(hand, k, melds) {
+  const waits = (h, m) => { const out = []; for (let t = 0; t < 34; t++) { const c = new Array(34).fill(0); for (const x of h) { const q = kindFromLabel(x); if (q == null || q < 0) return null; c[q]++; } c[t]++; if (c[t] <= 4 && isComplete(c, 5 - m)) out.push(t); } return out.join(','); };
+  const before = waits(hand, melds), after = waits(hand.filter((x) => x !== k), melds + 1);
+  return before != null && before !== '' && before === after;
+}
 let preClick = null, lastHand = null, lastHandWall = null, lastSig = '', lastPre = null;
 // 同一張截圖只讀一次牌河、聽標記
 const memo = (f) => { let k = null, v = null; return (im) => (im === k ? v : (k = im, v = f(im))); };
@@ -227,6 +235,8 @@ for (;;) {
       // 剛按過「胡」的 3 秒內不按「不要」：按下後按鈕列還會留一下，馬上按「不要」可能把胡取消掉（12/23 09:03 聽 9筒/1條 按了胡又按不要，結果沒胡到）
       else if (bar && bar.layout === 'claim' && Date.now() - lastHuClick < 3000) { prevKey = null; continue; }
       else if (bar && bar.layout === 'claim') { what = '不要（取消）［聽牌中］'; at = [CANCEL.x, CANCEL.y]; }
+      // 聽牌後摸到第四張：暗槓（槓完聽的牌不變才槓；12/23 09:46 聽 6萬/9萬 摸到第 4 張 6筒 直接打掉）
+      else if (drawn && readyHand.filter((x) => x === drawn).length === 3 && bar?.kong === 'lit' && sameWaits(readyHand, drawn, readyMelds)) { what = `暗槓 ${drawn}（聽牌中）`; at = [bar.kongX, 550]; readyHand = readyHand.filter((x) => x !== drawn); readyMelds++; }
       else if (drawn) { what = `打 ${drawn}（聽牌中，摸什麼打什麼）`; at = [SLOTS[16] + 29, 668]; }
       if (what) {
         log(`${what}${at ? ` @${at}` : ''}　聽牌手 ${readyHand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''}`); acted = key;
