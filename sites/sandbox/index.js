@@ -163,7 +163,7 @@ export async function createAdapter({ templates } = {}) {
       if (ask.has('stakes')) out.stakes = MISSING;
       if (ask.has('coins')) out.coins = MISSING;
       // 莊家只會有一個：認到兩個就是認錯了
-      if (ask.has('dealer')) { const at = SEATS.filter((p) => marks[`dealer${p}`] !== EMPTY); out.dealer = at.length === 1 ? seen({ seat: at[0], streak: Number(marks[`streak${at[0]}`]) || 0 }) : MISSING; }
+      if (ask.has('dealer')) { const at = SEATS.filter((p) => marks[`dealer${p}`] !== EMPTY); const text = marks[`streak${at[0]}`]; out.dealer = at.length === 1 ? seen({ seat: at[0], streak: text === HIDDEN ? null : Number(text) || 0 }) : MISSING; }
       // 你的聽牌圓章會被動作列蓋住：這時看不到，不是沒有
       if (ask.has('ready')) out.ready = SEATS.map((p) => (p === 0 && bar.prompt !== 'none' ? MISSING : seen(marks[`badge${p}`] !== EMPTY)));
       if (ask.has('choices')) out.choices = seen(choices?.tiles === 3 ? choices.list.map(at) : []);
