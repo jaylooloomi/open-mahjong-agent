@@ -23,18 +23,28 @@ export const DETAILS = {
 const wait = (reason, key) => ({ type: 'wait', reason, ...(key ? { key } : {}) });
 /** 手牌一直讀不清楚：等這麼久就打摸到的那張，免得超時被代打 */
 const UNSURE = 3000;
+/** 報聽後摸牌的動畫會蓋住手牌約 3 秒，蓋住的可能就是要胡的那張：等這麼久還看不到才打 */
+const COVERED = 6000;
+/** 在問要不要、卻沒有一個鈕亮著：鈕剛出現或剛被按下去，等這麼久才當成不能做 */
+const UNLIT = 1500;
 /** 牌桌上的提示面板最多多久關一次 */
 const CLOSE_EVERY = 10000;
 
-/** 報聽之後：胡 → 槓 → 不要 → 摸什麼打什麼 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned @returns {Intent} */
-function afterReady(view, memory, banned) {
+/** 問要不要時，有沒有哪個鈕亮著 @param {View['state']} state */
+const anyLit = (state) => /** @type {const} */ (['chow', 'pong', 'kong', 'ready', 'win']).some((a) => litButton(state, a));
+/** 這件事等了多久 @param {Memory} memory @param {string} key @param {number} now */
+const waited = (memory, key, now) => now - (memory.waits[key] ?? now);
+
+/** 報聽之後：胡 → 槓 → 不要 → 摸什麼打什麼 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned @param {number} now @returns {Intent} */
+function afterReady(view, memory, banned, now) {
   const { state, drawn, prompt } = view;
   if (!banned.has('win') && litButton(state, 'win')) return { type: 'win' };
   // 槓鈕不在固定位置、或版面被認成等別人出牌時，也要算（分數低的在這裡才用）
   if (litButton(state, 'kong')) {
     if (drawn && countIn(memory.ready?.tiles, drawn) === 3) { if (!banned.has('concealedKong')) return { type: 'concealedKong', tile: drawn }; } else if (!banned.has('addedKong')) return { type: 'addedKong', tile: drawn && drawn !== '?' ? drawn : null };
   }
-  if (prompt === 'claim' && !banned.has('pass')) return { type: 'pass', reason: '聽牌中' };
+  if (prompt === 'claim' && !banned.has('pass')) return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '聽牌中' } : wait('按鈕還沒看清楚', 'unlit');
+  if (drawn === '?' && waited(memory, 'covered', now) < COVERED) return wait('摸到的牌還看不清楚', 'covered');
   return drawn ? { type: 'discard', tile: drawn, ready: false, fromDrawn: true } : wait('等摸牌');
 }
 
@@ -47,17 +57,18 @@ function propose(view, memory, phase, brain, banned, now) {
     case 'lobby': case 'pick': return has('pickTable') || phase === 'pick' ? { type: 'pickTable' } : wait('找不到選桌的鈕');
     case 'unknown': return wait('認不得這個畫面，不點');
     case 'waiting': case 'handEnd': return has('close') && !banned.has('close') ? { type: 'close' } : wait('等別人');
-    case 'ready': return afterReady(view, memory, banned);
+    case 'ready': return afterReady(view, memory, banned, now);
   }
   if (phase !== 'claim' && has('close') && !banned.has('close')) return { type: 'close' };
   // 胡：能胡一定胡（真的能胡由 G1、G2 確認）；靠字形認出來的門檻低一點
   if (!banned.has('win') && (litButton(state, 'win', SURE) || litButton(state, 'win')?.byText)) return { type: 'win' };
   if (phase === 'claim') {
     const any = /** @type {const} */ (['chow', 'pong', 'kong']).some((a) => litButton(state, a, SURE));
-    return any ? brain.claim(view, memory) : { type: 'pass', reason: '不能胡' };
+    if (any) return brain.claim(view, memory);
+    return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '不能胡' } : wait('按鈕還沒看清楚', 'unlit');
   }
   if (!view.drawn && phase === 'myTurn') return wait('等摸牌出現');
-  if (!view.whole || view.drawn === '?') return view.drawn && now - (memory.waits.unsure ?? now) >= UNSURE ? { type: 'discard', tile: view.drawn, ready: false, fromDrawn: true } : wait('手牌還沒讀清楚', 'unsure');
+  if (!view.whole || view.drawn === '?') return view.drawn && waited(memory, 'unsure', now) >= UNSURE ? { type: 'discard', tile: view.drawn, ready: false, fromDrawn: true } : wait('手牌還沒讀清楚', 'unsure');
   return brain.turn(view, memory, banned) ?? wait('算不出能做什麼');
 }
 
