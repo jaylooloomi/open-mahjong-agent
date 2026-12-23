@@ -41,8 +41,9 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
   const prompt = s.prompt?.value ?? 'none', hand = s.hand?.value ?? null, drawn = s.drawn?.value ?? null, wall = s.wall?.value == null ? null : m.wall;
   const drew = wall != null && before.wall != null && wall < before.wall, total = hand ? hand.length + (drawn ? 1 : 0) : null, had = before.hand.length + (before.drawn ? 1 : 0);
 
-  // 最右邊換成別張牌了：上次的已經做完、又摸了一張，不能再按。還看不清楚（多半是摸牌動畫）就先等，太久就重新決定
-  const another = drawn && before.drawn && drawn !== before.drawn ? () => /** @type {Verdict} */ (drawn === '?' ? (idle >= 2 * retry ? 'lost' : 'wait') : ++p.seen >= TWICE ? 'ok' : 'wait') : null;
+  // 最右邊換成別張牌了：上次的已經做完、又摸了一張，不能再按。還看不清楚（多半是摸牌動畫，或打出去的牌正在自己面前放大）就先等，太久就重新決定
+  const blur = retry + (intent.type === 'discard' ? discard : retry);
+  const another = drawn && before.drawn && drawn !== before.drawn ? () => /** @type {Verdict} */ (drawn === '?' ? (idle >= blur ? 'lost' : 'wait') : ++p.seen >= TWICE ? 'ok' : 'wait') : null;
 
   if (p.step === 'ready') {
     // 摸到的牌能胡、能槓，鈕晚一點才跳出來：重新決定
