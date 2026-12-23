@@ -501,6 +501,9 @@ test('打牌：摸牌還在手上，就算按鈕列被認成等吃碰的排法�
 test('打牌：動畫比較慢，再按一次要等久一點', () => {
   const at = (/** @type {number} */ now) => { const s = table({ hand: HAND, drawn: 'E', wall: 50 }), m = memoryOf({ wall: 50 }); return verdict(pend(discard('9s'), { drawn: 'E' }), s, m, { now, retry: 700, discard: 1800, choiceWait: 2000 }); };
   assert.deepEqual([at(700), at(1799), at(1800)], ['wait', 'wait', 'again']);
+  // 打出去的牌在自己面前放大：摸牌的位置看不清楚，跟打牌動畫一樣久才算沒做成（12/24 00:20 打西）
+  const pop = (/** @type {number} */ now) => { const s = table({ hand: HAND, drawn: '?', wall: 50 }); return verdict(pend(discard('E'), { drawn: 'E' }), s, memoryOf({ wall: 50 }), { now, retry: 700, discard: 1800, choiceWait: 2000 }); };
+  assert.deepEqual([pop(1551), pop(2400), pop(2600)], ['wait', 'wait', 'lost']);
   const pong = verdict(pend(PONG), table({ prompt: 'claim', buttons: 'pong pass', wall: 50 }), memoryOf({ wall: 50 }), { now: 700, retry: 700, discard: 1800, choiceWait: 2000 });
   assert.equal(pong, 'again', '吃碰照舊');
 });
