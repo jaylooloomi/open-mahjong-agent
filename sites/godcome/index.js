@@ -34,13 +34,14 @@ const onTable = (im) => R.titleScore(im) > TITLE || R.hasRedButtons(im) || (R.ha
 function offTable(im) {
   const again = R.findAgain(im);
   if (again) return { screen: 'matchEnd', buttons: () => [{ action: 'again', lit: true, ...again, what: '再玩一局' }] };
-  const close = R.findClose(im);
-  if (close) {
-    const { x, y, what, avoid } = close;
-    return { screen: 'popup', buttons: () => [{ action: 'close', lit: true, x, y, score: 1, what }, .../** @type {Button[]} */ (avoid ? [{ action: 'buy', lit: true, ...avoid, score: 1, what: '付費鈕，不能按', size: { w: layout.close.pair.width[1], h: 2 * layout.close.pair.h } }] : [])] };
+  // 只有整頁像大廳還不夠：卡片會換位置，要真的看到「自選底台」四個字才有鈕
+  const popup = R.findPopup(im), lobby = R.lobbyScore(im) > LOBBY, card = lobby && !popup?.close ? R.findPickCard(im) : null;
+  // 兩顆鈕的字都認不出來、又看得到「自選底台」：是大廳（「單筆買一送一」泡泡兩邊的紅底很像兩顆鈕）。真的確認框後面的大廳是壓暗的，認不到那四個字
+  if (popup && (popup.close || !card)) {
+    const as = (/** @type {'close'|'buy'} */ action) => (/** @type {import('./readers/lobby.js').Spot} */ b) => ({ action, lit: true, score: 1, ...b });
+    return { screen: 'popup', buttons: () => [...(popup.close ? [popup.close] : []).map(as('close')), ...popup.buys.map(as('buy'))] };
   }
-  const lobby = R.lobbyScore(im), [x, y] = layout.lobby.pickTable;
-  if (lobby > LOBBY) return { screen: 'lobby', buttons: () => [{ action: 'pickTable', lit: true, x, y, score: lobby, what: '自選底台' }] };
+  if (lobby) return { screen: 'lobby', buttons: () => (card ? [{ action: 'pickTable', lit: true, ...card, what: '自選底台' }] : []) };
   // 選桌清單有兩種認法：整頁的縮圖，或讀得到任何一列的底台（活動橫幅換了縮圖就不像）。只回報要玩的那一列，沒有就沒有鈕
   const rows = R.stakesRows(im), row = rows.find((r) => r.stakes.base === rules.base && r.stakes.perTai === rules.perTai);
   if (rows.length || R.pickScore(im) > PICK) return { screen: 'pick', buttons: () => (row ? [{ action: 'pickTable', lit: true, ...row, what: `${row.stakes.base} 底 ${row.stakes.perTai} 台` }] : []) };
