@@ -11,6 +11,7 @@ import { createMemory, newHand, observe, seeMelds, syncReady } from './memory.js
 import { phaseOf, promptOf } from './phase.js';
 import { apply as neverPay } from './policies/g12-never-pay.js';
 import { withRetry } from './policies/g13-capture-retry.js';
+import { id as G15, apply as cancelFirst } from './policies/g15-cancel-auto.js';
 import { litButton, seen, SURE } from './table-state.js';
 import { fresh, viewKey, viewOf } from './view.js';
 
@@ -67,8 +68,8 @@ const TAKES = new Set(['chow', 'pong', 'kong', 'concealedKong', 'addedKong']);
 /** 沒事做、可以安全停下來的時候 */
 const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
 
-/** 現在問的是什麼：只看亮著哪些鈕。手牌變暗時每張截圖讀到的可能不一樣，不能算進來 @param {TableState} s */
-const askKey = (s) => JSON.stringify([s.prompt?.value ?? 'none', (s.buttons ?? []).filter((b) => b.lit).map((b) => [b.action, b.score >= SURE, b.pressed ?? false])]);
+/** 現在問的是什麼：只看亮著哪些鈕。手牌變暗時每張截圖讀到的可能不一樣，不能算進來；「取消代打」不是在問問題 @param {TableState} s */
+const askKey = (s) => JSON.stringify([s.prompt?.value ?? 'none', (s.buttons ?? []).filter((b) => b.lit && b.action !== 'cancelAuto').map((b) => [b.action, b.score >= SURE, b.pressed ?? false])]);
 /** 這一局記過東西了沒 @param {import('./memory.js').Memory} m */
 const used = (m) => m.tiles != null || m.turn != null || m.ready != null || m.claim != null || m.own.known.length > 0 || m.wall != null || m.rivers.some((r) => r.length > 0);
 /** 記進紀錄的牌面（重播、查問題用） @param {View} v @param {import('./memory.js').Memory} m */
@@ -95,9 +96,9 @@ export function createController({ adapter, io, options = {}, brain = createBrai
   let skip = { key: '', until: 0, n: 0 };
   /** 牌桌外同一個畫面按了幾次 */
   let off = { key: '', n: 0 };
-  /** 「取消代打」按了幾次還亮著；按了很多次都沒用就先不管它，照常打牌 */
-  let auto = { n: 0, until: 0 };
-  /** 大廳類動作、取消代打最近一次按的時間 */
+  /** 「取消代打」連續幾張截圖亮著（seen）、按了幾次還亮著（n）、最近一次什麼時候按的（at）；按了很多次都沒用就先不管它，照常打牌 */
+  let auto = { seen: 0, n: 0, at: -Infinity, until: 0 };
+  /** 大廳類動作最近一次按的時間 */
   let pressedAt = 0;
   /** 上一次記下的「等」，同樣的理由不重複記 */
   let waited = '';
@@ -180,6 +181,27 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     io.hide?.();
   }
 
+  /**
+   * 等結果時被切成代打：先按掉「取消代打」，舊的動作不重按；牌其實打出去了就照看到的記（結果要留著，不能丟掉）。按掉之後還沒看到結果，就重新決定。
+   * @param {Pending} p @param {import('./confirm.js').Verdict} v @param {View} view @param {Image} im @returns {Promise<boolean|null>} 這張截圖到此為止；跟代打沒關係回 null
+   */
+  async function followAuto(p, v, view, im) {
+    if ((v === 'ok' && p.step !== 'ready') || v === 'lost' || !io.enabled()) return null;
+    const intent = cancelFirst(p.intent, view);
+    if (intent !== p.intent) {
+      p.auto = true;
+      phase = phaseOf(view, memory);
+      if (auto.seen < stableFrames.turn || io.now() - auto.at < timing.retry) return true;
+      record('decision', { phase, state: brief(view, memory), intent, policies: [{ id: G15, from: p.intent, to: intent }], click: true, ms: io.now() - view.state.at });
+      await act(intent, view, im, viewKey(view));
+      return true;
+    }
+    // 吃法選擇框是自己按出來的，照選；其他的要重新想過
+    if (!p.auto || v === 'wait' || v === 'choose') return null;
+    fail(p, im, '等結果時被切成代打：重新決定');
+    return false;
+  }
+
   /** 按了之後看結果 @param {Pending} p @param {View} view @param {TableState} raw @param {Image} im @returns {Promise<boolean>} 這張截圖到此為止 */
   async function follow(p, view, raw, im) {
     const now = io.now(), v = verdict(p, raw, memory, { now, retry: timing.retry, discard: timing.discard, choiceWait: timing.choiceWait, key: askKey(raw) });
@@ -195,6 +217,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
       p.at = io.now();
       return done || release();
     };
+    const held = await followAuto(p, v, view, im);
+    if (held != null) return held;
     if (v === 'wait') return true;
     // 看不到結果：可能做成了，記得的手牌不能再用
     if (v === 'lost' && raw.screen !== 'table' && TAKES.has(p.intent.type) && !memory.ready) memory.tiles = null;
@@ -255,6 +279,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (!await press(clicks)) return;
     pressedAt = io.now();
     if (ready && button?.pressed == null) memory.heard = true;
+    if (intent.type === 'cancelAuto') auto.at = pressedAt;
     if (intent.type === 'cancelAuto' && ++auto.n >= OFF_TRIES) {
       auto.until = pressedAt + OFF_SLOW;
       if (auto.n === OFF_TRIES) { note(`「取消代打」按了 ${OFF_TRIES} 次還在：先照常打牌，${OFF_SLOW / 1000} 秒後再按`); io.snapshot?.('stuck-cancelAuto', im); }
@@ -288,7 +313,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (raw.prompt?.value) raw.prompt = seen(promptOf(raw), raw.prompt.score);
 
     const cancel = litButton(raw, 'cancelAuto');
-    if (table && !cancel) auto = { n: 0, until: 0 };
+    if (table && !cancel) auto = { seen: 0, n: 0, at: -Infinity, until: 0 };
+    if (cancel) auto.seen++;
     if (cancel && at < auto.until) raw.buttons = raw.buttons?.filter((b) => b.action !== 'cancelAuto');
 
     let view = viewOf(raw, memory, at);
@@ -326,7 +352,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (!io.enabled() && advised === shotOf(key)) return;
     if (OFF_TABLE.has(phase) && off.key !== key) { off = { key, n: 0 }; delete memory.waits.rows; }
     if (phase !== 'pick') memory.scroll = null;
-    if (at - pressedAt < (OFF_TABLE.has(phase) ? (off.n >= OFF_TRIES ? OFF_SLOW : phase === 'popup' ? timing.lobby / 2 : timing.lobby) : litButton(raw, 'cancelAuto') ? timing.retry : 0)) return;
+    if (OFF_TABLE.has(phase) ? at - pressedAt < (off.n >= OFF_TRIES ? OFF_SLOW : phase === 'popup' ? timing.lobby / 2 : timing.lobby) : litButton(raw, 'cancelAuto') && at - auto.at < timing.retry) return;
 
     // 報聽後不用讀別的；剩餘張數讀不到時靠牌河看是不是已經換局了
     const more = DETAILS[phase] ?? (phase === 'ready' && raw.wall?.value == null ? /** @type {const} */ (['rivers']) : null);

@@ -376,3 +376,68 @@ test('打出去之後很快又輪到自己、新摸的牌還看不清楚：不�
   await run(200);
   assert.equal(xs().length, first, '新摸的牌還沒看清楚，不按');
 });
+
+// ---- 等結果時被切成代打（G15、C4） ----
+
+const cancels = (/** @type {ReturnType<typeof play>} */ g) => g.fake.clicks.filter((k) => k.x === X.cancelAuto).map((k) => k.at);
+/** @param {string} tile @returns {import('../../src/live/table-state.js').Intent} */
+const drawnOut = (tile) => ({ type: 'discard', tile, ready: false, fromDrawn: true });
+const PONG_E = { type: /** @type {const} */ ('pong'), tile: 'E' };
+
+test('打牌還沒看到結果就跳出「取消代打」、牌還在手上：先按掉，不照舊重按；按掉之後重新決定', async () => {
+  let shown = Infinity, gone = Infinity, asked = 0;
+  const g = play((at) => table({ hand: HAND, drawn: 'C', wall: 40, buttons: at >= shown && at < gone ? 'cancelAuto' : '' }), {
+    onClick: (x, at) => { if (x === X.cancelAuto) gone = Math.min(gone, at + 200); else shown = Math.min(shown, at + 200); },
+    brain: brainOf({ turn: () => (asked++ ? { type: 'discard', tile: '1m', ready: false, fromDrawn: false } : drawnOut('C')) }),
+  });
+  await g.run(4000);
+  assert.deepEqual(g.xs().slice(0, 4), [2000, 2000, X.cancelAuto, 3000], '不能再按一次紅中，要重新想過');
+  assert.ok(cancels(g)[0] - shown < 500, `等了 ${cancels(g)[0] - shown} 毫秒才按`);
+});
+
+test('按了碰、還沒看到結果就跳出「取消代打」：馬上按掉，不等滿八秒', async () => {
+  let shown = Infinity, gone = Infinity;
+  const g = play((at) => (at < shown ? table({ prompt: 'claim', buttons: 'pong pass', wall: 40 }) : table({ hand: HAND, wall: 40, buttons: at < gone ? 'cancelAuto' : '' })), {
+    onClick: (x, at) => { if (x === X.cancelAuto) gone = Math.min(gone, at + 200); else shown = Math.min(shown, at + 200); }, brain: brainOf({ claim: () => PONG_E }),
+  });
+  g.m.tiles = TENPAI;
+  await g.run(4000);
+  assert.deepEqual(g.xs(), [X.pong, X.cancelAuto]);
+  assert.ok(cancels(g)[0] - shown < 500, `等了 ${cancels(g)[0] - shown} 毫秒才按`);
+});
+
+test('等結果時被切成代打、牌其實已經打出去（代打打的是別張）：結果照記，再按掉「取消代打」', async () => {
+  // 剛跳出來時手牌被蓋住讀不到，按掉之後才看得到少了哪張
+  const after = HAND.replace('1m ', '') + ' C';
+  for (const hidden of [false, true]) {
+    let out = Infinity, gone = Infinity;
+    const g = play((at) => (at < out ? table({ hand: HAND, drawn: 'C', wall: 40 }) : at < gone ? { ...table({ hand: after, wall: 40, buttons: 'cancelAuto' }), ...(hidden ? { hand: MISSING, drawn: MISSING } : {}) } : table({ hand: after, wall: 40 })), {
+      onClick: (x, at) => { if (x === X.cancelAuto) gone = Math.min(gone, at + 200); else out = Math.min(out, at + 200); }, brain: brainOf({ turn: () => drawnOut('C') }),
+    });
+    await g.run(4000);
+    assert.deepEqual(g.xs(), [2000, 2000, X.cancelAuto], hidden ? '看不到手牌' : '看得到手牌');
+    assert.deepEqual(g.fake.log.filter((e) => e.t === 'confirm').map((e) => e.ok), [true]);
+    assert.deepEqual(new Set(g.m.tiles), new Set(tiles(after)));
+    assert.ok(cancels(g)[0] - out < 500);
+  }
+});
+
+test('按了聽、還沒打牌就跳出「取消代打」：先按掉，不接著打牌', async () => {
+  let shown = Infinity, gone = Infinity;
+  const g = play((at) => table({ hand: HAND, drawn: 'C', wall: 40, prompt: 'turn', buttons: `ready pass${at >= shown && at < gone ? ' cancelAuto' : ''}` }), {
+    onClick: (x, at) => { if (x === X.cancelAuto) gone = Math.min(gone, at + 200); if (x === X.ready) shown = Math.min(shown, at + 100); }, brain: brainOf({ turn: () => ({ ...drawnOut('C'), ready: true }) }),
+  });
+  await g.run(2500);
+  assert.deepEqual(g.xs().slice(0, 4), [X.ready, X.cancelAuto, 2000, 2000]);
+});
+
+test('按了「不要」、還在問就跳出「取消代打」：不是另一個問題，不能記成按成功；按掉之後再按「不要」', async () => {
+  let shown = Infinity, gone = Infinity, out = Infinity;
+  const g = play((at) => (at >= out ? table({ hand: HAND, wall: 40 }) : table({ prompt: 'claim', wall: 40, buttons: `pong pass${at >= shown && at < gone ? ' cancelAuto' : ''}` })), {
+    onClick: (x, at) => { if (x === X.cancelAuto) gone = Math.min(gone, at + 200); else if (shown === Infinity) shown = at + 100; else out = at + 100; },
+  });
+  g.m.tiles = TENPAI;
+  await g.run(3000);
+  assert.deepEqual(g.xs(), [X.pass, X.cancelAuto, X.pass]);
+  assert.deepEqual(g.fake.log.filter((e) => e.t === 'confirm').map((e) => e.ok), [false, true]);
+});
