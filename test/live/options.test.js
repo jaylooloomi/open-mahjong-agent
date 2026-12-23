@@ -2,12 +2,13 @@
 /** 執行入口：參數打錯要說、同時只能跑一支、截圖不能放進 repo。 */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createRules } from '../../src/core/rules.js';
-import { dataDir, lastStakes, lock, parseArgs, running, saveStakes, startEntry, unlock } from '../../scripts/live-options.js';
+import { dataDir, lastStakes, lock, parseArgs, running, saveStakes, startEntry, unlock, verifyDirs } from '../../scripts/live-options.js';
+import { split } from '../live-scan.js';
 
 const args = (/** @type {string} */ text) => parseArgs(text.split(' ').filter(Boolean));
 
@@ -43,6 +44,21 @@ test('截圖放哪：repo 裡只能放在 output/', () => {
   assert.deepEqual(dataDir(root, 'godcome', path.resolve('/other')), { dir: path.resolve('/other') });
   assert.ok('dir' in dataDir(root, 'godcome', path.join(root, 'output', 'x')));
   for (const bad of [root, path.join(root, 'docs'), path.join(root, 'sites', 'godcome', 'regress')]) assert.ok('error' in dataDir(root, 'godcome', bad), bad);
+});
+
+test('沙盒驗證的紀錄也照 MAJ_DATA 放：沒寫就在 output/live/，瀏覽器的設定檔跟紀錄分開', () => {
+  const root = path.resolve('/repo'), live = path.join(root, 'output', 'live');
+  assert.deepEqual(verifyDirs(root, undefined), { dir: path.join(live, 'sandbox-verify'), profile: path.join(live, 'sandbox-profile') });
+  const other = path.resolve('/other');
+  assert.deepEqual(verifyDirs(root, other), { dir: other, profile: path.join(other, 'profile') });
+  assert.ok('error' in verifyDirs(root, path.join(root, 'docs')));
+});
+
+test('scripts 不自己寫死 output/live：位置都由 live-options.js 決定', () => {
+  const dir = new URL('../../scripts/', import.meta.url);
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.js') && x !== 'live-options.js')) {
+    assert.doesNotMatch(split(readFileSync(new URL(f, dir), 'utf8')).strings.join('\n'), /output[\\/]live/, f);
+  }
 });
 
 test('同時只能跑一支：另一支還活著就不能開；它結束了、檔案還留著也能開', async () => {
