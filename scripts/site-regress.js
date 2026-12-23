@@ -70,9 +70,10 @@ const covers = (b, x, y) => b.size != null && Math.abs(x - b.x) <= b.size.w / 2 
 
 /** @param {string} site */
 export const casesOf = (site) => /** @type {Case[]} */ (JSON.parse(readFileSync(new URL(`../sites/${site}/regress.json`, import.meta.url), 'utf8')));
-/** 裁切圖貼回整個視窗 @param {string} site @param {Case} c @param {{width:number, height:number}} frame */
-export function imageOf(site, c, { width, height }) {
-  const im = placeAt(loadPng(new URL(`../sites/${site}/regress/${c.file}`, import.meta.url)), c.at, width, height), d = im.data;
+/** 裁切圖貼回整個視窗；網站沒寫視窗大小（畫面跟著視窗縮放）時，圖就是整個視窗 @param {string} site @param {Case} c @param {{width?:number, height?:number}} frame */
+export function imageOf(site, c, frame) {
+  const shot = loadPng(new URL(`../sites/${site}/regress/${c.file}`, import.meta.url)), { width = shot.width, height = shot.height } = frame;
+  const im = placeAt(shot, c.at, width, height), d = im.data;
   if (c.swap) {
     const [[ax, ay], [bx, by], [w, h]] = c.swap;
     for (let y = 0; y < h; y++) {
@@ -131,7 +132,7 @@ export async function openAdapters(site, cacheDir = null) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const site = process.argv[process.argv.indexOf('--site') + 1];
-  if (!process.argv.includes('--site') || !site) { console.error('用法：node scripts/site-regress.js --site godcome'); process.exit(1); }
+  if (!process.argv.includes('--site') || !site) { console.error('用法：node scripts/site-regress.js --site godcome|sandbox'); process.exit(1); }
   const adapters = await openAdapters(site, process.env.MAJ_DATA ? `${process.env.MAJ_DATA}/cache` : null), cases = casesOf(site);
   let bad = 0;
   for (const c of cases) {
