@@ -42,6 +42,18 @@ export function dataDir(root, site, custom) {
   return inside(root) && !inside(out) ? { error: `MAJ_DATA 不能放在 repo 裡 output/ 以外的地方（截圖有帳號名稱）：${dir}` } : { dir };
 }
 
+/** 上次打的底台記多久 */
+const RECENT = 30 * 60000;
+/** 記下現在打的底台：程式停在結算畫面再重開時，那裡看不到底台 @param {string} dir @param {{base:number, perTai:number}} stakes @param {number} now */
+export const saveStakes = (dir, { base, perTai }, now) => writeFileSync(path.join(dir, 'stakes.json'), JSON.stringify({ base, perTai, at: now }));
+/** 剛才打的底台；太久以前、沒記過都是 null @param {string} dir @param {number} now @returns {{base:number, perTai:number}|null} */
+export function lastStakes(dir, now) {
+  try {
+    const { base, perTai, at } = JSON.parse(readFileSync(path.join(dir, 'stakes.json'), 'utf8'));
+    return now - at < RECENT && base > 0 && perTai > 0 ? { base, perTai } : null;
+  } catch { return null; }
+}
+
 /** 那個程序還在不在 @param {number} pid */
 export function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return /** @type {NodeJS.ErrnoException} */ (e).code === 'EPERM'; }

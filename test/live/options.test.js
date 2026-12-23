@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { dataDir, lock, parseArgs, running, unlock } from '../../scripts/live-options.js';
+import { dataDir, lastStakes, lock, parseArgs, running, saveStakes, unlock } from '../../scripts/live-options.js';
 
 const args = (/** @type {string} */ text) => parseArgs(text.split(' ').filter(Boolean));
 
@@ -42,4 +42,16 @@ test('同時只能跑一支：另一支還活著就不能開；它結束了、�
     writeFileSync(path.join(dir, 'PID'), '');
     assert.equal(lock(dir), null, '檔案壞了不能卡住');
   } finally { child.kill(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('上次打的底台：半小時內重開還記得（結算畫面看不到底台），太久、沒有、壞掉都當成不知道', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'live-')), stakes = { base: 100, perTai: 50 };
+  try {
+    assert.equal(lastStakes(dir, 0), null);
+    saveStakes(dir, stakes, 1000);
+    assert.deepEqual(lastStakes(dir, 1000 + 29 * 60000), stakes);
+    assert.equal(lastStakes(dir, 1000 + 31 * 60000), null);
+    writeFileSync(path.join(dir, 'stakes.json'), '{');
+    assert.equal(lastStakes(dir, 1000), null);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
