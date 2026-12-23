@@ -590,3 +590,63 @@ test('按了碰、自己的副露認錯一次（跟碰的牌無關）：不能�
   await g.run(3000);
   assert.deepEqual([g.m.claim, g.m.own.known, g.m.tiles], [null, [], TENPAI]);
 });
+
+// ---- 決定前讀牌河（A4） ----
+
+test('牌河一直讀失敗也照樣出牌', async () => {
+  const g = play(() => table({ hand: HAND, drawn: 'C', wall: 40, rivers: RIVERS }), { brain: brainOf({ turn: () => drawnOut('C') }) }), { read } = g.fake.adapter;
+  g.fake.adapter.read = async (im, want) => { if (want.includes('rivers')) throw new Error('牌河壞了'); return read(im, want); };
+  g.m.rivers = RIVERS.map(tiles);
+  await g.run(600);
+  assert.deepEqual(g.xs(), [2000, 2000]);
+  assert.deepEqual(g.m.rivers, RIVERS.map(tiles), '用記得的');
+  assert.ok(g.fake.log.some((e) => e.t === 'note' && /牌河壞了/.test(e.text)));
+});
+
+test('牌河讀太久：不等它，先照記得的出牌；慢慢讀到了再記下來', async () => {
+  let done = () => {};
+  const slow = new Promise((r) => { done = () => r(undefined); });
+  const g = play(() => table({ hand: HAND, drawn: 'C', wall: 40, rivers: RIVERS }), { brain: brainOf({ turn: () => drawnOut('C') }) }), { read } = g.fake.adapter;
+  g.fake.adapter.read = async (im, want) => { if (want.includes('rivers')) await slow; return read(im, want); };
+  const stuck = Symbol('卡住'), went = await Promise.race([g.run(1200).then(() => 'ok'), new Promise((r) => { setTimeout(() => r(stuck), 2000); })]);
+  assert.equal(went, 'ok', '一直等牌河，沒有出牌');
+  assert.deepEqual(g.xs(), [2000, 2000]);
+  assert.ok(g.fake.clicks[0].at <= 1000 + 150 + 500, `${g.fake.clicks[0].at - 1000} 毫秒才出牌`);
+  done();
+  await new Promise((r) => { setImmediate(r); });
+  assert.deepEqual(g.m.rivers, RIVERS.map(tiles));
+});
+
+test('等你要不要吃碰時牌河讀太久：照樣馬上回答', async () => {
+  const g = play(() => table({ prompt: 'claim', buttons: 'pong pass', wall: 40, last: [1, 'E'] }), { brain: brainOf({ claim: () => PONG_E }) }), { read } = g.fake.adapter;
+  g.fake.adapter.read = async (im, want) => (want.includes('rivers') ? new Promise(() => {}) : read(im, want));
+  g.m.tiles = TENPAI;
+  const went = await Promise.race([g.run(100).then(() => 'ok'), new Promise((r) => { setTimeout(() => r('卡住'), 2000); })]);
+  assert.equal(went, 'ok');
+  assert.equal(g.xs()[0], X.pong);
+});
+
+test('問要不要碰時看不出是哪張（讀取出錯）：再看幾張截圖，不能馬上按「不要」；一直讀不到也會在時限內回答；能胡的不用等', async () => {
+  const ask = (/** @type {string} */ buttons, /** @type {number} */ bad) => {
+    let n = 0;
+    const g = play(() => table({ prompt: 'claim', buttons, wall: 40, last: [1, 'E'] }), { brain: brainOf({ claim: (/** @type {any} */ v) => (v.state.lastDiscard?.value ? PONG_E : { type: 'pass' }) }) }), { read } = g.fake.adapter;
+    g.fake.adapter.read = async (im, want) => { if (want.includes('lastDiscard') && n++ < bad) throw new Error('放大圈壞了'); return read(im, want); };
+    g.m.tiles = TENPAI;
+    return g;
+  };
+  const once = ask('pong pass', 2), always = ask('pong pass', Infinity), win = ask('win pong pass', Infinity);
+  await once.run(500);
+  assert.equal(once.xs()[0], X.pong);
+  await always.run(1500);
+  assert.equal(always.xs()[0], X.pass);
+  assert.equal(always.fake.log.filter((e) => e.t === 'note').length, 1, '同樣的錯只記一次');
+  await win.run(100);
+  assert.deepEqual(win.xs(), [X.win]);
+});
+
+test('桌上別的資料一直讀失敗（不只牌河）：輪到自己照樣出牌', async () => {
+  const g = play(() => table({ hand: HAND, drawn: 'C', wall: 40 }), { brain: brainOf({ turn: () => drawnOut('C') }) }), { read } = g.fake.adapter;
+  g.fake.adapter.read = async (im, want) => { if (want.includes('lastDiscard')) throw new Error('放大圈壞了'); return read(im, want); };
+  await g.run(600);
+  assert.deepEqual(g.xs(), [2000, 2000]);
+});
