@@ -42,6 +42,8 @@ function streakOf(im) { try { return readStreakFn ? readStreakFn(im) : null; } c
 let lastRound = null, lastSeatW = null, lastWindIm = null, lastDealer = null, lastStakes = null;
 // 底台：左下狀態列「X底Y台」（stakes.mjs），讀到就交給 tracker 算分
 import { readStakes } from './stakes.mjs';
+import { readCoins } from './coins.mjs';
+let lastCoins = null, coinSeen = null;
 // 莊家：以牌桌上紅色莊家方塊的位置為準（跟遊戲底部「莊」徽章一致）；門風不跟著莊家轉，只在讀不到方塊時備用
 function windMarks(im, m) { if (im !== lastWindIm) { lastWindIm = im; lastRound = readRoundWind(im) ?? lastRound; lastStakes = readStakes(im) ?? lastStakes; lastSeatW = readSeatWind(im) ?? lastSeatW; } if (lastStakes) { m['rules.base'] = String(lastStakes.base); m['rules.perTai'] = String(lastStakes.perTai); } if (lastRound) m['round.wind'] = lastRound; if (lastSeatW) m['seat.wind'] = lastSeatW; const st0 = streakOf(im); if (st0 && st0.seat != null) lastDealer = st0.seat; const d = lastDealer ?? dealerSeat(lastSeatW); if (d != null) { m[`dealer${d}`] = '莊'; const st = streakOf(im); if (st && typeof st.streak === 'number') m[`streak${d}`] = st.streak > 0 ? String(st.streak) : EMPTY_MARK; } return m; }
 const badgeMarks = (im, m0) => { const m = windMarks(im, m0); readyB(im).forEach((on, p) => { if (on) m[`badge${p}`] = '聽'; }); return m; };
@@ -155,8 +157,10 @@ for (;;) {
   const handRow = [668, 728, 788, 848, 908, 985].filter((x) => paperAt(x, 645)).length;
   // 三個依據任一個成立就是在牌桌：中間上方「場次」兩個字、左上角紅鈕、手牌排
   const onTable = tableScore(im) > 0.3 || (redBtn(P(62, 188)) && redBtn(P(152, 188))) || (handRow >= 4 && lobbyScore(im) < 0.5);
+  // 寄幣一變就記一筆（每局輸贏）：連續兩次讀到同一個新數字才算，避免轉場讀錯
+  if (onTable) { const c = readCoins(im); if (c != null && c !== lastCoins) { if (c === coinSeen) { if (lastCoins != null) { const d = c - lastCoins; log(`寄幣 ${lastCoins} → ${c}（${d > 0 ? '+' : ''}${d}）［${d > 0 ? '我贏' : '我輸'}，${readyHand ? '已報聽' : '未報聽'}，${lastStakes ? lastStakes.base + '底' + lastStakes.perTai + '台' : '底台?'}］`); } lastCoins = c; } coinSeen = c; } }
   if (!onTable) { if (lastArea !== 'hidden') { await overlay.clear(); await overlay.area({ x: -20, y: -20, w: 1, h: 1 }); lastArea = 'hidden'; } // 一將結束的結算畫面：找「再玩一局」四個字（只看字形，不看顏色）→ 按它
-    { const ag = findAgain(im); if (ag && Date.now() - lastAd > 3000) { lastAd = Date.now(); log(`結算畫面 → 按「再玩一局」 @${ag.x},${ag.y}`); await s.click(h, ag.x, ag.y); await new Promise((r) => setTimeout(r, 800)); continue; } }
+    { const ag = findAgain(im); const stk = readStakes(im) ?? lastStakes; if (ag && stk && (stk.base !== 100 || stk.perTai !== 50)) { if (Date.now() - lastAd > 30000) { lastAd = Date.now(); log(`結算畫面：這桌是 ${stk.base}底${stk.perTai}台，不是 100底50台 → 不按「再玩一局」，請手動換桌`); } await new Promise((r) => setTimeout(r, 500)); continue; } if (ag && Date.now() - lastAd > 3000) { lastAd = Date.now(); log(`結算畫面 → 按「再玩一局」 @${ag.x},${ag.y}`); await s.click(h, ag.x, ag.y); await new Promise((r) => setTimeout(r, 800)); continue; } }
     const ad = findClose(im); if (ad && Date.now() - lastAd > 1500) { lastAd = Date.now(); log(`${ad.what} @${ad.x},${ad.y}`); writeFileSync(`output/real/play/ad-${Date.now()}.png`, encodePng(im)); await s.click(h, ad.x, ad.y); }
     else if (!ad && Date.now() - lastAd > 15000) { lastAd = Date.now(); writeFileSync(`output/real/play/unknown-${Date.now()}.png`, encodePng(im)); }
     else if (!ad && Date.now() - lastAd > 4000 && pickScore(im) > 0.7) { lastAd = Date.now(); const p = find100x50(im); if (p.x) { log(`自選底台 → 選 100 底 50 台 @${p.x},${p.y}（字形 ${p.j.toFixed(2)}）`); await s.click(h, p.x, p.y); } else { log(`自選底台：找不到 100 底 50 台那一列（最像 ${p.j.toFixed(2)}），不點`); writeFileSync(`output/real/play/pick-${Date.now()}.png`, encodePng(im)); } }
