@@ -6,7 +6,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
 import { choiceBoxes, drawnTile, handTile } from '../../sites/sandbox/layout.js';
 import { barOf, locate } from '../../sites/sandbox/index.js';
-import { EMPTY } from '../../src/assist/recognize.js';
+import { COUNTER_DIGITS, EMPTY, MARKS } from '../../src/assist/recognize.js';
 import { FIELDS, MISSING, litButton } from '../../src/live/table-state.js';
 import { ACTION_BAR } from '../../src/view/layout.js';
 
@@ -83,6 +83,41 @@ test('打牌：剛摸的那張優先，其他點手牌裡最右邊那張；手�
   inside(clickAt({ type: 'discard', tile: '7p' }, s), drawnTile(), '剛摸到的 7 筒');
   inside(clickAt({ type: 'discard', tile: '5p' }, s), handTile(7, 3), '手牌的 5 筒');
   assert.equal(locate({ type: 'discard', tile: '1s' }, s), null);
+});
+
+/**
+ * 蓋掉一塊的一邊，再讀一次 @param {string} file @param {{x:number, y:number, w:number, h:number}} r 畫布座標
+ * @param {'top'|'left'|'right'} side @param {number} part 蓋掉幾成 @param {number[]} color @param {Field[]} want
+ */
+async function covered(file, r, side, part, color, want) {
+  const im = shot(file), { sx, sy, ox, oy } = /** @type {any} */ ((await read(im)).site?.map), x0 = Math.round(r.x * sx + ox), y0 = Math.round(r.y * sy + oy), w = Math.round(r.w * sx), h = Math.round(r.h * sy);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (side === 'top' ? y < part * h : side === 'left' ? x < part * w : x > (1 - part) * w) im.data.set(color, 4 * ((y0 + y) * im.width + x0 + x));
+  return adapters.adapter.read({ ...im }, want);
+}
+
+test('按鈕被蓋住一半：不能認成別的亮著的鈕（碰看成胡、槓看成吃）', async () => {
+  const lit = async (/** @type {string} */ file, /** @type {string} */ key, /** @type {'top'|'left'|'right'} */ side, /** @type {number} */ part) => ((await covered(file, MARKS[key].rect, side, part, [14, 20, 26], ['buttons'])).buttons ?? []).filter((b) => b.lit).map((b) => b.action);
+  assert.deepEqual(await lit('chow-pong.png', 'btn.pong', 'right', 0.6), ['chow', 'pass']);
+  assert.deepEqual(await lit('pong-kong.png', 'btn.kong', 'left', 0.5), ['pong', 'pass']);
+  assert.deepEqual(await lit('added-kong.png', 'btn.kong', 'top', 0.4), ['pass']);
+});
+
+test('圈風、剩餘張數被蓋住一截：認不清就說讀不到，不能看成別的字', async () => {
+  for (const part of [0.5, 0.6, 0.7]) assert.deepEqual((await covered('ready.png', MARKS['round.wind'].rect, 'top', part, [0, 0, 0], ['roundWind'])).roundWind, MISSING, `東蓋掉上面 ${part}`);
+  const wall = async (/** @type {number} */ part) => (await covered('two-dealers.png', COUNTER_DIGITS, 'top', part, [14, 20, 26], ['wall'])).wall?.value;
+  assert.equal(await wall(0), 40);
+  for (const part of [0.45, 0.5, 0.55]) assert.equal(await wall(part), null, `40 蓋掉上面 ${part}`);
+});
+
+test('連莊數字：沒學過的數字（連 7）要說不知道，不能看成連 2 或沒連莊', async () => {
+  const seven = ['########', '########', '.....##.', '....##..', '....##..', '...##...', '...##...', '...##...', '..##....', '..##....'];
+  const im = shot('chow-pong.png'), s = await adapters.adapter.read(im, ['dealer']), { sx, sy, ox, oy } = /** @type {any} */ (s.site?.map), r = MARKS.streak0.rect;
+  assert.deepEqual(s.dealer?.value, { seat: 0, streak: 2 });
+  // 「X2」右半邊的 2 換成 7
+  const x0 = Math.round((r.x + r.w * 0.5) * sx + ox), y0 = Math.round(r.y * sy + oy), w = Math.round(r.w * 0.5 * sx), h = Math.round(r.h * sy), bare = [...im.data.subarray(4 * (y0 * im.width + x0), 4 * (y0 * im.width + x0) + 3)];
+  const next = { ...im, data: im.data.slice() };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) next.data.set(seven[y - 3]?.[x - 1] === '#' ? [242, 242, 90] : bare, 4 * ((y0 + y) * im.width + x0 + x));
+  assert.deepEqual((await adapters.adapter.read(next, ['dealer'])).dealer?.value, { seat: 0, streak: null });
 });
 
 /** 動作列的字 → 看得懂的狀態（字後面有「-」是暗的） @param {Record<string, string>} marks @param {{position:number, label:string}|null} pop */
