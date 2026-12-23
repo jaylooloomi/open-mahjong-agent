@@ -42,6 +42,8 @@ npm run sim -- --matches 20 --rounds 1 --audit
 | `--view text` | 改注入文字畫面，逐行印出打牌過程與每局結果 |
 | `--json` | 統計以 JSON 輸出 |
 
+看畫面打牌（截圖認牌、算打法、需要時代點）：`node scripts/live.js --site godcome --watch`，用法見 [docs/screen-assist.md](docs/screen-assist.md)，分層與規則見 [docs/refactor.md](docs/refactor.md)。
+
 評估電腦打法（無畫面，預設不看別家手牌）：`node scripts/bot-eval.js --hands 100 --seed eval` 統計前 100 局每家的輸贏、胡牌率、自摸率、放槍率、流局率、平均台數與巡數、宣告聽牌與吃碰的成效，以及放槍當時自己離聽牌多遠。加 `--peek` 改成開著看四家手牌。加 `--old 另一份bots.js --mix new,old,new,old --rotate` 可以讓兩個版本對打並輪換座位，`--by-seat` 分座位列出。
 
 同一批牌局重跑比較（快照庫）：`node scripts/deal-lab.js record --deals 20000 --seed lab --out output/deals/lab.ndjson` 把每一局的牌牆、骰子、莊家與四家的每個動作記下來（可以逐步重建每個畫面）；`node scripts/deal-lab.js replay --file output/deals/lab.ndjson --deal 0 --dump out.ndjson` 重播一局並輸出每一步的完整狀態；`node scripts/deal-lab.js eval --file output/deals/lab.ndjson --variant 另一份bots.js`（或 `--set nearWeight=0.3,...` 改 BLIND 參數）讓新打法輪流坐四個座位、其他三家用目前的電腦，跟同一副牌的原本結果逐局配對比較，運氣差異互相抵銷，幾千局就看得出零點幾個百分點的差別。
@@ -129,9 +131,13 @@ src/
   di/        DI 容器、token、兩種模式的組態
   browser/   瀏覽器組裝點與工具列
   cli/       無畫面模擬指令
+  live/      看畫面打牌的主控（純函式，不認得任何網站）
+platform/    開視窗、截圖、點擊、紅框（只有這裡碰作業系統）
+sites/       每個網站一個轉接層：畫面 → 牌桌狀態，要做的事 → 點哪裡
 scripts/
   serve.js   本機靜態伺服器（零相依）
   build.js   打包單檔版 index.html（零相依）
+  live.js    看畫面打牌的進入點，用法見 docs/screen-assist.md
 dev.html     開發版頁面：直接載入 src/ 的 ES 模組，改程式後重新整理即可（需經 npm start）
 index.html   單檔版：npm run build 由 dev.html 與 src/ 產生，可直接開檔
 preview.html 畫面預覽：逐一檢視各種局面（需經 npm start）
