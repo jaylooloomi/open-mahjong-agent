@@ -29,6 +29,8 @@ export class Tracker {
     this.roundWind = 0;
     /** @type {number|null} */
     this.seatWind = null;
+    /** 底、台（畫面左下「100底50台」讀到才有；沒有就用 DEFAULT_RULES） @type {{base:number, perTai:number}} */
+    this.stakes = { base: DEFAULT_RULES.base, perTai: DEFAULT_RULES.perTai };
     /** 連莊數：換局後莊家標記還在同一家就加 1，換莊歸 0（從中途開始看時第一局當 0） */
     this.dealerStreak = 0;
     /** @type {number|null} 上一局的莊家 */
@@ -172,6 +174,11 @@ export class Tracker {
     // 自己的門風（有些遊戲的門風不跟著莊家轉，畫面上直接寫「門風X」）：讀得到就以它為準，別家依座位順序往下推
     const seatWind = '東南西北'.indexOf(s.marks['seat.wind'] ?? '');
     if (seatWind >= 0) this.seatWind = seatWind;
+    // 底台：marks['rules.base']、marks['rules.perTai'] 是數字字串，讀得到就覆蓋
+    for (const [key, field] of /** @type {const} */ ([['rules.base', 'base'], ['rules.perTai', 'perTai']])) {
+      const v = Number(s.marks[key]);
+      if (s.marks[key] != null && Number.isFinite(v) && v > 0) this.stakes[field] = v;
+    }
     // 花：同一局只會變多；畫面上變少（被動作列蓋住、疊在一起看不清）就保留之前看到的
     // 只收真的是花的牌（認不清的「?」或認成別的牌會變成不合法的 id，讓電腦決定出錯）
     this.flowers = s.flowers.map((f, p) => {
@@ -284,7 +291,7 @@ export class Tracker {
       result: null,
       match: {
         names: ['', '', '', ''], scores: [0, 0, 0, 0], netScores: [0, 0, 0, 0], startingChips: 0, handNumber: this.handNumber,
-        roundWind: this.roundWind, roundHand: 0, dealer, dealerStreak: this.dealerStreak, base: DEFAULT_RULES.base, perTai: DEFAULT_RULES.perTai, roundsTotal: 4, seed: 'screen',
+        roundWind: this.roundWind, roundHand: 0, dealer, dealerStreak: this.dealerStreak, base: this.stakes.base, perTai: this.stakes.perTai, roundsTotal: 4, seed: 'screen',
       },
     });
   }
