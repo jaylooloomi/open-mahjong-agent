@@ -10,6 +10,7 @@
  *       每副牌寫一行到 <out>/<table>__<hero>.<slice>.ndjson，中斷後重跑會跳過已完成的牌。
  *   node scripts/bot-bench/eval.mjs report --out output/bench/small --table fast [--base standard]
  *       只用「這張表裡每個主角都打完」的牌；誤差以一副牌（四個座位合計）為單位。
+ *       --salt：外部程式換一組亂數種子（並列時隨機挑牌的起伏有多大）
  *   node scripts/bot-bench/eval.mjs mix --file … --seats a,b,c,d --out …   四個不同的主角同桌（輪換四次）
  */
 import { fork } from 'node:child_process';
@@ -42,14 +43,14 @@ function readRows(path) {
   return readFileSync(path, 'utf8').split('\n').flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } });
 }
 
-/** 做一個主角：我們的打法每局重建；外部程式常駐 @param {string} hero */
-function heroMaker(hero) {
+/** 做一個主角：我們的打法每局重建；外部程式常駐 @param {string} hero @param {number} [salt] 換一組亂數種子 */
+function heroMaker(hero, salt = 0) {
   const slash = hero.indexOf('/');
   if (slash < 0) return { get: (/** @type {number} */ seat) => createBot(hero, { name: hero, seed: `bot-${seat}` }), stats: null, close() {} };
   const [project, style] = [hero.slice(0, slash), hero.slice(slash + 1)];
   const bot = new ExternalBot({ name: hero, start: () => startProject(project, style) });
   return {
-    get: (/** @type {number} */ seat, /** @type {number} */ id) => { bot.newHand(id * 4 + seat); return bot; },
+    get: (/** @type {number} */ seat, /** @type {number} */ id) => { bot.newHand(salt * 1_000_000 + id * 4 + seat); return bot; },
     stats: () => { const s = bot.stats; bot.stats = newStats(); return s; },
     close: () => bot.close(),
   };
@@ -62,7 +63,7 @@ const seatRow = (r, s) => [r.deltas[s], Number(r.winner === s), Number(r.winner 
 async function runSlice(v) {
   const path = `${v.out}/${slug(v.name)}.${v.slice}.ndjson`;
   const done = new Set(readRows(path).map((r) => r.id));
-  const heroes = v.seats.map(heroMaker);
+  const heroes = v.seats.map((/** @type {string} */ h) => heroMaker(h, v.salt));
   const others = (/** @type {number} */ seat) => createBot(v.table, { name: v.table, seed: `bot-${seat}` });
   for await (const deal of deals(v.file, (i) => i >= v.from && i < v.from + v.limit && i % v.jobs === v.slice)) {
     if (done.has(deal.id)) continue;
@@ -170,10 +171,10 @@ async function main() {
     file: { type: 'string', default: 'output/deals/lab20k.ndjson' }, out: { type: 'string', default: 'output/bench/small' },
     table: { type: 'string', default: 'fast' }, hero: { type: 'string', default: 'standard' }, seats: { type: 'string', default: '' },
     from: { type: 'string', default: '0' }, limit: { type: 'string', default: '100' }, jobs: { type: 'string', default: '4' },
-    base: { type: 'string', default: 'standard' }, only: { type: 'string', default: '' },
+    base: { type: 'string', default: 'standard' }, only: { type: 'string', default: '' }, salt: { type: 'string', default: '0' },
   } });
-  const common = { file: values.file, out: values.out, from: Number(values.from), limit: Number(values.limit), jobs: Number(values.jobs) };
-  if (command === 'run') return run({ ...common, table: values.table, seats: [values.hero], name: `${values.table}__${values.hero}` });
+  const common = { file: values.file, out: values.out, from: Number(values.from), limit: Number(values.limit), jobs: Number(values.jobs), salt: Number(values.salt) };
+  if (command === 'run') return run({ ...common, table: values.table, seats: [values.hero], name: `${values.table}__${values.hero}${common.salt ? `#${common.salt}` : ''}` });
   if (command === 'mix') return run({ ...common, table: 'mix', seats: String(values.seats).split(','), name: `mix__${values.seats}` });
   if (command === 'report') {
     const data = load({ out: String(values.out), prefix: `${values.table}__` });
@@ -184,7 +185,7 @@ async function main() {
     const rows = [...(load({ out: String(values.out), prefix: slug(`mix__${values.seats}`) }).get('') ?? new Map()).values()];
     const data = new Map(seats.map((s, h) => [s, new Map(rows.map((r) => [r.id, { r: r.mix[h], st: r.sts[h] }]))]));
     process.stdout.write(`${table(summarize(data, String(values.base)), String(values.base))}\n`);
-  } else process.stdout.write(`${readFileSync(SELF, 'utf8').split('\n').slice(2, 18).join('\n')}\n`);
+  } else process.stdout.write(`${readFileSync(SELF, 'utf8').split('\n').slice(2, 19).join('\n')}\n`);
 }
 
 if (process.argv[1] === SELF) main().catch((error) => { process.stderr.write(`${error?.stack ?? error}\n`); process.exitCode = 1; });
