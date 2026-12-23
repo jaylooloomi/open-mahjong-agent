@@ -5,7 +5,7 @@ import { deflateSync, inflateSync } from 'node:zlib';
 import * as G from '../../src/assist/geometry.js';
 import { decodePng, dot, normalize } from '../../src/assist/image.js';
 import { claimRequest, litButtons, turnRequest } from '../../src/assist/legal.js';
-import { EMPTY, Templates } from '../../src/assist/recognize.js';
+import { EMPTY, PRESENT, Templates, readMeld } from '../../src/assist/recognize.js';
 import { Tracker } from '../../src/assist/tracker.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
 import * as L from '../../src/view/layout.js';
@@ -154,6 +154,21 @@ test('Tracker：吃碰前那張沒進過穩定畫面的牌河，用最後看到�
   assert.equal(obs.seats[2].melds[0].fromSeat, 1);
 });
 
+test('Tracker：吃只能吃上家打的：別家牌河剛好少一張、放大圈在別家，都不能算成被吃走', () => {
+  const t = new Tracker();
+  t.update(screen({ rivers: [[], ['E'], ['2p'], ['3p']] }));
+  // 對家（2）吃了下家（1）打的 4 筒；上家（3）的 3 筒剛好被標記蓋住、少讀一張
+  t.seePop((screen({ pop: { position: 3, label: '3p' } })));
+  t.update(screen({ rivers: [[], ['E'], ['2p'], []], riverCut: [0, 0, 0, 1], melds: [[], [], [['3p', '4p', '5p']], []] }));
+  assert.deepEqual(t.discards[3], [{ kind: 11, claimed: false, readyDeclared: false }], '對家的上家是下家，不會吃到上家的牌');
+  assert.equal(t.meldSource[2][0], null);
+  // 碰可以碰任何一家
+  const u = new Tracker();
+  u.update(screen({ rivers: [[], ['E'], [], ['3p']] }));
+  u.update(screen({ rivers: [[], ['E'], [], []], melds: [[], [], [['3p', '3p', '3p']], []] }));
+  assert.deepEqual(u.meldSource[2][0], { claimed: 11, from: 3 });
+});
+
 test('Tracker：換局後莊家還是同一家就連莊加 1，換莊歸 0；圈風讀狀態列第一個字', () => {
   const t = new Tracker();
   const frame = (/** @type {number} */ dealer, /** @type {number} */ counter, /** @type {string[][]} */ rivers) => /** @type {any} */ ({
@@ -215,4 +230,25 @@ test('Tracker：吃碰後自家牌河被蓋住看不到打牌，之後看到剛�
   assert.ok(t.myClaim, '還沒摸牌前保留');
   t.update(screen({ hand: ['1m'], drawn: '2m', rivers: [covered, ['E'], [], []], melds: [[['9p', '9p', '9p']], [], [], []] }));
   assert.equal(t.myClaim, null);
+});
+
+test('左右兩家的槓：第四張疊住旁邊兩張，靠近自己的那張跟疊的那張一樣就是槓（分數取自沙盒對照的實際畫面）', () => {
+  /** @param {string} text 四格的「牌名:分數」 */
+  const at = (text) => { const rs = text.split(' ').map((x) => { const [label, score] = x.split(':'); return { label, score: Number(score) }; }); return (/** @type {number} */ j) => rs[j]; };
+  const present = (/** @type {{label:string|null, score:number}} */ r) => r.label !== '·' && r.score >= PRESENT;
+  const read = (/** @type {string} */ text, /** @type {number} */ near) => readMeld(at(text), present, near)?.map((r) => r.label).join(' ') ?? null;
+  // 右家靠近自己的是第 1 張，左家是第 3 張
+  for (const [text, near, want] of /** @type {[string, number, string][]} */ ([
+    ['3p:0.26 back:0.24 N:0.94 N:0.95', 2, 'N N N N'], ['4s:0.31 4s:0.34 E:0.95 E:0.95', 2, 'E E E E'], ['4s:0.46 4s:0.34 2s:0.83 2s:0.85', 2, '2s 2s 2s 2s'],
+    ['P:0.97 back:0.20 4s:0.20 P:0.98', 0, 'P P P P'], ['1p:0.99 2s:0.32 ·:0.53 1p:0.99', 0, '1p 1p 1p 1p'],
+    ['back:0.97 P:0.41 back:0.99 back:0.99', 2, 'back back back back'], ['back:0.61 2s:0.32 back:0.91 back:0.99', 0, 'back back back back'],
+  ])) assert.equal(read(text, near), want, text);
+  // 自己與對家只蓋住中間那張：兩邊跟疊的一樣就是槓；自己的暗槓看不出疊的是哪張，至少知道是一組暗槓
+  const straight = (/** @type {string} */ text) => readMeld(at(text), present)?.map((r) => r.label).join(' ') ?? null;
+  assert.equal(straight('9m:0.98 4m:0.51 9m:0.98 9m:0.97'), '9m 9m 9m 9m');
+  assert.equal(straight('back:1.00 8p:0.04 back:1.00 6p:0.53'), 'back back back back');
+  assert.equal(straight('back:1.00 ·:0.14 back:1.00 F:0.83'), 'back F back F');
+  // 一般的碰：疊的那格是桌面或別的牌，不能當成槓
+  assert.equal(read('E:0.95 E:0.96 E:0.95 E:0.34', 2), 'E E E');
+  assert.equal(read('4s:0.9 5s:0.9 6s:0.9 6s:0.34', 2), '4s 5s 6s');
 });
