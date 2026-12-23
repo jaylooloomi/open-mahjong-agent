@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { locateCanvas } from '../../src/assist/locate.js';
 import { EMPTY, HIDDEN, MARKS, PRESENT, Templates, recognize, sampleSlot } from '../../src/assist/recognize.js';
-import { MISSING, litButton, meldOf, seen, windIndex } from '../../src/live/table-state.js';
+import { MISSING, litButton, meldOf, missing, seen, windIndex } from '../../src/live/table-state.js';
 import { CHOICE_GAP, CHOICE_Y, TITLE, choiceBoxes, drawnTile, handTile } from './layout.js';
 import { defaults, rules } from './rules.js';
 
@@ -57,20 +57,6 @@ function readChoices(im, map, T) {
     if (list.every((c) => c != null)) return { tiles, list: /** @type {Choice[]} */ (list) };
   }
   return null;
-}
-
-/** 看不到牌桌：要讀的欄位都是讀不到（沒要求讀的不填） @param {readonly Field[]} want @returns {Partial<TableState>} */
-function missing(want) {
-  /** @type {Partial<TableState>} */
-  const out = {};
-  for (const f of want) {
-    if (f === 'buttons') continue;
-    if (f.startsWith('melds')) (out.melds ??= [])[Number(f.slice(-1))] = MISSING;
-    else if (f === 'rivers' || f === 'flowers' || f === 'ready') out[f] = [MISSING, MISSING, MISSING, MISSING];
-    else out[/** @type {'wall'} */ (f)] = MISSING;
-    if (f === 'hand') out.drawn = MISSING;
-  }
-  return out;
 }
 
 /** 動作列 @param {ScreenState} s @param {{tiles:number, list:Choice[]}|null} choices @param {(p:{x:number, y:number}) => {x:number, y:number}} at @returns {{buttons:Button[], prompt:'claim'|'turn'|'none'}} */
@@ -147,7 +133,7 @@ export async function createAdapter({ templates } = {}) {
       // 被動作列、倒數、放大圈蓋住的牌河格子是 '?'（那裡不一定有牌）：最後面的不算，中間的留著給主控用記得的補
       const dealt = s.hand.length + 3 * s.melds[0].length >= 16;
       if (ask.has('buttons')) { out.buttons = bar.buttons; out.prompt = seen(bar.prompt); }
-      if (ask.has('hand')) { out.hand = s.hand.length ? seen(s.hand, s.minScore) : MISSING; out.drawn = seen(s.drawn ?? ''); }
+      if (ask.has('hand')) { out.hand = s.hand.length ? seen(s.hand, s.minScore) : MISSING; out.drawn = s.hand.length || s.drawn ? seen(s.drawn ?? '') : MISSING; }
       for (const seat of SEATS) if (ask.has(/** @type {Field} */ (`melds${seat}`))) (out.melds ??= [])[seat] = dealt ? seen(s.melds[seat].map(meldOf)) : MISSING;
       if (ask.has('rivers')) {
         const ends = s.rivers.map((r) => r.findLastIndex((t) => t !== HIDDEN) + 1);

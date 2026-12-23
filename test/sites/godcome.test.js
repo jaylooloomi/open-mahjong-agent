@@ -62,6 +62,13 @@ test('不在牌桌上：牌桌才有的欄位要回「讀不到」，不能是�
   for (const f of [...one, 'drawn']) assert.deepEqual(s[f], MISSING, f);
 });
 
+test('整排手牌都看不到：剛摸的牌也是「讀不到」，不能說沒有（會被當成已經打出去）', async () => {
+  const im = imageOf(SITE, { name: '', file: 'win1.png', at: [0, 162], expect: {} }, layout.frame), hide = im.data.subarray(4 * im.width * 600);
+  for (let i = 0; i < hide.length; i += 4) hide.set([20, 90, 70], i);
+  const s = await adapters.asTable.read(im, ['hand']);
+  assert.deepEqual([s.hand, s.drawn], [MISSING, MISSING]);
+});
+
 test('蓋住時記得的東西不會變：自己的花連續兩次被蓋住，還是記得剛才那幾張', async () => {
   const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'bar-chow-pong.png')), m = createMemory();
   m.flowers[0] = ['f1', 'f4'];
