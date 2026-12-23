@@ -101,6 +101,17 @@ test('牌河少了一半以上：剩餘張數沒變多就只是被蓋住；讀�
   assert.deepEqual([next.rivers, next.tiles], [covered.map(tiles), null]);
 });
 
+test('換局時結算面板還蓋著、剩餘張數看不到：清掉後又看到上一局的牌河，看到剩餘張數變多要再清一次', () => {
+  const rivers = ['1m 2m 3m 4m', 'E W S', 'S N 5p', '9p 8p 1s'], m = memoryOf({ wall: 3, tiles: tiles(HAND) });
+  const events = watch(m, { wall: 3, rivers }, { wall: null, rivers: ['', '', '', ''] }, { wall: null, rivers, badges: [0, 1, 0, 0] });
+  assert.deepEqual([events.map((e) => e.t), m.hand, m.wall], [['newHand'], 2, null]);
+  assert.deepEqual(m.rivers[0], tiles('1m 2m 3m 4m'), '又看到上一局的牌河');
+  assert.deepEqual(watch(m, { wall: 60, badges: [0, 0, 0, 0] }, { wall: 60, badges: [0, 0, 0, 0] }), [], '同一次換局只記一筆');
+  assert.deepEqual([m.hand, m.wall, m.rivers, m.badges], [2, 60, [[], [], [], []], [false, false, false, false]]);
+  watch(m, { wall: 59, rivers: ['', 'E', '', ''] }, { wall: 58, rivers: ['', 'E', 'S', ''] });
+  assert.deepEqual([m.hand, m.rivers], [2, [[], ['E'], ['S'], []]], '之後照常');
+});
+
 test('「沒有」和「讀不到」分開：讀不到沿用上次，沒有就是沒有', () => {
   const m = memoryOf({ flowers: [['f1'], ['?'], [], []], badges: [false, true, false, false], roundWind: 1, seatWind: 2, stakes: { base: 100, perTai: 50 }, own: { read: groups('C C C'), known: [] } });
   const before = structuredClone(m);
@@ -825,6 +836,16 @@ test('吃碰後：不能打剛吃進來的那張，也不能打同一搭的另�
     assert.equal(got.type, 'discard');
     assert.notEqual(got.tile, drawn);
   }
+});
+
+test('吃碰後：沒有摸牌，最右邊那張也是原本的手牌（中、發一樣好，沙盒的後端打中）', () => {
+  const o = { hand: '2m 2m 7m 9m 1p 2p 3p 3p 8p 1s 3s 5s C', drawn: 'F' }, own = { read: groups('9p 9p 9p'), known: [] };
+  const table = { own, wall: 53, roundWind: 0, dealer: { seat: 1, streak: 1, sure: true }, rivers: ['N', 'S N', 'N', 'S'].map(tiles) };
+  assert.deepEqual(turn(o, table), { type: 'discard', tile: 'F', ready: false, fromDrawn: true }, '真的是摸進來的：先打摸到的');
+  const claim = /** @type {const} */ ({ kind: 'pong', claimed: '9p', tiles: tiles('9p 9p 9p'), rest: null, at: 0, confirmed: true });
+  assert.deepEqual(turn(o, { ...table, claim }), { type: 'discard', tile: 'C', ready: false, fromDrawn: false });
+  // 打的剛好是最右邊那張：還是要點最右邊的位置
+  assert.deepEqual(turn({ ...o, hand: o.hand.replace(' C', ' 5s') }, { ...table, claim }), { type: 'discard', tile: 'F', ready: false, fromDrawn: true });
 });
 
 test('別人打牌：碰完、吃完就聽牌的要拿；鈕沒亮、看不出是哪張就不要', () => {

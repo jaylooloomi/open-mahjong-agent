@@ -19,16 +19,17 @@ const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)
 
 export class Browser {
   /**
-   * @param {{url: string, port?: number, profile: string, x?: number, y?: number, w?: number, h?: number, exe?: string}} o
+   * @param {{url: string, port?: number, profile: string, x?: number, y?: number, w?: number, h?: number, exe?: string, headless?: boolean}} o
+   *   headless：不開視窗（不會蓋到別的程式），用 screenshot()、click() 看畫面與點擊
    */
-  static async launch({ url, port = 9333, profile, x = 40, y = 40, w = 1280, h = 860, exe }) {
+  static async launch({ url, port = 9333, profile, x = 40, y = 40, w = 1280, h = 860, exe, headless = false }) {
     const path = exe ?? BROWSERS.find((p) => existsSync(p));
     if (!path) throw new Error('找不到 Edge 或 Chrome');
     mkdirSync(profile, { recursive: true });
     const proc = spawn(path, [
       `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-      '--force-device-scale-factor=1', `--window-position=${x},${y}`, `--window-size=${w},${h}`, `--app=${url}`,
+      '--force-device-scale-factor=1', `--window-position=${x},${y}`, `--window-size=${w},${h}`, ...(headless ? ['--headless=new', '--mute-audio', url] : [`--app=${url}`]),
     ], { stdio: 'ignore' });
     for (let i = 0; i < 100; i++) {
       await sleep(200);
@@ -81,6 +82,20 @@ export class Browser {
     const r = await this.call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
     return r.result.value;
+  }
+
+  /** 整頁的截圖（PNG） @returns {Promise<Buffer>} */
+  async screenshot() {
+    return Buffer.from((await this.call('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })).data, 'base64');
+  }
+
+  /** 在頁面座標點一下，點完把滑鼠移到角落（停在牌上時那張牌會浮起來，下一張就認不出） @param {number} x @param {number} y */
+  async click(x, y) {
+    const at = { x, y, button: 'left', clickCount: 1 };
+    await this.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await this.call('Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
+    await this.call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });
+    await this.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
   }
 
   /** 等到頁面上的 window.sandbox 可以用。 */
