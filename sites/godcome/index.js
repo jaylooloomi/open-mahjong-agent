@@ -41,9 +41,9 @@ function offTable(im) {
   }
   const lobby = R.lobbyScore(im), [x, y] = layout.lobby.pickTable;
   if (lobby > LOBBY) return { screen: 'lobby', buttons: () => [{ action: 'pickTable', lit: true, x, y, score: lobby, what: '自選底台' }] };
-  // 選桌清單有兩種認法：整頁的縮圖，或直接找到「100 底 50 台」那一列（活動橫幅換了縮圖就不像）。只有這一列的樣板，找不到就沒有鈕
-  const row = R.findStakesRow(im);
-  if (row || R.pickScore(im) > PICK) return { screen: 'pick', buttons: () => (row ? [{ action: 'pickTable', lit: true, ...row, stakes: { base: rules.base, perTai: rules.perTai }, what: '100 底 50 台' }] : []) };
+  // 選桌清單有兩種認法：整頁的縮圖，或讀得到任何一列的底台（活動橫幅換了縮圖就不像）。只回報要玩的那一列，沒有就沒有鈕
+  const rows = R.stakesRows(im), row = rows.find((r) => r.stakes.base === rules.base && r.stakes.perTai === rules.perTai);
+  if (rows.length || R.pickScore(im) > PICK) return { screen: 'pick', buttons: () => (row ? [{ action: 'pickTable', lit: true, ...row, what: `${row.stakes.base} 底 ${row.stakes.perTai} 台` }] : []) };
   return { screen: 'unknown', buttons: () => [] };
 }
 
