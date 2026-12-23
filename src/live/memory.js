@@ -20,6 +20,7 @@ import { countsOf, sorted, without } from './table-state.js';
  * @typedef {Object} Memory
  * @property {number} hand                       第幾局（從啟動開始數）
  * @property {string[]|null} tiles               打完牌後手上剩的（不含摸牌）
+ * @property {string[]|null} seen17              上一次輪到自己時看清楚的 17 張（牌是亮的）：等別人時的手牌一定是這裡面少一張
  * @property {{tiles:string[], drawn:string}|null} turn  輪到自己時看到的手牌與摸牌，等畫面確認打了哪張
  * @property {{read:string[][], known:string[][]}} own  自己的副露：最近一次讀到的、確認過自己吃碰槓的
  * @property {string[][][]} melds                別家副露（1～3；0 不用）
@@ -60,7 +61,7 @@ import { countsOf, sorted, without } from './table-state.js';
 /** @returns {Memory} */
 export function createMemory() {
   return {
-    hand: 1, tiles: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
+    hand: 1, tiles: null, seen17: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
     rivers: [[], [], [], []], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, wallOld: null, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null, purse: null, purseOnce: null, away: false, heard: false,
     winAt: null, closedAt: null, scroll: null, listTop: false, waits: {}, asked: null, waiting: null, waitingAt: 0,
@@ -168,7 +169,7 @@ function seeHand(m, s, now) {
   if (prompt === 'turn' || drawn == null || !hand || !wholeHand(hand)) return;
   if (m.turn) {
     const all = sorted([...m.turn.tiles, m.turn.drawn]), gone = missingOne(all, hand);
-    if (gone) { settle(m, hand); return; }
+    if (gone) { settle(m, hand, all); return; }
   }
   // 打掉一張之後，張數跟輪到自己時的手牌（不含摸牌）一樣：不一樣就是只讀到一截
   if (m.turn?.tiles.length && hand.length !== m.turn.tiles.length) return;
@@ -179,7 +180,10 @@ function seeHand(m, s, now) {
   m.waiting = hand;
   // 記得完整的手牌、之後沒輪到自己也沒吃碰：手牌不會變。讀到別的，多半是按鈕列剛跳出來、牌正在變暗抬高時認錯
   const known = !m.turn && !m.claim && wholeHand(m.tiles) && m.tiles?.length === hand.length && m.tiles.join() !== sorted(hand).join();
-  if (same && !m.pending && now - m.waitingAt >= (known ? STEADY : 0)) settle(m, hand);
+  // 同一張牌在同一種光線下每次都會認錯成同一張，看再久也不算證據：讀到的牌要都在自己回合看清楚的那幾張裡
+  const seen17 = m.tiles && m.seen17?.length === hand.length + 1 ? m.seen17 : null;
+  if (known && seen17 && !gone(seen17, hand)) return;
+  if (same && !m.pending && now - m.waitingAt >= (known ? STEADY : 0)) settle(m, hand, seen17);
 }
 /** 從 before 拿掉 after 的每一張，剩下的；after 有 before 沒有的牌回 null @param {string[]} before @param {string[]} after @returns {string[]|null} */
 const gone = (before, after) => after.reduce((/** @type {string[]|null} */ rest, t) => rest && without(rest, t), before);
@@ -253,9 +257,10 @@ export function syncReady(m, v, now, doubt) {
   return '看到自己頭上的「聽」標記：已經報聽';
 }
 
-/** 手牌確定了 @param {Memory} m @param {string[]} tiles */
-export function settle(m, tiles) {
+/** 手牌確定了 @param {Memory} m @param {string[]} tiles @param {string[]|null} [seen17] 打牌前看清楚的 17 張（不知道就不給） */
+export function settle(m, tiles, seen17 = null) {
   m.tiles = sorted(tiles);
+  m.seen17 = seen17;
   m.turn = null;
   m.waiting = null;
   m.claim = null;

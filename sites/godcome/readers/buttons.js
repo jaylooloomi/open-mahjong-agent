@@ -29,6 +29,11 @@ function ring(im, x) {
   return { on, dim, any };
 }
 
+/** 胡是綠的、自摸是粉紅的（一閃一閃，亮的時候偏淡）；吃碰槓是橘的（藍一定比綠少）、聽是藍的 */
+const winInk = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => (g > 120 && g > r + 60 && g > b + 40) || (r > 150 && b > g + 10 && r > g + 80);
+/** 這顆亮著的鈕是不是胡專用的顏色 @param {Image} im @param {number} x */
+export const isWinColor = (im, x) => L.ring.filter(([dx, dy]) => hit(im, x + dx, L.y + dy, winInk)).length >= 3;
+
 /** 某個 x 的圓鈕是不是亮的（不管版面認成哪一種） @param {Image} im @param {number} x */
 export const litAt = (im, x) => hasBar(im) && ring(im, x).on >= 2;
 
@@ -74,7 +79,7 @@ const readyInk = (/** @type {number} */ r, /** @type {number} */ g) => r > 200 &
 /** @type {import('../../../src/vision/glyph.js').Mask|null} */
 let pressed = null;
 /** 報聽鈕按過了沒（字從「聽」變成「取消聽」） @param {Image} im */
-export function readyPressedScore(im) {
+function readyPressedScore(im) {
   const { w, h, at: [x, y], shift: [a, b] } = L.readyPressed;
   pressed ??= maskOf(glyph('ready-pressed'), x, y, w, h, readyInk);
   return findMask(im, pressed, readyInk, [x + a, x + b], [y + a, y + b]).j;

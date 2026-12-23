@@ -42,11 +42,11 @@ export const SLOW = {
 
 export { edgeLights, readHandWith, stripKey } from './hand.js';
 export { badgeScores, readyFrom } from './badges.js';
-export { choiceBoxes, findLitBlob, findTsumo, hasBar, hasCancelAuto, hasHint, isReadyPressed, litAt, readBar, readyPressedScore } from './buttons.js';
+export { choiceBoxes, findLitBlob, findTsumo, hasBar, hasCancelAuto, hasHint, isReadyPressed, isWinColor, litAt, readBar } from './buttons.js';
 export { readCoinsAway } from './coins-away.js';
-export { findDealer, readDealer } from './dealer.js';
+export { readDealer } from './dealer.js';
 export { countOppFlowers, readOwnFlowers } from './flowers.js';
-export { findAgain, findBack, findBigger, findClose, findPickCard, findPopup, lobbyScore, pickScore, stakesRows } from './lobby.js';
-export { dealerFromSeatWind, readCoins, readRoundWind, readSeatWind, readStakes } from './status.js';
+export { findAgain, findBack, findBigger, findPickCard, findPopup, lobbyScore, pickScore, stakesRows } from './lobby.js';
+export { readCoins, readRoundWind, readSeatWind, readStakes } from './status.js';
 export { handRowTiles, hasDrawn, hasRedButtons, titleScore } from './table.js';
 export { readWall } from './wall.js';

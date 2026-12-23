@@ -422,3 +422,28 @@ test('電腦打法：只求聽牌（fast）完全不防守；標準在兩家宣�
   assert.throws(() => createBot('standard', { style: 'nope' }), RangeError);
   for (const kind of Object.keys(BOT_STYLES)) assert.equal(createBot(kind).style, kind);
 });
+
+test('摸不到聽牌了（剩餘 ÷ 4 < 還差幾張才聽）：不吃不碰不槓，只打最安全的牌', () => {
+  const id = (kind, copy = 0) => kind * 4 + copy;
+  // 一二三、四五六、七八九萬，二三筒，五五八八條，一條四條東：差兩張聽牌
+  const mine = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 22, 22, 25, 25, 18].map((kind, i) => id(kind, i === 12 || i === 14 ? 1 : 0));
+  const on = createBot('standard', { seed: 'late', style: { foldDraws: 1 } }), off = createBot('standard', { seed: 'late', style: { foldDraws: 0 } });
+  const claim = (bot, drawable, kind, type) => {
+    const obs = blindObs({ mine, drawn: null, opponentDiscards: [], declared: false });
+    obs.wall.drawable = drawable;
+    const tile = id(kind, 2), option = type === 'chow' ? { type, base: kind } : { type, tile };
+    return bot.decide(obs, { kind: 'claim', seat: 0, fromSeat: 3, tile, options: [option, { type: 'pass' }] }).type;
+  };
+  for (const [kind, type] of [[22, 'pong'], [9, 'chow']]) {
+    assert.equal(claim(off, 3, kind, type), type, '不看牌牆：照吃碰');
+    assert.equal(claim(on, 40, kind, type), type, '牌還多：照吃碰');
+    assert.equal(claim(on, 3, kind, type), 'pass', '摸不到了：不吃碰');
+  }
+  // 輪到自己、差很遠：有人宣告就打現物；沒人宣告也打別家河裡有的，不打生張
+  const far = [0, 3, 4, 6, 10, 13, 16, 20, 23, 26, 27, 28, 29, 30, 31, 32].map((x) => id(x)), drawn = id(33);
+  const req = { kind: 'turn', seat: 0, options: [...far, drawn].map((tile) => ({ type: 'discard', tile })), tile: null, fromSeat: null, forbiddenDiscards: [] };
+  const discards = [{ tile: id(2, 1), claimed: false, readyDeclared: true }, { tile: id(13, 1), claimed: false, readyDeclared: false }];
+  const drop = (bot, declared) => { const obs = blindObs({ mine: far, drawn, opponentDiscards: discards, declared }); obs.wall.drawable = 8; return kindOf(bot.decide(obs, req).tile); };
+  assert.equal(drop(on, true), 13, '宣告之後打過的五筒：現物');
+  assert.equal(drop(createBot('fast', { seed: 'late', style: { defend: false, foldDraws: 1 } }), true), drop(createBot('fast', { seed: 'late' }), true), '只求聽牌的打法不收手');
+});

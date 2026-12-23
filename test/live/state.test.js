@@ -7,7 +7,7 @@ import { commit, verdict } from '../../src/live/confirm.js';
 import { createController } from '../../src/live/controller.js';
 import { missingOne, newHand, observe, seeMelds, settle, syncReady, wholeHand } from '../../src/live/memory.js';
 import { phaseOf } from '../../src/live/phase.js';
-import { MISSING, seen } from '../../src/live/table-state.js';
+import { MISSING, seen, sorted } from '../../src/live/table-state.js';
 import { ownMelds, viewKey, viewOf } from '../../src/live/view.js';
 import { fakeTable, groups, lit, memoryOf, readyMemory, runFor, table, tiles, view } from './helpers.js';
 
@@ -196,6 +196,20 @@ test('按鈕列剛跳出來時手牌連續讀錯兩次（7筒看成 6筒）：�
   const n = memoryOf({ tiles: tiles(hand) }), look = (/** @type {number} */ at, /** @type {any} */ o) => observe(n, { ...table(o), at }, at);
   look(0, { hand: wrong }); look(100, { hand: wrong, prompt: 'claim', buttons: 'pong pass' }); look(5000, { hand: wrong }); look(5100, { hand: wrong });
   assert.deepEqual(n.tiles, tiles(hand));
+});
+
+test('自己回合看清楚的 17 張裡沒有那張牌：等別人時不管讀錯多久都不採用（實戰：7 筒一直看成 6 筒，聽 9 萬卻以為沒聽）', () => {
+  const hand = '9m 9m 1p 1p 3p 4p 5p 7p 8p 9p 1s 2s 3s 4s 5s 6s', wrong = hand.replace('7p', '6p'), m = memoryOf();
+  const look = (/** @type {number} */ at, /** @type {any} */ o) => observe(m, { ...table(o), at }, at);
+  look(0, { hand, drawn: '9p' });
+  look(1000, { hand });
+  assert.deepEqual(m.tiles, tiles(hand), '打掉 9 筒');
+  for (let at = 1500; at < 20000; at += 500) look(at, { hand: wrong });
+  assert.deepEqual(m.tiles, tiles(hand));
+  // 真的打出去的是別張（使用者自己按）：每一張都在那 17 張裡，看久一點就採用
+  const other = `${less(hand, '9m')} 9p`;
+  for (const at of [20000, 21000, 22000]) look(at, { hand: other });
+  assert.deepEqual(m.tiles, sorted(tiles(other)));
 });
 
 test('等別人時只讀到右邊 13 張：沒有吃碰過，不會少 3 張', () => {
@@ -791,6 +805,26 @@ test('輪到自己：打掉孤張報聽、湊成就自摸、鈕亮著才槓', ()
   assert.deepEqual(turn({ ...kong, buttons: 'kong' }), { type: 'concealedKong', tile: 'C' });
   assert.equal(turn(kong)?.type, 'discard');
   assert.equal(turn({ ...kong, buttons: 'kong' }, {}, ['concealedKong'])?.type, 'discard');
+});
+
+test('聽的牌剩 4 張以下先不報聽（readyMin 5），之後能換成聽更多張；剩 5 張以上照報', () => {
+  const ask = (/** @type {string} */ hand, /** @type {string} */ drawn, /** @type {number|undefined} */ readyMin, /** @type {Partial<Memory>} */ memory = {}) => { const m = memoryOf({ wall: 40, ...memory }); return createBrain({ readyMin }).turn(view({ prompt: 'turn', hand, drawn, buttons: 'ready' }, m), m, new Set()); };
+  const four = less(TENPAI, '7s') + ' 6s'; // 聽 7s，剩 4 張
+  assert.deepEqual(ask(four, 'E', undefined), { type: 'discard', tile: 'E', ready: true, fromDrawn: true }, '沒設定：照電腦打法，4 張就報');
+  assert.deepEqual(ask(four, 'E', 5), { type: 'discard', tile: 'E', ready: false, fromDrawn: true });
+  assert.deepEqual(ask(TENPAI, 'E', 5), { type: 'discard', tile: 'E', ready: true, fromDrawn: true }, '聽 6s、9s，剩 8 張');
+  // 聽兩種但外面已經看得到 4 張：剩 4 張，也不報
+  assert.deepEqual(ask(TENPAI, 'E', 5, { rivers: [[], tiles('6s 9s 6s'), tiles('9s'), []] }), { type: 'discard', tile: 'E', ready: false, fromDrawn: true });
+  // 沒報聽，下一巡摸到 5s：打 8s 就從只聽 7s 轉成聽 4s、7s，這時才報
+  assert.deepEqual(ask(four, '5s', 5), { type: 'discard', tile: '8s', ready: true, fromDrawn: false });
+});
+
+test('摸不到聽牌了就不吃碰（foldDraws 1）：實戰剩 7 張、兩家報聽，還差兩張卻吃 2 條', () => {
+  const claim = (/** @type {number|undefined} */ foldDraws, /** @type {number} */ wall) => {
+    const m = memoryOf({ wall, tiles: tiles('1m 5m 6m 7m 8m 9m 1p 3p 8p 1s 1s 3s 4s'), own: { read: groups('9p 9p 9p'), known: [] } });
+    return createBrain({ foldDraws }).claim(view({ prompt: 'claim', buttons: 'chow pass', last: [3, '2s'] }, m), m).type;
+  };
+  assert.deepEqual([claim(undefined, 7), claim(1, 7), claim(1, 40)], ['chow', 'pass', 'chow']);
 });
 
 test('吃碰後：不能打剛吃進來的那張，也不能打同一搭的另一頭', () => {

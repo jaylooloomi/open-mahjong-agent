@@ -150,7 +150,7 @@ const io = {
   },
 };
 
-const controller = createController({ adapter, io, options: { ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }) } });
+const controller = createController({ adapter, io, options: { ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }), ...(opt.readyMin == null ? {} : { readyMin: opt.readyMin }) } });
 controller.memory.stakes = lastStakes(DATA, Date.now());
 note(`開始：${title}（${!allowed ? '這個網站還有不確定的規則，只顯示建議' : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${opt.stakes === 'max' ? '能打多大就打多大' : `固定 ${stakesText(opt.stakes ?? /** @type {any} */ (adapter.rules))}`}）`);
 let ending = false;

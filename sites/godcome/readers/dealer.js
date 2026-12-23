@@ -22,7 +22,7 @@ function patch(im, cx, cy) {
 let template = null;
 
 /** 「莊」方塊在哪一家 @param {Image} im @returns {{seat:number, score:number, x:number, y:number}|null} */
-export function findDealer(im) {
+function findDealer(im) {
   template ??= patch(picture('dealer'), L.template[0], L.template[1]);
   const t = template, score = (/** @type {number} */ x, /** @type {number} */ y) => dot(patch(im, x, y), t);
   let best = { seat: 0, score: -2, x: 0, y: 0 };

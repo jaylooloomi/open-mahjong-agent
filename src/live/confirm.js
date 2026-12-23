@@ -141,7 +141,7 @@ export function commit(m, p, s, now) {
       const rest = hand && missingOne(all, hand) ? hand : without(all, intent.tile);
       if (!rest) return;
       const whole = wholeHand(rest), melds = whole ? (16 - rest.length) / 3 : m.own.known.length;
-      settle(m, rest);
+      settle(m, rest, all);
       // 手牌本來就沒讀全：不記殘缺的，下次重讀
       if (!whole) m.tiles = null;
       // 聽鈕按成了才進入報聽狀態；鈕變得慢時可能又被按掉，所以一律等看到自己頭上的「聽」標記（syncReady）

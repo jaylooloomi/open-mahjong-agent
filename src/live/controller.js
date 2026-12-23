@@ -36,7 +36,7 @@ import { fresh, viewKey, viewOf } from './view.js';
  * @property {() => void} [hide]
  * @property {(name:string, im:Image) => void} [snapshot]               存截圖，之後拿來查問題
  */
-/** @typedef {{stakes?:import('./table-state.js').StakesRule, minCoins?:number, style?:string, syncMelds?:boolean}} Options  syncMelds：副露讀完才往下走（重播用） */
+/** @typedef {{stakes?:import('./table-state.js').StakesRule, minCoins?:number, readyMin?:number, style?:string, syncMelds?:boolean}} Options  readyMin：聽的牌剩幾張以上才按聽；syncMelds：副露讀完才往下走（重播用） */
 
 /** 每張截圖都要讀的；手牌比較慢，要搶時間的時候不讀 @type {readonly Field[]} */
 const BASE = ['buttons', 'wall', 'coins', 'ready', 'stakes'];
@@ -82,7 +82,7 @@ const brief = (v, m) => ({
 /**
  * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, brain?:import('./decide.js').Brain}} o
  */
-export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style, watch: adapter.defaults.watch }) }) {
+export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style, watch: adapter.defaults.watch, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
   const { timing, stableFrames, watch = false } = adapter.defaults, { fast } = timing, memory = createMemory();
   const stakes = options.stakes ?? { base: adapter.rules.base ?? 0, perTai: adapter.rules.perTai ?? 0 }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
   /** 每張截圖要讀的 @type {readonly Field[]} */

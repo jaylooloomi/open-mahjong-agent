@@ -27,8 +27,11 @@ const NAMES = { 吃: 'chow', 碰: 'pong', 槓: 'kong', 聽: 'ready', 胡: 'win',
 const DARK = '-', SEATS = [0, 1, 2, 3];
 /** 連續這麼多張都看不到手牌：畫布多半找錯了，重找 */
 const LOST = 12;
-/** 選擇框最多幾個、每框幾張牌（吃 3、槓 4） */
-const MOST = 4, SIZES = [3, 4];
+/**
+ * 選擇框可能的排法：2～4 個、每框幾張牌（吃 3、槓 4），整排最寬的先比。
+ * 窄的排法會剛好落在寬的裡面（兩個 4 張的框會被當成兩個 3 張的）；寬的左邊一定超出真的框，不會反過來認錯。
+ */
+const LAYOUTS = [3, 4].flatMap((tiles) => [2, 3, 4].map((n) => ({ tiles, boxes: choiceBoxes(n, tiles) }))).sort((a, b) => a.boxes[0].box.x - b.boxes[0].box.x);
 /** 框裡的牌跟哪幾組樣板比 */
 const FACES = ['hand', 'meld0', 'pop'];
 
@@ -40,8 +43,7 @@ function readChoices(im, map, T) {
     const px = Math.round(x * map.sx + map.ox), py = Math.round(CHOICE_Y * map.sy + map.oy), i = 4 * (py * im.width + px), [r, g, b] = im.data.subarray(i, i + 3);
     return r > 140 && g > 50 && g < 135 && b < 70 && r - g > 60;
   };
-  for (const tiles of SIZES) for (let n = MOST; n >= 2; n--) {
-    const boxes = choiceBoxes(n, tiles);
+  for (const { tiles, boxes } of LAYOUTS) {
     if (!boxes.every((b) => b.rims.every(orange)) || boxes.some((b) => orange(b.box.x - CHOICE_GAP / 2) || orange(b.box.x + b.box.w + CHOICE_GAP / 2))) continue;
     const list = boxes.map((b) => {
       const labels = b.faces.map((slot) => {
@@ -58,7 +60,7 @@ function readChoices(im, map, T) {
 }
 
 /** 動作列 @param {ScreenState} s @param {{tiles:number, list:Choice[]}|null} choices @param {(p:{x:number, y:number}) => {x:number, y:number}} at @returns {{buttons:Button[], prompt:'claim'|'turn'|'none'}} */
-function barOf(s, choices, at) {
+export function barOf(s, choices, at) {
   // 結算面板蓋住整張牌桌：一張手牌都沒有，認到的鈕都不是真的
   if (!s.hand.length && !s.drawn) return { buttons: [], prompt: 'none' };
   const { marks } = s, cancel = marks.cancel !== EMPTY, others = s.pop != null && s.pop.position !== 0;
