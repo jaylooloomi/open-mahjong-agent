@@ -190,5 +190,7 @@
   {"name":"選桌清單：只看得到 1/4 圈的桌時，沒有能進的","file":"pick-120.png","at":[280,366],"expect":{"tables":"120/60","rounds":"0.25","biggest":null}},
   {"name":"選桌清單：都是 1 圈的桌","file":"pick-1000.png","at":[280,234],"expect":{"rounds":"1 1 1 1"}},
   {"name":"選桌清單：圈數被蓋住（合成，換成右邊的底色）就不進那一桌","file":"pick-rows.png","at":[280,440],"swap":[[660,694],[752,694],[52,44]],"expect":{"tables":"500/200 300/100 100/50","rounds":"1 1 ?","click":{"pickTable":null}}},
-  {"name":"狀態列：寄幣 509（0 跟樣本差得比較多，但不像別的數字）","file":"coins-509.png","at":[0,717],"as":"table","expect":{"stakes":[120,60],"coins":509}}
+  {"name":"狀態列：寄幣 509（0 跟樣本差得比較多，但不像別的數字）","file":"coins-509.png","at":[0,717],"as":"table","expect":{"stakes":[120,60],"coins":509}},
+  {"name":"等別人出牌、手牌變成淡藍色：7 筒不能看成 6 筒（漏胡 9 萬那局的起因）","file":"hand-idle-7p.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 6m 7m 9m 4p 4p 5p 5p 7p 6s F F","drawn":""}},
+  {"name":"別人打 9 萬，碰、胡一起亮：胡鈕是胡專用的綠色","file":"bar-win-pong.png","at":[0,490],"as":"table","expect":{"lit":"pong,win","prompt":"claim","byColor":true}}
 ]
