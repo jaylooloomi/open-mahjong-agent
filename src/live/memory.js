@@ -269,6 +269,24 @@ function inferClaim(m, now, at) {
   m.tiles = m.doubt = null;
   return true;
 }
+
+/**
+ * 報聽後槓了、當時看不到結果：自己的副露看到槓出來那組（連續兩次），聽牌手才照著改。
+ * @param {Memory} m @returns {boolean} 改了沒
+ */
+function lateKong(m) {
+  const { ready } = m, hand = ready?.tiles;
+  if (!hand) return false;
+  for (const g of m.own.read) {
+    const tile = g.find((t) => t !== 'back');
+    if (g.length !== 4 || !tile || !g.every((t) => t === tile || t === 'back') || countIn(hand, tile) !== 3) continue;
+    m.ready = { ...ready, tiles: hand.filter((t) => t !== tile), melds: ready.melds + 1 };
+    m.own.known.push([...g]);
+    return true;
+  }
+  return false;
+}
+
 /**
  * 自己頭上的「聽」標記和記得的對一下：
  * 有標記但不知道自己報聽了（使用者自己按、程式中途重開）→ 進入報聽狀態；
@@ -281,6 +299,7 @@ export function syncReady(m, v, now, doubt) {
   const on = m.badges[0];
   if (m.ready) {
     m.badgeUp = 0;
+    if (lateKong(m)) return '看到自己槓出來的那組：剛才其實槓成了';
     if (m.ready.doubt == null) return null;
     if (on) { delete m.ready.doubt; return null; }
     if (now - m.ready.doubt < doubt) return null;
