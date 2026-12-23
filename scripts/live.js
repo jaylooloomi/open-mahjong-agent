@@ -134,7 +134,7 @@ const io = {
     await lookAround();
     return shot.img;
   },
-  click: (x, y) => screen.click(hwnd, x, y, 'post', title),
+  click: (x, y) => screen.click(hwnd, x, y, title),
   wheel: (x, y, notches) => screen.wheel(hwnd, x, y, notches, title),
   now: Date.now,
   sleep,

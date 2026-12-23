@@ -18,13 +18,6 @@ import { DISCARD_POP } from '../view/layout.js';
 export const GRID = Object.freeze({ w: 10, h: 14 });
 
 /**
- * 樣板分組：同一組的牌畫法與大小一樣。
- * hand 你的暗手、meld0 你的副露、kong0 你的槓疊上去那張、river 牌河、flower0 你的花、
- * meld2 對家副露、flower2 對家的花、side1／side3 下家／上家的副露（平躺）、flower1／flower3 下家／上家的花、pop 放大圈
- */
-export const GROUPS = Object.freeze(['hand', 'meld0', 'kong0', 'river', 'flower0', 'meld2', 'flower2', 'side1', 'side3', 'flower1', 'flower3', 'pop']);
-
-/**
  * @param {Image} img @param {Slot} slot @param {PixelMap} map
  * @returns {Float32Array} 正規化過的向量
  */
@@ -33,7 +26,9 @@ export function sampleSlot(img, slot, map) {
 }
 
 /**
- * 樣板：每組每種牌一個平均向量。
+ * 樣板：每組每種牌一個平均向量。同一組的牌畫法與大小一樣：
+ * hand 你的暗手、meld0 你的副露、kong0 你的槓疊上去那張、river 牌河、flower0 你的花、
+ * meld2 對家副露、flower2 對家的花、side1／side3 下家／上家的副露（平躺）、flower1／flower3 下家／上家的花、pop 放大圈
  */
 export class Templates {
   /** @param {Record<string, {labels:string[], vecs:Float32Array[], w?:number, h?:number}>} groups */

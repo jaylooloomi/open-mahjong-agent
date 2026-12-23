@@ -22,16 +22,6 @@ test('Advisor：胡鈕亮著但手牌認不準、算不出能胡時，照畫面�
   assert.equal(a.decide(screen({ 'btn.win': '胡', cancel: '取消' }))?.action.type, 'ron');
 });
 
-test('Advisor.fallback：能吃碰時按取消；輪到你、看得到剛摸那張時打剛摸那張', () => {
-  const a = new Advisor(/** @type {any} */ (null));
-  assert.equal(a.fallback(screen({ 'btn.pong': '碰', cancel: '取消' }))?.action.type, 'pass');
-  const turn = { ...screen({}), pop: null, drawn: '5p' };
-  const f = a.fallback(turn);
-  assert.equal(f?.action.type, 'discard');
-  assert.equal(f?.how, 'fallback');
-  assert.equal(kindOf(/** @type {any} */ (f?.action).tile), kindFromLabel('5p'));
-});
-
 test('Advisor：輪到你時槓鈕沒亮，就不建議槓', () => {
   const a = new Advisor(/** @type {any} */ (null));
   const s = { ...screen({}), pop: null, hand: ['1m', '1m', '1m', '1m', '2p', '3p', '4p', '5s', '6s', '7s', '8s', '8s', '9p', 'E', 'E', 'E'], drawn: 'S' };
@@ -40,14 +30,15 @@ test('Advisor：輪到你時槓鈕沒亮，就不建議槓', () => {
   assert.ok(d && d.action.type !== 'concealedKong', JSON.stringify(d?.action));
 });
 
-test('Advisor：ban 的牌種不建議打', () => {
+test('Advisor：剛吃碰完，規則不准打的牌（畫面上是灰的，點了沒反應）不建議打', () => {
   const a = new Advisor(/** @type {any} */ (null));
   const s = { ...screen({}), pop: null, hand: ['1m', '2m', '3m', '4p', '5p', '6p', '7s', '8s', '9s', '1p', '1p', '2s', '3s', 'E', 'E', 'N'], drawn: 'F' };
   for (let i = 0; i < 3; i++) a.tracker.update(s);
   const d = a.decide(s);
   assert.ok(d && d.action.type === 'discard');
   const banned = kindOf(/** @type {any} */ (d.action).tile);
-  const d2 = a.decide(s, { ban: new Set([banned]) });
+  a.tracker.myClaim = { kind: 'pong', claimed: banned, base: banned };
+  const d2 = a.decide(s);
   assert.ok(d2 && d2.action.type === 'discard' && kindOf(/** @type {any} */ (d2.action).tile) !== banned);
 });
 
