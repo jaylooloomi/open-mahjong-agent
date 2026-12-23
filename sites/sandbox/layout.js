@@ -1,7 +1,6 @@
 // @ts-check
-/** 沙盒畫面的位置：全部由 src/view/layout.js 的公式算（跟沙盒畫牌桌用同一份），單位是 1150×720 的畫布座標。 */
-import { drawnSlot, handSlots } from '../../src/assist/geometry.js';
-import { ACTION_BAR } from '../../src/view/layout.js';
+/** 沙盒畫面的位置：全部由 src/assist/geometry.js 算（跟沙盒畫牌桌用同一份公式），單位是 1150×720 的畫布座標。 */
+import { ACTION_BAR, drawnSlot, handSlots } from '../../src/assist/geometry.js';
 
 /** @typedef {{x:number, y:number, w:number, h:number}} Rect */
 

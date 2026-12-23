@@ -22,10 +22,10 @@
 | 3 | 接電腦打法給建議（Advisor），離線重播比對 | ✅ 初版，**建議一致率 72.7%** |
 | 4 | **真的截圖**：跟著遊戲視窗截（被蓋住也截得到）、找出畫布的位置與縮放 | ✅ 完成 |
 | 5 | **顯示建議**：置頂透明、點穿、截圖看不到的視窗，在建議的牌上畫框、寫字 | ✅ 完成 |
-| 5b | **即時驗證**：`--verify` 同時讀 `window.sandbox` 比對 | ✅ 完成，見下方數字 |
+| 5b | **即時驗證**：`sandbox-verify.js --prompts N` 同時讀 `window.sandbox` 比對 | ✅ 完成，見下方數字 |
 | 5c | **修沒給建議**：副露整組比對、放大圈的牌當最後捨牌、多收樣本（c4 2308 張）| ✅ 即時一致 91.7%，沒給建議 1.7% |
-| 6 | **自動點擊**（`--auto`）：PostMessage 送進遊戲視窗，不動滑鼠、被蓋住也點得到 | ✅ 完成，120 次驗證 90.8% 點成且一致 |
-| 7 | **整將自己打**（`--match N`）：同種子先讓直接接後端的電腦打一將，再讓看畫面的電腦全程自己點同一將 | ✅ 完成，10 將 751 次決定：一致 93.3%、沒點成 1.5%，胡／自摸／搶槓 16 次全點到 |
+| 6 | **自動點擊**（`live.js --click`）：PostMessage 送進遊戲視窗，不動滑鼠、被蓋住也點得到 | ✅ 完成，120 次驗證 90.8% 點成且一致 |
+| 7 | **整將自己打**（`sandbox-verify.js --match N`）：同種子先讓直接接後端的電腦打一將，再讓看畫面的電腦全程自己點同一將 | ✅ 完成，10 將 751 次決定：一致 93.3%、沒點成 1.5%，胡／自摸／搶槓 16 次全點到 |
 | 8 | **3 秒內一定點下去**：計時、點了沒反應換打別張、1 秒重新判斷、2 秒保守做法、認不到手牌就重找畫布 | ✅ 3 將 162 次：3 秒內 100%、中位數 1.24 秒、沒點成 0 |
 
 ## 檔案
@@ -38,10 +38,10 @@
 | `src/assist/templates.json` | 學好的樣板（約 120 KB）。由 `scripts/assist-train.js train` 產生，**改了取樣方式要重新產生** |
 | `src/assist/tracker.js` | 把穩定的畫面串成一局：誰打了什麼（含被吃碰走的）、誰聽牌、換局，組成引擎格式的 `Observation` |
 | `src/assist/legal.js` | 你現在能做的動作（同引擎 `computeTurnOptions`／`computeClaimOptions`）；`litButtons` 讀亮著的動作鈕 |
-| `src/assist/advisor.js` | 整合：辨識 → 連續兩張一樣才算穩定 → Tracker → 電腦判斷 → `Advice`（文字＋要點的位置） |
+| `src/assist/advisor.js` | 整合：辨識 → 連續兩張一樣才算穩定 → Tracker → 電腦判斷 → `Advice`（動作＋文字；要點哪裡由轉接層的 `locate()` 算） |
 | `scripts/assist-train.js` | `train` 學樣板、`eval` 辨識準確率、`replay` 建議一致率 |
 | `scripts/assist-collect.js` | **自動收樣本**：自己開伺服器與瀏覽器、注入下面的瀏覽器腳本（`--prefix c5 --limit 3000`） |
-| `platform/png.js` | 存 PNG（`--verify --dump` 除錯用） |
+| `platform/png.js` | 讀寫 PNG（樣板、截圖、`sandbox-verify.js --dump`） |
 | `scripts/assist-collect.browser.js` | 在瀏覽器裡跑的收樣本腳本 |
 | `scripts/serve.js` | 新增 `--collect <資料夾>`：瀏覽器 POST `/__collect/<檔名>` 存檔 |
 | `src/assist/locate.js` | 在截圖裡找牌桌畫布（位置、縮放），只看像素 |
@@ -49,7 +49,7 @@
 | `scripts/live.js` | **主程式**：`--site sandbox`，主控是 `src/live`，跟神來也同一套 |
 | `scripts/sandbox-verify.js` | 沙盒端到端驗證：主控自己看畫面打，跟直接接後端的電腦比對 |
 | `scripts/assist.js` | 舊指令的入口，只負責轉到上面兩支 |
-| `platform/windows/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗，或 `CopyFromScreen` 截螢幕；回傳 RGBA |
+| `platform/windows/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗（被蓋住也截得到），回傳 RGBA；點擊、滾輪送訊息進視窗，不動到滑鼠 |
 | `platform/windows/overlay.ps1`、`overlay.js` | 常駐 PowerShell WinForms 建議視窗 |
 | `scripts/assist/cdp.js` | **只給驗證用**：開自己的 Edge／Chrome（遠端除錯埠），用 DevTools Protocol 讀 `window.sandbox` |
 | `test/assist/locate.test.js` | 找畫布的單元測試 |
@@ -64,7 +64,7 @@
 node scripts/serve.js --port 8791 --collect output/assist/samples
 ```
 
-（或用 `.claude/launch.json` 的 `sandbox-collect`）打開 `http://localhost:8791/dev.html`，在主控台貼上 `scripts/assist-collect.browser.js` 的內容。
+打開 `http://localhost:8791/dev.html`，在主控台貼上 `scripts/assist-collect.browser.js` 的內容。
 每張樣本是 `<前綴>_<編號>.png`（畫布截圖）＋同名 `.json`（`gt` 每個元素的標準答案與框、`obs` 牌局、`ui`、`tag`）。
 
 - `output/` 有 gitignore，**樣本不在 repo 裡**，接手要自己收（目前本機有約 410 張：`c2_*` 自動打、`c3_*` 有 `prompt` 等你決定的畫面）。
@@ -326,11 +326,11 @@ node scripts/sandbox-verify.js --prompts 100 [--seed 文字] [--speed 1]
   向手牌樣板借用（`BORROW`）只是保底：手牌與副露的樣板相關係數只有 0.10，取樣框差很多，借來的幾乎不像。
 - **可以碰卻不給建議**：Tracker 的「最後一張捨牌」取那家牌河最後一張，但放大圈出現時那張常還沒記進牌河（拿到的是前一張）。改成直接用放大圈上的牌。
 - `assist-train.js --only c2,c3,c4_0` 可以只用某些批次（前綴含 `_` 時照字面比對），用來分訓練集與測試集。
-- `--verify --dump`：不一致或沒給建議時，存下畫布截圖、辨識結果、Tracker 的 Observation 與真實的 Observation 到 `output/assist/verify-dump/`。
+- `sandbox-verify.js --dump`：不一致或沒點成時，存下截圖、主控以為的牌面、它的記憶與真實的牌面到 `output/live/sandbox-verify/`（舊 `assist.js` 存在 `output/assist/verify-dump/`，已經沒有程式在寫）。
 
 （第一版即時部分）
 - **PowerShell 5.1 讀沒有 BOM 的 .ps1 會用 ANSI 解碼**，中文註解會吃掉程式碼：`.ps1` 一律存成 UTF-8 **含 BOM**；stdin 傳中文標題要設 `[Console]::InputEncoding = UTF8`。
-- **建議視窗會被截到**：用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`，截圖（`CopyFromScreen` 與 `PrintWindow`）都看不到它，紅框不會干擾辨識。
+- **建議視窗會被截到**：用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`，截圖都看不到它，紅框不會干擾辨識。
 - **DPI**：截圖與建議視窗兩個程序都設成 Per-Monitor DPI aware，座標一律是實體像素；驗證用的瀏覽器加 `--force-device-scale-factor=1`。多螢幕時虛擬螢幕的 x 可能是負的。
 - **找畫布**：dev.html 畫布兩側的底色是 (7,27,34)，跟畫布外圍幾乎同色，畫布中段的列看不到邊；只有頂列、狀態列看得到完整寬度。
   所以用「出現最多次的左右端點」當候選、往下串到最後一列相同端點；底色不寫死（試最常見的 6 種顏色），而且底色要真的夾住畫布（左右或上下）。
@@ -419,7 +419,7 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
 - 三家副露各一條背景執行緒，上家、下家約 0.3 秒更新一次，對家約 1.5 秒。
 - 樣板快取存在資料夾的 `cache/templates.bin`（`tcache.mjs`），重開約 2 秒就能開始打，原本約 8 秒。
 - 啟動時會把視窗內容區調成 1053×812（`resize.mjs`）；打到一半尺寸被改也會調回去。
-- 重開前先等到不是自己的回合（現在是 `node scripts/live.js --stop`）。
+- 重開前先等到不是自己的回合（現在是 `node scripts/live.js --site godcome --stop`）。
 - 電腦打法的底台改用 `DEFAULT_RULES`（100/50），原本寫死成 500/200。
 
 **這輪修掉的錯**
@@ -514,6 +514,8 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
 - 樣本放 `output/`（不 commit）；`templates.json` 要 commit。
 
 ## 輸贏紀錄與選桌防護（12/23）
+
+這一節也是舊主控時期的紀錄，裡面的 `*.mjs` 檔都不在了（讀寄幣、按鈕的程式在 `sites/godcome/readers/`）。現在選桌、再玩一局的規則見上面「看畫面打牌」的 `--stakes` 和 `docs/refactor.md` 的 G11；每局輸贏記在 `<日期>.ndjson` 的 `handEnd`。
 
 - **12/23 實戰分析**：寄幣 3,727 → 最高 5,565 → 734，淨 −2,993。從結算截圖逐局讀寄幣：贏 19 次共 +5,737（平均 +302），輸 34 次共 −8,730（平均 −257）。輸得太頻繁是主因；贏的金額看起來被抽約 15%（150→128、250→213、650→553），輸則全額扣。
   - 「報聽後手牌鎖住只能摸打、不防守」不是程式錯誤：沙盒引擎同樣規定宣告後只能打摸到的牌（`src/core/engine.js`），研究紀錄裡「永遠不宣告」每局 −74 分，宣告仍然划算。
