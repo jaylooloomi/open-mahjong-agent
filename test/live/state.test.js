@@ -782,6 +782,18 @@ test('輪到自己：打掉孤張報聽、湊成就自摸、鈕亮著才槓', ()
   assert.equal(turn({ ...kong, buttons: 'kong' }, {}, ['concealedKong'])?.type, 'discard');
 });
 
+test('聽的牌剩 4 張以下先不報聽（readyMin 5），之後能換成聽更多張；剩 5 張以上照報', () => {
+  const ask = (/** @type {string} */ hand, /** @type {string} */ drawn, /** @type {number|undefined} */ readyMin, /** @type {Partial<Memory>} */ memory = {}) => { const m = memoryOf({ wall: 40, ...memory }); return createBrain({ readyMin }).turn(view({ prompt: 'turn', hand, drawn, buttons: 'ready' }, m), m, new Set()); };
+  const four = less(TENPAI, '7s') + ' 6s'; // 聽 7s，剩 4 張
+  assert.deepEqual(ask(four, 'E', undefined), { type: 'discard', tile: 'E', ready: true, fromDrawn: true }, '沒設定：照電腦打法，4 張就報');
+  assert.deepEqual(ask(four, 'E', 5), { type: 'discard', tile: 'E', ready: false, fromDrawn: true });
+  assert.deepEqual(ask(TENPAI, 'E', 5), { type: 'discard', tile: 'E', ready: true, fromDrawn: true }, '聽 6s、9s，剩 8 張');
+  // 聽兩種但外面已經看得到 4 張：剩 4 張，也不報
+  assert.deepEqual(ask(TENPAI, 'E', 5, { rivers: [[], tiles('6s 9s 6s'), tiles('9s'), []] }), { type: 'discard', tile: 'E', ready: false, fromDrawn: true });
+  // 沒報聽，下一巡摸到 5s：打 8s 就從只聽 7s 轉成聽 4s、7s，這時才報
+  assert.deepEqual(ask(four, '5s', 5), { type: 'discard', tile: '8s', ready: true, fromDrawn: false });
+});
+
 test('吃碰後：不能打剛吃進來的那張，也不能打同一搭的另一頭', () => {
   const claim = /** @type {const} */ ({ kind: 'chow', claimed: '3p', rest: null, at: 0, confirmed: true }), own = { read: groups('3p 4p 5p'), known: [] };
   for (const drawn of ['3p', '6p']) {
