@@ -60,7 +60,7 @@ function readChoices(im, map, T) {
 }
 
 /** 動作列 @param {ScreenState} s @param {{tiles:number, list:Choice[]}|null} choices @param {(p:{x:number, y:number}) => {x:number, y:number}} at @returns {{buttons:Button[], prompt:'claim'|'turn'|'none'}} */
-function barOf(s, choices, at) {
+export function barOf(s, choices, at) {
   // 結算面板蓋住整張牌桌：一張手牌都沒有，認到的鈕都不是真的
   if (!s.hand.length && !s.drawn) return { buttons: [], prompt: 'none' };
   const { marks } = s, cancel = marks.cancel !== EMPTY, others = s.pop != null && s.pop.position !== 0;
