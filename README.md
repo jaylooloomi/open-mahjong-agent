@@ -121,6 +121,27 @@ Node 端的 `npm run sim` 用的是同一個 Session，只是容器裡只註冊�
 
 ## 架構
 
+![重構後的架構：應用使用主控，主控只透過介面做事，網站、電腦打法、畫面、作業系統各自實作介面](docs/architecture.svg)
+
+主控只認得介面，不認得任何網站。要多支援一個網站，只要在 `sites/` 加一個資料夾實作 `SiteAdapter`，主控和電腦打法都不用改。
+
+| 應用 | 怎麼開 | 用哪個主控 |
+| --- | --- | --- |
+| 自己打牌 | 打開 `index.html`，或 `npm start` | 牌局 `Session` |
+| 模擬對局 | `npm run sim` | 牌局 `Session` |
+| 看畫面打牌 | `node scripts/live.js --site godcome --watch` | 看畫面主控 `Controller` |
+| 沙盒驗證 | `node scripts/sandbox-verify.js --match 1` | 看畫面主控 `Controller` |
+
+| 介面 | 負責什麼 | 定義在 | 誰實作 |
+| --- | --- | --- | --- |
+| `SiteAdapter` | `read()` 把截圖讀成桌面狀態 `TableState`；`locate()` 把意圖 `Intent` 換成要點的位置；讀不到就回 `null`，不猜 | `src/live/table-state.js` | `sites/godcome`、`sites/sandbox` |
+| `Io` | 截圖、點擊、滾輪、時鐘、紀錄、提示框 | `src/live/controller.js` | `scripts/live.js` 用 `platform/windows` 組成；測試換成假的 |
+| `Brain` | 看畫面時，輪到自己或別人打牌要做什麼 | `src/live/decide.js` | `src/live/brain.js`（`src/assist` 記牌，`src/ai` 算打法） |
+| `Agent` | 一個座位的決定 | `src/ai/bots.js` | `src/ai` 的電腦、`src/runtime/human.js` 的真人 |
+| `ViewPort` | `present()` 畫出最新狀態 | `src/core/contracts.js` | `src/view` 的畫布、不繪製、文字畫面 |
+
+看畫面主控的規則與各階段進度見 [docs/refactor.md](docs/refactor.md)。
+
 ```
 src/
   core/      規則引擎（純函式與同步狀態機，不碰 DOM、計時器）
@@ -132,6 +153,8 @@ src/
   browser/   瀏覽器組裝點與工具列
   cli/       無畫面模擬指令
   live/      看畫面打牌的主控（純函式，不認得任何網站）
+  assist/    看畫面時的記牌與建議，沙盒畫面的辨識
+  vision/    影像工具：讀字、比對牌面、找色塊
 platform/    開視窗、截圖、點擊、紅框（只有這裡碰作業系統）
 sites/       每個網站一個轉接層：畫面 → 牌桌狀態，要做的事 → 點哪裡
 scripts/
@@ -145,7 +168,7 @@ preview.html 畫面預覽：逐一檢視各種局面（需經 npm start）
 
 改了 `src/` 或 `dev.html` 之後執行 `npm run build`（`npm start` 也會自動執行）；`npm test` 會檢查 `index.html` 是否為最新。打包器把每個模組包成一個函式、import／export 改成模組表上的取用，分層與 DI 結構不變。
 
-資料只往一個方向流：
+牌局（`Session`）的資料只往一個方向流：
 
 ```
 HandEngine / Match ──observe()──▶ Observation ─┐
