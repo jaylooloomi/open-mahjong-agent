@@ -238,7 +238,7 @@ test/live  test/vision  test/sites
 | 種類 | 內容 | 何時跑 |
 |---|---|---|
 | 單元 | `phase`、`memory`、`confirm`、每條保護規則 | `npm test` |
-| 辨識回歸 | 每個網站的 `regress.json`，神來也目前 145 筆，全部走轉接層的 `read()` | `npm test`；單獨跑用 `node scripts/site-regress.js --site <網站>` |
+| 辨識回歸 | 每個網站的 `regress.json`，神來也目前 161 筆，全部走轉接層的 `read()` | `npm test`；單獨跑用 `node scripts/site-regress.js --site <網站>` |
 | 重播 | 一串 TableState（`test/live/helpers.js` 的假牌桌）餵給主控，比對輸出的意圖與點擊 | `npm test` |
 | 沙盒端到端 | 主控看沙盒畫面打完整將，跟直接接後端的決定比對 | 改主控的 PR |
 | 實戰 | 由使用者決定時機 | 階段 5 之後 |
