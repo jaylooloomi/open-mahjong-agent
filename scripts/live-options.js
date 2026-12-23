@@ -1,0 +1,86 @@
+// @ts-check
+/** scripts/live.js 的參數、資料夾檢查、「同時只能跑一支」。都不碰畫面，可以單獨測。 */
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+export const USAGE = `用法：node scripts/live.js --site godcome [選項]
+  --watch          只顯示建議，不點
+  --click          直接點（都不寫：資料夾裡有 GO 這個檔才點）
+  --stop           叫正在跑的那支停下來，等它結束
+  --stakes 100/50  只打這種底台（沒寫就照網站的設定）；打完按「再玩一局」
+  --stakes max     能打多大就打多大：選桌時挑打得起的最大桌，打完有「玩大局」就按，沒有就回去重新挑
+  --min-coins N    寄幣低於 N 就不再進下一桌
+  --ready-min N    聽的牌剩 N 張以上才按聽（沒寫就照網站的設定；神來也是 5）
+  --no-overlay     不顯示提示框`;
+
+/** @typedef {{site:string, mode:'watch'|'click'|'go'|'stop', minCoins:number|undefined, readyMin?:number, stakes?:import('../src/live/table-state.js').StakesRule, overlay:boolean}} LiveOptions */
+
+/** 打錯的參數要直接說，不能當作沒看到就開始打 @param {string[]} argv @returns {LiveOptions|{error:string}} */
+export function parseArgs(argv) {
+  /** @type {LiveOptions} */
+  const o = { site: '', mode: 'go', minCoins: undefined, overlay: true };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i];
+    if (k === '--site') o.site = argv[++i] ?? '';
+    else if (k === '--watch' || k === '--click' || k === '--stop') {
+      if (o.mode !== 'go') return { error: '--watch、--click、--stop 只能選一個' };
+      o.mode = /** @type {LiveOptions['mode']} */ (k.slice(2));
+    } else if (k === '--min-coins') {
+      const v = argv[++i];
+      if (!/^\d+$/.test(v ?? '')) return { error: '--min-coins 後面要寫數字' };
+      o.minCoins = Number(v);
+    } else if (k === '--ready-min') {
+      const v = argv[++i];
+      if (!/^[1-9]\d*$/.test(v ?? '')) return { error: '--ready-min 後面要寫 1 以上的數字' };
+      o.readyMin = Number(v);
+    } else if (k === '--stakes') {
+      const v = argv[++i] ?? '', m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(v);
+      if (v !== 'max' && !m) return { error: '--stakes 後面要寫 max，或底/台，例如 100/50' };
+      o.stakes = m ? { base: Number(m[1]), perTai: Number(m[2]) } : 'max';
+    } else if (k === '--no-overlay') o.overlay = false;
+    else return { error: `不認得的參數：${k}` };
+  }
+  return /^[a-z]+$/.test(o.site) ? o : { error: '要用 --site 指定網站' };
+}
+
+/**
+ * 紀錄與截圖放哪。截圖裡有帳號、其他玩家的名稱：在 repo 裡只能放在 output/（git 不收）。
+ * @param {string} root repo 根目錄 @param {string} site @param {string|undefined} custom 環境變數 MAJ_DATA @returns {{dir:string}|{error:string}}
+ */
+export function dataDir(root, site, custom) {
+  const out = path.join(root, 'output'), dir = custom ? path.resolve(custom) : path.join(out, 'live', site);
+  const inside = (/** @type {string} */ base) => { const r = path.relative(base, dir); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+  return inside(root) && !inside(out) ? { error: `MAJ_DATA 不能放在 repo 裡 output/ 以外的地方（截圖有帳號名稱）：${dir}` } : { dir };
+}
+
+/** 上次打的底台記多久 */
+const RECENT = 5 * 60000;
+/** 記下現在打的底台：程式停在結算畫面再重開時，那裡看不到底台 @param {string} dir @param {{base:number, perTai:number}} stakes @param {number} now */
+export const saveStakes = (dir, { base, perTai }, now) => writeFileSync(path.join(dir, 'stakes.json'), JSON.stringify({ base, perTai, at: now }));
+/** 剛才打的底台；太久以前、沒記過都是 null @param {string} dir @param {number} now @returns {{base:number, perTai:number}|null} */
+export function lastStakes(dir, now) {
+  try {
+    const { base, perTai, at } = JSON.parse(readFileSync(path.join(dir, 'stakes.json'), 'utf8'));
+    return now - at < RECENT && base > 0 && perTai > 0 ? { base, perTai } : null;
+  } catch { return null; }
+}
+
+/** 那個程序還在不在 @param {number} pid */
+export function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return /** @type {NodeJS.ErrnoException} */ (e).code === 'EPERM'; }
+}
+/** 正在跑的那支的 pid；沒有回 null @param {string} dir */
+export function running(dir) {
+  const file = path.join(dir, 'PID');
+  if (!existsSync(file)) return null;
+  const pid = Number(readFileSync(file, 'utf8'));
+  return Number.isInteger(pid) && pid > 0 && pid !== process.pid && alive(pid) ? pid : null;
+}
+/** 兩支同時點同一個視窗會打錯牌：已經有一支在跑就不能再開。成功回 null，否則回那支的 pid @param {string} dir */
+export function lock(dir) {
+  const other = running(dir);
+  if (other == null) writeFileSync(path.join(dir, 'PID'), String(process.pid));
+  return other;
+}
+/** @param {string} dir */
+export const unlock = (dir) => rmSync(path.join(dir, 'PID'), { force: true });

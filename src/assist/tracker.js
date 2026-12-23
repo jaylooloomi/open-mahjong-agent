@@ -168,11 +168,11 @@ export class Tracker {
       const st = s.marks[`streak${this.dealer}`];
       if (st != null) this.dealerStreak = st === EMPTY ? 0 : Number(st) || this.dealerStreak;
     }
-    // 圈風：狀態列「東風南局」的第一個字
-    const wind = '東南西北'.indexOf(s.marks['round.wind'] ?? '');
+    // 圈風：狀態列「東風南局」的第一個字（沒寫就沿用；空字串找得到、位置是 0，會變成「東」）
+    const wind = '東南西北'.indexOf(s.marks['round.wind'] ?? EMPTY);
     if (wind >= 0) this.roundWind = wind;
     // 自己的門風（有些遊戲的門風不跟著莊家轉，畫面上直接寫「門風X」）：讀得到就以它為準，別家依座位順序往下推
-    const seatWind = '東南西北'.indexOf(s.marks['seat.wind'] ?? '');
+    const seatWind = '東南西北'.indexOf(s.marks['seat.wind'] ?? EMPTY);
     if (seatWind >= 0) this.seatWind = seatWind;
     // 底台：marks['rules.base']、marks['rules.perTai'] 是數字字串，讀得到就覆蓋
     for (const [key, field] of /** @type {const} */ ([['rules.base', 'base'], ['rules.perTai', 'perTai']])) {
@@ -205,7 +205,9 @@ export class Tracker {
    * @returns {{claimed:number, from:number}|null}
    */
   claimSource(meld, s, p) {
-    for (let d = 1; d <= 3; d++) {
+    // 三張不一樣是吃：只能吃上家打的
+    const chow = new Set(meld).size === 3, prev = (p + 3) % 4;
+    for (let d = 1; d <= (chow ? 1 : 3); d++) {
       const from = (p + 4 - d) % 4;
       const own = this.discards[from];
       const lastIdx = own.length - 1;
@@ -222,7 +224,7 @@ export class Tracker {
     }
     // 牌河裡找不到：用最後看到的放大圈那張（打出到被拿走之間沒有穩定畫面），補進那家牌河、標成被拿走
     const lp = this.lastPop;
-    if (lp && lp.position !== p && meld.map(kindOfLabel).includes(lp.kind)) {
+    if (lp && lp.position !== p && (!chow || lp.position === prev) && meld.map(kindOfLabel).includes(lp.kind)) {
       const own = this.discards[lp.position];
       const last = own[own.length - 1];
       if (last && last.kind === lp.kind && !last.claimed) last.claimed = true;

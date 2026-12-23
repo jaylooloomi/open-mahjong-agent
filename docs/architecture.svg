@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 892" width="1100" height="892" role="img" aria-labelledby="t d">
+<title id="t">open-mahjong-god 重構後的架構</title>
+<desc id="d">五層由上到下：應用（自己打牌、模擬對局、看畫面打牌、沙盒驗證）使用主控（牌局 Session、看畫面主控 Controller）；主控只透過介面（ViewPort、Agent 與 Brain、SiteAdapter、Io）做事；實作（畫面、電腦打法、神來也麻將、沙盒、作業系統，之後加明星三缺一）各自實作一個介面；底層是規則引擎與影像工具。</desc>
+<style>text{font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}.m{font-family:Consolas,Menlo,"Noto Sans TC","Microsoft JhengHei",monospace}</style>
+<defs>
+<marker id="u" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#52606d"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2f8f68"/></marker>
+<marker id="i" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1L11 6L1 11z" fill="#fff" stroke="#b45309" stroke-width="1.6"/></marker>
+</defs>
+<rect width="1100" height="892" rx="14" fill="#ffffff"/>
+<text x="550" y="40" font-size="24" fill="#1f2933" text-anchor="middle" font-weight="700">重構後的架構</text>
+<rect x="12" y="64" width="1076" height="112" rx="12" fill="#f5f7f9" stroke="none" stroke-width="1.5"/>
+<text x="56" y="127" font-size="20" fill="#52606d" text-anchor="middle" font-weight="700">應用</text>
+<rect x="104" y="78" width="124" height="84" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
+<text x="166" y="104" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">自己打牌</text>
+<text x="166" y="125" font-size="14" fill="#52606d" text-anchor="middle" class="m">index.html</text>
+<text x="166" y="147" font-size="15" fill="#1f2933" text-anchor="middle">瀏覽器沙盒</text>
+<rect x="240" y="78" width="124" height="84" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
+<text x="302" y="104" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">模擬對局</text>
+<text x="302" y="125" font-size="14" fill="#52606d" text-anchor="middle" class="m">npm run sim</text>
+<text x="302" y="147" font-size="15" fill="#1f2933" text-anchor="middle">無畫面</text>
+<rect x="396" y="78" width="332" height="84" rx="8" fill="#e6f4ee" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="562" y="104" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">看畫面打牌</text>
+<text x="562" y="125" font-size="14" fill="#52606d" text-anchor="middle" class="m">scripts/live.js --site &lt;網站&gt;</text>
+<text x="562" y="147" font-size="15" fill="#1f2933" text-anchor="middle">看截圖、算打法、自動點</text>
+<rect x="744" y="78" width="332" height="84" rx="8" fill="#e6f4ee" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="910" y="104" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">沙盒驗證</text>
+<text x="910" y="125" font-size="14" fill="#52606d" text-anchor="middle" class="m">scripts/sandbox-verify.js</text>
+<text x="910" y="147" font-size="15" fill="#1f2933" text-anchor="middle">每一步跟後端的電腦比對</text>
+<rect x="12" y="212" width="1076" height="172" rx="12" fill="#f5f7f9" stroke="none" stroke-width="1.5"/>
+<text x="56" y="305" font-size="20" fill="#52606d" text-anchor="middle" font-weight="700">主控</text>
+<rect x="104" y="226" width="260" height="144" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
+<text x="234" y="252" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">牌局 Session</text>
+<text x="234" y="273" font-size="14" fill="#52606d" text-anchor="middle" class="m">src/runtime</text>
+<text x="234" y="295" font-size="15" fill="#1f2933" text-anchor="middle">發牌、輪流、計時、結算</text>
+<text x="234" y="317" font-size="15" fill="#1f2933" text-anchor="middle">用 src/di 組裝零件</text>
+<rect x="396" y="226" width="680" height="144" rx="8" fill="#e6f4ee" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="736" y="252" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">看畫面主控 Controller</text>
+<text x="736" y="272" font-size="14" fill="#52606d" text-anchor="middle">src/live：不認得任何網站</text>
+<rect x="416" y="286" width="112" height="50" rx="25" fill="#ffffff" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="472" y="308" font-size="16" fill="#1f2933" text-anchor="middle" font-weight="700">記住</text>
+<text x="472" y="326" font-size="14" fill="#52606d" text-anchor="middle" class="m">memory</text>
+<path d="M528 311h17" stroke="#2f8f68" stroke-width="1.8" marker-end="url(#g)"/>
+<rect x="548" y="286" width="112" height="50" rx="25" fill="#ffffff" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="604" y="308" font-size="16" fill="#1f2933" text-anchor="middle" font-weight="700">判斷</text>
+<text x="604" y="326" font-size="14" fill="#52606d" text-anchor="middle" class="m">phase</text>
+<path d="M660 311h17" stroke="#2f8f68" stroke-width="1.8" marker-end="url(#g)"/>
+<rect x="680" y="286" width="112" height="50" rx="25" fill="#ffffff" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="736" y="308" font-size="16" fill="#1f2933" text-anchor="middle" font-weight="700">決定</text>
+<text x="736" y="326" font-size="14" fill="#52606d" text-anchor="middle" class="m">decide</text>
+<path d="M792 311h17" stroke="#2f8f68" stroke-width="1.8" marker-end="url(#g)"/>
+<rect x="812" y="286" width="112" height="50" rx="25" fill="#ffffff" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="868" y="308" font-size="16" fill="#1f2933" text-anchor="middle" font-weight="700">把關</text>
+<text x="868" y="326" font-size="14" fill="#52606d" text-anchor="middle" class="m">policies</text>
+<path d="M924 311h17" stroke="#2f8f68" stroke-width="1.8" marker-end="url(#g)"/>
+<rect x="944" y="286" width="112" height="50" rx="25" fill="#ffffff" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="1000" y="308" font-size="16" fill="#1f2933" text-anchor="middle" font-weight="700">確認</text>
+<text x="1000" y="326" font-size="14" fill="#52606d" text-anchor="middle" class="m">confirm</text>
+<path d="M1000 336v14H472v-11" stroke="#2f8f68" stroke-width="1.8" fill="none" marker-end="url(#g)"/>
+<rect x="12" y="420" width="1076" height="148" rx="12" fill="#f5f7f9" stroke="none" stroke-width="1.5"/>
+<text x="56" y="501" font-size="20" fill="#52606d" text-anchor="middle" font-weight="700">介面</text>
+<rect x="104" y="434" width="156" height="120" rx="8" fill="#fff7e6" stroke="#b45309" stroke-width="1.5"/>
+<text x="182" y="460" font-size="17" fill="#b45309" text-anchor="middle" font-weight="700" class="m">ViewPort</text>
+<text x="182" y="482" font-size="15" fill="#1f2933" text-anchor="middle">present(畫面資料)</text>
+<text x="182" y="504" font-size="15" fill="#1f2933" text-anchor="middle">畫出最新狀態</text>
+<rect x="276" y="434" width="184" height="120" rx="8" fill="#fff7e6" stroke="#b45309" stroke-width="1.5"/>
+<text x="368" y="460" font-size="17" fill="#b45309" text-anchor="middle" font-weight="700" class="m">Agent · Brain</text>
+<text x="368" y="482" font-size="15" fill="#1f2933" text-anchor="middle">看到的牌 → 做什麼</text>
+<text x="368" y="504" font-size="15" fill="#1f2933" text-anchor="middle">出牌、吃碰槓、胡</text>
+<rect x="476" y="434" width="420" height="120" rx="8" fill="#fff7e6" stroke="#b45309" stroke-width="1.5"/>
+<text x="686" y="460" font-size="17" fill="#b45309" text-anchor="middle" font-weight="700" class="m">SiteAdapter</text>
+<text x="686" y="486" font-size="15" fill="#1f2933" text-anchor="middle">read(截圖) → TableState 桌面狀態</text>
+<text x="686" y="510" font-size="15" fill="#1f2933" text-anchor="middle">locate(Intent 意圖) → 要點的位置</text>
+<text x="686" y="534" font-size="15" fill="#1f2933" text-anchor="middle">rules 網站規則</text>
+<rect x="912" y="434" width="164" height="120" rx="8" fill="#fff7e6" stroke="#b45309" stroke-width="1.5"/>
+<text x="994" y="460" font-size="17" fill="#b45309" text-anchor="middle" font-weight="700" class="m">Io</text>
+<text x="994" y="482" font-size="15" fill="#1f2933" text-anchor="middle">capture 截圖</text>
+<text x="994" y="504" font-size="15" fill="#1f2933" text-anchor="middle">click・wheel 點擊</text>
+<text x="994" y="526" font-size="15" fill="#1f2933" text-anchor="middle">record 紀錄</text>
+<rect x="12" y="606" width="1076" height="132" rx="12" fill="#f5f7f9" stroke="none" stroke-width="1.5"/>
+<text x="56" y="679" font-size="20" fill="#52606d" text-anchor="middle" font-weight="700">實作</text>
+<rect x="104" y="620" width="156" height="104" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
+<text x="182" y="646" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">畫面</text>
+<text x="182" y="667" font-size="14" fill="#52606d" text-anchor="middle" class="m">src/view</text>
+<text x="182" y="689" font-size="15" fill="#1f2933" text-anchor="middle">畫布／不繪製</text>
+<rect x="276" y="620" width="184" height="104" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
+<text x="368" y="646" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">電腦打法</text>
+<text x="368" y="667" font-size="14" fill="#52606d" text-anchor="middle" class="m">src/ai</text>
+<text x="368" y="689" font-size="15" fill="#1f2933" text-anchor="middle">看畫面時另加</text>
+<text x="368" y="711" font-size="15" fill="#1f2933" text-anchor="middle">記牌 src/assist</text>
+<rect x="476" y="620" width="130" height="104" rx="8" fill="#e6f4ee" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="541" y="646" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">神來也麻將</text>
+<text x="541" y="667" font-size="14" fill="#52606d" text-anchor="middle" class="m">sites/godcome</text>
+<text x="541" y="689" font-size="15" fill="#1f2933" text-anchor="middle">認牌、認字</text>
+<rect x="621" y="620" width="130" height="104" rx="8" fill="#e6f4ee" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="686" y="646" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">沙盒</text>
+<text x="686" y="667" font-size="14" fill="#52606d" text-anchor="middle" class="m">sites/sandbox</text>
+<text x="686" y="689" font-size="15" fill="#1f2933" text-anchor="middle">本機的牌桌</text>
+<rect x="766" y="620" width="130" height="104" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="831" y="646" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">明星三缺一</text>
+<text x="831" y="667" font-size="14" fill="#52606d" text-anchor="middle" class="m">sites/mingxing</text>
+<text x="831" y="689" font-size="15" fill="#1f2933" text-anchor="middle">之後加</text>
+<rect x="912" y="620" width="164" height="104" rx="8" fill="#e6f4ee" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="994" y="646" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">作業系統</text>
+<text x="994" y="667" font-size="14" fill="#52606d" text-anchor="middle" class="m">platform/windows</text>
+<text x="994" y="689" font-size="15" fill="#1f2933" text-anchor="middle">截圖、點擊</text>
+<text x="994" y="711" font-size="15" fill="#1f2933" text-anchor="middle">提示紅框</text>
+<rect x="12" y="756" width="1076" height="84" rx="12" fill="#f5f7f9" stroke="none" stroke-width="1.5"/>
+<text x="56" y="805" font-size="20" fill="#52606d" text-anchor="middle" font-weight="700">底層</text>
+<rect x="104" y="768" width="356" height="60" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
+<text x="282" y="794" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">規則引擎</text>
+<text x="282" y="815" font-size="14" fill="#52606d" text-anchor="middle" class="m">src/core</text>
+<rect x="476" y="768" width="420" height="60" rx="8" fill="#e6f4ee" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="686" y="794" font-size="17" fill="#1f2933" text-anchor="middle" font-weight="700">影像工具</text>
+<text x="686" y="815" font-size="14" fill="#52606d" text-anchor="middle" class="m">src/vision</text>
+<path d="M166 162L166 224" stroke="#52606d" stroke-width="1.8" fill="none" marker-end="url(#u)"/>
+<path d="M302 162L302 224" stroke="#52606d" stroke-width="1.8" fill="none" marker-end="url(#u)"/>
+<path d="M562 162L562 224" stroke="#52606d" stroke-width="1.8" fill="none" marker-end="url(#u)"/>
+<path d="M910 162L910 224" stroke="#52606d" stroke-width="1.8" fill="none" marker-end="url(#u)"/>
+<path d="M182 370L182 432" stroke="#52606d" stroke-width="1.8" fill="none" marker-end="url(#u)"/>
+<path d="M320 370L320 432" stroke="#52606d" stroke-width="1.8" fill="none" marker-end="url(#u)"/>
+<path d="M428 370L428 432" stroke="#52606d" stroke-width="1.8" fill="none" marker-end="url(#u)"/>
+<path d="M686 370L686 432" stroke="#52606d" stroke-width="1.8" fill="none" marker-end="url(#u)"/>
+<path d="M994 370L994 432" stroke="#52606d" stroke-width="1.8" fill="none" marker-end="url(#u)"/>
+<path d="M182 620L182 557" stroke="#b45309" stroke-width="1.8" fill="none" stroke-dasharray="5 4" marker-end="url(#i)"/>
+<path d="M368 620L368 557" stroke="#b45309" stroke-width="1.8" fill="none" stroke-dasharray="5 4" marker-end="url(#i)"/>
+<path d="M541 620L541 557" stroke="#b45309" stroke-width="1.8" fill="none" stroke-dasharray="5 4" marker-end="url(#i)"/>
+<path d="M686 620L686 557" stroke="#b45309" stroke-width="1.8" fill="none" stroke-dasharray="5 4" marker-end="url(#i)"/>
+<path d="M831 620L831 557" stroke="#b45309" stroke-width="1.8" fill="none" stroke-dasharray="5 4" marker-end="url(#i)"/>
+<path d="M994 620L994 557" stroke="#b45309" stroke-width="1.8" fill="none" stroke-dasharray="5 4" marker-end="url(#i)"/>
+<rect x="104" y="854" width="26" height="18" rx="4" fill="#e6f4ee" stroke="#2f8f68" stroke-width="1.5"/>
+<text x="138" y="868" font-size="15" fill="#52606d" text-anchor="start">這次重構新增</text>
+<rect x="272" y="854" width="26" height="18" rx="4" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
+<text x="306" y="868" font-size="15" fill="#52606d" text-anchor="start">原本就有</text>
+<rect x="410" y="854" width="26" height="18" rx="4" fill="#fff7e6" stroke="#b45309" stroke-width="1.5"/>
+<text x="444" y="868" font-size="15" fill="#52606d" text-anchor="start">介面</text>
+<path d="M518 863h36" stroke="#52606d" stroke-width="1.8" marker-end="url(#u)"/>
+<text x="566" y="868" font-size="15" fill="#52606d" text-anchor="start">使用</text>
+<path d="M638 863h36" stroke="#b45309" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#i)"/>
+<text x="688" y="868" font-size="15" fill="#52606d" text-anchor="start">實作介面</text>
+</svg>
