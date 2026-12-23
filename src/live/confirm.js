@@ -5,6 +5,7 @@
  * 之後照畫面重新判斷（真的打出去、吃到了，memory.js 會從手牌的變化看出來）。
  */
 import { missingOne, settle, wholeHand } from './memory.js';
+import { isReady } from './policies/g07-ready-confirmed.js';
 import { restAfterClaim } from './policies/g10-after-claim.js';
 import { isHeld, litButton, sorted, SURE, without } from './table-state.js';
 
@@ -15,7 +16,7 @@ import { isHeld, litButton, sorted, SURE, without } from './table-state.js';
 
 /** 吃碰之後一直看不出結果，過這麼久就當作沒吃到 */
 const GIVE_UP = 8000;
-/** 看到聽鈕按下去了：比看不出來的多等這麼久，還沒看到「聽」標記才當作沒報成 */
+/** 看到聽鈕按下去了：比看不出來的多等這麼久，還沒看到「聽」標記才更正成沒報成 */
 const SEEN = 18000;
 /** 按到了、在等別家決定：最多等這麼久（每家想的時間約 10 秒） */
 const HOLD = 30000;
@@ -145,21 +146,23 @@ export function commit(m, p, s, now) {
       settle(m, rest, all.includes('?') ? null : all);
       // 手牌本來就沒讀全：不記殘缺的，下次重讀
       if (!whole) m.tiles = null;
-      // 聽鈕按成了才進入報聽狀態；鈕變得慢時可能又被按掉，所以一律等看到自己頭上的「聽」標記（syncReady）
-      if (intent.ready && p.pressed) m.ready = { tiles: whole ? sorted(rest) : null, melds, doubt: now + (p.pressed === true ? SEEN : 0) };
+      if (!intent.ready || !p.pressed) return;
+      // 聽鈕按成了才進入報聽狀態（鈕變得慢時可能又被按掉，還是要等「聽」標記）；看不出來就先存疑，看到標記才算（syncReady）
+      const got = { tiles: whole ? sorted(rest) : null, melds };
+      if (isReady({ pressed: p.pressed === true, badge: m.badges[0] })) m.ready = { ...got, doubt: now + SEEN }; else m.doubt = { ...got, at: now };
       return;
     }
     case 'chow': case 'pong': {
       const tiles = intent.type === 'chow' ? intent.tiles : [intent.tile, intent.tile, intent.tile], claimed = intent.type === 'chow' ? intent.claimed : intent.tile;
       m.claim = { kind: intent.type, claimed, tiles, rest: restAfterClaim(before.hand, tiles, claimed), at: now, confirmed: true };
       m.own.known.push([...tiles]);
-      m.tiles = m.turn = m.asked = null;
+      m.tiles = m.turn = m.asked = m.doubt = null;
       return;
     }
     case 'kong':
       m.own.known.push(Array(4).fill(intent.tile));
       m.tiles = left(before.hand, intent.tile, 3);
-      m.turn = m.asked = null;
+      m.turn = m.asked = m.doubt = null;
       return;
     case 'concealedKong':
       if (!intent.tile) return;

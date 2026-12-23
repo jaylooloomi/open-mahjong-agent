@@ -218,7 +218,7 @@ test('看不出聽鈕按下去了沒的排法：按過一次，重新決定時�
   });
   await run(3000);
   assert.deepEqual(xs(), [X.ready, 2000, 2000]);
-  assert.ok(m.ready, '等自己的「聽」標記');
+  assert.deepEqual([m.ready, m.doubt?.tiles], [null, TENPAI], '等自己的「聽」標記');
   assert.equal(m.heard, false);
 });
 
@@ -481,4 +481,54 @@ test('報聽後輪到自己、一直看不到摸到的牌：六秒後打最右�
   assert.deepEqual(mine.xs(), [2000, 2000]);
   await others.run(15000);
   assert.deepEqual(others.xs(), []);
+});
+
+// ---- 看不出聽鈕按成了沒（G7、C2） ----
+
+/** 按聽、打掉 C 之後，畫面由測試換；聽鈕看不出有沒有按下去 @param {{claim?:any, turn?:any}} [o] */
+function declared({ claim = PONG_E, turn = () => ({ type: 'discard', tile: '1m', ready: false, fromDrawn: false }) } = {}) {
+  let out = Infinity, /** @type {any} */ now = null, first = true;
+  const g = play((at) => now ?? (at >= out ? table({ hand: HAND, wall: 40, badges: [0, 0, 0, 0] }) : table({ hand: HAND, drawn: 'C', wall: 41, prompt: 'turn', buttons: 'ready pass' })), {
+    onClick: (x, at) => { if (x === 2000) out = Math.min(out, at + 200); }, brain: brainOf({ claim: () => claim, turn: (/** @type {any[]} */ ...a) => { if (first) { first = false; return { ...drawnOut('C'), ready: true }; } return turn(...a); } }),
+  });
+  return { ...g, /** 換畫面再看 ms 毫秒，回這段時間按了什麼 @param {Parameters<typeof table>[0]|null} o @param {number} ms */ async show(o, ms) { now = o && table({ badges: [0, 0, 0, 0], ...o }); const n = g.xs().length; await g.run(ms); return g.xs().slice(n); } };
+}
+
+test('看不出聽鈕按成了沒、標記還沒出現：不算報聽；這段時間不吃碰、不換張', async () => {
+  const g = declared();
+  await g.run(1800);
+  assert.deepEqual(g.xs(), [X.ready, 2000, 2000]);
+  assert.equal(g.m.ready, null, '還沒看到自己頭上的「聽」');
+  assert.deepEqual(await g.show({ prompt: 'claim', buttons: 'pong pass', wall: 40, last: [1, 'E'] }, 300), [X.pass], '碰下去就把聽牌拆了');
+  await g.show({ hand: HAND, wall: 39 }, 900);
+  assert.deepEqual(await g.show({ hand: HAND, drawn: 'P', wall: 37 }, 600), [2000, 2000], '打摸到的，不照電腦說的打一萬');
+  await g.show({ hand: HAND, wall: 37 }, 12000);
+  assert.equal(g.m.ready, null);
+  assert.deepEqual(await g.show({ hand: HAND, drawn: 'F', wall: 33 }, 600), [3000, 3000], '一直沒看到標記：沒報成，照電腦的打');
+});
+
+test('看不出聽鈕按成了沒、之後看到自己頭上的「聽」：這時才進入報聽', async () => {
+  const g = declared();
+  await g.run(1800);
+  assert.equal(g.m.ready, null);
+  await g.show({ hand: '7s 8s E E', wall: 40, badges: [1, 0, 0, 0] }, 600);
+  assert.deepEqual(g.m.ready, { tiles: TENPAI, melds: 0 });
+  assert.deepEqual(await g.show({ hand: '8s E E', drawn: 'P', wall: 37, badges: [1, 0, 0, 0] }, 600), [2000, 2000]);
+});
+
+test('看不出聽鈕按成了沒、下一巡聽鈕又亮著：上次沒報成，可以再報', async () => {
+  const g = declared({ turn: () => ({ type: 'discard', tile: '1m', ready: true, fromDrawn: false }) });
+  await g.run(1800);
+  await g.show({ hand: HAND, wall: 38 }, 600);
+  assert.deepEqual(await g.show({ hand: HAND, drawn: 'P', wall: 37, prompt: 'turn', buttons: 'ready pass' }, 1200), [X.ready, 3000, 3000]);
+});
+
+test('看不出聽鈕按成了沒：不暗槓（手牌會變），胡鈕亮了照按胡', async () => {
+  const kong = declared({ turn: (/** @type {any} */ v, /** @type {any} */ m, /** @type {any} */ banned) => (banned.has('concealedKong') ? drawnOut(v.drawn) : { type: 'concealedKong', tile: 'E' }) });
+  await kong.run(1800);
+  await kong.show({ hand: HAND, wall: 38 }, 600);
+  assert.deepEqual(await kong.show({ hand: HAND, drawn: 'P', wall: 37, prompt: 'turn', buttons: 'kong pass' }, 600), [2000, 2000]);
+  const win = declared();
+  await win.run(1800);
+  assert.deepEqual(await win.show({ prompt: 'claim', buttons: 'win pong pass', wall: 40, last: [1, '9s'] }, 300), [X.win]);
 });

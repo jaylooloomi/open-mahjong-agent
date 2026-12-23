@@ -4,13 +4,15 @@
  * 自己的手牌、副露、聽牌手只有在畫面確認動作成功後才改（confirm.js）。
  */
 import { stick } from './policies/g09-melds-twice.js';
+import { isReady } from './policies/g07-ready-confirmed.js';
 import { isNewHand } from './policies/g08-new-hand.js';
-import { countsOf, sorted, without } from './table-state.js';
+import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
 
 /** @typedef {import('./table-state.js').TableState} TableState */
 /** @typedef {import('./table-state.js').Meld} Meld */
 /** @typedef {import('./table-state.js').Intent} Intent */
-/** @typedef {{tiles:string[]|null, melds:number, doubt?:number}} ReadyState  tiles：聽牌手（不知道是 null）；doubt：看不出聽鈕按成了沒，從什麼時候開始等「聽」標記 */
+/** @typedef {{tiles:string[]|null, melds:number, doubt?:number}} ReadyState  tiles：聽牌手（不知道是 null）；doubt：看到聽鈕按下去了、還沒看到「聽」標記，從什麼時候開始等 */
+/** @typedef {{tiles:string[]|null, melds:number, at:number}} Doubt  看不出聽鈕按成了沒：牌是 at 打出去的，看到「聽」標記才算報聽；在那之前只胡、摸什麼打什麼（G7） */
 /** @typedef {{kind:'chow'|'pong', claimed:string, tiles:string[], rest:string[]|null, at:number, confirmed:boolean}} Claim  剛吃碰、還沒打牌；rest：扣掉用掉的兩張剩下的手牌 */
 /** @typedef {{rows:string, down:boolean, turns:number, blank:number, seenTop:boolean}} Scroll  上次捲之前看到哪幾列、往哪捲；turns 換過幾次方向、blank 連續幾次捲之前之後都沒有打得起的列、seenTop 捲到過最上面 */
 /** @typedef {{intent:Intent, step:'ready'|'choice'|'main', tries:number, at:number, since:number, before:{hand:string[], drawn:string, wall:number|null, own:number}, seen:number, key:string, shot?:string, asks?:string[], pressed?:boolean|'maybe', gone?:boolean, auto?:boolean}} Pending  按了、還沒確認：since 第一次按、at 最近一次按、key 按的時候問的是什麼、shot 畫面長怎樣、asks 亮著哪些鈕、pressed 聽鈕按成了沒、gone 詢問消失過、auto 等結果時被切成代打過 */
@@ -35,6 +37,7 @@ import { countsOf, sorted, without } from './table-state.js';
  * @property {number|null} wall
  * @property {number} wallUp                     剩餘張數連續幾次比原本多（換局的證據）
  * @property {number} wallDrop                   連續幾次一下子少很多（多半是讀錯，連續兩次才信）
+ * @property {Doubt|null} doubt                  可能已經報聽
  * @property {number|null} wallOld               換局時看不到剩餘張數（結算面板還蓋著）：上一局最後剩幾張，看到變多再清一次
  * @property {boolean} wallSame                  最近一次讀剩餘張數：讀得到、而且沒變多（還是同一局）
  * @property {number} badgeUp                    自己頭上有「聽」標記、但還不知道自己報聽了，連續幾次
@@ -62,7 +65,7 @@ import { countsOf, sorted, without } from './table-state.js';
 export function createMemory() {
   return {
     hand: 1, tiles: null, seen17: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
-    rivers: [[], [], [], []], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, pending: null,
+    rivers: [[], [], [], []], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, doubt: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, wallOld: null, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null, purse: null, purseOnce: null, away: false, heard: false,
     winAt: null, closedAt: null, scroll: null, listTop: false, waits: {}, asked: null, waiting: null, waitingAt: 0,
   };
@@ -205,7 +208,7 @@ function inferKong(m, hand) {
   if (!alike(used, n)) return false;
   const tile = /** @type {string[]} */ (used)[0];
   m.own.known.push(own ? [tile, 'back', 'back', 'back'] : [tile, tile, tile, tile]);
-  m.tiles = m.asked = null;
+  m.tiles = m.asked = m.doubt = null;
   return true;
 }
 
@@ -224,13 +227,13 @@ function inferClaim(m, now, at) {
   if (!pong && !(k[0] < 27 && k[1] === k[0] + 1 && k[2] === k[0] + 2 && Math.floor(k[0] / 9) === Math.floor(k[2] / 9))) return false;
   m.claim = { kind: pong ? 'pong' : 'chow', claimed: tile, tiles: group, rest: sorted(now), at, confirmed: true };
   m.own.known.push(group);
-  m.tiles = null;
+  m.tiles = m.doubt = null;
   return true;
 }
 /**
  * 自己頭上的「聽」標記和記得的對一下：
  * 有標記但不知道自己報聽了（使用者自己按、程式中途重開）→ 進入報聽狀態；
- * 看不出聽鈕按成了沒、又一直沒出現標記 → 其實沒報成，取消。
+ * 看不出聽鈕按成了沒 → 看到標記才進入報聽；一直沒出現、或聽鈕又亮了，就是沒報成。
  * @param {Memory} m @param {import('./view.js').View} v @param {number} now @param {number} doubt 等標記最多多久
  * @returns {string|null} 改了什麼
  */
@@ -244,6 +247,14 @@ export function syncReady(m, v, now, doubt) {
     if (now - m.ready.doubt < doubt) return null;
     m.ready = null;
     return '一直沒看到自己的「聽」標記：當作沒有報聽';
+  }
+  if (m.doubt) {
+    const { tiles, melds, at } = m.doubt, b = litButton(v.state, 'ready', SURE), again = v.prompt === 'turn' && b != null && b.pressed !== true;
+    if (!isReady({ badge: on }) && !again && now - at < doubt) return null;
+    m.doubt = null;
+    if (!on) return again ? '聽鈕又亮了：上次沒有報成' : '一直沒看到自己的「聽」標記：當作沒有報聽';
+    m.ready = { tiles, melds };
+    return '看到自己頭上的「聽」標記：已經報聽';
   }
   m.badgeUp = on ? m.badgeUp + 1 : 0;
   if (m.badgeUp < 2) return null;
