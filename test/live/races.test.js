@@ -441,3 +441,44 @@ test('按了「不要」、還在問就跳出「取消代打」：不是另一�
   assert.deepEqual(g.xs(), [X.pass, X.cancelAuto, X.pass]);
   assert.deepEqual(g.fake.log.filter((e) => e.t === 'confirm').map((e) => e.ok), [false, true]);
 });
+
+// ---- 看不清楚的等待都有上限（F3） ----
+
+test('胡鈕亮著、手牌一直讀不全：顏色是自摸專用的，等三秒就按胡，不會等到被代打', async () => {
+  const g = play(() => table({ hand: '9p 2s 4s E ?', drawn: '3s', wall: 40, prompt: 'turn', buttons: 'win^ pass' }));
+  await g.run(2800);
+  assert.deepEqual(g.xs(), [], '先等看清楚');
+  await g.run(1000);
+  assert.equal(g.xs()[0], X.win);
+});
+
+test('胡鈕亮著、手牌一直讀不全、顏色不是自摸的：等三秒就打摸到的那張，不會等到被代打', async () => {
+  const g = play(() => table({ hand: '9p 2s 4s E ?', drawn: '3s', wall: 40, prompt: 'turn', buttons: 'win pass' }));
+  await g.run(2800);
+  assert.deepEqual(g.xs(), []);
+  await g.run(1000);
+  assert.deepEqual(g.xs().slice(0, 2), [2000, 2000]);
+});
+
+test('輪到自己、一直看不到摸到的牌：三秒後打最右邊那格（不知道是哪張）', async () => {
+  let out = Infinity;
+  const g = play((at) => table({ hand: HAND, wall: 40, ...(at < out ? { prompt: 'turn', buttons: 'ready pass' } : {}) }), { onClick: (x, at) => { out = Math.min(out, at + 500); } });
+  await g.run(2800);
+  assert.deepEqual(g.xs(), []);
+  await g.run(3000);
+  assert.deepEqual(g.xs(), [2000, 2000]);
+  assert.deepEqual(g.fake.log.filter((e) => e.t === 'confirm').map((e) => e.ok), [true]);
+  assert.deepEqual(g.m.tiles, TENPAI);
+});
+
+test('報聽後輪到自己、一直看不到摸到的牌：六秒後打最右邊那格；不是輪到自己就一直等', async () => {
+  const mine = play(() => table({ hand: '', wall: 40, prompt: 'turn', buttons: 'pass' })), others = play(() => table({ hand: '', wall: 40, buttons: 'kong?' }));
+  Object.assign(mine.m, readyMemory(HAND));
+  Object.assign(others.m, readyMemory('2m 3m 1p 2p 3p 4p 5p 6p 7p 8p 9p 7s 7s 7s E E'));
+  await mine.run(5500);
+  assert.deepEqual(mine.xs(), []);
+  await mine.run(1200);
+  assert.deepEqual(mine.xs(), [2000, 2000]);
+  await others.run(15000);
+  assert.deepEqual(others.xs(), []);
+});
