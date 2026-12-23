@@ -38,6 +38,16 @@ export function neutralFlowers(flowers, dealer) {
 const allOr = (now, old) => (now?.length === 4 && now.every((x) => x?.value != null) ? now.map((x) => /** @type {T} */ (/** @type {any} */ (x).value)) : old);
 
 /**
+ * 這張畫面的副露與牌河；被吃碰的大字、放大圈、按鈕蓋住的看起來就像沒有，不能照單全收。
+ * 副露只增不減：變少就用記得的。牌河最多少掉剛被拿走的那一張：少得更多就在後面補 '?'，叫電腦留著記過的。
+ * @param {View} view @param {Memory} memory @returns {{melds:string[][][], rivers:string[][]}}
+ */
+function onScreen({ state, own }, memory) {
+  const melds = allOr(state.melds, []).map((gs, i) => { const old = i ? memory.melds[i] : own; return gs.length < old.length ? old : gs.map((g) => g.tiles); });
+  return { melds, rivers: allOr(state.rivers, memory.rivers).map((r, i) => (r.length < memory.rivers[i].length - 1 ? [...r, '?'] : r)) };
+}
+
+/**
  * 換成電腦打法用的格式。
  * @param {View} view @param {Memory} memory
  * @param {{buttons?: boolean, raw?: boolean}} [o] buttons：輪到自己時才把亮著的鈕告訴它；raw：牌河、副露用這張畫面讀到的（被吃碰走的牌會從牌河消失，電腦要看得到才知道是誰拿走的；記憶裡的牌河只增不減）
@@ -59,10 +69,9 @@ export function toScreen(view, memory, { buttons = false, raw = false } = {}) {
   if (buttons) for (const [action, label] of /** @type {const} */ ([['ready', '聽'], ['kong', '槓'], ['win', '胡']])) if (litButton(view.state, action, SURE)) marks[`btn.${action}`] = label;
   return /** @type {ScreenState} */ (/** @type {unknown} */ ({
     hand: view.hand ?? [], drawn: view.drawn || null,
-    melds: raw ? allOr(view.state.melds, []).map((gs) => gs.map((g) => g.tiles)) : [view.own, ...memory.melds.slice(1)],
+    ...(raw ? { ...onScreen(view, memory), riverCut: view.state.riverCut } : { melds: [view.own, ...memory.melds.slice(1)], rivers: memory.rivers }),
     // 花台看的是門風，不是誰做莊
     flowers: neutralFlowers(memory.flowers, dealerFromSeatWind(memory.seatWind) ?? dealer ?? 0),
-    ...(raw ? { rivers: allOr(view.state.rivers, memory.rivers), riverCut: view.state.riverCut } : { rivers: memory.rivers }),
     pop: pop && pop.floating && (raw || pop.seat !== 0) && pop.tile !== '?' ? { position: pop.seat, label: pop.tile } : null,
     minScore: 1, marks,
   }));
