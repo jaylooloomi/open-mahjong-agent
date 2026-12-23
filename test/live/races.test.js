@@ -197,3 +197,38 @@ test('報聽後摸什麼打什麼：每一張都確認，不改聽牌手', async
   assert.ok(xs().every((x) => x === 2000) && xs().length >= 2, xs().join());
   assert.deepEqual(m.ready?.tiles, TENPAI);
 });
+
+test('按了吃、別家還在想要不要碰：鈕變暗就是按到了，一直等，不能重按、更不能按「不要」（實戰：自己把吃取消掉）', async () => {
+  const hand = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s 8s E E', rest = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p E';
+  const claim = () => ({ type: 'chow', tiles: ['7s', '8s', '9s'], claimed: '9s', choice: { index: 0, of: 1 } });
+  let at = Infinity;
+  const { m, xs, run } = play((now) => (now >= at + 7000 ? table({ hand: rest, drawn: 'E', wall: 40 }) : table({ prompt: 'claim', wall: 40, buttons: now >= at + 200 ? 'chow! pass' : 'chow pass' })), { onClick: (x, now) => { if (x === X.chow) at = Math.min(at, now); }, brain: brainOf({ claim }) });
+  m.tiles = tiles(hand);
+  await run(6500);
+  assert.deepEqual(xs(), [X.chow]);
+  await run(1500);
+  assert.equal(m.claim?.kind, 'chow', '等到了：吃成功');
+});
+
+test('使用者自己按了吃碰、在等別家：程式不能按「不要」把它取消', async () => {
+  const { xs, run } = play(() => table({ prompt: 'claim', wall: 40, buttons: 'pong! pass' }));
+  await run(9000);
+  assert.deepEqual(xs(), []);
+});
+
+test('按了碰、別家胡走了（鈕變暗之後整排不見、沒有拿到牌）：放掉，不卡住', async () => {
+  let at = Infinity;
+  const hand = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s 8s E E';
+  const { m, run } = play((now) => (now >= at + 3000 ? table({ hand, wall: 39 }) : table({ prompt: 'claim', wall: 40, buttons: now >= at + 200 ? 'pong! pass' : 'pong pass' })), { onClick: (x, now) => { if (x === X.pong) at = Math.min(at, now); }, brain: brainOf({ claim: () => ({ type: 'pong', tile: 'E' }) }) });
+  m.tiles = tiles(hand);
+  await run(4500);
+  assert.deepEqual([m.pending, m.claim, m.tiles?.length], [null, null, 16]);
+});
+
+test('報聽後按了胡、別家也在想：鈕變暗時不能按「不要」把胡取消', async () => {
+  let at = Infinity;
+  const { m, xs, run } = play((now) => table({ prompt: 'claim', wall: 40, buttons: now >= at + 200 ? 'win! pass' : 'win pass' }), { onClick: (x, now) => { if (x === X.win) at = Math.min(at, now); } });
+  Object.assign(m, { ready: { tiles: TENPAI, melds: 0 } });
+  await run(15000);
+  assert.deepEqual(xs(), [X.win]);
+});
