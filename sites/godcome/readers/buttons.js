@@ -79,7 +79,7 @@ const readyInk = (/** @type {number} */ r, /** @type {number} */ g) => r > 200 &
 /** @type {import('../../../src/vision/glyph.js').Mask|null} */
 let pressed = null;
 /** 報聽鈕按過了沒（字從「聽」變成「取消聽」） @param {Image} im */
-export function readyPressedScore(im) {
+function readyPressedScore(im) {
   const { w, h, at: [x, y], shift: [a, b] } = L.readyPressed;
   pressed ??= maskOf(glyph('ready-pressed'), x, y, w, h, readyInk);
   return findMask(im, pressed, readyInk, [x + a, x + b], [y + a, y + b]).j;

@@ -83,9 +83,3 @@ function readWind(im, { x, y }) {
 export const readRoundWind = (im) => readWind(im, layout.roundWind);
 /** 自己的門風 @param {Image} im */
 export const readSeatWind = (im) => readWind(im, layout.seatWind);
-
-/** 自己的門風 → 莊家在哪一家：門風東＝自己是莊；南＝上家… @param {string|null|undefined} wind @returns {number|null} */
-export function dealerFromSeatWind(wind) {
-  const w = wind ? '東南西北'.indexOf(wind) : -1;
-  return w < 0 ? null : (4 - w) % 4;
-}
