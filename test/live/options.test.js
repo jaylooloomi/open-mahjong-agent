@@ -49,8 +49,8 @@ test('上次打的底台：半小時內重開還記得（結算畫面看不到�
   try {
     assert.equal(lastStakes(dir, 0), null);
     saveStakes(dir, stakes, 1000);
-    assert.deepEqual(lastStakes(dir, 1000 + 29 * 60000), stakes);
-    assert.equal(lastStakes(dir, 1000 + 31 * 60000), null);
+    assert.deepEqual(lastStakes(dir, 1000 + 4 * 60000), stakes);
+    assert.equal(lastStakes(dir, 1000 + 6 * 60000), null);
     writeFileSync(path.join(dir, 'stakes.json'), '{');
     assert.equal(lastStakes(dir, 1000), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }

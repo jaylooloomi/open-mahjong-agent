@@ -43,7 +43,7 @@ export function dataDir(root, site, custom) {
 }
 
 /** 上次打的底台記多久 */
-const RECENT = 30 * 60000;
+const RECENT = 5 * 60000;
 /** 記下現在打的底台：程式停在結算畫面再重開時，那裡看不到底台 @param {string} dir @param {{base:number, perTai:number}} stakes @param {number} now */
 export const saveStakes = (dir, { base, perTai }, now) => writeFileSync(path.join(dir, 'stakes.json'), JSON.stringify({ base, perTai, at: now }));
 /** 剛才打的底台；太久以前、沒記過都是 null @param {string} dir @param {number} now @returns {{base:number, perTai:number}|null} */

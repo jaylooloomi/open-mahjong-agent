@@ -2,7 +2,7 @@
 /** 決定要做什麼：依現在的情況提出一個動作，再讓保護規則逐條檢查；被擋下的動作換下一個。只輸出意圖，不碰座標。 */
 import { countIn } from './memory.js';
 import { INTENT_POLICIES } from './policies/index.js';
-import { litButton, SURE } from './table-state.js';
+import { isHeld, litButton, SURE } from './table-state.js';
 
 /** @typedef {import('./table-state.js').Intent} Intent */
 /** @typedef {import('./table-state.js').Field} Field */
@@ -43,6 +43,7 @@ function afterReady(view, memory, banned, now) {
   if (litButton(state, 'kong')) {
     if (drawn && countIn(memory.ready?.tiles, drawn) === 3) { if (!banned.has('concealedKong')) return { type: 'concealedKong', tile: drawn }; } else if (!banned.has('addedKong')) return { type: 'addedKong', tile: drawn && drawn !== '?' ? drawn : null };
   }
+  if (prompt === 'claim' && isHeld(state) && !anyLit(state)) return wait('已經按了，等別家決定');
   if (prompt === 'claim' && !banned.has('pass')) return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '聽牌中' } : wait('按鈕還沒看清楚', 'unlit');
   if (drawn === '?' && waited(memory, 'covered', now) < COVERED) return wait('摸到的牌還看不清楚', 'covered');
   return drawn ? { type: 'discard', tile: drawn, ready: false, fromDrawn: true } : wait('等摸牌');
@@ -67,6 +68,7 @@ function propose(view, memory, phase, brain, banned, now) {
     if (litButton(state, 'kong', SURE) && !has('pong') && !view.drawn && waited(memory, 'kongOnly', now) < UNLIT) return wait('只有槓亮著，等看清楚摸到什麼', 'kongOnly');
     const any = /** @type {const} */ (['chow', 'pong', 'kong']).some((a) => litButton(state, a, SURE));
     if (any) return brain.claim(view, memory);
+    if (isHeld(state) && !anyLit(state)) return wait('已經按了，等別家決定');
     return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '不能胡' } : wait('按鈕還沒看清楚', 'unlit');
   }
   if (!view.drawn && phase === 'myTurn') return wait('等摸牌出現');

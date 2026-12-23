@@ -87,16 +87,22 @@ public static class OmgCap {
   }
   static string TitleOf(IntPtr h) { var sb = new StringBuilder(512); GetWindowText(h, sb, 512); return sb.ToString(); }
   static bool IsGame(string text, string title) { return text.StartsWith(title, StringComparison.Ordinal) && !text.Contains("搜尋") && !text.Contains("Search"); }
+  // 上次選到的視窗的完整標題
+  static string picked = null;
   public static long Pick(long prefer, string title) {
-    IntPtr best = IntPtr.Zero; int len = int.MaxValue;
+    IntPtr best = IntPtr.Zero; int len = int.MaxValue; string name = null; bool alive = false;
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
-      var text = TitleOf(h);
+      var text = TitleOf(h); bool same = h.ToInt64() == prefer;
+      if (same) alive = true;
       if (!IsGame(text, title)) return true;
-      if (h.ToInt64() == prefer) { best = h; return false; }
-      if (text.Length < len) { best = h; len = text.Length; }
+      if (same) { best = h; name = text; return false; }
+      if (text.Length < len) { best = h; len = text.Length; name = text; }
       return true;
     }, IntPtr.Zero);
+    // 原本的視窗還開著、只是切到別的分頁：標題要完全一樣才算是同一個遊戲搬過去，不然寧可當作找不到
+    if (alive && best.ToInt64() != prefer && picked != null && name != picked) return 0;
+    if (best != IntPtr.Zero) picked = name;
     return best.ToInt64();
   }
   static IntPtr Lp(int x, int y) { return new IntPtr((y << 16) | (x & 0xFFFF)); }
