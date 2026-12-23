@@ -554,6 +554,16 @@ test('報聽後暗槓沒按成、摸到的 6 筒連續讀成 7 筒：剩餘張�
   assert.ok(!g.fake.log.some((e) => e.t === 'confirm' && e.ok));
 });
 
+test('報聽後暗槓、剩餘張數和手牌都讀不清楚：還沒有副露也要去看自己的副露，看到槓出來那組就算', async () => {
+  let kong = Infinity;
+  const { fake, c, run } = play((at) => ({ ...(at < kong + 400 ? table({ hand: '', drawn: '6p', prompt: 'turn', buttons: 'kong pass', wall: null }) : table({ hand: '', drawn: '?', wall: null, melds: ['6p back back back', '', '', ''] })), hand: MISSING }),
+    { onClick: (x, at) => { if (x === X.kong) kong = Math.min(kong, at); }, brain: brainOf({ turn: (/** @type {any} */ v) => (v.drawn === '6p' ? { type: 'concealedKong', tile: '6p' } : null) }) });
+  Object.assign(c.memory, readyMemory('3m 4m 6m 7m 8m 2p 3p 4p 6p 6p 6p 3s 3s 6s 7s 8s'));
+  await run(4000);
+  assert.deepEqual(fake.log.filter((e) => e.t === 'confirm').map((e) => [e.intent.type, e.ok]), [['concealedKong', true]]);
+  assert.deepEqual(c.memory.ready, { tiles: tiles('3m 4m 6m 7m 8m 2p 3p 4p 3s 3s 6s 7s 8s'), melds: 1 });
+});
+
 test('暗槓之後剩餘張數、手牌都讀不清楚，只看到摸牌換了：不能記成槓成；舊的手牌也不能再用', async () => {
   const hand = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s E E E', rest = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s';
   let kong = Infinity, clear = false;

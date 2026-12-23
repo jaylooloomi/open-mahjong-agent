@@ -390,7 +390,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
       still = now === still.key ? { key: now, n: still.n + 1 } : { key: now, n: 1 };
       if (still.n === stableFrames.turn) brain.watch?.(view, memory);
     }
-    if (!watch && table && view.prompt === 'none') { const n = raw.hand?.value?.length ?? 16, jobs = Promise.all([readMelds(im, at, Math.max(view.melds ?? 0, Math.floor((16 - n) / 3))), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
+    // 按了暗槓、加槓：牌變暗、剩餘張數又讀不到時，只有自己的副露看得出槓成了沒
+    if (!watch && table && view.prompt === 'none') { const n = raw.hand?.value?.length ?? 16, kong = KONGS.has(memory.pending?.intent.type ?? '') ? 1 : 0, jobs = Promise.all([readMelds(im, at, Math.max(kong, view.melds ?? 0, Math.floor((16 - n) / 3))), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
 
     if (memory.pending) {
       const p = memory.pending;
