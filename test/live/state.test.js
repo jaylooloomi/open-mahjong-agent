@@ -74,6 +74,17 @@ test('牌河：被蓋住變短的那家沿用上次的，別家照樣更新', ()
   assert.deepEqual(m.rivers, [tiles('1m 2m 3m'), tiles('E W'), ['S'], tiles('9p 8p 7p')]);
 });
 
+test('牌河：被放大圈蓋住的格子用之前看到的補，沒看過的才是不明', () => {
+  const m = memoryOf({ wall: 50, rivers: [[], [], [], tiles('S S W')] });
+  observe(m, table({ wall: 49, rivers: ['', '', '', '? ? W ? 3s'] }), 0);
+  assert.deepEqual(m.rivers[3], tiles('S S W ? 3s'));
+});
+
+test('花：被蓋住一次讀成比較少，沿用上次的；連續兩次都少才信', () => {
+  const m = memoryOf({ wall: 50 }), see = (/** @type {string} */ f) => { observe(m, table({ wall: 50, flowers: ['', '', '', f] }), 0); return m.flowers[3].length; };
+  assert.deepEqual([see('? ?'), see(''), see('? ?'), see('?'), see('?'), see('? ? ?')], [2, 2, 2, 2, 1, 3]);
+});
+
 test('牌河：有一家讀不到，別家讀到的還是要更新', () => {
   const m = memoryOf({ wall: 50, rivers: [['1m'], ['E'], ['S'], ['9p']] });
   observe(m, { ...table({ wall: 49 }), rivers: [seen(tiles('1m')), seen(tiles('E W')), MISSING, seen(tiles('9p 8p'))] }, 0);
