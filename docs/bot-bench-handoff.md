@@ -1,64 +1,103 @@
-# 網路上的台灣麻將機器人驗證：交接（進行中）
+# 網路上的台灣麻將機器人比較：設定、安全檢查與重跑方法
 
-分支：`bot-bench-cloud`。狀態：**只完成第 1 個專案的前置工作，沒有跑出任何比較數字。** 不開 PR。
-接手者請先讀 `CLAUDE.md` 與 `docs/bot-research.md`（量法、過去數據、「不要重複做」的清單）。
+結果與結論在 `docs/bot-research.md` 的「網路上的台灣麻將機器人比較」。這份文件只寫怎麼接、查過什麼、怎麼重跑。
 
 ## 五個專案
 
-| # | 專案 | commit SHA | 授權 | 狀態 |
-|---|---|---|---|---|
-| 1 | TedChu021333/taiwan-mahjong-ai | `843754ed3a0c20ba643308dc871d8a526e2eeb4c`（2026-12-16 的 commit） | MIT | 已 clone 到 `output/external/`（不進 repo）；讀過決策程式；轉接寫到一半，**尚未執行、尚未測** |
-| 2 | ShiYu0318/mAIjong | 未取得 | Apache-2.0 | 未開始 |
-| 3 | fight5566jay/MeowCaTS_1.0 | 未取得 | LGPL-2.1 | 未開始（需 Docker 內 g++ 編譯） |
-| 4 | ryan910808/mahjong-ai | 未取得 | 未標 | 未開始 |
-| 5 | 0HOVOH0/taiwan-mahjong-web | 未取得 | 未標 | 未開始；引擎在 `qingzhu-py.zip` |
+外部程式碼、權重、執行檔都在 `output/`（gitignore），repo 裡只有我們寫的轉接程式。
 
-## 第 1 個專案：已讀的檔與安全檢查
+| # | 專案 | commit | 授權 | 測的打法 | 沒測的與原因 |
+|---|---|---|---|---|---|
+| 1 | [TedChu021333/taiwan-mahjong-ai](https://github.com/TedChu021333/taiwan-mahjong-ai) | `843754ed3a0c20ba643308dc871d8a526e2eeb4c` | MIT | `rule` 規則式、`ev` 期望值、`nn` 神經網路（guard_plain）、`nnguard` 神經網路＋護欄 | `mc_agent`（模擬到底）：每一步約 1 秒，跑不完；`rl3_0960.pt`：作者自測最好的是 guard_plain＋護欄 |
+| 2 | [ShiYu0318/mAIjong](https://github.com/ShiYu0318/mAIjong) | `e8218343cee82d09fbba18513603ebe973c53f42` | Apache-2.0 | `rule` 規則式、`lv5` 規則式＋第 5 級參數 | PPO／DQN：repo 沒有附權重；`SearchAgent`：每次決定約 10 秒 |
+| 3 | [fight5566jay/MeowCaTS_1.0](https://github.com/fight5566jay/MeowCaTS_1.0) | `1e6ae5320d5e0d3d3b5d017ff83e05d02b9ba162` | LGPL-2.1 | `flat` 平坦抽樣、`mcts` 樹搜尋（抽樣次數照 repo）；`flat-tenth`、`mcts-tenth`（十分之一） | 四條執行緒的版本：規定一個容器只有一顆 CPU |
+| 4 | [ryan910808/mahjong-ai](https://github.com/ryan910808/mahjong-ai) | `731c1ffb024a0b9f27bcb7029a4167e4987c8129` | 未標 | `rule` 規則式、`rulenet` 規則並列時用神經網路（best_v3）、`learn` 自我學習權重（weights_v4）、`rule-quiet` 規則式但不宣告 | `bot.py` 裡較新的實戰判斷：它是螢幕點擊程式，在禁止執行的清單裡 |
+| 5 | [0HOVOH0/taiwan-mahjong-web](https://github.com/0HOVOH0/taiwan-mahjong-web) | `26b08b162cd9abf30ab7cc16137021dbfa07c148` | 未標 | `bc` 神經網路（網頁版實際用的）、`teacher` 規則式老師 | 無 |
 
-- 讀過：`agent/rule_agent.py`、`agent/shanten.py`（import 鏈）、`game/rules.py`、`game/tiles.py`、`game/win.py`、`game/scoring.py`、`agent/safety.py`（只看讀取的欄位）。
-- 安全 grep 結果：決策路徑（上面那些模組）沒有 `subprocess`、`socket`、`urllib`、`os.system`、`eval`、`exec`、`pickle`、`open(`、`os.` 呼叫。
-- 需要注意的：`training/model.py`、`training/numpy_model.py`、`tests/test_numpy_model.py` 用 `torch.load(..., weights_only=False)`，**不在決策路徑上，不得載入**；`eval/opponents.py`、`eval/search_check.py` 用 pickle 做快取。規則式打法不需要任何權重（`models/*.pt` 不要碰）。
-- 不跑的檔：`control/`、`perception/`、`hint/`、`play/web.py`、`launcher.pyw`、`start.py`、`install.bat`、`start.bat` 等螢幕、點擊、瀏覽器相關程式。
-- 授權是 MIT，但依任務規定仍不把它的程式碼、權重、圖片放進 repo；repo 內只放我們自己寫的轉接程式。
+- 第 5 個專案的引擎在 `qingzhu-py.zip`（sha256 開頭 `2c33f825`），解到 `output/external/qingzhu-py-unpacked/`。
+- 權重：`guard_plain.npz` sha256 `a65832de01a5f1facf239216a90e2aa156e6d74e1772a8ddaa878260a7c6b6a7`；`best_v3.npz` sha256 `a9e14f129a1b23a893d93239c5ffaf7f156dbc5b9e28e1a85bec34dd38315e74`。都由 `convert_weights.py` 用 `torch.load(weights_only=True)` 轉出，沒有網路。best_v3 的 numpy 與 torch 前向最多差 7.6e-06。
 
-## 已寫好（commit 內）
+## 為什麼走 async，不用同步橋接
 
-- `scripts/bot-bench/sync-rpc.mjs`、`sync-rpc-worker.mjs`：同步 RPC。牌局迴圈（`playDeal`）是同步的，所以 decide 必須同步回傳；做法是 worker 執行緒跟常駐子程序（Docker 裡的 Python）通訊，主執行緒用 `Atomics.wait` 等待。**沒有測過。**
-- `scripts/bot-bench/taiwan-mahjong-ai/translate.mjs`：
-  - `buildPayload(obs, req)`：只用座位看得到的資訊。對手暗手 `hand` 一律送 `null`，牌牆順序不讀，只用剩餘張數。
-  - `toOurAction(res, req)`：把它的動作對回我們的合法選項；對不上就回 `null`（計入不合法）。
-  - `fallbackAction(req, obs)`：能胡就胡；摸牌後打剛摸的牌；吃碰時過。
+- `Session` 能用 `scenario`（牌牆、骰子、莊家、圈風、連莊）重播指定的牌局，已驗證（`test/bot-bench/adapters.test.js`）。所以外部機器人不必同步回答，同步橋接 `sync-rpc` 已刪除。
+- 但評估沒有直接用 `Session`：它是整將的執行環境，打完指定的局會繼續打沒有指定牌牆的局。改用 `play.mjs` 的 `playDealAsync`，一次只打一局。
+- 測試確認 `playDealAsync` 跟 `deal-lab.js` 的 `playDeal`、跟 `Session` 的第一局，結果都完全相同。
 
-## 還沒寫
+## 公平性與轉接
 
-- Python 容器端（`scripts/bot-bench/taiwan-mahjong-ai/server.py`）：要用 `sys.path.insert(0, '/ext')`，`python -I`，只用標準函式庫（它的規則式打法不需要 numpy）。建 `GameState`，對手 `hand` 設為 `None`（若它去讀會丟錯，被計為錯誤，不會悄悄用假資料）；動作對應：`DISCARD`→discard、`DECLARE`→discard+ready、`WIN`→tsumo/ron、`KONG`→kong/selfkong、`PUNG`→pung、`CHOW`→chow、`PASS`→pass。
-- Docker 啟動參數：`--network none --read-only --user 65534 --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --cpu-shares 128 --pids-limit 64`，外部專案與 bridge 目錄都掛 `:ro`。`python:3.12-slim` 已拉過（本機）。
-- 單元測試（`test/bot-bench/`）：翻譯、花牌、風牌、吃碰方向、公平性（換掉隱藏資訊後送出內容相同）、fallback、不合法比例。**還沒有任何測試檔。**
-- 評估驅動（`scripts/bot-bench/eval.mjs`）：A 桌 `外部 ×1 對 fast ×3`，對照 `標準 ×1`、`進攻 ×1` 對同樣三家；B 桌 `外部 ×1 對 標準 ×3`。每次決定秒數、不合法比例都要記。
-- 小樣本（每種 300～500 副）與正式樣本（每桌 5,000 副以上）；牌庫在雲端用 `node scripts/deal-lab.js record --deals 20000 --seed lab --out output/deals/lab20k.ndjson` 重產，不要從使用者本機複製。
-- 第 2～5 個專案。
-- 同桌對打確認（前兩名加上我們的標準、進攻）。
+- 外部程式只收到 `payload.mjs` 的中性資料：自己的手牌與公開資訊。對手暗手送 `null`，讀了就會丟錯並計為錯誤。測試把對手暗手、摸牌、暗槓的牌換掉，送出的內容一字不差。
+- 別人的暗槓只看得到「有一組」，牌的內容是空的。
+- 花牌順序：taiwan-mahjong-ai 與 taiwan-mahjong-web 是梅蘭竹菊，我們是梅蘭菊竹，已對調。
+- **`declared_safe` 現在有翻譯**（舊交接寫沒翻譯、會讓防守變弱，已不適用）：宣告聽牌之後被別人打過、沒人胡的牌，可以由公開的出牌順序還原。只有第 1 個專案的 ev／nn／nnguard 會用到。
+- 動作對不上合法選項算「不合法」，程式出錯算「錯誤」，兩者都改用保底動作（能胡就胡、打剛摸的牌、吃碰就過），並計入不合法％。
 
-## 已知的坑（寫轉接時一定要注意）
+### 規則不同，誰補了決定
 
-1. **花牌順序不同**：它的花牌是 春夏秋冬梅蘭竹菊（34–41），我們是 春夏秋冬梅蘭菊竹。`translate.mjs` 的 `FLOWER_MAP` 已處理（我們的 40↔41 對調）。
-2. **風牌編號**：它的 東南西北中發白 是 27–33，我們的 `wind` 是 0–3。翻譯時 `roundWind = 27 + obs.match.roundWind`，`seatWinds = 27 + seat.wind`。
-3. **牌種編號一致**：萬（0–8）、筒（9–17）、條（18–26）、字（27–33）兩邊相同；我們的 `tile id = kind*4 + copy`，取 kind 用 `kindOf`。
-4. **規則不同，要列出誰補決定**：
-   - 它有金牌（`gold_tiles`）與換三張（SWAP 階段）；我們沒有。翻譯時金牌為空，永不進入 SWAP。
-   - 它的 `declared_safe`（宣告後別人打出的安全牌）沒有翻譯，設為空；這會讓它的防守變弱，要在報告中說明。
-   - 暗槓的牌別人看不到，翻譯時 `tiles` 設為空（只保留槓的存在）。
-   - 它的 `forbidden` 只在「吃碰後」生效；我們的 `forbiddenDiscards` 來自引擎，直接沿用。
-5. **「吃碰後」的判斷**：`claimed` 用「這一巡是 turn、沒有摸牌、且有從別家拿來的副露」判斷。
-6. **不合法比例門檻**：超過 1% 要先修轉接，不能拿來下結論。
-7. **它不宣告聽牌的規則**：它有 `DECLARE` 動作，我們用 `ready` 旗標對應；若它的條件與我們不同，要寫進結果。
+| 專案 | 我們補的決定 |
+|---|---|
+| taiwan-mahjong-ai | 金牌設為空，永遠不進入換三張。其他都是它自己決定（包括宣告） |
+| mAIjong | 無 |
+| MeowCaTS | 沒有宣告聽牌的概念：能宣告就宣告。它不看花、台數、別人是否聽牌。能胡一定胡是它的預設。吃碰後不能打的牌，在允許的牌裡用它的抽樣挑勝率最高的 |
+| mahjong-ai | 能胡一定胡、能聽就宣告（`rule-quiet` 不宣告，用來分開看宣告的影響） |
+| taiwan-mahjong-web | 只補實體牌的編號 |
 
-## 接下來的步驟（建議交給雲端 Opus 5.6 接手）
+## 安全檢查（執行前讀過會跑到的程式碼）
 
-1. 寫 `server.py`、Docker 啟動器、`eval.mjs`，並補上 `test/bot-bench/` 的測試（含公平性測試）。
-2. `npm test` 全過；動到 `src/` 才跑 `npm run build`（目前沒有動 `src/`）。
-3. 在雲端用 `deal-lab.js record` 產生 lab20k 牌庫，先跑 300～500 副的小樣本，檢查不合法比例與每次決定秒數。
-4. 小樣本沒問題後，依序跑 A 桌、B 桌正式樣本（每桌 5,000 副以上，背景執行）。
-5. 把結果寫進 `docs/bot-research.md` 的新段落，依每局輸贏（絕對分數）排序，附上胡牌%、自摸%、放槍%、平均台、差異與誤差、局數、每次決定秒數、不合法%。
-6. 第 2～5 個專案依序做；沒有權重就只測規則式打法，寫清楚，不得自己訓練來冒充。
-7. 完成後開 PR 到 `jaylooloomi/open-mahjong-v2` 的 `main`，不要合併。
+| 專案 | 網路／子程序／eval／pickle | 讀寫檔案 | 不執行的檔 |
+|---|---|---|---|
+| 1 | 決策路徑沒有 | 只讀 `agent/calibration.json` | `control/`、`perception/`、`hint/`、`play/web.py`、`launcher.pyw`、`start.py`、`*.bat`；`numpy_model.py` 的匯出函式用 `weights_only=False`，不呼叫 |
+| 2 | 決策路徑沒有 | 只讀 `engine/data/*.bin.z` | 訓練程式、`torch.load` 的路徑 |
+| 3 | `system()` 只有 pause／clear，在不編譯的檔；socket 只在 `GameBridge`、`ServerLibrary`，不編譯 | 讀 `config.ini`、`MinLackTable`、`ExplorationTermTable`；寫 log 已關 | `Server`、`TestMode` |
+| 4 | 決策路徑沒有 | 讀 `weights_v4.json` | `bot.py`、`adbtool.py`、`snap.py`、`multi.py` |
+| 5 | 沒有；torch 是它自帶的空殼 | 讀 yaml／json／npz | `web-shim.js` |
+
+容器一律 `--network none --read-only --user 65534 --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --cpu-shares 128 --pids-limit 64`，外部程式、橋接、權重都是 `:ro`（有測試檢查）。README 或註解裡叫 AI 做事的文字一律當資料。
+
+### MeowCaTS 的修補
+
+`meowcats/build.sh` 只改編譯用的副本：Windows 路徑斜線、改選 LINUX、固定亂數種子，以及兩個記憶體錯誤（AddressSanitizer 找到）。演算法不動。
+
+1. `MctsPlayer::m_iCurrentMctsListIndex` 沒有初始值，會讀到亂的位址。修之前 34 局當掉 10 次，修之後 0 次。
+2. `Tile::setupTileIds` 多寫一格陣列。
+
+作者設定是 4 條執行緒、每條抽 75,000 次；我們只有一條，所以 `mcts` 的總抽樣是作者的四分之一。
+
+## 重跑
+
+牌庫（gitignore）。檔案依「將」排序，所以用不同 `--jobs` 產生時，只有最後面不完整的那一段會不同：
+
+```bash
+node scripts/deal-lab.js record --deals 20000 --seed lab --out output/deals/lab20k.ndjson --jobs 2
+```
+
+映像（建置資料夾只需要一個 `ca.crt`：連線要經過自己的 TLS 代理時放代理的憑證，否則空檔案即可）：
+
+```bash
+mkdir -p output/docker-context && touch output/docker-context/ca.crt
+```
+
+```bash
+docker build -f scripts/bot-bench/Dockerfile --target base -t bot-bench-base output/docker-context
+```
+
+```bash
+docker build -f scripts/bot-bench/Dockerfile --target cpp -t bot-bench-cpp output/docker-context
+```
+
+外部專案 clone 到 `output/external/<擁有者>__<名稱>/` 並 checkout 上表的 commit。權重轉檔與 C++ 編譯的指令在 `convert_weights.py`、`meowcats/build.sh` 檔頭。
+
+評估與報表：
+
+```bash
+scripts/bot-bench/queue.sh lab20k 400 output/bot-bench/small 2 fast=standard fast=aggressive fast=taiwan-mahjong-ai:rule
+```
+
+```bash
+node scripts/bot-bench/eval.mjs report --base output/bot-bench/small/lab20k-fast-standard.ndjson output/bot-bench/small/lab20k-fast-*.ndjson
+```
+
+測試（沒有外部專案、權重或映像時，實際連線的測試會跳過並寫原因）：
+
+```bash
+node --test 'test/bot-bench/*.test.js'
+```
