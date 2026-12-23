@@ -808,6 +808,14 @@ test('聽的牌剩 4 張以下先不報聽（readyMin 5），之後能換成聽�
   assert.deepEqual(ask(four, '5s', 5), { type: 'discard', tile: '8s', ready: true, fromDrawn: false });
 });
 
+test('摸不到聽牌了就不吃碰（foldDraws 1）：實戰剩 7 張、兩家報聽，還差兩張卻吃 2 條', () => {
+  const claim = (/** @type {number|undefined} */ foldDraws, /** @type {number} */ wall) => {
+    const m = memoryOf({ wall, tiles: tiles('1m 5m 6m 7m 8m 9m 1p 3p 8p 1s 1s 3s 4s'), own: { read: groups('9p 9p 9p'), known: [] } });
+    return createBrain({ foldDraws }).claim(view({ prompt: 'claim', buttons: 'chow pass', last: [3, '2s'] }, m), m).type;
+  };
+  assert.deepEqual([claim(undefined, 7), claim(1, 7), claim(1, 40)], ['chow', 'pass', 'chow']);
+});
+
 test('吃碰後：不能打剛吃進來的那張，也不能打同一搭的另一頭', () => {
   const claim = /** @type {const} */ ({ kind: 'chow', claimed: '3p', rest: null, at: 0, confirmed: true }), own = { read: groups('3p 4p 5p'), known: [] };
   for (const drawn of ['3p', '6p']) {

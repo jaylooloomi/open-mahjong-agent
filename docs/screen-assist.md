@@ -356,6 +356,7 @@ node scripts/live.js --site godcome --click    直接點
 node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：等不是輪到自己才結束
 ```
 
+- 摸不到聽牌就收手（神來也預設開，`sites/godcome/rules.js` 的 `foldDraws: 1`）：剩餘張數 ÷ 4 < 還差幾張才聽牌時，不吃不碰不槓別人的牌，只打最安全的那張；能胡照樣胡
 - `--ready-min N`：聽的牌（自己看不到的）剩 N 張以上才按聽。神來也預設 5：剩 4 張以下先不按，手牌不鎖，之後能轉成聽更多張；沒按聽一樣可以胡，只是少報聽那一台。
 - `--min-coins N`：寄幣低於 N 就不再進下一桌；`--no-overlay`：不顯示提示框。打錯的參數會直接說，不會開始打。
 - 同時只能跑一支。要換新版：先 `--stop`，再啟動。

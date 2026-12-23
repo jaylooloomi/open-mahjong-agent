@@ -90,9 +90,13 @@ export function claimedTile(view) {
   return shown && shown.floating && shown.seat !== 0 && shown.tile !== '?' ? { tile: shown.tile, from: shown.seat } : null;
 }
 
-/** @param {{style?: string, readyMin?: number}} [o] readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張 */
-export function createBrain({ style = 'standard', readyMin } = {}) {
-  const advisor = new Advisor(/** @type {any} */ (null), { style: readyMin == null ? style : { ...BOT_STYLES[style], readyLive: readyMin } }), { tracker } = advisor;
+/**
+ * @param {{style?: string, readyMin?: number, foldDraws?: number}} [o] readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
+ *   foldDraws：自己還能摸的張數（剩餘 ÷ 4）× 此值 < 還差幾張才聽牌，就不吃碰槓、只打最安全的牌；0 是不管。都沒寫就照電腦打法
+ */
+export function createBrain({ style = 'standard', readyMin, foldDraws } = {}) {
+  const over = { ...(readyMin == null ? {} : { readyLive: readyMin }), ...(foldDraws == null ? {} : { foldDraws }) };
+  const advisor = new Advisor(/** @type {any} */ (null), { style: Object.keys(over).length ? { ...BOT_STYLES[style], ...over } : style }), { tracker } = advisor;
 
   /** 把剛吃碰的告訴它（吃碰後不能打同一張） @param {Memory} memory */
   const tellClaim = (memory) => {
