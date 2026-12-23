@@ -128,7 +128,7 @@ test('G2：手牌變暗、16 張只讀到右邊 14 張：不算讀得完整，�
 
 // ── G3 按胡後 3 秒 ──
 test('G3：剛按過胡，3 秒內不按「不要」', () => {
-  const state = table({ prompt: 'claim', buttons: 'pass' }), memory = Object.assign(readyMemory(WAIT_3S, PONG9), { winAt: 1000 });
+  const state = table({ prompt: 'claim', buttons: 'pong pass' }), memory = Object.assign(readyMemory(WAIT_3S, PONG9), { winAt: 1000 });
   assert.equal(run(state, memory, { now: 1000 }).intent.type, 'wait');
   const { intent, changed } = run(state, memory, { now: 3999 });
   assert.equal(intent.type, 'wait');
@@ -157,6 +157,26 @@ test('G3：胡按了沒反應又重按：從最後一次按胡開始算 3 秒', 
   assert.equal(wins, 3);
   assert.ok(last && pass, '最後還是要按「不要」');
   assert.ok(pass.at - last.at >= 3000, `最後一次按胡之後只過了 ${pass.at - last.at} 毫秒就按「不要」`);
+});
+
+// ── 聽牌後看不清楚就先等（12/23 12:13:57：摸牌動畫蓋住手牌約 3 秒，接著亮「自摸」；這時打出去就把胡的牌丟了） ──
+test('報聽後摸到的牌被動畫蓋住：先等，不打出去；蓋太久才打，免得超時', () => {
+  const memory = readyMemory(WAIT_3S, PONG9), covered = table({ hand: '?', drawn: '?' });
+  assert.equal(run(covered, memory, { now: 1000 }).intent.type, 'wait');
+  memory.waits.covered = 1000;
+  assert.equal(run(covered, memory, { now: 5000 }).intent.type, 'wait');
+  assert.deepEqual(run(covered, memory, { now: 7500 }).intent, drop('?'));
+  assert.deepEqual(run(table({ hand: WAIT_3S, drawn: '9s' }), memory, { now: 5000 }).intent, drop('9s'), '看得清楚就馬上打');
+});
+
+test('在問要不要，卻沒有一個鈕亮著：是還沒看清楚，先等再說，不馬上按「不要」', () => {
+  for (const memory of [readyMemory(WAIT_3S, PONG9), memoryOf({ tiles: tiles(WAIT_3S) })]) {
+    const asked = table({ prompt: 'claim', buttons: 'pass' });
+    assert.equal(run(asked, memory, { now: 1000 }).intent.type, 'wait');
+    memory.waits.unlit = 1000;
+    assert.equal(run(asked, memory, { now: 1800 }).intent.type, 'wait');
+    assert.equal(run(asked, memory, { now: 3000 }).intent.type, 'pass');
+  }
 });
 
 // ── G4 報聽後暗槓 ──
