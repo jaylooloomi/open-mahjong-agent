@@ -9,6 +9,8 @@ import { X, fakeTable, lit, runFor, table } from './helpers.js';
 /** @typedef {import('../../src/live/table-state.js').TableState} TableState */
 /** 每桌要多少寄幣才進得去 @type {[number, number, number][]} */
 const ALL = [[1000, 500, 2500], [500, 200, 1500], [300, 100, 1000], [100, 50, 0], [120, 60, 0]];
+/** 120/60 是 1/4 圈，其他都是 1 圈（跟真的一樣） */
+const roundsOf = (/** @type {number[]} */ t) => (t[0] === 120 ? 0.25 : 1);
 const HAND = '1m 4m 7m 1p 4p 7p 1s 4s 7s E S W N P F C';
 
 /**
@@ -20,7 +22,7 @@ function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minC
   /** @type {string[]} */
   const entered = [], pressed = [];
   const can = (/** @type {number[]} */ t) => coins[Math.min(match, coins.length - 1)] >= t[2], open = () => all.filter(can);
-  const rows = () => all.slice(top, top + size).flatMap((t, i) => (can(t) ? [{ ...lit('pickTable')[0], x: 2000 + 10 * all.indexOf(t), y: 100 * i, stakes: { base: t[0], perTai: t[1] } }] : []));
+  const rows = () => all.slice(top, top + size).flatMap((t, i) => (can(t) ? [{ ...lit('pickTable')[0], x: 2000 + 10 * all.indexOf(t), y: 100 * i, stakes: { base: t[0], perTai: t[1] }, rounds: roundsOf(t) }] : []));
   const fake = fakeTable({
     look: (at) => {
       const now = seen(coins[Math.min(match, coins.length - 1)]);
@@ -45,7 +47,7 @@ function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minC
 test('能打多大就打多大：每一將打完都回去重新挑，贏多了升、輸了降，從來不按「再玩一局」', async () => {
   const s = site({ coins: [1200, 1700, 3000, 3000, 900], stakes: 'max' });
   await s.run(70000);
-  assert.deepEqual(s.entered.slice(0, 5), ['300/100', '500/200', '1000/500', '1000/500', '120/60']);
+  assert.deepEqual(s.entered.slice(0, 5), ['300/100', '500/200', '1000/500', '1000/500', '100/50']);
   assert.ok(!s.pressed.includes('再玩一局'));
   assert.equal(s.pressed.filter((p) => p === '返回').length, s.entered.length - (s.c.phase === 'waiting' ? 1 : 0));
 });
@@ -145,6 +147,19 @@ test('能打多大就打多大＋寄幣下限：低於下限就停在結算頁',
   const s = site({ coins: [3000, 400], stakes: 'max', minCoins: 1000 });
   await s.run(20000);
   assert.deepEqual(s.entered, ['1000/500']);
+});
+
+test('不到一圈的桌（120/60 是 1/4 圈）不打：只剩它打得起時停下來說明；圈數讀不出來的也不進', async () => {
+  for (const stakes of ['max', { base: 120, perTai: 60 }]) {
+    const s = site({ coins: [500], stakes, size: 2, all: [[300, 100, 1000], [100, 50, 600], [120, 60, 0]] });
+    await s.run(200000);
+    assert.deepEqual(s.entered, []);
+    assert.ok(s.fake.log.some((e) => e.t === 'wait' && /不到一圈的桌不打/.test(e.reason)));
+  }
+  const t = (/** @type {number} */ base, /** @type {number|null|undefined} */ rounds) => ({ ...lit('pickTable')[0], stakes: { base, perTai: base / 2 }, ...(rounds === undefined ? {} : { rounds }) });
+  assert.equal(tableFor([t(100, 1), t(200, 0.25), t(300, null)], 'max')?.stakes.base, 100);
+  assert.equal(tableFor([t(100, 1), t(200, 4)], 'max')?.stakes.base, 200);
+  assert.equal(tableFor([t(100, undefined)], 'max')?.stakes.base, 100, '不分圈數的網站');
 });
 
 test('換桌之後、還沒讀到底台之前，不能當成上一桌的', async () => {

@@ -26,6 +26,7 @@ import { LABELS } from '../core/tiles.js';
  * @property {boolean} [pressed]          按下去的狀態：報聽鈕按過變成「取消聽」；吃碰槓胡按過變暗（lit 是 false），在等別家決定
  * @property {boolean} [byText]           是靠字形認出來的（不是顏色）
  * @property {Stakes} [stakes]            選桌：這一列是多少底台
+ * @property {number|null} [rounds]       選桌：這一列打幾圈（1/4 圈是 0.25）；null 是讀不出來，沒寫是這個網站不分圈數
  * @property {string} [what]              給人看的說明
  * @property {{w:number, h:number}} [size]  付費鈕：以中心算，多大的範圍內都不能點
  */
@@ -111,10 +112,13 @@ export function litButton(state, action, min = 0) {
 export const sameStakes = (a, b) => a != null && b != null && a.base === b.base && a.perTai === b.perTai;
 /** 選桌頁現在能進的桌（打不起的是暗的，不會在裡面） @param {{buttons?: Button[]}} state @returns {(Button & {stakes:Stakes})[]} */
 export const tablesOf = (state) => /** @type {(Button & {stakes:Stakes})[]} */ ((state.buttons ?? []).filter((b) => b.action === 'pickTable' && b.lit && b.stakes != null));
-/** 照設定該進哪一桌；沒有回 null。輸贏多半看每台多少，一樣才比底 @param {(Button & {stakes:Stakes})[]} tables @param {StakesRule} rule */
+/** 至少打幾圈的桌才進：1/4 圈（只打一手）的不打 */
+export const MIN_ROUNDS = 1;
+/** 照設定該進哪一桌；沒有回 null。不到一圈的、圈數讀不出來的都不進。輸贏多半看每台多少，一樣才比底 @param {(Button & {stakes:Stakes})[]} tables @param {StakesRule} rule */
 export function tableFor(tables, rule) {
-  if (rule !== 'max') return tables.find((t) => sameStakes(t.stakes, rule)) ?? null;
-  return tables.reduce((/** @type {(Button & {stakes:Stakes})|null} */ best, t) => (best && (best.stakes.perTai - t.stakes.perTai || best.stakes.base - t.stakes.base) >= 0 ? best : t), null);
+  const full = tables.filter((t) => t.rounds === undefined || (t.rounds ?? 0) >= MIN_ROUNDS);
+  if (rule !== 'max') return full.find((t) => sameStakes(t.stakes, rule)) ?? null;
+  return full.reduce((/** @type {(Button & {stakes:Stakes})|null} */ best, t) => (best && (best.stakes.perTai - t.stakes.perTai || best.stakes.base - t.stakes.base) >= 0 ? best : t), null);
 }
 
 /** 吃碰槓胡已經按下去、在等別家決定：這時再按、或按「不要」，都會把自己的取消掉 @param {{buttons?: Button[]}} state @param {ButtonAction} [action] 沒寫就是任何一顆 */
