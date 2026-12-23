@@ -471,6 +471,14 @@ test('輪到自己、一直看不到摸到的牌：三秒後打最右邊那格�
   assert.deepEqual(g.m.tiles, TENPAI);
 });
 
+test('打了看不清楚的那張、沒反應，接著看清楚是能胡的牌：沒打出去，重新決定，不能記成打成功', async () => {
+  let clicked = Infinity;
+  const g = play((at) => table({ hand: HAND, wall: 40, prompt: 'turn', ...(at < clicked + 400 ? { drawn: '?', buttons: 'pass' } : { drawn: '9s', buttons: 'win pass' }) }), { onClick: (x, at) => { clicked = Math.min(clicked, at); } });
+  await g.run(4500);
+  assert.deepEqual(g.xs().slice(0, 3), [2000, 2000, X.win]);
+  assert.ok(!g.fake.log.some((e) => e.t === 'confirm' && e.ok));
+});
+
 test('報聽後輪到自己、一直看不到摸到的牌：六秒後打最右邊那格；不是輪到自己就一直等', async () => {
   const mine = play(() => table({ hand: '', wall: 40, prompt: 'turn', buttons: 'pass' })), others = play(() => table({ hand: '', wall: 40, buttons: 'kong?' }));
   Object.assign(mine.m, readyMemory(HAND));

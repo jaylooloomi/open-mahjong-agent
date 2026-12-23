@@ -60,6 +60,8 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
       if (prompt === 'claim' && !drawn) return hand == null || total == null || total < had ? 'ok' : slow;
       // 已經又輪到自己（中間漏看了）
       if (drew && drawn) return 'ok';
+      // 按的時候就看不清楚摸到哪張：現在看清楚了，不一定是新摸的，重新決定
+      if (other && before.drawn === '?') return 'lost';
       if (other) return drawn === '?' ? (idle >= blur ? 'lost' : 'wait') : ++p.seen >= TWICE ? 'ok' : 'wait';
       if (newAsk(p, s, m)) return 'lost';
       if (prompt !== 'none' || drawn || drawn == null) return drawn == null ? 'wait' : slow;
