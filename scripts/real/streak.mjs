@@ -1,6 +1,6 @@
 // 莊家標記與連莊數：牌桌上紅色「莊」方塊（四家各有固定位置），旁邊黃字「X2」= 連 2 莊（只在連莊時顯示）
 // readStreak(im) → { seat, streak } 或 null；seat 0 自己、1 下家、2 對家、3 上家；streak 0 = 沒連莊
-import { load } from './hand.mjs';
+import { picture } from '../../sites/godcome/assets.js';
 const W0 = 1053;
 // 四家方塊中心（同一張圖、同樣大小）
 export const ANCHORS = [[168, 572], [796, 508], [718, 392], [330, 403]];
@@ -10,7 +10,7 @@ for (let dy = -HH; dy <= HH; dy++) for (let dx = -HW; dx <= HW; dx++) if (Math.a
 function patch(im, cx, cy) { const v = new Float32Array(OFF.length * 3); let k = 0; for (const [dx, dy] of OFF) { const i = 4 * ((cy + dy) * im.width + cx + dx); v[k++] = im.data[i]; v[k++] = im.data[i + 1]; v[k++] = im.data[i + 2]; } return v; }
 function norm(v) { let m = 0; for (const x of v) m += x; m /= v.length; let s = 0; for (let i = 0; i < v.length; i++) { v[i] -= m; s += v[i] * v[i]; } s = Math.sqrt(s) || 1; for (let i = 0; i < v.length; i++) v[i] /= s; return v; }
 let TPL = null;
-function tpl() { if (!TPL) { const im = load(new URL('./streak-ref.png', import.meta.url)); TPL = norm(patch(im, 20, 20)); } return TPL; }
+function tpl() { if (!TPL) { const im = picture('dealer'); TPL = norm(patch(im, 20, 20)); } return TPL; }
 function ncc(im, cx, cy) { const v = norm(patch(im, cx, cy)), t = tpl(); let s = 0; for (let i = 0; i < v.length; i++) s += v[i] * t[i]; return s; }
 export function findDealer(im) {
   if (im.width !== W0) return null;

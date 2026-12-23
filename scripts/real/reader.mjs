@@ -1,7 +1,6 @@
 // 神來也畫面讀取（手牌、牌河），play.mjs 和回歸測試共用
 import { classify, vec, SLOTS, trainBox, packTemplates } from './hand.mjs';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { tileShots } from '../../sites/godcome/assets.js';
 import { cells as rivCells } from './rivgeo.mjs';
 import { kindFromLabel as kindOf } from '../../src/core/tiles.js';
 import { backRun } from './backs.mjs';
@@ -58,10 +57,8 @@ export function makeReader(T) {
   // 格子不像牌面：後面（同一排再 4 格內、或下一排第一格）還有認得出的牌 → 這格是被計時器、放大圈、箭頭蓋住，記「?」繼續；
   // 後面都沒牌 → 這家牌河到這裡結束。不看桌面顏色。
   const CAP = { 0: 12, 1: 7, 2: 10, 3: 7 };
-  const RB = (() => { try { const L = JSON.parse(readFileSync('output/real/labels.json', 'utf8')); const dir = 'output/real/shots';
-    return [[packTemplates(trainBox(L, dir, 24, 58)), 8, 23], [packTemplates(trainBox(L, dir, 32, 50)), 10, 20]]; } catch { return null; } })();
+  const RB = (() => { const shots = tileShots(); return [[packTemplates(trainBox(shots, 24, 58)), 8, 23], [packTemplates(trainBox(shots, 32, 50)), 10, 20]]; })();
   function rivCls(im, c) {
-    if (!RB) return classify(T, vec(im, 0, 0, [c.x + 3, c.y, 26, 31]));
     let sum = null; for (const [P, ry, rh] of RB) { const s = P.scores(vec(im, 0, 0, [c.x + 3, c.y + ry, 26, rh])); if (!sum) sum = Float32Array.from(s); else for (let i = 0; i < s.length; i++) sum[i] += s[i]; }
     for (let i = 0; i < sum.length; i++) sum[i] /= RB.length; return RB[0][0].pick(sum);
   }

@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { decodePng } from '../../src/assist/image.js';
+import { tileShots } from '../../sites/godcome/assets.js';
 import { backRun } from './backs.mjs';
 export const SLOTS = [...Array.from({ length: 16 }, (_, i) => 8 + 60 * i), 985];
 const GW = 10, GH = 16;
@@ -28,10 +29,10 @@ export function vec(im, x0, dy = 0, box = null, rot = 0){
   return out;
 }
 export const load = (f) => decodePng(readFileSync(f), (b) => inflateSync(b));
-export function train(labels, dir) {
+/** 用標註好的手牌截圖（assets/tiles）學每種牌的樣板 */
+export function train(shots = tileShots()) {
   const T = {};
-  for (const [f, l] of Object.entries(labels)) {
-    const im = load(`${dir}/${f}`);
+  for (const { im, shot: l } of shots) {
     const all = [...l.hand, l.drawn];
     all.forEach((lab, k) => { if (!lab) return; for (const dy of [-6, -3, 0, 3, 6]) (T[lab] ??= []).push(vec(im, SLOTS[k], dy)); });
     if (l.pop) for (let x = l.pop.cx - 36; x <= l.pop.cx - 26; x += 2) for (let y = l.pop.cy - 48; y <= l.pop.cy - 40; y += 4) (T[l.pop.label] ??= []).push(vec(im, 0, 0, [x, y, 64, 92]));
@@ -79,7 +80,6 @@ const MDY = [0, -24], MA = 0.7, MK = 3;
 // 找位置用的精簡樣板：每種牌只留約 1/5（訓練時每張牌取了 5 種上下位移，彼此很像），全部種類都比，不會漏掉樣板少的牌
 const LITE = new WeakMap();
 const lite = (T) => { let t = LITE.get(T); if (!t) { t = Object.fromEntries(Object.entries(T).map(([k, vs]) => [k, vs.filter((_, i) => i % MK === 0)])); LITE.set(T, t); } return t; };
-export function trainMelds(labels, dir) { return train(labels, dir); }
 export function readMelds(T, im) {
   const saved = CLS.top; CLS.top = 0;
   try {
@@ -178,10 +178,9 @@ export function vecAffine(im, o, U, V) {
  * 跟 train 一樣，但只取牌面的一段（手牌框 [x+4, 628+dy, 50, 82] 裡，從上面 hy 開始、高 hh）。
  * 牌河的牌小，上半部（萬子的數字）在縮小後很像；只比下半段（從上緣往下一點開始）比較分得開，也比較不怕上面的出牌箭頭
  */
-export function trainBox(labels, dir, hy, hh) {
+export function trainBox(shots, hy, hh) {
   const T = {};
-  for (const [f, l] of Object.entries(labels)) {
-    const im = load(`${dir}/${f}`);
+  for (const { im, shot: l } of shots) {
     [...l.hand, l.drawn].forEach((lab, k) => { if (!lab) return; for (const dy of [-6, -3, 0, 3, 6]) (T[lab] ??= []).push(vec(im, 0, 0, [SLOTS[k] + 4, 628 + dy + hy, 50, hh])); });
     if (l.pop) for (let x = l.pop.cx - 36; x <= l.pop.cx - 26; x += 2) for (let y = l.pop.cy - 48; y <= l.pop.cy - 40; y += 4) (T[l.pop.label] ??= []).push(vec(im, 0, 0, [x, Math.round(y + hy / 82 * 92), 64, Math.round(hh / 82 * 92)]));
   }
