@@ -45,6 +45,8 @@ const BASE = ['buttons', 'wall', 'coins', 'ready', 'stakes'];
 const TABLE = ['rivers', 'flowers', 'lastDiscard', 'roundWind', 'seatWind', 'dealer', 'melds0', 'melds1', 'melds2', 'melds3'];
 /** 在背景讀的（副露；看不到剩餘張數時的牌河）最快多久讀一次 */
 const EVERY = 500;
+/** 決定前讀牌河（平常約 0.1 秒）、桌上別的資料，最多等多久：太久就用記得的 */
+const RIVER_WAIT = 400, DETAIL_WAIT = 1000;
 /** 沒做成的動作，同一個畫面這麼久之內不再試；輪到自己時限只有約 9 秒，等短一點 */
 const SKIP = 5000, SKIP_TURN = 1500;
 /** 同一個畫面連續這麼多次沒做成（每次都已經重按過）：不再按，等畫面變了再說 */
@@ -113,8 +115,10 @@ export function createController({ adapter, io, options = {}, brain = createBrai
   let unknownAt = -UNKNOWN_EVERY, phase = /** @type {Phase} */ ('unknown');
   /** 每家副露、牌河（最後一個）：上次開始讀的時間、還在不在讀 */
   const reading = [0, 1, 2, 3, 4].map(() => ({ at: -EVERY, busy: false }));
-  /** 牌河上一次讀到就已經少很多（連續兩次才信） */
-  let fewer = false;
+  /** 牌河上一次讀到就已經少很多（連續兩次才信）；決定前的那次還在讀 */
+  let fewer = false, riverBusy = false;
+  /** 哪一項讀不到、為什麼：一直一樣只記一次 @type {Map<string, string>} */
+  const trouble = new Map();
   /** 要求停止了沒；停止時截圖一直失敗也要停得下來 */
   let stopping = () => false, blind = false;
 
@@ -138,13 +142,58 @@ export function createController({ adapter, io, options = {}, brain = createBrai
   })));
 
   /**
+   * 等讀取的結果，最多等 ms 毫秒：失敗、太久都回 null，記一筆，用記得的繼續。
+   * @template T @param {string} what @param {Promise<T>} job @param {number} ms @returns {Promise<T|null>}
+   */
+  async function soon(what, job, ms) {
+    let done = false, why = '太久';
+    const safe = job.then((v) => { done = true; why = ''; return v; }, (e) => { done = true; why = `出錯：${/** @type {Error} */ (e).message}`; return null; });
+    // 已經讀好的馬上就有，不用排計時
+    for (let i = 0; i < 20 && !done; i++) await null;
+    const got = done || ms > 0 ? await Promise.race([safe, ...(done ? [] : [io.sleep(ms).then(() => null)])]) : null;
+    if (!why) trouble.delete(what); else if (trouble.get(what) !== why) { trouble.set(what, why); note(`讀${what}${why}，先用記得的`); }
+    return got;
+  }
+
+  const count = (/** @type {string[][]} */ rs) => rs.reduce((sum, r) => sum + r.length, 0);
+  /** 決定前讀牌河。讀得慢、決定完才讀到也記下來；這時變少的不算（是比較早的截圖，被蓋住了） @param {Image} im @param {number} at @param {{late:boolean}} o */
+  async function lastRivers(im, at, o) {
+    const { hand } = memory;
+    riverBusy = true;
+    try {
+      const { screen, rivers } = await adapter.read(im, ['rivers']);
+      if (hand !== memory.hand || (o.late && count((rivers ?? []).map((r) => r?.value ?? [])) < count(memory.rivers))) return null;
+      for (const e of observe(memory, { at, screen, rivers }, at)) io.record(e);
+      return rivers ?? null;
+    } finally { riverBusy = false; }
+  }
+
+  /**
+   * 決定前再讀一次桌上的資料。牌河慢，跟別的分開讀；讀不到都不擋住出牌。
+   * @param {Image} im @param {readonly Field[]} more @param {TableState} raw 讀到的放進來 @param {number} at @param {number} riverWait @returns {Promise<boolean>} 牌河以外的都讀到了
+   */
+  async function readDetails(im, more, raw, at, riverWait) {
+    const rest = more.filter((f) => f !== 'rivers'), o = { late: false }, from = io.now();
+    const job = rest.length ? adapter.read(im, rest) : null, river = rest.length < more.length && !riverBusy ? lastRivers(im, at, o) : null;
+    river?.catch(() => {});
+    const got = job && await soon('桌上的資料', job, DETAIL_WAIT);
+    if (got) {
+      Object.assign(raw, Object.fromEntries(Object.entries(got).filter(([k, v]) => v !== undefined && !['at', 'screen'].includes(k))));
+      for (const e of observe(memory, { at, screen: got.screen, flowers: got.flowers, roundWind: got.roundWind, seatWind: got.seatWind, dealer: got.dealer, stakes: got.stakes }, at)) io.record(e);
+    }
+    const rivers = river && await soon('牌河', river, riverWait - (io.now() - from));
+    if (rivers) raw.rivers = rivers; else o.late = true;
+    return !job || got != null;
+  }
+
+  /**
    * 看不到剩餘張數的牌桌，換局只能從牌河看出來；平常輪到自己才讀牌河，報聽後更是整局都不讀（上一局的聽牌一路帶到新的一局，連打七張摸到的牌）。
    * @param {Image} im @param {number} now
    */
   const readRivers = (im, now) => background(4, now, '牌河', async () => {
     const hand = memory.hand, { rivers } = await adapter.read(im, ['rivers']);
     if (hand !== memory.hand || !rivers?.every((r) => r?.value)) return;
-    const n = (/** @type {string[][]} */ rs) => rs.reduce((sum, r) => sum + r.length, 0), few = n(rivers.map((r) => /** @type {string[]} */ (r.value))) * 2 < n(memory.rivers);
+    const few = count(rivers.map((r) => /** @type {string[]} */ (r.value))) * 2 < count(memory.rivers);
     if (few && !fewer) { fewer = true; return; }
     fewer = false;
     for (const e of observe(memory, { at: now, screen: 'table', rivers }, now)) io.record(e);
@@ -368,10 +417,11 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (more) {
       // 一次看完整張牌桌的網站：這張截圖剛才就讀過、記過了
       if (!watch) {
-        const hand = memory.hand, details = await adapter.read(im, more);
-        Object.assign(raw, Object.fromEntries(Object.entries(details).filter(([k, v]) => v !== undefined && !['at', 'screen'].includes(k))));
-        for (const e of observe(memory, { at, screen: details.screen, rivers: details.rivers, flowers: details.flowers, roundWind: details.roundWind, seatWind: details.seatWind, dealer: details.dealer, stakes: details.stakes }, at)) io.record(e);
+        // 報聽後讀牌河是要看換局了沒，多等一下
+        const hand = memory.hand, whole = await readDetails(im, more, raw, at, phase === 'ready' ? DETAIL_WAIT : RIVER_WAIT);
         if (hand !== memory.hand) return;
+        // 問要不要時看不出是哪張就只能按「不要」：再看幾張截圖；能胡的不用等
+        if (!whole && phase === 'claim' && !litButton(raw, 'win') && io.now() - (memory.waits.details ??= at) < DETAIL_WAIT) return;
         view = viewOf(raw, memory, at);
       }
       if (phase === 'claim' && view.whole) memory.asked = { tile: claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
