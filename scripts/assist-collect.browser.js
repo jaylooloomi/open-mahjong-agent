@@ -1,5 +1,5 @@
 // 畫面辨識收樣本用：貼到瀏覽器的開發者主控台（或用工具的 javascript 執行）跑在 dev.html 上。
-// 伺服器要用 node scripts/serve.js --port 8791 --collect output/assist/samples 啟動（.claude/launch.json 的 sandbox-collect）。
+// 伺服器要用 node scripts/serve.js --port 8791 --collect output/assist/samples 啟動。
 //
 // 你的座位由同一隻電腦代打（standard），所以會出現等你決定的畫面（動作列、放大圈）。
 // 每 0.7 秒存一張（tag = idle）；每次等你決定時，先等 0.6 秒讓動畫停住再存一張（tag = prompt），然後照電腦的決定按。

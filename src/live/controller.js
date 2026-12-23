@@ -11,6 +11,7 @@ import { createMemory, newHand, observe, seeMelds, syncReady } from './memory.js
 import { phaseOf } from './phase.js';
 import { apply as neverPay } from './policies/g12-never-pay.js';
 import { withRetry } from './policies/g13-capture-retry.js';
+import { rulesOf } from './site-rules.js';
 import { litButton, seen, SURE } from './table-state.js';
 import { fresh, viewKey, viewOf } from './view.js';
 
@@ -80,11 +81,11 @@ const brief = (v, m) => ({
 });
 
 /**
- * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, brain?:import('./decide.js').Brain}} o
+ * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, rules?:import('../core/rules.js').Rules, brain?:import('./decide.js').Brain}} o  rules：沒寫就照網站的
  */
-export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style, watch: adapter.defaults.watch, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
+export function createController({ adapter, io, options = {}, rules = rulesOf(adapter.rules), brain = createBrain({ style: options.style, rules, watch: adapter.defaults.watch, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
   const { timing, stableFrames, watch = false } = adapter.defaults, { fast } = timing, memory = createMemory();
-  const stakes = options.stakes ?? { base: adapter.rules.base ?? 0, perTai: adapter.rules.perTai ?? 0 }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
+  const stakes = options.stakes ?? { base: rules.base, perTai: rules.perTai }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
   /** 每張截圖要讀的 @type {readonly Field[]} */
   const every = watch ? [...BASE, ...TABLE] : BASE;
   /** 整張牌桌連續幾張截圖一樣（watch 才用） */

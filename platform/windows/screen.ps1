@@ -1,14 +1,11 @@
-﻿# 常駐截圖程序（由 scripts/assist/screen.js 啟動）。
+﻿# 常駐截圖程序（由 platform/windows/screen.js 啟動）。
 # stdin 每行一個指令：
-#   screen                  → 印出虛擬螢幕範圍「x y w h」（實體像素）
-#   cap x y w h 檔案        → 截螢幕 (x,y,w,h)，寫成 BGRA 原始像素（每列 w*4 bytes，無檔頭）到檔案，印出「ok」
 #   find 標題               → 找標題含這段文字、看得見的視窗，印出 hwnd（找不到印 0）
 #   pick hwnd 標題          → 找標題以這段文字開頭的視窗（搜尋結果頁不算）：hwnd 那個還符合就回它，否則回標題最短的，都沒有印 0
 #   wcap hwnd 檔案          → 用 PrintWindow 截那個視窗的內容區（被別的視窗蓋住也截得到），
-#                             印出「x y w h」：內容區在螢幕上的位置與大小；最小化或已關閉印 err
-#   click hwnd x y [mode] [標題] → 在視窗內容區的 (x,y)（實體像素，相對內容區左上角）點一下滑鼠左鍵，印出「ok」。
-#                             mode=post（預設）：PostMessage 送進視窗，不動到你的滑鼠，視窗被蓋住也點得到；
-#                             mode=real：真的移動滑鼠並按下（SendInput），點完把滑鼠移回原處
+#                             寫成 BGRA 原始像素（每列 w*4 bytes，無檔頭）到檔案，印出「x y w h」：內容區在螢幕上的位置與大小；最小化或已關閉印 err
+#   click hwnd x y [標題]   → 在視窗內容區的 (x,y)（實體像素，相對內容區左上角）點一下滑鼠左鍵，印出「ok」。
+#                             用 PostMessage 送進視窗，不動到你的滑鼠，視窗被蓋住也點得到；
 #                             有寫標題時，視窗標題不是以它開頭（分頁被切走）就不點，印 err title
 #   wheel hwnd x y 格數 [標題] → 在視窗內容區的 (x,y) 轉滾輪（負的往下），送訊息進視窗、不動到你的滑鼠，印出「ok」
 #   quit                    → 結束
@@ -16,7 +13,6 @@
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName System.Windows.Forms
 Add-Type @'
 using System;
 using System.Drawing;
@@ -38,11 +34,8 @@ public static class OmgCap {
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr h, POINT p, uint flags);
   [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref POINT p);
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
-  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
-  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   public static void Aware() {
@@ -68,12 +61,6 @@ public static class OmgCap {
       if (top != IntPtr.Zero && GetAncestor(top, 2) == target) n++;
     }
     return n;
-  }
-  public static void Cap(int x, int y, int w, int h, string path) {
-    using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
-      using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
-      Save(bmp, path);
-    }
   }
   public static long Find(string title) {
     IntPtr found = IntPtr.Zero;
@@ -119,25 +106,11 @@ public static class OmgCap {
     }
     return target;
   }
-  public static string Click(long hwnd, int x, int y, string mode, string title) {
+  public static string Click(long hwnd, int x, int y, string title) {
     var top = new IntPtr(hwnd);
     if (!IsWindow(top)) return "err gone";
     if (title.Length > 0 && !IsGame(TitleOf(top), title)) return "err title";
-    var p = new POINT(); p.X = x; p.Y = y;
-    if (mode == "real") {
-      var sp = new POINT(); sp.X = x; sp.Y = y;
-      ClientToScreen(top, ref sp);
-      POINT old; GetCursorPos(out old);
-      SetCursorPos(sp.X, sp.Y);
-      System.Threading.Thread.Sleep(30);
-      mouse_event(0x2, 0, 0, 0, UIntPtr.Zero);
-      System.Threading.Thread.Sleep(40);
-      mouse_event(0x4, 0, 0, 0, UIntPtr.Zero);
-      System.Threading.Thread.Sleep(30);
-      SetCursorPos(old.X, old.Y);
-      return "ok";
-    }
-    var cp = p;
+    var cp = new POINT(); cp.X = x; cp.Y = y;
     var target = Deepest(top, ref cp);
     PostMessage(target, 0x0200, IntPtr.Zero, Lp(cp.X, cp.Y));              // WM_MOUSEMOVE
     System.Threading.Thread.Sleep(30);
@@ -187,20 +160,14 @@ while ($true) {
   if ($null -eq $line -or $line -eq 'quit') { break }
   try {
     $p = $line.Split(' ', 6)
-    if ($p[0] -eq 'screen') {
-      $v = [System.Windows.Forms.SystemInformation]::VirtualScreen
-      [Console]::Out.WriteLine("$($v.X) $($v.Y) $($v.Width) $($v.Height)")
-    } elseif ($p[0] -eq 'cap') {
-      [OmgCap]::Cap([int]$p[1], [int]$p[2], [int]$p[3], [int]$p[4], $p[5])
-      [Console]::Out.WriteLine('ok')
-    } elseif ($p[0] -eq 'find') {
+    if ($p[0] -eq 'find') {
       [Console]::Out.WriteLine([OmgCap]::Find($line.Substring(5)))
     } elseif ($p[0] -eq 'pick') {
       [Console]::Out.WriteLine([OmgCap]::Pick([long]$p[1], $line.Substring($p[0].Length + $p[1].Length + 2)))
     } elseif ($p[0] -eq 'click') {
-      $mode = 'post'; if ($p.Length -ge 5) { $mode = $p[4] }
-      $title = ''; if ($p.Length -ge 6) { $title = $p[5] }
-      [Console]::Out.WriteLine([OmgCap]::Click([long]$p[1], [int]$p[2], [int]$p[3], $mode, $title))
+      # 標題裡可能有空白：第五段開始全部都是標題
+      $q = $line.Split(' ', 5); $title = ''; if ($q.Length -ge 5) { $title = $q[4] }
+      [Console]::Out.WriteLine([OmgCap]::Click([long]$q[1], [int]$q[2], [int]$q[3], $title))
     } elseif ($p[0] -eq 'wheel') {
       $title = ''; if ($p.Length -ge 6) { $title = $p[5] }
       [Console]::Out.WriteLine([OmgCap]::Wheel([long]$p[1], [int]$p[2], [int]$p[3], [int]$p[4], $title))
