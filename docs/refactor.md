@@ -323,7 +323,7 @@ test/live  test/vision  test/sites
 | 4 統一介面 | 完成 | #151 | `sites/godcome/index.js`；142 筆案例走 `read()`，每個欄位都有案例 |
 | 5 新主控 | 完成 | #154、#156、#157 | `src/live` + `scripts/live.js`；G1～G15 都有測試；90 分鐘錄影重播，差異逐筆說明（見下） |
 | 6 沙盒轉接層 | 完成 | PRNUM | `sites/sandbox/`；`scripts/assist.js` 改成只負責轉到新程式；10 將對照一致率 97.0%（舊做法 95.3%），見下 |
-| 7 刪舊程式 | 進行中 | | |
+| 7 刪舊程式 | 完成 | PRNUM7 | 刪掉 `scripts/real/`、`src/assist/click.js` 與只有舊主控在用的讀取函式；點擊的測試搬到 `test/sites/sandbox.test.js` |
 | 8 明星三缺一 | 等截圖 | | 需要使用者提供遊戲畫面 |
 
 重構期間另外合併的實戰修正（都先加會失敗的測試）：#158、#159（能打多大就打多大）、#160（不到一圈的桌不打）、#161（聽的牌剩 4 張以下先不按聽）、#162（胡鈕亮著就按胡）。
