@@ -163,7 +163,7 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
         const out = { at: 0, screen: m.off.screen };
         if (want.includes('buttons')) { out.buttons = m.off.buttons(); out.prompt = seen(/** @type {const} */ ('none')); }
         if (want.includes('stakes')) readers.stakes(im, out);
-        if (want.includes('coins')) out.coins = MISSING;
+        if (want.includes('coins')) out.coins = seen(R.readCoinsAway(im));
         return out;
       }
       /** @type {TableState} */

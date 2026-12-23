@@ -95,9 +95,22 @@ export const layout = Object.freeze({
   },
 
   // ── 狀態列、標記 ──────────────────────────────────────
-  wall: { digits: { x0: 720, x1: 800, y0: 178, y1: 216 }, firstX: 730, dark: { xs: [724, 726], y0: 185, y1: 210, step: 3 } },
+  /** 剩餘張數在框裡置中：midX 是整串數字的中央（一位、兩位都量到 743～744.5） */
+  wall: { digits: { x0: 720, x1: 800, y0: 178, y1: 216 }, midX: 744, dark: { xs: [724, 726], y0: 185, y1: 210, step: 3 } },
   stakes: { x0: 10, x1: 330, y0: 717, y1: 750, wideBefore: 300 },
   coins: { x0: 0, x1: 760, y0: 717, y1: 750 },
+  /**
+   * 牌桌外自己的寄幣：先在 at 附近找到圖示，數字在它右邊同一行（digits、first 都從圖示左上角算）。
+   * 單局結算四家都有「幣」，自己是最左邊、沒有「上家／對家／下家」標題的那一欄；整場結算只有這一場的增減，沒有寄幣。
+   */
+  coinsAway: {
+    near: 3,
+    digits: { x0: 28, x1: 200, y0: 0, y1: 27 },
+    /** 第一個數字的左緣 */
+    first: [30, 37],
+    spots: { 選桌: { icon: 'coin-gold', at: [85, 187] }, 大廳: { icon: 'coin-gold', at: [498, 259] }, 單局結算: { icon: 'coin-mark', at: [72, 539] } },
+    icons: { 'coin-gold': { w: 26, h: 26, at: [498, 259] }, 'coin-mark': { w: 24, h: 24, at: [72, 539] } },
+  },
   roundWind: { ...WIND, x: 22, y: 722, templates: { 東: ['round-east', 22, 722], 西: ['round-west', 70, 722] } },
   seatWind: { ...WIND, x: 1020, y: 722, templates: { 北: ['seat-north', 1020, 722], 東: ['seat-east', 1020, 722], 南: ['seat-south', 1020, 722] } },
   /** 頭上的「聽」標記：字的中心；自己的在手牌右上方，樣板用別家的 */
