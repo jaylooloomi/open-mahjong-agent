@@ -43,7 +43,7 @@ let lastRound = null, lastSeatW = null, lastWindIm = null, lastDealer = null, la
 // 底台：左下狀態列「X底Y台」（stakes.mjs），讀到就交給 tracker 算分
 import { readStakes } from './stakes.mjs';
 import { readCoins } from './coins.mjs';
-let lastCoins = null, coinSeen = null;
+let lastCoins = null, coinSeen = null, lastHuClick = 0;
 // 莊家：以牌桌上紅色莊家方塊的位置為準（跟遊戲底部「莊」徽章一致）；門風不跟著莊家轉，只在讀不到方塊時備用
 function windMarks(im, m) { if (im !== lastWindIm) { lastWindIm = im; lastRound = readRoundWind(im) ?? lastRound; lastStakes = readStakes(im) ?? lastStakes; lastSeatW = readSeatWind(im) ?? lastSeatW; } if (lastStakes) { m['rules.base'] = String(lastStakes.base); m['rules.perTai'] = String(lastStakes.perTai); } if (lastRound) m['round.wind'] = lastRound; if (lastSeatW) m['seat.wind'] = lastSeatW; const st0 = streakOf(im); if (st0 && st0.seat != null) lastDealer = st0.seat; const d = lastDealer ?? dealerSeat(lastSeatW); if (d != null) { m[`dealer${d}`] = '莊'; const st = streakOf(im); if (st && typeof st.streak === 'number') m[`streak${d}`] = st.streak > 0 ? String(st.streak) : EMPTY_MARK; } return m; }
 const badgeMarks = (im, m0) => { const m = windMarks(im, m0); readyB(im).forEach((on, p) => { if (on) m[`badge${p}`] = '聽'; }); return m; };
@@ -224,11 +224,13 @@ for (;;) {
     if (readyHand) {
       const winOk = (extra) => { if (!extra) return true; const c = new Array(34).fill(0); for (const x of [...readyHand, extra]) { const k = kindFromLabel(x); if (k == null || k < 0) return true; c[k]++; } return isComplete(c, 5 - readyMelds); };
       if (bar && bar.win === 'lit' && (bar.layout === 'claim' || winOk(drawn))) { what = '胡（聽牌中）'; at = [bar.winX, 550]; }
+      // 剛按過「胡」的 3 秒內不按「不要」：按下後按鈕列還會留一下，馬上按「不要」可能把胡取消掉（12/23 09:03 聽 9筒/1條 按了胡又按不要，結果沒胡到）
+      else if (bar && bar.layout === 'claim' && Date.now() - lastHuClick < 3000) { prevKey = null; continue; }
       else if (bar && bar.layout === 'claim') { what = '不要（取消）［聽牌中］'; at = [CANCEL.x, CANCEL.y]; }
       else if (drawn) { what = `打 ${drawn}（聽牌中，摸什麼打什麼）`; at = [SLOTS[16] + 29, 668]; }
       if (what) {
         log(`${what}${at ? ` @${at}` : ''}　聽牌手 ${readyHand.join(' ')}${drawn ? ` 摸 ${drawn}` : ''}`); acted = key;
-        if (clickOn()) { await overlay.show({ x: cap.client.x + at[0] - 30, y: cap.client.y + at[1] - 40, w: 60, h: 80 }, `［自動］${what}`); await s.click(h, at[0], at[1]); if (what.startsWith('打')) { await new Promise((r) => setTimeout(r, 300)); await s.click(h, at[0], at[1] - 10); } setTimeout(() => overlay.clear(), 500); }
+        if (clickOn()) { await overlay.show({ x: cap.client.x + at[0] - 30, y: cap.client.y + at[1] - 40, w: 60, h: 80 }, `［自動］${what}`); if (what.startsWith('胡')) lastHuClick = Date.now(); await s.click(h, at[0], at[1]); if (what.startsWith('打')) { await new Promise((r) => setTimeout(r, 300)); await s.click(h, at[0], at[1] - 10); } setTimeout(() => overlay.clear(), 500); }
         continue;
       }
     }
