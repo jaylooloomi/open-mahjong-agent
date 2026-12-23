@@ -5,15 +5,8 @@
  * 用 Node 內建的 fetch 與 WebSocket，不裝套件。
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
-
-// Chrome 優先，沒有才用 Edge
-const BROWSERS = [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-];
+import { mkdirSync } from 'node:fs';
+import { findBrowser } from '../../platform/windows/browser.js';
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -23,7 +16,7 @@ export class Browser {
    *   headless：不開視窗（不會蓋到別的程式），用 screenshot()、click() 看畫面與點擊
    */
   static async launch({ url, port = 9333, profile, x = 40, y = 40, w = 1280, h = 860, exe, headless = false }) {
-    const path = exe ?? BROWSERS.find((p) => existsSync(p));
+    const path = exe ?? findBrowser();
     if (!path) throw new Error('找不到 Edge 或 Chrome');
     mkdirSync(profile, { recursive: true });
     const proc = spawn(path, [

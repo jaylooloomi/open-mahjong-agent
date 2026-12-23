@@ -1,7 +1,9 @@
 // @ts-check
 /** scripts/live.js 的參數、資料夾檢查、「同時只能跑一支」。都不碰畫面，可以單獨測。 */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { findSite } from '../sites/list.js';
 
 export const USAGE = `用法：node scripts/live.js --site godcome [選項]
   --watch          只顯示建議，不點
@@ -42,6 +44,24 @@ export function parseArgs(argv) {
   }
   return /^[a-z]+$/.test(o.site) ? o : { error: '要用 --site 指定網站' };
 }
+
+/**
+ * scripts/open.js 的參數：先說網站（「開啟神來也」、「神來也」），後面可以接 live.js 的選項。沒寫 --watch 就會自動點。
+ * @param {string[]} argv @param {readonly import('../sites/list.js').SiteEntry[]} sites
+ * @returns {{site:import('../sites/list.js').SiteEntry, args:string[]}|{error:string}} args：接手時給 live.js 的參數
+ */
+export function openArgs(argv, sites) {
+  const cut = argv.findIndex((a) => a.startsWith('--')), said = argv.slice(0, cut < 0 ? undefined : cut).join(''), own = cut < 0 ? [] : argv.slice(cut);
+  const site = findSite(said, sites);
+  if (!site) return { error: `要開哪個網站？可以說：${sites.map((s) => s.names[0]).join('、')}` };
+  if (own.includes('--stop')) return { error: `要停下來請用：node scripts/live.js --site ${site.id} --stop` };
+  const args = ['--site', site.id, ...(own.includes(site.options[0]) ? [] : site.options), ...own, ...(own.includes('--watch') || own.includes('--click') ? [] : ['--click'])];
+  const checked = parseArgs(args);
+  return 'error' in checked ? checked : { site, args };
+}
+
+/** 整台電腦共用：哪一支正在點這個網站（可能從別的 worktree 開的） @param {string} site */
+export const sharedDir = (site) => path.join(os.tmpdir(), `open-mahjong-live-${site}`);
 
 /**
  * 紀錄與截圖放哪。截圖裡有帳號、其他玩家的名稱：在 repo 裡只能放在 output/（git 不收）。

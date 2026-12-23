@@ -20,6 +20,12 @@
 - PR 內文結尾：`🤖 Generated with [Claude Code](https://claude.com/claude-code)`
 - PR 開在 `jaylooloomi/open-mahjong-v2`，base 是 `main`。
 
+## 開啟遊戲
+- 使用者說「開啟神來也」「開啟明星三缺一」「開啟沙盒」：在背景跑 `node scripts/open.js <名稱>`。它會開瀏覽器視窗讓使用者自己登入，看到遊戲畫面就自動接手打；跑起來後繼續看紀錄（`output/live/<網站>/live.log`）。
+- 帳號、密碼只由使用者自己輸入，不要代填、不要問、不要記。
+- 明星三缺一還沒有轉接層，現在只會開視窗。
+- 停下來：`node scripts/live.js --site godcome --stop`。
+
 ## 電腦打法實驗
 - **動手前先看 `docs/bot-research.md`**，避免重做已經失敗過的實驗。
 - **每個實驗不論成敗都要記錄**到 `docs/bot-research.md`：設定、數據、結論。

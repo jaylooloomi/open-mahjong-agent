@@ -7,6 +7,7 @@
  *   node scripts/live.js --site godcome --watch    只顯示建議，不點
  *   node scripts/live.js --site godcome --click    直接點
  *   node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：等不是輪到自己、沒有動作在等結果才結束
+ *   node scripts/open.js 神來也                    開瀏覽器讓你登入，進到遊戲就自動接手（下面的選項也能接在後面）
  *   node scripts/live.js --site sandbox …          同一套主控，看本機沙盒的視窗（npm start 打開的那頁）
  *
  * 選項：--min-coins N 寄幣低於 N 就不再進下一桌；--no-overlay 不顯示提示框。同時只能跑一支（會點的，整台電腦只能有一支）。
@@ -15,7 +16,6 @@
  *   <日期>.ndjson 一行一筆，給分析工具讀；live.log 同樣內容的中文版；shots/ 截圖（只留最新的）
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodePng } from '../platform/png.js';
@@ -26,7 +26,7 @@ import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
 import { stakesText } from '../src/live/policies/g11-stakes.js';
 import { clickBan, rulesOf } from '../src/live/site-rules.js';
-import { USAGE, dataDir, lastStakes, lock, parseArgs, running, saveStakes, startEntry, unlock } from './live-options.js';
+import { USAGE, dataDir, lastStakes, lock, parseArgs, running, saveStakes, sharedDir, startEntry, unlock } from './live-options.js';
 
 const quit = (/** @type {string} */ text) => { console.error(text); process.exit(1); };
 const parsed = parseArgs(process.argv.slice(2)), opt = 'error' in parsed ? quit(`${parsed.error}\n${USAGE}`) : parsed, { site, mode } = opt;
@@ -51,7 +51,7 @@ if (other != null) quit(`已經有一支在跑（程序 ${other}）。要換掉�
 process.on('exit', () => unlock(DATA));
 // 同一台電腦可能有好幾份程式（好幾個 worktree）：會點的只能有一支，不然兩支搶著點同一個視窗
 if (mode !== 'watch') {
-  const shared = path.join(os.tmpdir(), `open-mahjong-live-${site}`);
+  const shared = sharedDir(site);
   mkdirSync(shared, { recursive: true });
   const elsewhere = lock(shared);
   if (elsewhere != null) quit(`別的資料夾已經有一支在點這個遊戲（程序 ${elsewhere}）：先到那邊執行 --stop，或改用 --watch（紀錄在 ${path.join(shared, 'PID')}）`);
