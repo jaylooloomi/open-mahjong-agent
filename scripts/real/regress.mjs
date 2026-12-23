@@ -13,6 +13,7 @@ import { readStreak } from './streak.mjs';
 import { readPop } from './pop.mjs';
 import { readWallCount } from './counter.mjs';
 import { readFlowers } from './flowers.mjs';
+import { readStakes } from './stakes.mjs';
 const L = JSON.parse(readFileSync('output/real/labels.json', 'utf8'));
 const T = train(L, 'output/real/shots'); const R = makeReader(T);
 const cases = JSON.parse(readFileSync(new URL('./regress.json', import.meta.url), 'utf8'));
@@ -35,6 +36,7 @@ for (const c of cases) {
   if ('flowers' in c) { const got = readFlowers(im); c.flowers.forEach((want, i) => { if (want != null && got[i].join(' ') !== want.join(' ')) errs.push(`花${i} ${got[i].join(' ')} ≠ ${want.join(' ')}`); }); }
   if ('streak' in c) { const r = readStreak(im); const got = r ? { seat: r.seat, streak: r.streak } : null; if (JSON.stringify(got) !== JSON.stringify(c.streak)) errs.push(`連莊 ${JSON.stringify(got)} ≠ ${JSON.stringify(c.streak)}`); }
   if ('pop' in c) { const r = readPop(im, T); const got = r ? { position: r.position, label: r.label } : null; if (JSON.stringify(got) !== JSON.stringify(c.pop)) errs.push(`放大圈 ${JSON.stringify(got)} ≠ ${JSON.stringify(c.pop)}`); }
+  if ('stakes' in c) { const got = readStakes(im); if (JSON.stringify(got) !== JSON.stringify(c.stakes)) errs.push(`底台 ${JSON.stringify(got)} ≠ ${JSON.stringify(c.stakes)}`); }
   console.log(`${errs.length ? '✖' : '✔'} ${c.name}${errs.length ? '：' + errs.join('；') : ''}`); bad += errs.length > 0;
 }
 console.log(`${cases.length - bad}/${cases.length} 通過`); process.exit(bad ? 1 : 0);
