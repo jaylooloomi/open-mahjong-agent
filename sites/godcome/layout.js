@@ -45,7 +45,7 @@ export const layout = Object.freeze({
     /** 兩張牌背之間邊框的位置（牌面寬的比例） */
     joint: [0.75, 1.45],
   },
-  ownFlowers: { x0: 213, pitch: 32, w: 28, y0: 574, h: 40, max: 8, edge: { from: 3, to: 27, blueY: 619, whiteY: 613 }, bare: { dx: 4, dy: 16, w: 20, h: 16 } },
+  ownFlowers: { x0: 213, pitch: 32, w: 28, y0: 574, h: 40, max: 8, shift: 3, edge: { from: 3, to: 27, blueY: 619, whiteY: 613 }, bare: { dx: 4, dy: 16, w: 20, h: 16 } },
 
   // ── 別家副露 ──────────────────────────────────────────
   /**
