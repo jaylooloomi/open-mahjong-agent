@@ -13,6 +13,10 @@
  *   node scripts/bot-bench/eval.mjs check 某次結果.ndjson
  *       不合法（含錯誤）超過 1% 就以代碼 1 結束，正式樣本會跳過它
  *
+ *   node scripts/bot-bench/eval.mjs select 小樣本/*.ndjson
+ *       決定誰進正式樣本：各桌合併，與 standard 的配對差落後超過 2 倍誤差就排除；標準、進攻是對照，一定留。
+ *       名單印在 stdout，理由印在 stderr；有任何一項沒跑完或不合法超過 1% 就以代碼 1 結束，不給名單
+ *
  * 輸出每局一行 [副, 座位, 輸贏, 結果, 台]（結果：w 自摸、r 胡別人、f 放槍、- 其他），最後一行是決定時間與不合法統計。
  */
 import { fork } from 'node:child_process';
@@ -185,6 +189,28 @@ function report(files, basePaths) {
   process.stdout.write(`| 主角 | 每局（分） | 與標準的差 | 胡牌 | 自摸 | 放槍 | 平均台 | 局數 | 每次決定秒數（中位／95%） | 不合法 |\n|---|---|---|---|---|---|---|---|---|---|\n${lines.map((l) => l.text).join('\n')}\n`);
 }
 
+/** 小樣本篩選：回傳每種打法合併各桌之後與標準的差，以及要不要留 @param {ReturnType<typeof readResult>[]} results */
+export function selectBots(results) {
+  /** @type {Map<string, any>} */
+  const base = new Map(results.filter((r) => r.header.bot === 'standard').map((r) => [r.header.table, r]));
+  /** @type {Map<string, {tables:string[], items:[number, number][], problem:string|null}>} */
+  const bots = new Map();
+  for (const r of results) {
+    const e = bots.get(r.header.bot) ?? { tables: [], items: [], problem: null };
+    bots.set(r.header.bot, e);
+    const b = base.get(r.header.table);
+    if (!r.stats || !b?.stats) { e.problem = `${r.header.table} 桌沒跑完`; continue; }
+    if (r.stats.illegal + r.stats.errors > 0.01 * r.stats.decisions) e.problem = `${r.header.table} 桌不合法超過 1%`;
+    e.tables.push(r.header.table);
+    for (const [k, x] of r.rows) if (b.rows.has(k)) e.items.push([x[0], x[2] - b.rows.get(k)[2]]);
+  }
+  return [...bots].map(([bot, e]) => {
+    if (!e.problem && e.tables.length !== base.size) e.problem = '少了一桌';
+    const { mean, se } = clusterMean(e.items);
+    return { bot, mean, se, problem: e.problem, keep: !bot.includes(':') || mean + 2 * se >= 0 };
+  });
+}
+
 async function main() {
   setPriority(0, 19);
   const [command, ...rest] = process.argv.slice(2);
@@ -195,12 +221,19 @@ async function main() {
   });
   if (command === 'run') return run({ file: v.file, bot: v.bot, table: v.table, deals: Number(v.deals), skip: Number(v.skip), jobs: Number(v.jobs), out: v.out });
   if (command === 'report') return report(positionals, v.base ?? []);
+  if (command === 'select') {
+    const list = selectBots(positionals.map(readResult));
+    for (const x of list.sort((a, b) => b.mean - a.mean)) process.stderr.write(`${x.problem ?? (x.keep ? '留下' : '排除')}\t${x.bot}\t與標準的差 ${x.mean.toFixed(1)} ± ${x.se.toFixed(1)}\n`);
+    if (!list.length || list.some((x) => x.problem)) { process.exitCode = 1; return; }
+    process.stdout.write(`${list.filter((x) => x.keep).map((x) => x.bot).join('\n')}\n`);
+    return;
+  }
   if (command === 'check') {
     const st = readResult(positionals[0]).stats;
     process.exitCode = st && st.illegal + st.errors <= 0.01 * st.decisions ? 0 : 1;
     return;
   }
-  throw new Error('用法：eval.mjs run｜report｜check（見檔頭說明）');
+  throw new Error('用法：eval.mjs run｜report｜check｜select（見檔頭說明）');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {
