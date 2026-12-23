@@ -357,6 +357,9 @@ function blindThreats(obs, seat, memory, damaSeats = null, blind = BLIND) {
   return out;
 }
 
+/** 收手時把沒宣告的別家當成多大的威脅：只用來比哪張比較安全，有人宣告時以他為主 */
+const HIDDEN_THREAT = 0.05;
+
 /** 沒宣告的別家已經聽牌的機率（打出 8 張以上）：[副露數 0..3+][最近連續摸切張數 0..3+] */
 const DAMA_TENPAI = [
   [0.006, 0.011, 0.015, 0.015],
@@ -584,6 +587,7 @@ const BLIND = {
   damaScale: 3,     // 真人比電腦常默聽：默聽機率表（電腦對手的統計）乘這個倍數
   damaMinP: 0.02,   // 沒宣告的別家默聽機率達此值才當成威脅（見 DAMA_TENPAI）
   claimEqual: 2,    // 吃碰後向聽數不變、但打完一張的進張變成原本的這麼多倍以上時也吃碰（差兩張以內）；0 = 不做
+  foldDraws: 0,     // 自己還能摸的張數（剩餘 ÷ 4）× 此值 < 還差幾張才聽牌：不吃碰槓、只打最安全的牌；0 = 不看牌牆剩幾張
   waitScale: 0.6,   // 聽張模型的機率乘這個倍數（模型本身校準過，但配合 winEv 與收手權重，打折後胡牌與放槍都較好）
   twoFar: 50,       // 差兩張以上時，進張最多的幾張改比「往下看兩步」的進張（twoStepAcceptance ÷ 此值）；0 = 只比進張數。
                     // 一對三配對（共 17 萬局）：聽牌率 +0.2～0.8、胡牌率約 +0.2 個百分點、放槍率不變，每局合計約 +3.6±1.5
@@ -955,6 +959,13 @@ class HeuristicBot {
     // 放槍要付得多（對方或自己是莊、對方有役牌刻）就收得更兇；自己這手值錢（莊家、門清、役牌）就衝
     if (maxThreat > 0 && this.blind.valueExp) weight *= Math.pow(stakeRatio(st), this.blind.valueExp);
     const cost = (/** @type {typeof cands[number]} */ c) => c.s + weight * c.danger - c.acceptance * this.blind.accW;
+    if (this.hopeless(obs, current)) {
+      // 摸不到聽牌了：只求不放槍，一樣安全才看牌型。沒人宣告時照每一家都可能默聽來比
+      const all = [...threats, ...obs.seats.filter((s) => s.seat !== seat && !threats.some((t) => t.seat === s.seat)).map((s) => ({ seat: s.seat, threat: HIDDEN_THREAT, safe: new Set(), discarded: new Set(s.discards.map((d) => kindOf(d.tile))) }))];
+      const risk = new Map(cands.map((c) => [c.k, blindDanger(c.k, all, unseen, this.blind)]));
+      const of = (/** @type {typeof cands[number]} */ c) => /** @type {number} */ (risk.get(c.k));
+      return cands.sort((a, b) => of(a) - of(b) || cost(a) - cost(b) || a.keep - b.keep)[0].option;
+    }
     cands.sort((a, b) => cost(a) - cost(b) || a.keep - b.keep);
     let pick = cands[0].option;
     if (this.blind.winEv && declared > 0 && best <= 1 && st.theirs > 0) pick = this.pickByWinEv(cands, unseen, obs.wall?.drawable ?? Infinity, declared, st);
@@ -962,6 +973,11 @@ class HeuristicBot {
     // 宣告聽牌照原本的規則（統計上不宣告、或有人聽了就不宣告都比較差）
     if (readyOption && this.shouldDeclare(obs, seat, counts, kindOf(pick.tile), need)) return readyOption;
     return pick;
+  }
+
+  /** 剩下能摸的次數不夠摸到聽牌：這手沒希望了 @private @param {Observation} obs @param {number} current 還差幾張才聽牌（向聽數） */
+  hopeless(obs, current) {
+    return this.blind.defend && this.blind.foldDraws > 0 && this.blind.foldDraws * (obs.wall?.drawable ?? Infinity) / 4 < current;
   }
 
   /**
@@ -1003,6 +1019,8 @@ class HeuristicBot {
     const need = 5 - me.melds.length;
     const counts = countsOfIds(me.hand ?? []);
     const current = shanten(counts, need);
+    // 摸不到聽牌了：吃碰槓只會少掉能躲的牌
+    if (this.hopeless(obs, current)) return { type: 'pass' };
     const tileKind = kindOf(/** @type {number} */ (req.tile));
     const valuable = isDragonKind(tileKind) || tileKind === 27 + me.wind || tileKind === 27 + obs.match.roundWind;
     const unseen = unseenCounts(obs, seat);
