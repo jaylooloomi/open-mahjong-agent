@@ -26,5 +26,8 @@ const red = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number
 /** 左上兩顆紅鈕都在 @param {Image} im */
 export const hasRedButtons = (im) => L.redButtons.every(([x, y]) => hit(im, x, y, red));
 
+const tileAt = (/** @type {Image} */ im, /** @type {number} */ x) => inkedPaper(im, x, L.handRow.y, L.handRow.w, L.handRow.h, L.handRow.step);
 /** 手牌那一排最右邊幾格裡，像牌面的有幾格 @param {Image} im */
-export const handRowTiles = (im) => L.handRow.xs.filter((x) => inkedPaper(im, x, L.handRow.y, L.handRow.w, L.handRow.h, L.handRow.step)).length;
+export const handRowTiles = (im) => L.handRow.xs.filter((x) => tileAt(im, x)).length;
+/** 剛摸的那一格有沒有牌（不用認出是哪張，很快） @param {Image} im */
+export const hasDrawn = (im) => tileAt(im, L.handRow.xs[L.handRow.xs.length - 1]);

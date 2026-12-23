@@ -62,6 +62,14 @@ export class Screen {
   }
 
   /**
+   * 找遊戲視窗：標題以這段文字開頭（搜尋結果頁不算）。原本那個還符合就繼續用它，不會因為別的視窗疊上來就換掉；找不到回 0。
+   * @param {string} title @param {number} [prefer] 原本用的 hwnd
+   */
+  async pickWindow(title, prefer = 0) {
+    return Number(await this.send(`pick ${prefer} ${title}`));
+  }
+
+  /**
    * 截視窗的內容區。回傳影像與內容區在螢幕上的位置（實體像素）。
    * @param {number} hwnd
    */
@@ -72,10 +80,11 @@ export class Screen {
 
   /**
    * 在視窗內容區 (x, y)（實體像素）點一下。post：送訊息進視窗，不動到滑鼠、被蓋住也點得到；real：真的移動滑鼠點。
-   * @param {number} hwnd @param {number} x @param {number} y @param {'post'|'real'} [mode]
+   * title：點之前再確認視窗標題還是以這段文字開頭（分頁被切走就不點，丟錯）。
+   * @param {number} hwnd @param {number} x @param {number} y @param {'post'|'real'} [mode] @param {string} [title]
    */
-  async click(hwnd, x, y, mode = 'post') {
-    await this.send(`click ${hwnd} ${Math.round(x)} ${Math.round(y)} ${mode}`);
+  async click(hwnd, x, y, mode = 'post', title = '') {
+    await this.send(`click ${hwnd} ${Math.round(x)} ${Math.round(y)} ${mode}${title && ` ${title}`}`);
   }
 
   /**
