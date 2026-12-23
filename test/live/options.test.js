@@ -7,9 +7,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createRules } from '../../src/core/rules.js';
-import { dataDir, lastStakes, lock, parseArgs, running, saveStakes, startEntry, unlock, verifyDirs } from '../../scripts/live-options.js';
+import { dataDir, lastStakes, lock, mayClick, parseArgs, pointer, running, saveStakes, startEntry, unlock, verifyDirs } from '../../scripts/live-options.js';
 import { split } from '../live-scan.js';
 
+/** scripts/ 裡的程式（一載入就會開始跑，只能看原始碼接得對不對） @param {string} f */
+const script = (f) => readFileSync(new URL(`../../scripts/${f}`, import.meta.url), 'utf8');
 const args = (/** @type {string} */ text) => parseArgs(text.split(' ').filter(Boolean));
 
 test('參數：認得的都收，打錯的直接說，不會默默開始打', () => {
@@ -50,8 +52,40 @@ test('沙盒驗證的紀錄也照 MAJ_DATA 放：沒寫就在 output/live/，瀏
   const root = path.resolve('/repo'), live = path.join(root, 'output', 'live');
   assert.deepEqual(verifyDirs(root, undefined), { dir: path.join(live, 'sandbox-verify'), profile: path.join(live, 'sandbox-profile') });
   const other = path.resolve('/other');
-  assert.deepEqual(verifyDirs(root, other), { dir: other, profile: path.join(other, 'profile') });
+  assert.deepEqual(verifyDirs(root, other), { dir: path.join(other, 'sandbox-verify'), profile: path.join(other, 'sandbox-profile') }, '不能跟實戰的紀錄混在一起');
   assert.ok('error' in verifyDirs(root, path.join(root, 'docs')));
+  assert.match(script('sandbox-verify.js'), /= verifyDirs\(ROOT, process\.env\.MAJ_DATA\)/, 'MAJ_DATA 有真的傳進去');
+});
+
+test('什麼時候可以點：規則確定、視窗露得出來，而且是 --click 或資料夾裡有 GO', () => {
+  const at = (/** @type {object} */ o) => mayClick({ ban: null, covered: 0, mode: 'go', go: false, ...o });
+  assert.equal(at({ mode: 'click' }), true);
+  assert.equal(at({ go: true }), true);
+  assert.equal(at({}), false, '沒寫 --click、也沒有 GO');
+  for (const go of [true, false]) {
+    assert.equal(at({ mode: 'watch', go }), false, '--watch 有 GO 也不點');
+    assert.equal(at({ mode: 'stop', go }), false);
+    for (const mode of ['click', 'go']) {
+      assert.equal(at({ mode, go, ban: '還有不確定的規則：base' }), false);
+      assert.equal(at({ mode, go, covered: 1 }), false, '蓋住第一次就不點');
+    }
+  }
+  assert.match(script('live.js'), /enabled: \(\) => mayClick\(\{ ban, covered, mode, go: existsSync\(GO\) \}\)/, 'live.js 用的是這一個');
+});
+
+test('點擊與滾輪：交給現在那個視窗，座標照順序，每次都附上標題', async () => {
+  /** @type {any[]} */
+  const got = [];
+  let hwnd = 0;
+  const io = pointer({ click: async (...a) => { got.push(['click', ...a]); }, wheel: async (...a) => { got.push(['wheel', ...a]); } }, '甲 乙', () => hwnd);
+  hwnd = 7;
+  await io.click(12, 34);
+  hwnd = 8;
+  await io.wheel(56, 78, -2);
+  assert.deepEqual(got, [['click', 7, 12, 34, '甲 乙'], ['wheel', 8, 56, 78, -2, '甲 乙']]);
+  const source = script('live.js');
+  assert.match(source, /\.\.\.pointer\(screen, title, \(\) => hwnd\)/, 'live.js 用的是這一個');
+  assert.doesNotMatch(source, /screen\.(?:click|wheel)\(/, '沒有另外自己點');
 });
 
 test('scripts 不自己寫死 output/live：位置都由 live-options.js 決定', () => {
