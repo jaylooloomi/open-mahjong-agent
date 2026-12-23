@@ -11,7 +11,7 @@ import { countsOf, isHeld, litButton, SURE, tableFor, tablesOf } from './table-s
 /** @typedef {import('./view.js').View} View */
 /** @typedef {import('./memory.js').Memory} Memory */
 /** @typedef {import('./phase.js').Phase} Phase */
-/** @typedef {Pick<import('./brain.js').Brain, 'turn'|'claim'>} Brain */
+/** @typedef {Pick<import('./brain.js').Brain, 'turn'|'claim'> & Partial<Pick<import('./brain.js').Brain, 'see'|'watch'>>} Brain */
 /** @typedef {{id:string, from:Intent, to:Intent|null}} Changed 哪條保護規則改掉了什麼 */
 
 /** 決定前還要讀哪些欄位（每張截圖一定會讀的不算）。報聽之後只看按鈕與摸牌 @type {Partial<Record<Phase, readonly Field[]>>} */

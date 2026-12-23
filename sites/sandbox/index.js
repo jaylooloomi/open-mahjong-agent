@@ -133,7 +133,11 @@ export async function createAdapter({ templates } = {}) {
       if (ask.has('buttons')) { out.buttons = bar.buttons; out.prompt = seen(bar.prompt); }
       if (ask.has('hand')) { out.hand = s.hand.length ? seen(s.hand, s.minScore) : MISSING; out.drawn = seen(s.drawn ?? ''); }
       for (const seat of SEATS) if (ask.has(/** @type {Field} */ (`melds${seat}`))) (out.melds ??= [])[seat] = dealt ? seen(s.melds[seat].map(meldOf)) : MISSING;
-      if (ask.has('rivers')) out.rivers = s.rivers.map((r) => (dealt ? seen(r.slice(0, r.findLastIndex((t) => t !== HIDDEN) + 1)) : MISSING));
+      if (ask.has('rivers')) {
+        const ends = s.rivers.map((r) => r.findLastIndex((t) => t !== HIDDEN) + 1);
+        out.rivers = s.rivers.map((r, p) => (dealt ? seen(r.slice(0, ends[p])) : MISSING));
+        out.riverCut = s.rivers.map((r, p) => r.length - ends[p] + (s.riverCut?.[p] ?? 0));
+      }
       if (ask.has('flowers')) out.flowers = s.flowers.map((f) => (dealt ? seen(f) : MISSING));
       if (ask.has('lastDiscard')) out.lastDiscard = s.pop ? seen({ seat: s.pop.position, tile: s.pop.label, floating: true }, s.pop.label === HIDDEN ? 0 : 1) : seen(/** @type {const} */ (false));
       if (ask.has('wall')) out.wall = seen(/^\d+$/.test(marks.counter) ? Number(marks.counter) : null);
