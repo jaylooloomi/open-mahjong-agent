@@ -1,18 +1,66 @@
 // @ts-check
-/** 神來也：真實截圖（已裁掉瀏覽器外框、遮掉帳號與頭像）的辨識回歸。速度另外用 `node scripts/real/regress.mjs` 量。 */
-import { test } from 'node:test';
+/** 神來也：真實截圖（已裁掉瀏覽器外框、遮掉帳號與頭像）走轉接層的 read()，每一筆都要讀對。速度用 `node scripts/site-regress.js --site godcome` 看。 */
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
-import { cases, check } from '../../scripts/real/regress.mjs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { casesOf, check, openAdapters } from '../../scripts/site-regress.js';
+import { FIELDS } from '../../src/live/table-state.js';
+import { locate } from '../../sites/godcome/index.js';
+import { layout } from '../../sites/godcome/layout.js';
 
-const DIR = new URL('../../sites/godcome/regress/', import.meta.url);
+const SITE = 'godcome', DIR = new URL(`../../sites/${SITE}/regress/`, import.meta.url), cases = casesOf(SITE);
+const cache = mkdtempSync(path.join(os.tmpdir(), 'maj-regress-'));
+/** @type {Awaited<ReturnType<typeof openAdapters>>} */
+let adapters;
+before(async () => { adapters = await openAdapters(SITE, cache); });
+after(() => rmSync(cache, { recursive: true, force: true }));
 
 test('每一筆案例的截圖都在 repo 裡、沒有多餘的圖', () => {
-  const missing = cases.filter((/** @type {any} */ c) => !existsSync(new URL(c.file, DIR))).map((/** @type {any} */ c) => c.name);
-  assert.deepEqual(missing, [], `缺截圖 ${missing.length} 筆`);
-  const used = new Set(cases.map((/** @type {any} */ c) => c.file));
+  assert.deepEqual(cases.filter((c) => !existsSync(new URL(c.file, DIR))).map((c) => c.name), []);
+  const used = new Set(cases.map((c) => c.file));
   assert.deepEqual(readdirSync(DIR).filter((f) => !used.has(f)), []);
-  assert.ok(cases.length >= 117, `案例只剩 ${cases.length} 筆`);
+  assert.ok(cases.length >= 138, `案例只剩 ${cases.length} 筆`);
+  assert.equal(new Set(cases.map((c) => c.name)).size, cases.length, '案例名稱不能重複');
 });
 
-for (const c of cases) test(`神來也辨識：${c.name}`, () => assert.deepEqual(check(c), []));
+test('每個欄位都至少有一筆回歸案例', () => {
+  const has = (/** @type {string} */ k, /** @type {number} */ i = -1) => cases.some((c) => { const e = c.expect[k]; return i < 0 ? e != null : e?.[i] != null; });
+  /** 按鈕看 lit 與 prompt，其他欄位同名 */
+  const missing = FIELDS.filter((f) => (f === 'buttons' ? !has('lit') || !has('prompt') || !has('click') : f.startsWith('melds') ? !has('melds', Number(f[5])) : !has(f)));
+  assert.deepEqual(missing, []);
+});
+
+for (const c of cases) test(`神來也辨識：${c.name}`, async () => assert.deepEqual(await check(adapters, SITE, c), []));
+
+// ── 意圖 → 點哪裡 ─────────────────────────────────────
+const { slots, click } = layout.hand;
+const read = (/** @type {string} */ hand, drawn = '', dx = 0) => /** @type {any} */ ({ at: 0, screen: 'table', hand: { value: hand.split(' '), score: 1 }, drawn: { value: drawn, score: 1 }, site: { dx } });
+
+test('打牌：點兩下（先選起來再打出），整排偏幾像素就跟著偏', () => {
+  const s = read('1m 2m 3m 4m 5m 6m 7m 8m 9m 1p', 'E', 4), at = locate({ type: 'discard', tile: '2m', ready: false, fromDrawn: false }, s);
+  assert.equal(at?.length, 2);
+  assert.equal(at?.[0].x, slots[7] + 4 + click.dx, '10 張靠右：2 萬在第 8 格');
+  assert.equal(at?.[1].x, at?.[0].x);
+});
+test('打牌：手上跟摸到的一樣就打摸到的；摸牌那格不會偏', () => {
+  const s = read('1m 2m 3m E', 'E', 4), x = slots[16] + click.dx;
+  assert.equal(locate({ type: 'discard', tile: 'E', ready: false, fromDrawn: false }, s)?.[0].x, x);
+  assert.equal(locate({ type: 'discard', tile: 'E', ready: false, fromDrawn: true }, s)?.[0].x, x);
+});
+test('手上沒有那張、那顆鈕沒亮：回 null，不猜位置', () => {
+  const s = read('1m 2m 3m 4m');
+  assert.equal(locate({ type: 'discard', tile: '9s', ready: false, fromDrawn: false }, s), null);
+  assert.equal(locate({ type: 'discard', tile: '9s', ready: false, fromDrawn: false }, { at: 0, screen: 'table' }), null);
+  for (const type of /** @type {const} */ (['win', 'again', 'close', 'pickTable', 'cancelAuto'])) assert.equal(locate({ type }, { ...s, buttons: [{ action: type, lit: false, x: 1, y: 1, score: 1 }] }), null, type);
+  assert.equal(locate({ type: 'wait', reason: '' }, s), null);
+});
+test('吃牌：有好幾種吃法時點選擇框，框數對不上就不點', () => {
+  const s = { ...read('1m 2m 3m 4m'), buttons: [{ action: /** @type {const} */ ('chow'), lit: true, x: 126, y: 550, score: 1 }] }, chow = (/** @type {number} */ index, /** @type {number} */ of) => /** @type {const} */ ({ type: 'chow', tiles: ['1m', '2m', '3m'], claimed: '3m', choice: { index, of } });
+  assert.equal(locate(chow(0, 1), s)?.[0].x, 126);
+  assert.equal(locate(chow(1, 2), s)?.[0].x, 126, '選擇框還沒跳出來：先按吃');
+  const boxes = { ...s, choices: { value: [{ x: 300, y: 550 }, { x: 600, y: 550 }], score: 1 } };
+  assert.equal(locate(chow(1, 2), boxes)?.[0].x, 600);
+  assert.equal(locate(chow(1, 3), boxes), null);
+});

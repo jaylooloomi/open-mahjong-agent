@@ -70,38 +70,24 @@ test/live  test/vision  test/sites
 
 座位一律：0 自己、1 下家、2 對家、3 上家。牌一律用 `1m`…`9s`、`E S W N C F P`、花 `f1`…`f8`。
 
-```js
-/** 讀不到就是 null，不可以猜一個值，也不可以拿舊值充數 @template T @typedef {{ value: T|null, score: number }} Read */
+型別以 `src/live/table-state.js` 為準，這裡只列重點：
 
-/**
- * @typedef {Object} TableState
- * @property {number} at                       截圖時間（毫秒）
- * @property {'lobby'|'pick'|'table'|'handEnd'|'matchEnd'|'popup'|'unknown'} screen
- * @property {Read<string[]>} hand             不含剛摸的牌；個別認不出的牌記 '?'
- * @property {Read<string>} drawn
- * @property {Read<Meld[]>[]} melds            四家
- * @property {Read<string[]>[]} rivers         四家
- * @property {Read<string[]>[]} flowers        四家
- * @property {Read<{seat:number, tile:string}>} lastDiscard
- * @property {Read<number>} wall               還能摸幾張
- * @property {Read<number>} roundWind
- * @property {Read<number>} seatWind
- * @property {Read<{seat:number, streak:number}>} dealer
- * @property {Read<boolean>[]} ready           四家是否報聽
- * @property {Read<{base:number, perTai:number}>} stakes
- * @property {Read<number>} coins
- * @property {Button[]} buttons
- */
+| 欄位 | 內容 |
+|---|---|
+| `screen` | `lobby`、`pick`、`table`、`matchEnd`、`popup`、`unknown`。一局打完（`handEnd`）畫面還在牌桌上，由 `phase.js` 判斷 |
+| `hand`、`drawn` | 不含摸牌的手牌（個別認不出的記 `'?'`）、剛摸的牌（沒有是 `''`） |
+| `melds`、`rivers`、`flowers`、`ready` | 四家 |
+| `lastDiscard` | `{seat, tile, floating}`；`floating` 是還在放大圈裡。沒有是 `false` |
+| `wall`、`roundWind`、`seatWind`、`dealer`、`stakes`、`coins` | 剩餘張數、風（0 東～3 北）、莊家與連幾、底台、寄幣 |
+| `buttons`、`prompt` | 按鈕（動作、亮不亮、位置、多確定、按下去了沒）；`prompt` 是等你吃碰（`claim`）、輪到你（`turn`）或沒有（`none`） |
+| `choices`、`litTiles` | 多種吃法的選擇框、手牌哪幾格亮著 |
 
-/** @typedef {{type:'chow'|'pong'|'kong'|'concealedKong'|'addedKong', tiles:string[]}} Meld */
-
-/** @typedef {{action:'chow'|'pong'|'kong'|'ready'|'win'|'pass'|'again'|'close'|'pickTable'|'cancelAuto',
- *             lit:boolean, x:number, y:number, score:number}} Button */
-```
+讀到的值一律是 `{value, score}`，讀不到是 `{value: null, score: 0}`；沒要求讀的欄位是 `undefined`。
 
 - S1. 「沒有」和「讀不到」**必須**分開：沒有副露是 `[]`，讀不到是 `null`。
 - S2. 轉接層只回報**這一張截圖**看到的。沿用上次、連續兩次才算、副露只增不減，全部由 `memory.js` 處理。
-- S3. 按鈕**必須**帶自己的位置，主控不知道有幾種按鈕排法。
+- S3. 按鈕**必須**帶自己的位置，主控不知道有幾種按鈕排法。要付錢的鈕也要回報（`buy`，帶大小），主控才知道要避開哪裡。
+- S4. 加槓和明槓從畫面上分不出來，副露一律記成 `kong`。
 
 ### 3.2 網站轉接層 SiteAdapter
 
@@ -111,9 +97,10 @@ test/live  test/vision  test/sites
  * @property {string} id
  * @property {{title:string, width:number, height:number}} window
  * @property {Partial<Rules>} rules             交給 createRules()，含 feePercent
- * @property {{autoClick:boolean, timing:Timing}} defaults
+ * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number}} defaults
  * @property {(im:Image, want:Field[]) => Promise<TableState>} read     只讀 want 指定的欄位
  * @property {(intent:Intent, state:TableState) => Click[]|null} locate 找不到回 null，不可以回猜的位置
+ * @property {() => void} close                 收掉背景執行緒
  */
 ```
 
@@ -128,9 +115,11 @@ test/live  test/vision  test/sites
 主控只輸出意圖，不輸出座標，也不拿顯示文字來判斷動作。
 
 ```js
-/** @typedef {{type:'discard', tile:string, ready:boolean, fromDrawn:boolean} | {type:'chow', tiles:string[]}
+/** @typedef {{type:'discard', tile:string, ready:boolean, fromDrawn:boolean}
+ *  | {type:'chow', tiles:string[], claimed:string, choice:{index:number, of:number}}
  *  | {type:'pong'|'kong', tile:string} | {type:'concealedKong'|'addedKong', tile:string|null}
- *  | {type:'win'|'pass'|'again'|'close'|'pickTable'|'cancelAuto'} | {type:'wait', reason:string}} Intent */
+ *  | {type:'win'|'ready'|'again'|'close'|'pickTable'|'cancelAuto'}
+ *  | {type:'pass', reason?:string} | {type:'wait', reason:string, key?:string}} Intent */
 ```
 
 ---
@@ -218,7 +207,7 @@ test/live  test/vision  test/sites
 - D1. 執行需要的樣板**必須**進 repo（`sites/<網站>/assets/`），乾淨 clone 之後不需要 `output/` 就能啟動。
 - D2. 截圖進 repo 前**必須**裁掉瀏覽器外框（分頁、網址、書籤），並遮掉帳號名稱、頭像與場次代碼。
 - D3. 樣板存成裁好的小圖或向量，每個網站總量**應該**在 5 MB 以內。
-- D4. 回歸測試的截圖只留每筆案例要讀的區域，裁切後放進 repo；放不進去的留在 `output/`，並在測試輸出明確寫出跳過幾筆，不得默默略過。神來也 117 筆全部放得進去（84 張，6.3 MB；加上樣板略超過 5 MB，因為牌河與副露需要原尺寸的像素）。
+- D4. 回歸測試的截圖只留每筆案例要讀的區域，裁切後放進 repo；放不進去的留在 `output/`，並在測試輸出明確寫出跳過幾筆，不得默默略過。神來也 138 筆全部放得進去（8.6 MB，因為牌河與副露需要原尺寸的像素）。
 - D5. 資料夾位置由參數或環境變數指定，程式裡**不得**寫死 `output/real/`。
 
 ---
@@ -245,7 +234,7 @@ test/live  test/vision  test/sites
 | 種類 | 內容 | 何時跑 |
 |---|---|---|
 | 單元 | `phase`、`memory`、`confirm`、每條保護規則 | `npm test` |
-| 辨識回歸 | 每個網站的 `regress.json`，神來也目前 117 筆 | `npm test`（有截圖的部分） |
+| 辨識回歸 | 每個網站的 `regress.json`，神來也目前 138 筆，全部走轉接層的 `read()` | `npm test`；單獨跑用 `node scripts/site-regress.js --site <網站>` |
 | 重播 | 一串 TableState 餵給主控，比對輸出的意圖 | `npm test` |
 | 沙盒端到端 | 主控看沙盒畫面打完整將，跟直接接後端的決定比對 | 改主控的 PR |
 | 實戰 | 由使用者決定時機 | 階段 5 之後 |
@@ -323,7 +312,21 @@ test/live  test/vision  test/sites
 | 1 只留一份程式 | 完成 | #149 | 乾淨 clone（沒有 `output/`）`npm test` 893/893，含神來也 117 筆 |
 | 2 座標集中 | 完成 | #150 | 座標、顏色只在 `sites/godcome/layout.js`，用 `test/sites/rules.test.js` 擋 |
 | 3 建 `src/vision` | 完成 | #150 | 2010 張截圖、29 種讀取，新舊輸出逐項相同；`scripts/real` 的 23 支舊讀取器刪掉 |
-| 4～8 | 未開始 | | |
+| 4 統一介面 | 完成 | #151 | `sites/godcome/index.js`；138 筆案例走 `read()`，每個欄位都有案例 |
+| 5～8 | 未開始 | | |
+
+### 階段 4 找到的辨識錯誤
+
+用錄下來的實戰畫面（3,739 張）和實戰時卡住的畫面核對，新介面修掉這些。舊主控 `play.mjs` 直接用按鈕讀取器，修正也會一起生效：
+
+| 畫面 | 以前 | 現在 |
+|---|---|---|
+| 上一巡能槓沒槓，這一巡的「補槓」（最右邊那顆） | 認成「胡」 | 認成槓 |
+| 「補聽」 | 認不出來，晚一巡才報聽 | 認成聽 |
+| 報聽鈕按過變成「取消聽」 | 認成另一種排法的槓 | 認成按下去的聽 |
+| 多種吃法的橘色選擇框 | 認成亮著的槓、碰 | 認成選擇框，只剩「取消」能按 |
+| 胡牌慶祝畫面攤開的牌 | 當成在牌桌上 | 還要讀得到狀態列才算 |
+| 選桌清單的「100 底 50 台」剛好差 1 像素 | 0.69 分，找不到、卡在選桌頁 | 逐像素找，0.95 分（別列最高 0.67） |
 
 ### 階段 0 的速度基準
 
