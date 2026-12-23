@@ -5,7 +5,7 @@ import { Advisor } from '../assist/advisor.js';
 import { claimRequest } from '../assist/legal.js';
 import { EMPTY } from '../assist/recognize.js';
 import { LABELS, kindOf } from '../core/tiles.js';
-import { dealerFromSeatWind, kindOfLabel, litButton, SURE } from './table-state.js';
+import { dealerFromSeatWind, kindOfLabel, litButton, sorted, SURE } from './table-state.js';
 
 /** @typedef {import('./view.js').View} View */
 /** @typedef {import('./memory.js').Memory} Memory */
@@ -33,8 +33,16 @@ export function neutralFlowers(flowers, dealer) {
   });
 }
 
-/** 換成電腦打法用的格式 @param {View} view @param {Memory} memory @param {{buttons?: boolean}} [o] buttons：輪到自己時才把亮著的鈕告訴它 @returns {ScreenState} */
-export function toScreen(view, memory, { buttons = false } = {}) {
+/** 四家都讀到了就用這張畫面的，不然用記得的 @template T @param {({value:T|null}|undefined)[]|undefined} now @param {T[]} old @returns {T[]} */
+const allOr = (now, old) => (now?.length === 4 && now.every((x) => x?.value != null) ? now.map((x) => /** @type {T} */ (/** @type {any} */ (x).value)) : old);
+
+/**
+ * 換成電腦打法用的格式。
+ * @param {View} view @param {Memory} memory
+ * @param {{buttons?: boolean, raw?: boolean}} [o] buttons：輪到自己時才把亮著的鈕告訴它；raw：牌河、副露用這張畫面讀到的（被吃碰走的牌會從牌河消失，電腦要看得到才知道是誰拿走的；記憶裡的牌河只增不減）
+ * @returns {ScreenState}
+ */
+export function toScreen(view, memory, { buttons = false, raw = false } = {}) {
   const dealer = memory.dealer?.seat ?? dealerFromSeatWind(memory.seatWind), pop = view.state.lastDiscard?.value;
   /** @type {Record<string, string>} */
   const marks = { counter: String(memory.wall ?? WALL) };
@@ -50,11 +58,11 @@ export function toScreen(view, memory, { buttons = false } = {}) {
   if (buttons) for (const [action, label] of /** @type {const} */ ([['ready', '聽'], ['kong', '槓'], ['win', '胡']])) if (litButton(view.state, action, SURE)) marks[`btn.${action}`] = label;
   return /** @type {ScreenState} */ (/** @type {unknown} */ ({
     hand: view.hand ?? [], drawn: view.drawn || null,
-    melds: [view.own, ...memory.melds.slice(1)],
+    melds: raw ? allOr(view.state.melds, []).map((gs) => gs.map((g) => g.tiles)) : [view.own, ...memory.melds.slice(1)],
     // 花台看的是門風，不是誰做莊
     flowers: neutralFlowers(memory.flowers, dealerFromSeatWind(memory.seatWind) ?? dealer ?? 0),
-    rivers: memory.rivers,
-    pop: pop && pop.floating && pop.seat !== 0 && pop.tile !== '?' ? { position: pop.seat, label: pop.tile } : null,
+    ...(raw ? { rivers: allOr(view.state.rivers, memory.rivers), riverCut: view.state.riverCut } : { rivers: memory.rivers }),
+    pop: pop && pop.floating && (raw || pop.seat !== 0) && pop.tile !== '?' ? { position: pop.seat, label: pop.tile } : null,
     minScore: 1, marks,
   }));
 }
@@ -90,11 +98,14 @@ export function claimedTile(view) {
   return shown && shown.floating && shown.seat !== 0 && shown.tile !== '?' ? { tile: shown.tile, from: shown.seat } : null;
 }
 
+/** 這張畫面看得到整張牌桌（四家牌河、副露都讀到了） @param {View['state']} s */
+const wholeTable = (s) => [s.rivers, s.melds].every((xs) => xs?.length === 4 && [0, 1, 2, 3].every((i) => xs[i]?.value != null));
+
 /**
- * @param {{style?: string, readyMin?: number, foldDraws?: number}} [o] readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
+ * @param {{style?: string, watch?: boolean, readyMin?: number, foldDraws?: number}} [o] watch：每張截圖都會用 see()、watch() 告訴它整張牌桌。readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
  *   foldDraws：自己還能摸的張數（剩餘 ÷ 4）× 此值 < 還差幾張才聽牌，就不吃碰槓、只打最安全的牌；0 是不管。都沒寫就照電腦打法
  */
-export function createBrain({ style = 'standard', readyMin, foldDraws } = {}) {
+export function createBrain({ style = 'standard', watch = false, readyMin, foldDraws } = {}) {
   const over = { ...(readyMin == null ? {} : { readyLive: readyMin }), ...(foldDraws == null ? {} : { foldDraws }) };
   const advisor = new Advisor(/** @type {any} */ (null), { style: Object.keys(over).length ? { ...BOT_STYLES[style], ...over } : style }), { tracker } = advisor;
 
@@ -107,9 +118,19 @@ export function createBrain({ style = 'standard', readyMin, foldDraws } = {}) {
   return {
     advisor,
 
+    /** 每張截圖都看一下放大圈：吃碰常在畫面還沒停下來就發生 @param {View['state']} state */
+    see(state) {
+      const pop = state.lastDiscard?.value;
+      if (pop && pop.floating) tracker.seePop(/** @type {any} */ ({ pop: { position: pop.seat, label: pop.tile } }));
+    },
+    /** 畫面停下來了：記下整張牌桌 @param {View} view @param {Memory} memory */
+    watch(view, memory) { if (wholeTable(view.state)) tracker.update(toScreen(view, memory, { raw: true })); },
+
     /** 輪到自己（含吃碰後）：打哪張、要不要報聽或槓 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned 這次不能做的動作 @returns {Intent|null} */
     turn(view, memory, banned) {
-      const s = toScreen(view, memory, { buttons: !memory.claim });
+      const s = toScreen(view, memory, { buttons: !memory.claim, raw: watch && wholeTable(view.state) });
+      // 吃碰後沒有摸牌：最右邊那張也是原本的手牌（兩張一樣好時，打法會先打剛摸的）
+      if (memory.claim && view.drawn && view.drawn !== '?') { s.hand = sorted([...s.hand, view.drawn]); s.drawn = null; }
       if (banned.has('win')) delete s.marks['btn.win'];
       if (banned.has('concealedKong') || banned.has('addedKong')) delete s.marks['btn.kong'];
       tracker.update(s);
@@ -127,7 +148,7 @@ export function createBrain({ style = 'standard', readyMin, foldDraws } = {}) {
       const got = view.whole ? claimedTile(view) : null;
       if (!got) return { type: 'pass', reason: '看不出是哪張' };
       const { tile, from } = got;
-      tracker.update(toScreen(view, memory));
+      tracker.update(toScreen(view, memory, { raw: watch && wholeTable(view.state) }));
       const obs = tracker.observation(), k = kindOfLabel(tile), held = new Set(obs.seats[0].hand);
       const id = [0, 1, 2, 3].map((i) => k * 4 + i).find((x) => !held.has(x));
       const all = id == null ? null : claimRequest(obs, from, id);
