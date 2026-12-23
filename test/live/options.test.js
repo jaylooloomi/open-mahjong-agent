@@ -2,7 +2,7 @@
 /** 執行入口：參數打錯要說、同時只能跑一支、截圖不能放進 repo。 */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -59,6 +59,22 @@ test('scripts 不自己寫死 output/live：位置都由 live-options.js 決定'
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.js') && x !== 'live-options.js')) {
     assert.doesNotMatch(split(readFileSync(new URL(f, dir), 'utf8')).strings.join('\n'), /output[\\/]live/, f);
   }
+});
+
+test('文件裡的指令照打就能用；提到的檔案、啟動設定都在', () => {
+  const root = new URL('../../', import.meta.url), text = (/** @type {string} */ f) => readFileSync(new URL(f, root), 'utf8');
+  const launch = JSON.parse(text('.claude/launch.json')).configurations.map((/** @type {{name:string}} */ c) => c.name);
+  let commands = 0;
+  for (const f of ['README.md', 'docs/screen-assist.md', 'scripts/assist-collect.browser.js']) {
+    text(f).split('\n').forEach((line, i) => {
+      const at = `${f}:${i + 1}`;
+      // 指令到反引號、「#」或連續空白（後面是說明）為止
+      for (const m of line.matchAll(/node scripts\/live\.js((?: [\w./-]+)*)/g)) { commands++; const o = args(m[1]); assert.ok(!('error' in o), `${at}　${m[0]}：${/** @type {any} */ (o).error}`); }
+      for (const m of line.matchAll(/(?<![\w/.-])(?:src|scripts|sites|platform|test|docs)\/[\w./-]*\w/g)) assert.ok(existsSync(new URL(m[0], root)), `${at}　沒有 ${m[0]}`);
+      for (const m of line.matchAll(/launch\.json`? 的 `?([\w-]+)/g)) assert.ok(launch.includes(m[1]), `${at}　launch.json 沒有 ${m[1]}`);
+    });
+  }
+  assert.ok(commands >= 7, '有掃到指令');
 });
 
 test('同時只能跑一支：另一支還活著就不能開；它結束了、檔案還留著也能開', async () => {
