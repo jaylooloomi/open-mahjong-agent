@@ -6,8 +6,9 @@ import { layout } from '../layout.js';
 import { isBare } from './bare.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
-const { w: W, h: H, seats, own, bare } = layout.badges;
-const READY = 0.7;
+const { w: W, h: H, seats, own, bare, bob: [up, down] } = layout.badges;
+/** 量過 13,520 張牌桌：整個看得到的 99% 在 0.8 以上，被貼圖、放大圈蓋住一部分或還在滑進來的 0.3～0.7，沒報聽的最高 0.27（自己那格 0.33） */
+const READY = 0.7, PART = 0.3;
 
 /** @param {Image} im @param {number} x0 @param {number} y0 */
 function patch(im, x0, y0) {
@@ -26,11 +27,11 @@ export function badgeScores(im) {
   const out = [0, 0, 0, 0];
   for (const [seat, [cx, cy]] of /** @type {[string, number[]][]} */ ([['0', own], ...spots])) {
     let best = -1;
-    for (let dy = -6; dy <= 6; dy += 2) for (let dx = -6; dx <= 6; dx += 2) { const v = patch(im, cx - W / 2 + dx, cy - H / 2 + dy); for (const t of templates) best = Math.max(best, dot(v, t)); }
+    for (let dy = up; dy <= down; dy += 2) for (let dx = -6; dx <= 6; dx += 2) { const v = patch(im, cx - W / 2 + dx, cy - H / 2 + dy); for (const t of templates) best = Math.max(best, dot(v, t)); }
     out[Number(seat)] = +best.toFixed(2);
   }
   return out;
 }
 
-/** 哪幾家報聽了。自己的標記在胡鈕底下：看不到標記、也看不到桌面時是被蓋住了，回 null @param {Image} im @param {number[]} scores badgeScores 的結果 @returns {(boolean|null)[]} */
-export const readyFrom = (im, scores) => scores.map((s, seat) => s > READY || (seat === 0 && !isBare(im, bare) ? null : false));
+/** 哪幾家報聽了。只看得到一部分是 null。自己的標記在胡鈕底下：看不到標記、也看不到桌面時是被蓋住了，也是 null @param {Image} im @param {number[]} scores badgeScores 的結果 @returns {(boolean|null)[]} */
+export const readyFrom = (im, scores) => scores.map((s, seat) => s > READY || (s >= PART || (seat === 0 && !isBare(im, bare)) ? null : false));
