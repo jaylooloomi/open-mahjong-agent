@@ -324,6 +324,24 @@ test('按胡沒反應、重按才成功：3 秒要從最後一次按胡算起', 
   assert.ok(pass - wins[2] >= 3000, `最後一次按胡之後 ${pass - wins[2]} 毫秒就按了不要`);
 });
 
+test('按了胡、跳出彈窗：看不到胡成了沒，不能記成按成功；關掉後胡鈕還亮著就再按，跳出慶祝畫面才算', async () => {
+  const s = stage({ ...RON, 彈窗: off('popup', 'close'), 慶祝: off('unknown') }, '等', [['問胡', 'win', [300, '彈窗']], ['彈窗', 'close', [300, '問胡']], ['問胡', 'win', [300, '慶祝']]]);
+  s.memory.ready = { tiles: tiles(TENPAI), melds: 0 };
+  await s.run(600);
+  await s.go('問胡', 8000);
+  assert.deepEqual(s.pressed, ['win', 'close', 'win']);
+  assert.deepEqual(s.confirms, ['win false', 'win true']);
+});
+
+test('按了「不要」、跳出彈窗或認不得的畫面：看不到結果，不能記成按成功', async () => {
+  for (const screen of /** @type {const} */ (['popup', 'unknown'])) {
+    const s = stage({ 等: on({ hand: PONG }), 問碰: ASK_PONG, 蓋住: off(screen) }, '等', [['問碰', 'pass', [100, '蓋住']]], { brain: brainOf({}) });
+    await s.run(600);
+    await s.go('問碰', 3000);
+    assert.deepEqual([s.pressed, s.confirms], [['pass'], ['pass false']], screen);
+  }
+});
+
 // ---- 不要 ----
 
 test('按完「不要」緊接著另一個詢問（鈕不同）：不能再按一次「不要」，要看新的', async () => {

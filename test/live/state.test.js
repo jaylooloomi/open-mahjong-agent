@@ -667,6 +667,13 @@ test('彈窗蓋住牌桌：看不到打出去、碰到了沒，不能當成功',
   for (const p of [pend(discard('9s', true), { drawn: 'E' }, { pressed: true }), pend(PONG)]) assert.notEqual(result(p, off('popup'), { now: 1000 }), 'ok', p.intent.type);
 });
 
+test('離開牌桌看不到結果：胡、不要也不能當成功；例外是胡完的慶祝畫面（認不得的畫面）、已經打完了', () => {
+  const at = (/** @type {'win'|'pass'} */ type, /** @type {TableState['screen']} */ screen) => result(pend({ type }), off(screen), { now: 1000 });
+  assert.deepEqual([at('win', 'popup'), at('pass', 'popup'), at('pass', 'unknown')], ['lost', 'lost', 'lost']);
+  assert.equal(at('win', 'unknown'), 'ok', '胡牌的慶祝畫面就是認不得的畫面');
+  for (const type of /** @type {const} */ (['win', 'pass'])) assert.equal(at(type, 'matchEnd'), 'ok', '結算了，不會再問');
+});
+
 test('剩餘張數讀錯一次（50 讀成 5）：牌都沒動，不能當成打出去、槓到或被搶走', () => {
   const wall = 5;
   assert.deepEqual([
