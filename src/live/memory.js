@@ -33,6 +33,7 @@ import { countsOf, sorted, without } from './table-state.js';
  * @property {number|null} wall
  * @property {number} wallUp                     剩餘張數連續幾次比原本多（換局的證據）
  * @property {number} wallDrop                   連續幾次一下子少很多（多半是讀錯，連續兩次才信）
+ * @property {number|null} wallOld               換局時看不到剩餘張數（結算面板還蓋著）：上一局最後剩幾張，看到變多再清一次
  * @property {boolean} wallSame                  最近一次讀剩餘張數：讀得到、而且沒變多（還是同一局）
  * @property {number} badgeUp                    自己頭上有「聽」標記、但還不知道自己報聽了，連續幾次
  * @property {number|null} roundWind
@@ -53,7 +54,7 @@ export function createMemory() {
   return {
     hand: 1, tiles: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
     rivers: [[], [], [], []], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, pending: null,
-    wall: null, wallUp: 0, wallDrop: 0, wallSame: false, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null,
+    wall: null, wallUp: 0, wallDrop: 0, wallSame: false, wallOld: null, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null,
     winAt: null, closedAt: null, waits: {}, asked: null, waiting: null,
   };
 }
@@ -89,16 +90,20 @@ export function observe(m, s, now) {
   const rivers = s.rivers?.length === 4 && s.rivers.every((r) => r?.value) ? s.rivers.map((r) => /** @type {string[]} */ (r?.value)) : null;
   const wall = s.wall?.value ?? null;
   // 同一張截圖會分兩次讀（後來補讀的沒有剩餘張數）：沿用剛才的判斷
-  if (s.wall !== undefined) m.wallSame = wall != null && m.wall != null && wall <= m.wall;
+  const last = m.wall ?? m.wallOld;
+  if (s.wall !== undefined) m.wallSame = wall != null && last != null && wall <= last;
   if (wall != null) {
-    m.wallUp = m.wall != null && wall > m.wall + 2 ? m.wallUp + 1 : 0;
+    m.wallUp = last != null && wall > last + 2 ? m.wallUp + 1 : 0;
     m.wallDrop = m.wall != null && wall < m.wall - 8 ? m.wallDrop + 1 : 0;
   }
   if (isNewHand({ wallUp: m.wallUp, before: total(m.rivers), now: rivers ? total(rivers) : null, sameHand: m.wallSame })) {
+    // 剛才換局時結算面板還蓋著，清掉後又看到上一局的牌河、「聽」標記：看到剩餘張數變多再清一次，還是同一次換局
+    const again = m.wallOld != null;
     newHand(m);
+    if (again) m.hand--; else log('newHand', { wall });
     m.wall = wall;
-    log('newHand', { wall });
-  } else if (wall != null && m.wallUp === 0 && m.wallDrop !== 1) m.wall = wall;
+    m.wallOld = wall == null ? last : null;
+  } else if (wall != null && m.wallUp === 0 && m.wallDrop !== 1) { m.wall = wall; m.wallOld = null; }
 
   // 牌河只會變長：動作列、放大圈會蓋住，某家變短就沿用上次的
   // 被放大圈蓋住、認不出的格子用之前看到的補

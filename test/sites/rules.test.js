@@ -17,7 +17,11 @@ const imports = (f) => [...read(f).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?
 
 const SITES = readdirSync(path.join(ROOT, 'sites'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
 /** 每個網站除了自己，還能用什麼 @type {Record<string, RegExp>} */
-const MAY_USE = { default: /^(node:|src\/vision\/|src\/core\/|src\/live\/table-state\.js$|platform\/png\.js$)/ };
+const MAY_USE = {
+  default: /^(node:|src\/vision\/|src\/core\/|src\/live\/table-state\.js$|platform\/png\.js$)/,
+  // 沙盒是自己的畫面：辨識用 src/assist（從沙盒畫面學的樣板），位置用畫牌桌的同一份公式
+  sandbox: /^(node:|src\/vision\/|src\/core\/|src\/live\/table-state\.js$|src\/assist\/(geometry|image|locate|recognize)\.js$|src\/view\/layout\.js$)/,
+};
 
 test('網站之間不互相 import；只用允許的模組', () => {
   assert.ok(SITES.length > 0);

@@ -4,7 +4,7 @@ import { Advisor } from '../assist/advisor.js';
 import { claimRequest } from '../assist/legal.js';
 import { EMPTY } from '../assist/recognize.js';
 import { LABELS, kindOf } from '../core/tiles.js';
-import { dealerFromSeatWind, kindOfLabel, litButton, SURE } from './table-state.js';
+import { dealerFromSeatWind, kindOfLabel, litButton, sorted, SURE } from './table-state.js';
 
 /** @typedef {import('./view.js').View} View */
 /** @typedef {import('./memory.js').Memory} Memory */
@@ -105,6 +105,8 @@ export function createBrain({ style = 'standard' } = {}) {
     /** 輪到自己（含吃碰後）：打哪張、要不要報聽或槓 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned 這次不能做的動作 @returns {Intent|null} */
     turn(view, memory, banned) {
       const s = toScreen(view, memory, { buttons: !memory.claim });
+      // 吃碰後沒有摸牌：最右邊那張也是原本的手牌（兩張一樣好時，打法會先打剛摸的）
+      if (memory.claim && view.drawn && view.drawn !== '?') { s.hand = sorted([...s.hand, view.drawn]); s.drawn = null; }
       if (banned.has('win')) delete s.marks['btn.win'];
       if (banned.has('concealedKong') || banned.has('addedKong')) delete s.marks['btn.kong'];
       tracker.update(s);

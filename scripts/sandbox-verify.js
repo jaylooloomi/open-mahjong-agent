@@ -52,7 +52,7 @@ const write = (/** @type {object} */ line) => appendFileSync(LOG, `${JSON.string
 const port = Number(opt('--port', '8792')), show = has('--show'), match = has('--match') || !has('--prompts');
 const server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve.js'), '--port', String(port)], { stdio: 'ignore' });
 await sleep(800);
-const browser = await Browser.launch({ url: `http://127.0.0.1:${port}/dev.html`, port: Number(opt('--cdp', '9334')), profile: path.join(ROOT, 'output/live/sandbox-profile'), headless: !show });
+const browser = await Browser.launch({ url: `http://127.0.0.1:${port}/dev.html`, port: Number(opt('--cdp', '9334')), profile: path.join(ROOT, 'output/live/sandbox-profile', opt('--cdp', '9334')), headless: !show });
 await browser.waitSandbox();
 await sleep(1500);
 

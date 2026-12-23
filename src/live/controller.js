@@ -71,7 +71,7 @@ const brief = (v, m) => ({
   hand: v.hand?.join(' ') ?? null, drawn: v.drawn, from: v.source, prompt: v.prompt,
   lit: (v.state.buttons ?? []).filter((b) => b.lit && b.action !== 'pass').map((b) => (b.score >= SURE ? b.action : `${b.action}?`)),
   own: v.own.map((g) => g.join(' ')), melds: m.melds.slice(1).map((gs) => gs.map((g) => g.join(' '))), rivers: m.rivers.map((r) => r.join(' ')), flowers: m.flowers.map((f) => f.join(' ')),
-  badges: m.badges, wall: m.wall, roundWind: m.roundWind, seatWind: m.seatWind, dealer: m.dealer && [m.dealer.seat, m.dealer.streak], stakes: m.stakes && [m.stakes.base, m.stakes.perTai], coins: m.coins,
+  badges: [...m.badges], wall: m.wall, roundWind: m.roundWind, seatWind: m.seatWind, dealer: m.dealer && [m.dealer.seat, m.dealer.streak], stakes: m.stakes && [m.stakes.base, m.stakes.perTai], coins: m.coins,
 });
 
 /**

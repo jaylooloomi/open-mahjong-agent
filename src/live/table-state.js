@@ -78,7 +78,7 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
  * 網站轉接層：主控只透過它看畫面、找位置。
  * @typedef {Object} SiteAdapter
  * @property {string} id
- * @property {{title:string, width:number, height:number}} window
+ * @property {{title:string, width?:number, height?:number}} window  沒寫大小：跟著視窗縮放的畫面，不調視窗
  * @property {{x:number, y:number, w:number, h:number}} [overlay]  浮層蓋住的範圍（沒寫就是整個視窗）
  * @property {Partial<import('../core/rules.js').Rules>} rules  交給 createRules()，含 feePercent
  * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number}} defaults
