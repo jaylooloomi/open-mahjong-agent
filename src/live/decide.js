@@ -80,7 +80,7 @@ function pick({ state }, memory, { stakes, scroll, now }) {
   const top = stakes !== 'max' || !scroll || memory.listTop || last?.seenTop || (end && !last?.down);
   if (table && top) return { type: 'pickTable', stakes: table.stakes };
   if (!scroll || waited(memory, 'rows', now) < SCROLL_AFTER) return wait(table ? '先看清單最上面有沒有更大的桌' : `找不到 ${stakesText(stakes)} 那一列，不點`, 'rows');
-  if (end && last && last.turns > 0) return wait(`清單從頭到尾都沒有 ${stakesText(stakes)}（可能打不起）：請看一下遊戲視窗`, 'rows');
+  if (end && last && last.turns > 0) return wait(`清單從頭到尾都沒有 ${stakesText(stakes)}（可能打不起；不到一圈的桌不打）：請看一下遊戲視窗`, 'rows');
   return { type: 'scroll', down: last == null ? !table : end ? !last.down : last.down };
 }
 /** 選桌清單現在看得到哪幾列、在哪裡 @param {View['state']} state */

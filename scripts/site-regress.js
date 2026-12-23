@@ -55,6 +55,8 @@ const SHOW = {
   coins: [['coins'], (s) => s.coins?.value ?? null],
   /** 吃法選擇框的 x */
   tables: [['buttons'], (s) => tablesOf(s).map((t) => `${t.stakes.base}/${t.stakes.perTai}`).join(' ')],
+  /** 選桌清單每一列打幾圈（讀不出來是「?」） */
+  rounds: [['buttons'], (s) => tablesOf(s).map((t) => t.rounds ?? '?').join(' ')],
   biggest: [['buttons'], (s) => { const t = tableFor(tablesOf(s), 'max'); return t && [`${t.stakes.base}/${t.stakes.perTai}`, t.x, t.y]; }],
   choices: [['choices'], (s) => s.choices?.value?.map((c) => c.x) ?? null],
   litTiles: [['litTiles'], (s) => s.litTiles?.value?.map(Number).join('') ?? null],
