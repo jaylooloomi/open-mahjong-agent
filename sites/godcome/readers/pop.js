@@ -8,6 +8,11 @@ import { layout } from '../layout.js';
 /** @typedef {import('../../../src/vision/tiles.js').TileTemplates} TileTemplates */
 
 const L = layout.pop, MIN_RING = 0.6, MIN_SCORE = 0.9;
+/**
+ * 上家那格要多像才算有牌：有牌的 283 次都在 0.963 以上、沒有牌的 4,679 次最高 0.506。
+ * 不看跟第二像的差距：萬子之間本來就只差 0.005（牌真的在時也一樣），用差距擋會把對的也擋掉。
+ */
+const MIN_SPOT = 0.75;
 const gold = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 150 && g > 110 && r - b > 80;
 const dark = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r + g + b < 200;
 
@@ -33,10 +38,10 @@ export function readPop(T, im) {
   return { seat: found.seat, tile: top.score >= MIN_SCORE ? top.label : '?', score: top.score, ring: found.ring };
 }
 
-/** 上家放大圈的位置像哪張牌（不管有沒有圈：圈剛收起、牌還在時也讀得到） @param {TileTemplates} T @param {Image} im */
+/** 上家放大圈的位置像哪張牌（不管有沒有圈：圈剛收起、牌還在時也讀得到）；看不出有牌 tile = '?' @param {TileTemplates} T @param {Image} im */
 export function readPopSpot(T, im) {
   const S = L.loose, [cx, cy] = L.centers[S.seat], [x0, x1, sx] = S.dx, [y0, y1, sy] = S.dy;
   let b = { label: '?', score: -2 };
   for (let x = x0; x <= x1; x += sx) for (let y = y0; y <= y1; y += sy) for (const w of S.ws) { const r = classify(T, tileVector(im, [cx + x, cy + y, w, S.h])); if (r.score > b.score) b = r; }
-  return { tile: b.label, score: b.score };
+  return { tile: b.score >= MIN_SPOT ? b.label : '?', score: b.score };
 }

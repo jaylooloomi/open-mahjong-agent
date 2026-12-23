@@ -8,7 +8,7 @@ import path from 'node:path';
 import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
 import { createMemory, observe } from '../../src/live/memory.js';
 import { FIELDS, MISSING } from '../../src/live/table-state.js';
-import { picture, tileShots } from '../../sites/godcome/assets.js';
+import { glyph, picture, tileShots } from '../../sites/godcome/assets.js';
 import { locate } from '../../sites/godcome/index.js';
 import { layout } from '../../sites/godcome/layout.js';
 import { findPickCard } from '../../sites/godcome/readers/index.js';
@@ -86,6 +86,24 @@ test('連莊數字：認得出才說，不能把別的數字看成 2（連 7 看
   const three = ['..###...', '#######.', '.....##.', '.....##.', '.....##.', '..####..', '..#####.', '.....###', '......##', '#....###', '#######.', '..####..'];
   for (const [d, rows] of /** @type {[number, string[]][]} */ ([[7, seven], [3, three]])) assert.ok([d, null].includes(/** @type {any} */ (await streak(rows))?.streak), `連 ${d} 看成連 ${(await streak(rows))?.streak}`);
   assert.deepEqual(await streak(null, 8), { seat: 3, streak: null }, '下半截被蓋住');
+});
+
+test('門風：兩個字疊在一起（換局的淡入淡出）分不出來，要說讀不到', async () => {
+  const S = layout.seatWind, { width, height } = layout.frame, words = Object.entries(S.templates);
+  /** @param {(string|number)[][]} list */
+  const read = async (list) => {
+    const im = { width, height, data: new Uint8Array(4 * width * height) };
+    for (const [name, x, y] of list) {
+      const g = glyph(String(name));
+      for (let j = -4; j < S.h + 4; j++) for (let i = -4; i < S.w + 4; i++) for (let k = 0; k < 3; k++) {
+        const to = 4 * ((S.y + j) * width + S.x + i) + k;
+        im.data[to] = Math.max(im.data[to], g.data[4 * ((Number(y) + j) * g.width + Number(x) + i) + k]);
+      }
+    }
+    return (await adapters.asTable.read(im, ['seatWind'])).seatWind?.value;
+  };
+  for (const [w, t] of words) assert.equal(await read([t]), '東南西北'.indexOf(w), w);
+  for (const [a, s] of words) for (const [b, t] of words) if (a < b) assert.equal(await read([s, t]), null, `${a}疊${b}`);
 });
 
 test('手牌樣板的標籤沒有標錯：每張牌都要最像別處同名的牌（實戰：一張 7 筒標成 6 筒，等別人時的 7 筒全看成 6 筒）', () => {
