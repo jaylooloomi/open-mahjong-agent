@@ -568,3 +568,25 @@ test('暗槓之後剩餘張數、手牌都讀不清楚，只看到摸牌換了�
   await g.run(600);
   assert.deepEqual(g.m.own.known, [['E', 'back', 'back', 'back']], '看清楚少了四張才記');
 });
+
+// ---- 自己的副露（G9） ----
+
+test('按了碰、手牌還在動：自己的副露讀到剛碰的那組，看一次就算，不拖慢', async () => {
+  let at0 = Infinity;
+  const g = play((at) => (at < at0 + 300 ? table({ prompt: 'claim', buttons: 'pong pass', wall: null }) : table({ hand: '7s ?', drawn: '?', wall: null, melds: ['E E E', '', '', ''] })), { onClick: (x, at) => { if (x === X.pong) at0 = Math.min(at0, at); }, brain: brainOf({ claim: () => PONG_E }) });
+  g.m.tiles = TENPAI;
+  await g.run(1200);
+  const ok = g.fake.log.find((e) => e.t === 'confirm');
+  assert.ok(ok?.ok && ok.at - at0 <= 800, `${ok && ok.at - at0} 毫秒`);
+  assert.equal(g.m.claim?.kind, 'pong');
+});
+
+test('按了碰、自己的副露認錯一次（跟碰的牌無關）：不能當成碰到', async () => {
+  let at0 = Infinity, n = 0;
+  const g = play((at) => (at < at0 + 300 ? table({ prompt: 'claim', buttons: 'pong pass', wall: 40 }) : table({ hand: '?', wall: 40, melds: [n++ < 6 ? '5p 5p 5p' : '', '', '', ''] })), { onClick: (x, at) => { if (x === X.pong) at0 = Math.min(at0, at); }, brain: brainOf({ claim: () => PONG_E }) });
+  g.m.tiles = TENPAI;
+  // 背景每 0.5 秒讀一次：前 6 張截圖只讀得到一次
+  n = 3;
+  await g.run(3000);
+  assert.deepEqual([g.m.claim, g.m.own.known, g.m.tiles], [null, [], TENPAI]);
+});

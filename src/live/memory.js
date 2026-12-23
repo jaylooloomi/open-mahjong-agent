@@ -3,7 +3,7 @@
  * 跨截圖的記憶。轉接層只回報「這一張截圖看到什麼」，沿用上次、連續兩次才算、副露只增不減都在這裡。
  * 自己的手牌、副露、聽牌手只有在畫面確認動作成功後才改（confirm.js）。
  */
-import { stick } from './policies/g09-melds-twice.js';
+import { stick, stickOwn } from './policies/g09-melds-twice.js';
 import { isReady } from './policies/g07-ready-confirmed.js';
 import { isNewHand } from './policies/g08-new-hand.js';
 import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
@@ -24,8 +24,8 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
  * @property {string[]|null} tiles               打完牌後手上剩的（不含摸牌）
  * @property {string[]|null} seen17              上一次輪到自己時看清楚的 17 張（牌是亮的）：等別人時的手牌一定是這裡面少一張
  * @property {{tiles:string[], drawn:string}|null} turn  輪到自己時看到的手牌與摸牌，等畫面確認打了哪張
- * @property {{read:string[][], known:string[][]}} own  自己的副露：最近一次讀到的、確認過自己吃碰槓的
- * @property {string[][][]} melds                別家副露（1～3；0 不用）
+ * @property {{read:string[][], known:string[][]}} own  自己的副露：讀到的、確認過自己吃碰槓的
+ * @property {string[][][]} melds                別家副露（1～3；0 不用，自己的在 own）
  * @property {string[][][]} meldsOnce            上一次讀到的（連續兩次一樣才算）
  * @property {string[][]} rivers
  * @property {string[][]} flowers
@@ -139,8 +139,8 @@ export function observe(m, s, now) {
 
 /** 讀到某家的副露 @param {Memory} m @param {number} seat @param {string[][]} groups */
 export function seeMelds(m, seat, groups) {
-  if (seat === 0) { m.own.read = groups; return; }
-  m.melds[seat] = stick(m.melds[seat], groups, m.meldsOnce[seat]);
+  if (seat === 0) m.own.read = stickOwn(m.own.read, groups, m.meldsOnce[0], m.pending?.intent);
+  else m.melds[seat] = stick(m.melds[seat], groups, m.meldsOnce[seat]);
   m.meldsOnce[seat] = groups;
 }
 
