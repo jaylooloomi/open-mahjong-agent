@@ -20,6 +20,11 @@ export const PROJECTS = {
     dir: 'maijong', repo: 'ShiYu0318/mAIjong', commit: 'e8218343cee82d09fbba18513603ebe973c53f42', image: 'bb-py',
     cmd: (style) => ['maijong', style],
   },
+  meow: {
+    // build：scripts/bot-bench/meow/build.sh 的輸出
+    dir: 'meow', repo: 'fight5566jay/MeowCaTS_1.0', commit: '1e6ae5320d5e0d3d3b5d017ff83e05d02b9ba162', image: 'bb-py',
+    mounts: [['output/bench/meow', '/build']], cmd: (style) => ['meow', style],
+  },
   ryan: {
     dir: 'ryan', repo: 'ryan910808/mahjong-ai', commit: '731c1ffb024a0b9f27bcb7029a4167e4987c8129', image: 'bb-py',
     mounts: [['output/bench/weights', '/weights']], cmd: (style) => ['ryan', style],

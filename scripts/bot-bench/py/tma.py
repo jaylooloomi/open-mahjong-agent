@@ -40,14 +40,12 @@ def build_state(view):
         # 它的牌河在牌被吃碰走時會移除那張
         players.append(R.PlayerState(hand=hand, flowers=[FLOWER[f] for f in p["flowers"]], melds=melds,
                                      discards=[d["k"] for d in p["discards"] if not d["claimed"]]))
-    # 宣告之後別人打出、他沒胡的牌
+    # 宣告之後別人打出、他沒胡的牌（跟它的引擎一樣，正在問的這張也算：他要是聽這張，這局就直接結束了）
     safe = [set() for _ in range(4)]
     declared = [False] * 4
-    pending = view["tile"] if view["kind"] == "claim" else None
-    for i, d in enumerate(view["order"]):
-        last = pending is not None and i == len(view["order"]) - 1  # 正在問的這張，別家還沒表態
+    for d in view["order"]:
         for s in range(4):
-            if s != d["seat"] and declared[s] and not last:
+            if s != d["seat"] and declared[s]:
                 safe[s].add(d["k"])
         if d["ready"]:
             declared[d["seat"]] = True
