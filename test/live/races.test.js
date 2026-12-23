@@ -564,6 +564,25 @@ test('報聽後暗槓、剩餘張數和手牌都讀不清楚：還沒有副露�
   assert.deepEqual(c.memory.ready, { tiles: tiles('3m 4m 6m 7m 8m 2p 3p 4p 3s 3s 6s 7s 8s'), melds: 1 });
 });
 
+test('報聽後暗槓、自己的副露很晚才讀到：先當作沒做成照樣打牌，之後看到槓出來那組再改聽牌手', async () => {
+  const hand = '2p 2p 2p 4p 5p 6p 7p 7p 7p 9p 3s 4s 5s 7s 8s 9s', rest = '4p 5p 6p 7p 7p 7p 9p 3s 4s 5s 7s 8s 9s';
+  let kong = Infinity;
+  const g = play((at) => ({ ...(at < kong + 300 ? table({ hand: '', drawn: '2p', prompt: 'turn', buttons: 'kong pass', wall: null }) : table({ hand: '', drawn: '?', wall: null, melds: [at < kong + 2500 ? '' : '2p back back back', '', '', ''] })), hand: MISSING }),
+    { onClick: (x, at) => { if (x === X.kong) kong = Math.min(kong, at); }, brain: brainOf({ turn: () => null }) });
+  Object.assign(g.m, readyMemory(hand));
+  await g.run(2500);
+  assert.deepEqual([g.fake.log.filter((e) => e.t === 'confirm').map((e) => e.ok), g.m.ready], [[false], { tiles: tiles(hand), melds: 0 }], '還沒看到，不能亂改');
+  await g.run(2500);
+  assert.deepEqual([g.m.ready, g.m.own.known], [{ tiles: tiles(rest), melds: 1 }, [['2p', 'back', 'back', 'back']]]);
+});
+
+test('報聽後自己的副露認錯成四張、聽牌手裡沒有那三張：聽牌手不能改', async () => {
+  const g = play(() => table({ hand: HAND, wall: null, melds: ['5p back back back', '', '', ''] }));
+  Object.assign(g.m, readyMemory(HAND));
+  await g.run(3000);
+  assert.deepEqual(g.m.ready, { tiles: TENPAI, melds: 0 });
+});
+
 test('暗槓之後剩餘張數、手牌都讀不清楚，只看到摸牌換了：不能記成槓成；舊的手牌也不能再用', async () => {
   const hand = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s E E E', rest = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s';
   let kong = Infinity, clear = false;
