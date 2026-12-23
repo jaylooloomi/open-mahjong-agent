@@ -65,6 +65,8 @@ const OFF_TABLE = new Set(['lobby', 'pick', 'matchEnd', 'popup', 'unknown']);
 const LEFT_TABLE = new Set(['lobby', 'pick', 'matchEnd']);
 /** 做成了手牌會變少的動作 */
 const TAKES = new Set(['chow', 'pong', 'kong', 'concealedKong', 'addedKong']);
+/** 自己的回合槓：槓完會補一張 */
+const KONGS = new Set(['concealedKong', 'addedKong']);
 /** 沒事做、可以安全停下來的時候 */
 const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
 
@@ -224,8 +226,9 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     const held = await followAuto(p, v, view, im);
     if (held != null) return held;
     if (v === 'wait') return true;
-    // 看不到結果：可能做成了，記得的手牌不能再用
-    if (v === 'lost' && raw.screen !== 'table' && TAKES.has(p.intent.type) && !memory.ready) memory.tiles = null;
+    // 看不到結果（離開牌桌，或槓完只看到摸牌換了、看不出手牌少了沒）：可能做成了，記得的手牌不能再用
+    const unseen = raw.screen !== 'table' || (KONGS.has(p.intent.type) && raw.drawn?.value !== p.before.drawn);
+    if (v === 'lost' && unseen && TAKES.has(p.intent.type) && !memory.ready) memory.tiles = null;
     if (v === 'lost') { fail(p, im, raw.screen === 'table' ? '沒做成（被別人搶走，或已經換了一個問題）' : '離開牌桌，看不到結果'); return false; }
     if (v !== 'ok' && !io.enabled()) return release();
     if (p.step === 'ready') {
