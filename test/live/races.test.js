@@ -554,6 +554,35 @@ test('報聽後暗槓沒按成、摸到的 6 筒連續讀成 7 筒：剩餘張�
   assert.ok(!g.fake.log.some((e) => e.t === 'confirm' && e.ok));
 });
 
+test('報聽後暗槓、剩餘張數和手牌都讀不清楚：還沒有副露也要去看自己的副露，看到槓出來那組就算', async () => {
+  let kong = Infinity;
+  const { fake, c, run } = play((at) => ({ ...(at < kong + 400 ? table({ hand: '', drawn: '6p', prompt: 'turn', buttons: 'kong pass', wall: null }) : table({ hand: '', drawn: '?', wall: null, melds: ['6p back back back', '', '', ''] })), hand: MISSING }),
+    { onClick: (x, at) => { if (x === X.kong) kong = Math.min(kong, at); }, brain: brainOf({ turn: (/** @type {any} */ v) => (v.drawn === '6p' ? { type: 'concealedKong', tile: '6p' } : null) }) });
+  Object.assign(c.memory, readyMemory('3m 4m 6m 7m 8m 2p 3p 4p 6p 6p 6p 3s 3s 6s 7s 8s'));
+  await run(4000);
+  assert.deepEqual(fake.log.filter((e) => e.t === 'confirm').map((e) => [e.intent.type, e.ok]), [['concealedKong', true]]);
+  assert.deepEqual(c.memory.ready, { tiles: tiles('3m 4m 6m 7m 8m 2p 3p 4p 3s 3s 6s 7s 8s'), melds: 1 });
+});
+
+test('報聽後暗槓、自己的副露很晚才讀到：先當作沒做成照樣打牌，之後看到槓出來那組再改聽牌手', async () => {
+  const hand = '2p 2p 2p 4p 5p 6p 7p 7p 7p 9p 3s 4s 5s 7s 8s 9s', rest = '4p 5p 6p 7p 7p 7p 9p 3s 4s 5s 7s 8s 9s';
+  let kong = Infinity;
+  const g = play((at) => ({ ...(at < kong + 300 ? table({ hand: '', drawn: '2p', prompt: 'turn', buttons: 'kong pass', wall: null }) : table({ hand: '', drawn: '?', wall: null, melds: [at < kong + 2500 ? '' : '2p back back back', '', '', ''] })), hand: MISSING }),
+    { onClick: (x, at) => { if (x === X.kong) kong = Math.min(kong, at); }, brain: brainOf({ turn: () => null }) });
+  Object.assign(g.m, readyMemory(hand));
+  await g.run(2500);
+  assert.deepEqual([g.fake.log.filter((e) => e.t === 'confirm').map((e) => e.ok), g.m.ready], [[false], { tiles: tiles(hand), melds: 0 }], '還沒看到，不能亂改');
+  await g.run(2500);
+  assert.deepEqual([g.m.ready, g.m.own.known], [{ tiles: tiles(rest), melds: 1 }, [['2p', 'back', 'back', 'back']]]);
+});
+
+test('報聽後自己的副露認錯成四張、聽牌手裡沒有那三張：聽牌手不能改', async () => {
+  const g = play(() => table({ hand: HAND, wall: null, melds: ['5p back back back', '', '', ''] }));
+  Object.assign(g.m, readyMemory(HAND));
+  await g.run(3000);
+  assert.deepEqual(g.m.ready, { tiles: TENPAI, melds: 0 });
+});
+
 test('暗槓之後剩餘張數、手牌都讀不清楚，只看到摸牌換了：不能記成槓成；舊的手牌也不能再用', async () => {
   const hand = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s E E E', rest = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s';
   let kong = Infinity, clear = false;
@@ -579,6 +608,26 @@ test('按了碰、手牌還在動：自己的副露讀到剛碰的那組，看�
   const ok = g.fake.log.find((e) => e.t === 'confirm');
   assert.ok(ok?.ok && ok.at - at0 <= 800, `${ok && ok.at - at0} 毫秒`);
   assert.equal(g.m.claim?.kind, 'pong');
+});
+
+test('中途重開、自己的副露才讀到一次就輪到自己：組數跟手牌張數對得上就照看到的，不能當成不知道（槓鈕亮著會亂認成別張）', async () => {
+  const hand = '1m 2m 3m 4m 6m 7m 4s 4s 5s 6s', melds = ['7p back back back|6m 6m 6m', '', '', ''];
+  /** @type {any[]} */
+  const own = [];
+  const { c, run } = play((at) => (at < 1200 ? table({ hand, wall: 40, melds }) : table({ hand, drawn: '8s', wall: 39, melds, prompt: 'turn', buttons: 'kong pass' })), { brain: brainOf({ turn: (/** @type {any} */ v) => { own.push(v.own); return { type: 'discard', tile: '8s', ready: false, fromDrawn: true }; } }) });
+  await run(1500);
+  assert.deepEqual(own[0], [['7p', 'back', 'back', 'back'], ['6m', '6m', '6m']]);
+  assert.deepEqual(c.memory.own.known, [], '只拿來看，不記成確認過的');
+});
+
+test('中途重開、自己的副露才讀到一次就問要不要碰：組數跟手牌張數對得上，手牌就是讀完整了，照樣能碰', async () => {
+  const hand = '1m 2m 3m 4m 6m 7m 4s 4s 5s 6s', melds = ['7p back back back|6m 6m 6m', '', '', ''];
+  /** @type {any[]} */
+  const got = [];
+  // 重開後第一張截圖就輪過自己：沒有記得的手牌，只能看畫面
+  const { run } = play((at) => (at < 1100 ? table({ hand, wall: 40, melds }) : table({ hand, wall: 40, melds, prompt: 'claim', buttons: 'pong pass', last: [2, '4s'] })), { brain: brainOf({ claim: (/** @type {any} */ v) => { got.push([v.source, v.whole, v.own.length]); return { type: 'pass', reason: '測試' }; } }) });
+  await run(1500);
+  assert.deepEqual(got[0], ['screen', true, 2]);
 });
 
 test('按了碰、自己的副露認錯一次（跟碰的牌無關）：不能當成碰到', async () => {

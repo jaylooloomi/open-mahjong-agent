@@ -70,6 +70,8 @@ const LEFT_TABLE = new Set(['lobby', 'pick', 'matchEnd']);
 const TAKES = new Set(['chow', 'pong', 'kong', 'concealedKong', 'addedKong']);
 /** 自己的回合槓：槓完會補一張 */
 const KONGS = new Set(['concealedKong', 'addedKong']);
+/** 槓完看不到結果：之後這麼久都去看自己的副露（平常手上沒有副露就不讀，省時間） */
+const KONG_LOOK = 10000;
 /** 沒事做、可以安全停下來的時候 */
 const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
 
@@ -107,6 +109,8 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
   let auto = { seen: 0, n: 0, at: -Infinity, until: 0 };
   /** 大廳類動作最近一次按的時間 */
   let pressedAt = 0;
+  /** 最近一次槓完看不到結果 */
+  let kongAt = -Infinity;
   /** 上一次記下的「等」，同樣的理由不重複記 */
   let waited = '';
   /** 只顯示建議時，已經顯示過的畫面 */
@@ -285,6 +289,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     // 看不到結果（離開牌桌，或槓完只看到摸牌換了、看不出手牌少了沒）：可能做成了，記得的手牌不能再用
     const unseen = raw.screen !== 'table' || (KONGS.has(p.intent.type) && raw.drawn?.value !== p.before.drawn);
     if (v === 'lost' && unseen && TAKES.has(p.intent.type) && !memory.ready) memory.tiles = null;
+    if (v === 'lost' && unseen && KONGS.has(p.intent.type)) kongAt = now;
     if (v === 'lost') { fail(p, im, raw.screen === 'table' ? '沒做成（被別人搶走，或已經換了一個問題）' : '離開牌桌，看不到結果'); return false; }
     if (v !== 'ok' && !io.enabled()) return release();
     if (p.step === 'ready') {
@@ -391,7 +396,8 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
       still = now === still.key ? { key: now, n: still.n + 1 } : { key: now, n: 1 };
       if (still.n === stableFrames.turn) brain.watch?.(view, memory);
     }
-    if (!watch && table && view.prompt === 'none') { const n = raw.hand?.value?.length ?? 16, jobs = Promise.all([readMelds(im, at, Math.max(view.melds ?? 0, Math.floor((16 - n) / 3))), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
+    // 按了暗槓、加槓：牌變暗、剩餘張數又讀不到時，只有自己的副露看得出槓成了沒（也可能晚一點才讀到）
+    if (!watch && table && view.prompt === 'none') { const n = raw.hand?.value?.length ?? 16, kong = KONGS.has(memory.pending?.intent.type ?? '') || at - kongAt < KONG_LOOK ? 1 : 0, jobs = Promise.all([readMelds(im, at, Math.max(kong, view.melds ?? 0, Math.floor((16 - n) / 3))), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
 
     if (memory.pending) {
       const p = memory.pending;
