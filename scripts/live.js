@@ -7,6 +7,7 @@
  *   node scripts/live.js --site godcome --watch    只顯示建議，不點
  *   node scripts/live.js --site godcome --click    直接點
  *   node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：等不是輪到自己、沒有動作在等結果才結束
+ *   node scripts/live.js --site sandbox …          同一套主控，看本機沙盒的視窗（npm start 打開的那頁）
  *
  * 選項：--min-coins N 寄幣低於 N 就不再進下一桌；--no-overlay 不顯示提示框。同時只能跑一支。
  * 不管用哪一種，視窗被整個蓋住時都先不點（瀏覽器會停止更新，看到的是舊畫面）。
@@ -76,9 +77,10 @@ const { createAdapter } = await import(`../sites/${site}/index.js`);
 /** @type {import('../src/live/table-state.js').SiteAdapter} */
 const adapter = await createAdapter({ cacheDir: path.join(DATA, 'cache') });
 const screen = new Screen(), overlay = opt.overlay ? new Overlay() : null;
-const { title, ...frame } = adapter.window, area = adapter.overlay ?? { x: 0, y: 0, w: frame.width, h: frame.height };
+/** 沒寫大小的網站（畫面跟著視窗縮放）就不調視窗，提示框蓋整個內容區 */
+const { title, width, height } = adapter.window, frame = width && height ? { width, height } : null;
 
-let client = { x: 0, y: 0, w: 0, h: 0 }, hwnd = 0, placed = '', looked = 0, covered = 0;
+let client = { x: 0, y: 0, w: 0, h: 0 }, area = client, hwnd = 0, placed = '', looked = 0, covered = 0;
 /** 同一種截圖上次存的時間 @type {Map<string, number>} */
 const shotAt = new Map();
 let shots = 0;
@@ -108,12 +110,13 @@ const io = {
     hwnd = await screen.pickWindow(title, hwnd);
     if (!hwnd) throw new Error(`找不到標題是「${title}」的視窗，請把遊戲分頁切到最前面`);
     let shot = await screen.captureWindow(hwnd);
-    if (shot.client.w !== frame.width || shot.client.h !== frame.height) {
+    if (frame && (shot.client.w !== frame.width || shot.client.h !== frame.height)) {
       if (!await fitWindow(screen, hwnd, frame, note)) throw new Error('視窗大小不對');
       shot = await screen.captureWindow(hwnd);
     }
     ({ client } = shot);
-    const at = `${client.x},${client.y}`;
+    area = adapter.overlay ?? { x: 0, y: 0, w: client.w, h: client.h };
+    const at = [client.x, client.y, area.w, area.h].join();
     if (at !== placed) { placed = at; await overlay?.area({ x: client.x + area.x, y: client.y + area.y, w: area.w, h: area.h }); if (overlay) overlay.last = ''; }
     await lookAround();
     return shot.img;
