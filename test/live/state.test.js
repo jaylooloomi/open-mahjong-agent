@@ -914,6 +914,14 @@ test('輪到自己：畫面比記得的少一組，自己的副露也讀到多�
   assert.equal(view({ hand: '5s 5s', drawn: 'W' }, turn).source, 'screen', '已經是下一輪');
 });
 
+test('中途重開、已經報聽：自己的副露才讀到一次，跟手牌張數對得上就認得出來，不用多等一次', () => {
+  const m = memoryOf(), hand = '4m 5m 6m 7m 8m 9m 1p 2p 3p 7s 8s E E', v = () => viewOf(table({ hand }), m, 0);
+  m.badges = [true, false, false, false];
+  seeMelds(m, 0, [tiles('C C C')]);
+  for (let i = 0; i < 2; i++) syncReady(m, v(), i, 12000);
+  assert.deepEqual(m.ready, { tiles: tiles(hand), melds: 1 });
+});
+
 test('中途重開、手牌剛好只讀到右邊 13 張又看到「聽」標記：跟自己副露的組數對不上，不能當成聽牌手', () => {
   const m = memoryOf(), hand = '4m 5m 6m 7m 8m 9m 1p 2p 3p 7s 8s E E';
   for (const drawn of ['9p', '9p']) observe(m, table({ hand, drawn }), 0);
