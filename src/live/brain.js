@@ -1,5 +1,6 @@
 // @ts-check
 /** 把記憶與這張畫面交給電腦打法（不看牌模式），回傳它想做什麼。不碰座標，也不做保護（保護在 policies/）。 */
+import { BOT_STYLES } from '../ai/bots.js';
 import { Advisor } from '../assist/advisor.js';
 import { claimRequest } from '../assist/legal.js';
 import { EMPTY } from '../assist/recognize.js';
@@ -89,9 +90,9 @@ export function claimedTile(view) {
   return shown && shown.floating && shown.seat !== 0 && shown.tile !== '?' ? { tile: shown.tile, from: shown.seat } : null;
 }
 
-/** @param {{style?: string}} [o] */
-export function createBrain({ style = 'standard' } = {}) {
-  const advisor = new Advisor(/** @type {any} */ (null), { style }), { tracker } = advisor;
+/** @param {{style?: string, readyMin?: number}} [o] readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張 */
+export function createBrain({ style = 'standard', readyMin } = {}) {
+  const advisor = new Advisor(/** @type {any} */ (null), { style: readyMin == null ? style : { ...BOT_STYLES[style], readyLive: readyMin } }), { tracker } = advisor;
 
   /** 把剛吃碰的告訴它（吃碰後不能打同一張） @param {Memory} memory */
   const tellClaim = (memory) => {
