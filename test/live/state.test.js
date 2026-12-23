@@ -164,12 +164,27 @@ test('自己打了哪張：摸牌消失後看手牌少了哪張，不管想打�
   assert.deepEqual([m.tiles, m.turn, m.asked], [tiles('1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 5s 5s E C C'), null, null]);
 });
 
-test('等別人時手牌會變暗：認錯一次不採用，連續兩次一樣才採用', () => {
+test('等別人時手牌會變暗：認錯一次不採用；記得的手牌是完整的，要一直都讀成別的才採用', () => {
   const old = tiles(HAND), dim = less(HAND, '9s') + ' 8s', m = memoryOf({ tiles: old });
   watch(m, { hand: dim }, { hand: HAND }, { hand: dim });
   assert.deepEqual(new Set(m.tiles), new Set(old));
-  watch(m, { hand: dim });
-  assert.ok(m.tiles?.includes('8s'));
+  const look = (/** @type {number} */ at, /** @type {any} */ o) => observe(m, { ...table(o), at }, at);
+  look(99000, { hand: HAND });
+  for (const at of [100000, 100500, 101000]) look(at, { hand: dim });
+  assert.deepEqual(new Set(m.tiles), new Set(old), '才讀錯一下子');
+  look(103000, { hand: dim });
+  assert.ok(m.tiles?.includes('8s'), '一直都是這樣：之前記錯了');
+});
+
+test('按鈕列剛跳出來時手牌連續讀錯兩次（7筒看成 6筒）：沿用打完牌的手牌，7筒照樣碰得到', () => {
+  const hand = '2m 7m 8m 9m 1p 1p 7p 7p 9p 2s 3s 5s 6s 6s 7s 7s', wrong = hand.replace('7p', '6p'), m = memoryOf({ tiles: tiles(hand) });
+  watch(m, { hand: wrong }, { hand: wrong });
+  assert.deepEqual(m.tiles, tiles(hand));
+  assert.deepEqual(view({ prompt: 'claim', buttons: 'pong pass', hand: wrong }, m).hand, tiles(hand));
+  // 讀錯、詢問、又讀錯：中間隔了很久也不算一直都這樣
+  const n = memoryOf({ tiles: tiles(hand) }), look = (/** @type {number} */ at, /** @type {any} */ o) => observe(n, { ...table(o), at }, at);
+  look(0, { hand: wrong }); look(100, { hand: wrong, prompt: 'claim', buttons: 'pong pass' }); look(5000, { hand: wrong }); look(5100, { hand: wrong });
+  assert.deepEqual(n.tiles, tiles(hand));
 });
 
 test('等別人時只讀到右邊 13 張：沒有吃碰過，不會少 3 張', () => {

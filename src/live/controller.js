@@ -242,6 +242,8 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     if (intent.type === 'win') memory.winAt = now;
     if (intent.type === 'close' && view.state.screen === 'table') memory.closedAt = now;
     if (intent.type === 'bigger') memory.waits.bigger ??= now;
+    // 換桌了：底台是剛選的那種，還沒讀到之前不能當成上一桌的
+    if (intent.type === 'bigger' || intent.type === 'back' || intent.type === 'pickTable') memory.stakes = (intent.type === 'pickTable' && intent.stakes) || null;
     if (intent.type === 'scroll') memory.scroll = { rows: rowsKey(view.state), down: intent.down };
     if (!await press(clicks)) return;
     pressedAt = io.now();
@@ -323,7 +325,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
       if (phase === 'claim' && view.whole) memory.asked = { tile: claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
     }
 
-    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, live: io.enabled(), scroll: io.wheel != null, pace: fast && (memory.stakes?.base ?? 0) >= fast.base ? fast.pace : 1 } });
+    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, live: io.enabled(), scroll: io.wheel != null, pace: fast && (memory.stakes?.base ?? fast.base) >= fast.base ? fast.pace : 1 } });
     if (intent.type === 'wait') {
       if (intent.key) memory.waits[intent.key] ??= at;
       if (phase !== 'waiting' && phase !== 'handEnd' && phase !== 'unknown') {
