@@ -6,7 +6,7 @@
  */
 import { missingOne, settle, wholeHand } from './memory.js';
 import { restAfterClaim } from './policies/g10-after-claim.js';
-import { litButton, sorted, SURE, without } from './table-state.js';
+import { isHeld, litButton, sorted, SURE, without } from './table-state.js';
 
 /** @typedef {import('./memory.js').Memory} Memory */
 /** @typedef {import('./memory.js').Pending} Pending */
@@ -15,6 +15,8 @@ import { litButton, sorted, SURE, without } from './table-state.js';
 
 /** 吃碰之後一直看不出結果，過這麼久就當作沒吃到 */
 const GIVE_UP = 8000;
+/** 按到了、在等別家決定：最多等這麼久（每家想的時間約 10 秒） */
+const HOLD = 30000;
 /** 牌剛離開時畫面會閃：同樣的結果要連續看到兩次（手牌讀得完整時一次就夠） */
 const TWICE = 2;
 /** 要回答的鈕（取消、關閉、取消代打不算） */
@@ -69,6 +71,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, key }) {
           if (boxes) return idle >= choiceWait ? 'lost' : 'wait';
           if (idle < choiceWait) return 'wait';
         }
+        if (isHeld(s, intent.type)) return now - p.since >= HOLD ? 'lost' : 'wait';
         return now - p.since >= GIVE_UP ? 'lost' : slow;
       }
       if (m.own.read.length > before.own) return 'ok';
