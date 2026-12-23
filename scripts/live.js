@@ -8,12 +8,13 @@
  *   node scripts/live.js --site godcome --click    直接點
  *   node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：等不是輪到自己、沒有動作在等結果才結束
  *
- * 選項：--min-coins N 寄幣低於 N 就不再進下一桌；--no-overlay 不顯示提示框。同時只能跑一支。
+ * 選項：--min-coins N 寄幣低於 N 就不再進下一桌；--no-overlay 不顯示提示框。同時只能跑一支（會點的，整台電腦只能有一支）。
  * 不管用哪一種，視窗被整個蓋住時都先不點（瀏覽器會停止更新，看到的是舊畫面）。
  * 紀錄、截圖、樣板快取放在 repo 的 output/live/<網站>/（環境變數 MAJ_DATA 可以換地方）：
  *   <日期>.ndjson 一行一筆，給分析工具讀；live.log 同樣內容的中文版；shots/ 截圖（只留最新的）
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodePng } from '../platform/png.js';
@@ -45,6 +46,14 @@ if (mode === 'stop') {
 const other = lock(DATA);
 if (other != null) quit(`已經有一支在跑（程序 ${other}）。要換掉它，先執行：node scripts/live.js --site ${site} --stop`);
 process.on('exit', () => unlock(DATA));
+// 同一台電腦可能有好幾份程式（好幾個 worktree）：會點的只能有一支，不然兩支搶著點同一個視窗
+if (mode !== 'watch') {
+  const shared = path.join(os.tmpdir(), `open-mahjong-live-${site}`);
+  mkdirSync(shared, { recursive: true });
+  const elsewhere = lock(shared);
+  if (elsewhere != null) quit(`別的資料夾已經有一支在點這個遊戲（程序 ${elsewhere}）：先到那邊執行 --stop，或改用 --watch（紀錄在 ${path.join(shared, 'PID')}）`);
+  process.on('exit', () => unlock(shared));
+}
 rmSync(STOP, { force: true });
 
 /** 截圖最多留幾張、同一種最快多久存一次、蓋住多久才提醒 */
@@ -105,8 +114,10 @@ async function lookAround() {
 const io = {
   async capture() {
     // 每次都確認標題：分頁切走、網頁跳回首頁時不能拿別的畫面來判斷
-    hwnd = await screen.pickWindow(title, hwnd);
-    if (!hwnd) throw new Error(`找不到標題是「${title}」的視窗，請把遊戲分頁切到最前面`);
+    // 找不到時記得原本是哪個視窗：分頁切回來就接著用，不會換到標題差不多的別的視窗
+    const found = await screen.pickWindow(title, hwnd);
+    if (!found) throw new Error(`找不到標題是「${title}」的視窗，請把遊戲分頁切到最前面`);
+    hwnd = found;
     let shot = await screen.captureWindow(hwnd);
     if (shot.client.w !== frame.width || shot.client.h !== frame.height) {
       if (!await fitWindow(screen, hwnd, frame, note)) throw new Error('視窗大小不對');

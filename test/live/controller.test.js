@@ -40,7 +40,7 @@ test('按了沒反應：重新找位置再按，最多三次；還是不行就�
 test('報聽：先按聽、看到按下去了才打牌，打出去確認後才進入報聽狀態', async () => {
   let pressed = 0, out = 0;
   const fake = fakeTable({
-    look: (at) => (out && at >= out ? table({ hand: `${HAND.replace('1m ', '')} E`, wall: 50 }) : table({ hand: HAND, drawn: 'E', wall: 50, prompt: 'turn', buttons: pressed && at >= pressed ? 'ready*' : 'ready' })),
+    look: (at) => (out && at >= out ? table({ hand: `${HAND.replace('1m ', '')} E`, wall: 50, badges: at >= out + 500 ? [1, 0, 0, 0] : [0, 0, 0, 0] }) : table({ hand: HAND, drawn: 'E', wall: 50, prompt: 'turn', buttons: pressed && at >= pressed ? 'ready*' : 'ready' })),
     onClick: (x, at) => { if (x === X.ready) pressed = at + 200; if (x === 3000) out = at + 200; },
   });
   const c = createController({ adapter: fake.adapter, io: fake.io, brain: brainOf({ turn: () => ({ type: 'discard', tile: '1m', ready: true, fromDrawn: false }) }) });
