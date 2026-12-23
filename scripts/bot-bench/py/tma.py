@@ -10,6 +10,7 @@
 規則差異（誰補）：
   - 金牌、換三張：我們沒有，金牌給空的、永不進入換三張。它的網路是在每局有 2 種以上金牌的牌局訓練的。
   - 別家暗槓：我們看不到牌種，用它自己的「內容讀不到的副露」（UNKNOWN_MELD）表示。它自己的模擬器裡看得到。
+  - 抽成：它的護欄內建 15%，改成 0；網路本身是用扣抽成後的輸贏訓練的，改不掉。
   - 過水、最後 3 張不能吃碰等它沒有的限制：把它的 legal_actions 結果跟我們的合法動作取交集，它只會看到真的能做的。
   - 已宣告聽牌之後的暗槓／加槓：它不會做（照它的規則手牌鎖住），一律打掉摸到的牌。
 """
@@ -136,7 +137,10 @@ def make(style):
         def policy(state, player, rng):
             return choose_mc_action_for_player(state, player, rng, rollouts=int(arg or ROLLOUTS), undeclared_share=0.0)
     elif name in ("nn", "nnguard"):
+        import agent.safety as safety
         from agent.nn_agent import NetworkPolicy
+
+        safety.RAKE = 0.0  # 每一家都假設沒有抽成；它的護欄內建 15%
         from training.numpy_model import NumpyNet
 
         policy = NetworkPolicy(NumpyNet.from_file(f"/weights/{arg}.npz"), guard=name == "nnguard")
