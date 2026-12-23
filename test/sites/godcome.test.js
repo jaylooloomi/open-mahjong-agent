@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { casesOf, check, openAdapters } from '../../scripts/site-regress.js';
+import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
 import { FIELDS } from '../../src/live/table-state.js';
 import { locate } from '../../sites/godcome/index.js';
 import { layout } from '../../sites/godcome/layout.js';
+import { findPickCard } from '../../sites/godcome/readers/index.js';
 
 const SITE = 'godcome', DIR = new URL(`../../sites/${SITE}/regress/`, import.meta.url), cases = casesOf(SITE);
 const cache = mkdtempSync(path.join(os.tmpdir(), 'maj-regress-'));
@@ -33,6 +34,21 @@ test('每個欄位都至少有一筆回歸案例', () => {
 });
 
 for (const c of cases) test(`神來也辨識：${c.name}`, async () => assert.deepEqual(await check(adapters, SITE, c), []));
+
+test('大廳的「自選底台」：樣板取自別張圖，原尺寸的字也認得；換到哪一格就跟到哪一格，不會認成「馬上玩」', () => {
+  const lobby = { name: '', file: 'lobby-loading.png', at: /** @type {[number, number]} */ ([110, 508]), expect: {} }, [x, y] = layout.lobby.pickTable, size = [160, 52];
+  /** @param {[number[], number[], number[]]} [swap] */
+  const at = (swap) => { const c = findPickCard(imageOf(SITE, { ...lobby, swap }, layout.frame)); return c && [c.x, c.y]; };
+  assert.deepEqual(at(), [x, y]);
+  for (const d of [201, 403, 603]) assert.deepEqual(at([[118, 508], [118 + d, 508], size]), [x + d, y], `往右 ${d}`);
+  assert.equal(at([[118, 508], [118, 0], size]), null, '沒有「自選底台」：馬上玩、娛樂城、魚樂園都不算');
+});
+
+test('付費鈕的範圍不管多大都蓋不到關閉鈕（蓋到的話主控就關不掉）', () => {
+  const { y, buy, pair } = layout.close;
+  assert.ok(buy.y[0] - buy.margin > y[1], '用 X 關的廣告：付費鈕只在 X 的下面找');
+  assert.ok(pair.width[1] / 2 < pair.width[0] + pair.right[0] - pair.leftEnd, '並排的兩顆：中心的距離比付費鈕的半寬還大');
+});
 
 // ── 意圖 → 點哪裡 ─────────────────────────────────────
 const { slots, click } = layout.hand;
