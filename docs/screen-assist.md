@@ -46,7 +46,10 @@
 | `scripts/assist-collect.browser.js` | 在瀏覽器裡跑的收樣本腳本 |
 | `scripts/serve.js` | 新增 `--collect <資料夾>`：瀏覽器 POST `/__collect/<檔名>` 存檔 |
 | `src/assist/locate.js` | 在截圖裡找牌桌畫布（位置、縮放），只看像素 |
-| `scripts/assist.js` | **主程式**：截圖 → `advisor.look()` → 更新建議視窗；`--verify` 即時驗證 |
+| `sites/sandbox/` | 沙盒的轉接層：`read()` 用上面的辨識讀畫面、`locate()` 算要點哪裡（跟神來也同一種介面） |
+| `scripts/live.js` | **主程式**：`--site sandbox`，主控是 `src/live`，跟神來也同一套 |
+| `scripts/sandbox-verify.js` | 沙盒端到端驗證：主控自己看畫面打，跟直接接後端的電腦比對 |
+| `scripts/assist.js` | 舊指令的入口，只負責轉到上面兩支 |
 | `platform/windows/screen.ps1`、`screen.js` | 常駐 PowerShell 截圖程序：`PrintWindow` 截視窗，或 `CopyFromScreen` 截螢幕；回傳 RGBA |
 | `platform/windows/overlay.ps1`、`overlay.js` | 常駐 PowerShell WinForms 建議視窗 |
 | `scripts/assist/cdp.js` | **只給驗證用**：開自己的 Edge／Chrome（遠端除錯埠），用 DevTools Protocol 讀 `window.sandbox` |
@@ -85,31 +88,33 @@ node scripts/assist-train.js replay --prefix c3
 ### 4. 自動點擊（第二版）
 
 ```
-node scripts/assist.js --auto                          # 照建議自動點
-node scripts/assist.js --verify --auto --prompts 120   # 驗證：不替你按，看自動點擊有沒有點成、跟直接接後端是否一樣
+node scripts/live.js --site sandbox --click                # 照建議自動點
+node scripts/sandbox-verify.js --match 10 --seed cmp1      # 驗證：同一個種子，先讓後端的電腦打一將，再讓主控自己看畫面點完同一將
 ```
 
-- 點法同沙盒：打牌點那張（點一下就打；設成兩下時第一下只選起，1.5 秒後畫面沒變會再點，最多 3 次）；宣告聽牌先按「聽」再點牌；
-  吃、槓有多種時按鈕後再點選項框第幾個（順序同引擎）；不要按「取消」；胡、自摸按那顆鈕。
-- 預設用 `PostMessage`（WM_LBUTTONDOWN/UP）送進點下去那個位置最深的子視窗（Chromium 的 `Chrome_RenderWidgetHostHWND`）：**不動你的滑鼠、視窗被蓋住也點得到**。
-  `--real-mouse` 改成真的移動滑鼠點（點完移回原處）。`--delay N`：看到穩定的新建議後等幾毫秒再點（預設 400）。
-- 同一個決定（建議＋當時畫面）只點一次；已宣告聽牌、只能打剛摸那張時沙盒會自己打掉，不用點。
+- 點法同沙盒：打牌點那張；宣告聽牌先按「聽」再點牌；吃、槓有多種時按鈕後再點選項框第幾個（順序同引擎）；不要按「取消」；胡、自摸按那顆鈕。
+- 用 `PostMessage`（WM_LBUTTONDOWN/UP）送進點下去那個位置最深的子視窗（Chromium 的 `Chrome_RenderWidgetHostHWND`）：**不動你的滑鼠、視窗被蓋住也點得到**。
+- 按完會確認有沒有做成，沒做成就重新截圖再按（`src/live/confirm.js`）；已宣告聽牌、只能打剛摸那張時沙盒會自己打掉，不用點。
+- `sandbox-verify.js` 的標準答案是「從這一將開頭就坐在你位子上的電腦」：它記得有人報聽之後別家打過哪些牌（現物）。每次用全新電腦算的答案（2026-12-24 以前的比法）另外列一個數字，才能跟舊紀錄比。
+- `--dump` 會把不一致那一刻的截圖、真的牌面、主控以為的牌面存到 `output/live/sandbox-verify/`；`--show` 開真的視窗，截圖與點擊走跟實戰一樣的路。
 
 ### 3. 即時給建議（第一版）
 
 ```
 node scripts/serve.js            # 另開瀏覽器到 http://127.0.0.1:8790/dev.html
-node scripts/assist.js           # 找標題含「台灣十六張麻將沙盒」的視窗，每秒 4 張
-node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
+node scripts/live.js --site sandbox --watch            # 找標題含「台灣十六張麻將沙盒」的視窗，只顯示建議
+node scripts/sandbox-verify.js --prompts 100 [--seed 文字] [--speed 1]
 ```
 
-- 預設**跟著遊戲視窗**截圖（`--window 標題` 可換）：用 `PrintWindow`（`PW_RENDERFULLCONTENT`）直接截視窗內容，**被別的視窗蓋住也截得到**；
-  視窗移動、改大小時自動重找畫布並移動建議框；最小化時暫停。`--screen` 改成截整個螢幕（舊做法，被蓋住就看不到）。
+- **跟著遊戲視窗**截圖：用 `PrintWindow`（`PW_RENDERFULLCONTENT`）直接截視窗內容，**被別的視窗蓋住也截得到**；
+  視窗移動、改大小時自動重找畫布並移動建議框；最小化時暫停。
 - 建議視窗：紅框框住要點的牌或按鈕，上面黃字寫建議。`OMG_OVERLAY_VISIBLE=1` 讓建議視窗也會被截到（除錯截圖用）。
-- `--verify`：自己開伺服器（8791）與一個瀏覽器 app 視窗（`output/assist/browser-profile`），每次「等你決定」時，
-  比對看畫面的建議與「拿真實 Observation 的同一隻電腦」，然後替你按下真實的決定讓牌局繼續；結果寫到 `output/assist/verify-*.ndjson`。
+- `sandbox-verify.js --prompts N`：自己開伺服器（`--port`，預設 8792）與一個看不見的瀏覽器，每次「等你決定」時，
+  比對看畫面的建議與「拿真實 Observation 的電腦」，然後替你按下真實的決定讓牌局繼續；結果寫到 `output/live/sandbox-verify/*.ndjson`。
 
 ## 即時驗證數字
+
+這一節到「打哪張不一樣的原因」為止是舊主控（舊 `scripts/assist.js`）的紀錄；現在的數字在 `docs/refactor.md` 的「階段 6 的沙盒對照」。
 
 ### 自動點擊（2026-12-21，`--verify --auto --prompts 120 --seed a3`）
 
