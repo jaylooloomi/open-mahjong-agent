@@ -48,5 +48,5 @@ export { findDealer, readDealer } from './dealer.js';
 export { countOppFlowers, readOwnFlowers } from './flowers.js';
 export { findAgain, findClose, lobbyScore, pickScore, stakesRows } from './lobby.js';
 export { dealerFromSeatWind, readCoins, readRoundWind, readSeatWind, readStakes } from './status.js';
-export { handRowTiles, hasRedButtons, titleScore } from './table.js';
+export { handRowTiles, hasDrawn, hasRedButtons, titleScore } from './table.js';
 export { readWall } from './wall.js';

@@ -1,0 +1,350 @@
+// @ts-check
+/**
+ * 主控：截圖 → 讀 → 記憶 → 現在是什麼情況 → 決定 → 找位置 → 點擊 → 確認。
+ * 不知道是哪個網站：看畫面、找位置都交給轉接層。時間、截圖、點擊、紀錄全部由 io 傳入，所以能離線重播。
+ */
+import { claimedTile, createBrain } from './brain.js';
+import { asksOf, commit, verdict } from './confirm.js';
+import { DETAILS, decide } from './decide.js';
+import { labelOf } from './describe.js';
+import { createMemory, newHand, observe, seeMelds, syncReady } from './memory.js';
+import { phaseOf } from './phase.js';
+import { apply as neverPay } from './policies/g12-never-pay.js';
+import { withRetry } from './policies/g13-capture-retry.js';
+import { litButton, seen, SURE } from './table-state.js';
+import { fresh, viewKey, viewOf } from './view.js';
+
+/** @typedef {import('../vision/color.js').Image} Image */
+/** @typedef {import('./table-state.js').TableState} TableState */
+/** @typedef {import('./table-state.js').Field} Field */
+/** @typedef {import('./table-state.js').Intent} Intent */
+/** @typedef {import('./table-state.js').Click} Click */
+/** @typedef {import('./memory.js').Pending} Pending */
+/** @typedef {import('./phase.js').Phase} Phase */
+/** @typedef {import('./view.js').View} View */
+/** @typedef {{t:string, at:number, hand:number, [key:string]:any}} Entry  一行紀錄 */
+/**
+ * @typedef {Object} Io
+ * @property {() => Promise<Image>} capture
+ * @property {(x:number, y:number) => Promise<void>} click
+ * @property {() => number} now
+ * @property {(ms:number) => Promise<void>} sleep
+ * @property {() => boolean} enabled                                     現在可不可以真的點（不行就只顯示建議）
+ * @property {(entry:Entry) => void} record
+ * @property {(text:string, box:Click['box']|null) => void} [show]       提示框
+ * @property {() => void} [hide]
+ * @property {(name:string, im:Image) => void} [snapshot]               存截圖，之後拿來查問題
+ */
+/** @typedef {{stakes?:import('./table-state.js').Stakes, minCoins?:number, style?:string, syncMelds?:boolean}} Options  syncMelds：副露讀完才往下走（重播用） */
+
+/** 每張截圖都要讀的；手牌比較慢，要搶時間的時候不讀 @type {readonly Field[]} */
+const BASE = ['buttons', 'wall', 'coins', 'ready', 'stakes'];
+/** 在背景讀的（副露；看不到剩餘張數時的牌河）最快多久讀一次 */
+const EVERY = 500;
+/** 沒做成的動作，同一個畫面這麼久之內不再試；輪到自己時限只有約 9 秒，等短一點 */
+const SKIP = 5000, SKIP_TURN = 1500;
+/** 同一個畫面連續這麼多次沒做成（每次都已經重按過）：不再按，等畫面變了再說 */
+const HOPELESS = 3;
+/** 牌桌外同一個畫面按了這麼多次都沒有變：改成很久才再試一次，並提醒 */
+const OFF_TRIES = 5, OFF_SLOW = 30000;
+/** 沒做成最多再按幾次 */
+const RETRIES = 2;
+/** 輪到自己這麼久還沒動作：存截圖 */
+const STUCK = 6000;
+/** 認不得的畫面多久存一次截圖 */
+const UNKNOWN_EVERY = 60000;
+/** 看不出聽鈕按成了沒：這麼久還沒看到自己頭上的「聽」就當作沒報成 */
+const DOUBT = 12000;
+
+const OFF_TABLE = new Set(['lobby', 'pick', 'matchEnd', 'popup', 'unknown']);
+/** 看到這些畫面，剛才那一局一定結束了（彈窗、認不得的畫面可能只是蓋在牌桌上） */
+const LEFT_TABLE = new Set(['lobby', 'pick', 'matchEnd']);
+/** 沒事做、可以安全停下來的時候 */
+const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
+
+/** 現在問的是什麼：只看亮著哪些鈕。手牌變暗時每張截圖讀到的可能不一樣，不能算進來 @param {TableState} s */
+const askKey = (s) => JSON.stringify([s.prompt?.value ?? 'none', (s.buttons ?? []).filter((b) => b.lit).map((b) => [b.action, b.score >= SURE, b.pressed ?? false])]);
+/** 這一局記過東西了沒 @param {import('./memory.js').Memory} m */
+const used = (m) => m.tiles != null || m.turn != null || m.ready != null || m.claim != null || m.own.known.length > 0 || m.wall != null || m.rivers.some((r) => r.length > 0);
+/** 記進紀錄的牌面（重播、查問題用） @param {View} v @param {import('./memory.js').Memory} m */
+const brief = (v, m) => ({
+  hand: v.hand?.join(' ') ?? null, drawn: v.drawn, from: v.source, prompt: v.prompt,
+  lit: (v.state.buttons ?? []).filter((b) => b.lit && b.action !== 'pass').map((b) => (b.score >= SURE ? b.action : `${b.action}?`)),
+  own: v.own.map((g) => g.join(' ')), melds: m.melds.slice(1).map((gs) => gs.map((g) => g.join(' '))), rivers: m.rivers.map((r) => r.join(' ')), flowers: m.flowers.map((f) => f.join(' ')),
+  badges: m.badges, wall: m.wall, roundWind: m.roundWind, seatWind: m.seatWind, dealer: m.dealer && [m.dealer.seat, m.dealer.streak], stakes: m.stakes && [m.stakes.base, m.stakes.perTai], coins: m.coins,
+});
+
+/**
+ * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, brain?:import('./decide.js').Brain}} o
+ */
+export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style }) }) {
+  const { timing, stableFrames } = adapter.defaults, memory = createMemory();
+  const stakes = options.stakes ?? { base: adapter.rules.base ?? 0, perTai: adapter.rules.perTai ?? 0 }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
+  /** 連續幾張截圖一樣 */
+  let same = { key: '', n: 0 };
+  /** 沒做成的動作：同一個畫面（含剩餘張數）連續幾次、什麼時候可以再試 */
+  let skip = { key: '', until: 0, n: 0 };
+  /** 牌桌外同一個畫面按了幾次 */
+  let off = { key: '', n: 0 };
+  /** 大廳類動作、取消代打最近一次按的時間 */
+  let pressedAt = 0;
+  /** 上一次記下的「等」，同樣的理由不重複記 */
+  let waited = '';
+  /** 只顯示建議時，已經顯示過的畫面 */
+  let advised = '';
+  /** 輪到自己、還沒動作：從什麼時候開始 @type {{since:number, told:boolean}|null} */
+  let stuck = null;
+  let unknownAt = -UNKNOWN_EVERY, phase = /** @type {Phase} */ ('unknown');
+  /** 每家副露、牌河（最後一個）：上次開始讀的時間、還在不在讀 */
+  const reading = [0, 1, 2, 3, 4].map(() => ({ at: -EVERY, busy: false }));
+  /** 牌河上一次讀到就已經少很多（連續兩次才信） */
+  let fewer = false;
+  /** 要求停止了沒；停止時截圖一直失敗也要停得下來 */
+  let stopping = () => false, blind = false;
+
+  const record = (/** @type {string} */ t, /** @type {object} */ rest) => io.record({ t, at: io.now(), hand: memory.hand, ...rest });
+  const note = (/** @type {string} */ text) => record('note', { text });
+
+  /** 在背景讀一項，不擋住出牌 @param {number} slot @param {number} now @param {string} what @param {() => Promise<void>} job */
+  async function background(slot, now, what, job) {
+    const r = reading[slot];
+    if (r.busy || now - r.at < EVERY) return;
+    r.busy = true;
+    r.at = now;
+    try { await job(); } catch (e) { note(`讀${what}出錯：${/** @type {Error} */ (e).message}`); } finally { r.busy = false; }
+  }
+
+  /** 副露 @param {Image} im @param {number} now @param {number|null} own 自己有幾組 */
+  const readMelds = (im, now, own) => Promise.all([1, 2, 3, ...(own ? [0] : [])].map((seat) => background(seat, now, `副露（座位 ${seat}）`, async () => {
+    const hand = memory.hand, got = (await adapter.read(im, [/** @type {Field} */ (`melds${seat}`)])).melds?.[seat]?.value;
+    // 讀完時已經換局：這是上一局的，丟掉
+    if (got && hand === memory.hand) seeMelds(memory, seat, got.map((g) => g.tiles));
+  })));
+
+  /**
+   * 看不到剩餘張數的牌桌，換局只能從牌河看出來；平常輪到自己才讀牌河，報聽後更是整局都不讀（上一局的聽牌一路帶到新的一局，連打七張摸到的牌）。
+   * @param {Image} im @param {number} now
+   */
+  const readRivers = (im, now) => background(4, now, '牌河', async () => {
+    const hand = memory.hand, { rivers } = await adapter.read(im, ['rivers']);
+    if (hand !== memory.hand || !rivers?.every((r) => r?.value)) return;
+    const n = (/** @type {string[][]} */ rs) => rs.reduce((sum, r) => sum + r.length, 0), few = n(rivers.map((r) => /** @type {string[]} */ (r.value))) * 2 < n(memory.rivers);
+    if (few && !fewer) { fewer = true; return; }
+    fewer = false;
+    for (const e of observe(memory, { at: now, screen: 'table', rivers }, now)) io.record(e);
+  });
+
+  /** 依序點；每一下之前都再看一次能不能點（使用者隨時可以接手） @param {Click[]} clicks @returns {Promise<boolean>} 全部點完了 */
+  async function press(clicks) {
+    for (const c of clicks) {
+      if (c.after) await io.sleep(c.after);
+      if (!io.enabled()) return false;
+      // 分頁剛被切走、視窗關了：這次當作沒按
+      try { await io.click(c.x, c.y); } catch (e) { note(`沒點成：${/** @type {Error} */ (e).message}`); return false; }
+    }
+    return true;
+  }
+
+  /** 找位置，並擋下付費鈕 @param {Intent} intent @param {TableState} state */
+  function spotsOf(intent, state) {
+    const clicks = adapter.locate(intent, state), safe = neverPay(clicks, state);
+    if (clicks && !safe) record('blocked', { policy: 'G12', intent, at: clicks.map((c) => [Math.round(c.x), Math.round(c.y)]) });
+    return safe;
+  }
+
+  /** 這個畫面記成沒做成 @param {string} key @param {boolean} turn 輪到自己 */
+  function giveUp(key, turn) {
+    const n = skip.key === key ? skip.n + 1 : 1;
+    skip = { key, n, until: n >= HOPELESS ? Infinity : io.now() + (turn ? SKIP_TURN : SKIP) };
+    if (n === HOPELESS) note('同一個畫面試了好幾次都沒反應：先不按，等畫面變了再說');
+  }
+  /** 畫面加上剩餘張數：手牌、鈕剛好一樣，但已經是另一張牌 @param {string} key */
+  const shotOf = (key) => `${memory.wall}|${key}`;
+  /** 沒做成：不改記憶，記一筆、存截圖 @param {Pending} p @param {Image} im @param {string} why */
+  function fail(p, im, why) {
+    const now = io.now();
+    memory.pending = null;
+    record('confirm', { intent: p.intent, step: p.step, ok: false, why, tries: p.tries + 1, ms: now - p.since });
+    io.snapshot?.(`fail-${p.intent.type}`, im);
+    io.hide?.();
+  }
+
+  /** 按了之後看結果 @param {Pending} p @param {View} view @param {TableState} raw @param {Image} im @returns {Promise<boolean>} 這張截圖到此為止 */
+  async function follow(p, view, raw, im) {
+    const now = io.now(), v = verdict(p, raw, memory, { now, retry: timing.retry, choiceWait: timing.choiceWait, key: askKey(raw) });
+    /** 使用者中途接手：放掉這個動作，之後照畫面判斷他做了什麼 */
+    const release = () => { memory.pending = null; io.hide?.(); note('不能點了：剛才的動作不再重按'); return true; };
+    const again = async (/** @type {Intent} */ intent) => {
+      const clicks = spotsOf(intent, view.state);
+      if (intent.type === 'win') memory.winAt = io.now();
+      const done = !clicks || await press(clicks);
+      p.at = io.now();
+      return done || release();
+    };
+    if (v === 'wait') return true;
+    if (v === 'lost') { fail(p, im, raw.screen === 'table' ? '沒做成（被別人搶走，或已經換了一個問題）' : '離開牌桌，看不到結果'); return false; }
+    if (v !== 'ok' && !io.enabled()) return release();
+    if (p.step === 'ready') {
+      if (v === 'again' && p.tries < RETRIES) { p.tries++; await again({ type: 'ready' }); return true; }
+      // 聽鈕按成了（或怎麼按都沒反應：不報聽了，牌照打）→ 接著打牌
+      const button = raw.buttons?.find((b) => b.action === 'ready');
+      p.pressed = v === 'ok' && (button?.pressed ?? 'maybe');
+      if (!p.pressed) p.intent = { .../** @type {Extract<Intent, {type:'discard'}>} */ (p.intent), ready: false };
+      record('confirm', { intent: { type: 'ready' }, ok: p.pressed !== false, tries: p.tries + 1, ms: now - p.since });
+      Object.assign(p, { step: 'main', tries: 0, since: now });
+      await again(p.intent);
+      return true;
+    }
+    if (v === 'choose') {
+      p.step = 'choice';
+      p.tries = 0;
+      await again(p.intent);
+      return true;
+    }
+    if (v === 'again') {
+      if (p.tries >= RETRIES) { if (p.shot != null) giveUp(p.shot, view.prompt !== 'claim'); fail(p, im, `按了 ${p.tries + 1} 次都沒反應`); return false; }
+      p.tries++;
+      await again(p.intent);
+      return true;
+    }
+    memory.pending = null;
+    commit(memory, p, raw, now);
+    record('confirm', { intent: p.intent, ok: true, tries: p.tries + 1, ms: now - p.since });
+    io.hide?.();
+    return false;
+  }
+
+  /** 照決定去按 @param {Intent} intent @param {View} view @param {Image} im @param {string} key */
+  async function act(intent, view, im, key) {
+    // 聽鈕已經是按下去的（這時它是「取消聽」）：再按就取消了，直接打牌
+    const down = intent.type === 'discard' && intent.ready && litButton(view.state, 'ready')?.pressed === true, ready = intent.type === 'discard' && intent.ready && !down;
+    const clicks = spotsOf(ready ? { type: 'ready' } : intent, view.state), aim = ready ? spotsOf(intent, view.state) ?? clicks : clicks, shot = shotOf(key);
+    if (!clicks) {
+      giveUp(shot, view.prompt !== 'claim');
+      record('missing', { intent });
+      io.snapshot?.(`missing-${intent.type}`, im);
+      return;
+    }
+    const text = labelOf(intent, view), live = io.enabled();
+    if (text) io.show?.(live ? text : `建議 ${text}`, aim?.[0].box ?? null);
+    if (!live) { advised = shot; return; }
+    const now = io.now();
+    if (intent.type === 'win') memory.winAt = now;
+    if (intent.type === 'close' && view.state.screen === 'table') memory.closedAt = now;
+    if (!await press(clicks)) return;
+    pressedAt = io.now();
+    // 大廳類的動作、關面板、取消代打：下一張截圖自然看得出來，不用確認
+    if (view.state.screen !== 'table' || intent.type === 'close' || intent.type === 'cancelAuto') return;
+    memory.pending = {
+      intent, step: ready ? 'ready' : 'main', tries: 0, at: pressedAt, since: pressedAt, seen: 0, key: askKey(view.state), shot, asks: asksOf(view.state), ...(down ? { pressed: true } : {}),
+      // 剩餘張數這張截圖讀不到就不拿來比；自己的副露可能還沒讀到，用手牌張數推的
+      before: { hand: view.hand ?? [], drawn: view.drawn, wall: view.state.wall?.value == null ? null : memory.wall, own: Math.max(memory.own.read.length, view.melds ?? 0) },
+    };
+  }
+
+  /** 看一張截圖，該做事就做 @returns {Promise<void>} */
+  async function tick() {
+    blind = true;
+    const im = await withRetry(io.capture, { sleep: io.sleep, log: note, stopped: () => stopping(), lost: () => { same = { key: '', n: 0 }; } }), at = io.now();
+    blind = false;
+    const choosing = memory.pending?.intent.type === 'chow' && memory.pending.intent.choice.of > 1;
+    /** @type {TableState} */
+    const raw = { ...await adapter.read(im, choosing ? [...BASE, 'choices'] : BASE), at };
+    const table = raw.screen === 'table';
+    // 等你決定要不要吃碰時要搶時間：手牌用記得的，不重讀。只有槓亮著時可能是自己摸到第四張（按鈕用等吃碰的排法），要看有沒有摸牌
+    const needHand = () => table && !raw.hand && !(raw.prompt?.value === 'claim' && (memory.ready || fresh(memory)) && asksOf(raw).join() !== 'kong' && asksOf(raw).length > 0);
+    const readHand = async () => { const { hand, drawn, buttons, prompt, site } = await adapter.read(im, ['hand', 'buttons']); Object.assign(raw, { hand, drawn, buttons, prompt, site }); };
+    if (needHand()) await readHand();
+    for (const e of observe(memory, raw, at)) io.record(e);
+    // 剛發現換局：記得的手牌已經清掉，這張要讀
+    if (needHand()) await readHand();
+    if (raw.prompt?.value === 'claim' && raw.drawn?.value && asksOf(raw).join() === 'kong') raw.prompt = seen(/** @type {const} */ ('turn'));
+
+    let view = viewOf(raw, memory, at);
+    const synced = syncReady(memory, view, at, DOUBT);
+    if (synced) { note(synced); view = viewOf(raw, memory, at); }
+    if (table && view.prompt === 'none') { const jobs = Promise.all([readMelds(im, at, view.melds), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
+
+    if (memory.pending) {
+      const p = memory.pending;
+      // 確認看的是畫面真的讀到的，不看記憶補的；要再按一次時位置用補好的
+      if (await follow(p, view, raw, im)) return;
+      view = viewOf(raw, memory, at);
+    }
+
+    phase = phaseOf(view, memory);
+    const key = viewKey(view);
+    same = key === same.key ? { key, n: same.n + 1 } : { key, n: 1 };
+    // 回到等別人：下一次詢問就算手牌、鈕都一樣，也是新的一張牌
+    if (phase === 'waiting' || phase === 'handEnd') { memory.waits = {}; stuck = null; waited = advised = ''; skip = { key: '', until: 0, n: 0 }; if (!memory.pending) io.hide?.(); }
+    if (OFF_TABLE.has(phase)) { stuck = null; advised = ''; io.hide?.(); }
+    // 離開牌桌了：這一局的記憶（手牌、報聽）不能帶到下一桌
+    if (LEFT_TABLE.has(phase) && same.n === 2 && used(memory)) { newHand(memory); record('newHand', { wall: null }); }
+    if (phase === 'unknown' && same.n === 2 && at - unknownAt >= UNKNOWN_EVERY) { unknownAt = at; note('認不得這個畫面，不點'); io.snapshot?.('unknown', im); }
+
+    // 剩餘張數剛變多：可能換局了，記得的手牌、報聽不一定對，再看一張
+    if (memory.wallUp && table) return;
+    if (same.n < (view.prompt === 'claim' ? stableFrames.claim : stableFrames.turn)) return;
+    if (skip.key === shotOf(key) && at < skip.until) return;
+    if (!io.enabled() && advised === shotOf(key)) return;
+    if (OFF_TABLE.has(phase) && off.key !== key) off = { key, n: 0 };
+    if (at - pressedAt < (OFF_TABLE.has(phase) ? (off.n >= OFF_TRIES ? OFF_SLOW : phase === 'popup' ? timing.lobby / 2 : timing.lobby) : litButton(raw, 'cancelAuto') ? timing.retry : 0)) return;
+
+    const more = DETAILS[phase];
+    if (more) {
+      const hand = memory.hand, details = await adapter.read(im, more);
+      Object.assign(raw, Object.fromEntries(Object.entries(details).filter(([k, v]) => v !== undefined && !['at', 'screen'].includes(k))));
+      for (const e of observe(memory, { at, screen: details.screen, rivers: details.rivers, flowers: details.flowers, roundWind: details.roundWind, seatWind: details.seatWind, dealer: details.dealer, stakes: details.stakes }, at)) io.record(e);
+      if (hand !== memory.hand) return;
+      view = viewOf(raw, memory, at);
+      if (phase === 'claim' && view.whole) { const c = claimedTile(view); if (c) memory.asked = { tile: c.tile, tiles: view.hand ?? [] }; }
+    }
+
+    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, live: io.enabled() } });
+    if (intent.type === 'wait') {
+      if (intent.key) memory.waits[intent.key] ??= at;
+      if (phase !== 'waiting' && phase !== 'handEnd' && phase !== 'unknown') {
+        if (waited !== intent.reason) { waited = intent.reason; record('wait', { phase, reason: intent.reason, ...(changed.length ? { policies: changed } : {}) }); }
+        if (!OFF_TABLE.has(phase)) {
+          stuck ??= { since: at, told: false };
+          if (!stuck.told && at - stuck.since >= STUCK) { stuck.told = true; record('stuck', { phase, state: brief(view, memory) }); io.snapshot?.('stuck', im); }
+        }
+      }
+      return;
+    }
+    waited = '';
+    stuck = null;
+    if (OFF_TABLE.has(phase)) {
+      // 要停了就不再進桌
+      if (stopping()) return;
+      if (++off.n === OFF_TRIES) { note(`按了 ${OFF_TRIES} 次畫面都沒有變：改成 ${OFF_SLOW / 1000} 秒才試一次，請看一下遊戲視窗`); io.snapshot?.(`stuck-${intent.type}`, im); }
+    }
+    record('decision', { phase, state: OFF_TABLE.has(phase) ? null : brief(view, memory), intent, ...(changed.length ? { policies: changed } : {}), click: io.enabled(), ms: io.now() - at });
+    await act(intent, view, im, key);
+    if (!OFF_TABLE.has(phase)) io.snapshot?.(`play-${intent.type}`, im);
+  }
+
+  return {
+    memory,
+    tick,
+    /** 現在是什麼情況 */
+    get phase() { return phase; },
+    /** 沒有正在等結果的動作、也不是輪到自己 */
+    idle: () => !memory.pending && IDLE.has(phase),
+    /** 一直看到 stop() 說停；只在沒事的時候停。讀取出錯記一筆、下一張再試 @param {() => boolean} stop */
+    async run(stop) {
+      let last = '';
+      stopping = stop;
+      while (!(stop() && (blind || (!memory.pending && IDLE.has(phase))))) {
+        try { await tick(); last = ''; } catch (e) {
+          const text = /** @type {Error} */ (e).stack ?? String(e);
+          // 連紀錄都寫不進去（磁碟滿了）也要繼續打
+          if (text !== last && !(blind && stop())) try { record('error', { text }); } catch { /* 下一張再試 */ }
+          last = text;
+        }
+        await io.sleep(timing.poll);
+      }
+    },
+  };
+}
+/** @typedef {ReturnType<typeof createController>} Controller */

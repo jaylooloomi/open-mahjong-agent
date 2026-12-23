@@ -1,0 +1,99 @@
+// @ts-check
+/** 決定要做什麼：依現在的情況提出一個動作，再讓保護規則逐條檢查；被擋下的動作換下一個。只輸出意圖，不碰座標。 */
+import { countIn } from './memory.js';
+import { INTENT_POLICIES } from './policies/index.js';
+import { litButton, SURE } from './table-state.js';
+
+/** @typedef {import('./table-state.js').Intent} Intent */
+/** @typedef {import('./table-state.js').Field} Field */
+/** @typedef {import('./view.js').View} View */
+/** @typedef {import('./memory.js').Memory} Memory */
+/** @typedef {import('./phase.js').Phase} Phase */
+/** @typedef {Pick<import('./brain.js').Brain, 'turn'|'claim'>} Brain */
+/** @typedef {{id:string, from:Intent, to:Intent|null}} Changed 哪條保護規則改掉了什麼 */
+
+/** 決定前還要讀哪些欄位（每張截圖一定會讀的不算）。報聽之後只看按鈕與摸牌 @type {Partial<Record<Phase, readonly Field[]>>} */
+export const DETAILS = {
+  claim: ['litTiles', 'lastDiscard', 'rivers', 'flowers', 'roundWind', 'seatWind', 'dealer', 'stakes'],
+  myTurn: ['lastDiscard', 'rivers', 'flowers', 'roundWind', 'seatWind', 'dealer', 'stakes'],
+  afterClaim: ['lastDiscard', 'rivers', 'flowers', 'roundWind', 'seatWind', 'dealer', 'stakes'],
+};
+
+/** @param {string} reason @param {string} [key] 從什麼時候開始等（記在 memory.waits） @returns {Intent} */
+const wait = (reason, key) => ({ type: 'wait', reason, ...(key ? { key } : {}) });
+/** 手牌一直讀不清楚：等這麼久就打摸到的那張，免得超時被代打 */
+const UNSURE = 3000;
+/** 報聽後摸牌的動畫會蓋住手牌約 3 秒，蓋住的可能就是要胡的那張：等這麼久還看不到才打 */
+const COVERED = 6000;
+/** 在問要不要、卻沒有一個鈕亮著：鈕剛出現或剛被按下去，等這麼久才當成不能做 */
+const UNLIT = 1500;
+/** 牌桌上的提示面板最多多久關一次 */
+const CLOSE_EVERY = 10000;
+
+/** 問要不要時，有沒有哪個鈕亮著 @param {View['state']} state */
+const anyLit = (state) => /** @type {const} */ (['chow', 'pong', 'kong', 'ready', 'win']).some((a) => litButton(state, a));
+/** 這件事等了多久 @param {Memory} memory @param {string} key @param {number} now */
+const waited = (memory, key, now) => now - (memory.waits[key] ?? now);
+
+/** 報聽之後：胡 → 槓 → 不要 → 摸什麼打什麼 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned @param {number} now @returns {Intent} */
+function afterReady(view, memory, banned, now) {
+  const { state, drawn, prompt } = view;
+  if (!banned.has('win') && litButton(state, 'win')) return { type: 'win' };
+  // 槓鈕不在固定位置、或版面被認成等別人出牌時，也要算（分數低的在這裡才用）
+  if (litButton(state, 'kong')) {
+    if (drawn && countIn(memory.ready?.tiles, drawn) === 3) { if (!banned.has('concealedKong')) return { type: 'concealedKong', tile: drawn }; } else if (!banned.has('addedKong')) return { type: 'addedKong', tile: drawn && drawn !== '?' ? drawn : null };
+  }
+  if (prompt === 'claim' && !banned.has('pass')) return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '聽牌中' } : wait('按鈕還沒看清楚', 'unlit');
+  if (drawn === '?' && waited(memory, 'covered', now) < COVERED) return wait('摸到的牌還看不清楚', 'covered');
+  return drawn ? { type: 'discard', tile: drawn, ready: false, fromDrawn: true } : wait('等摸牌');
+}
+
+/** @param {View} view @param {Memory} memory @param {Phase} phase @param {Brain} brain @param {ReadonlySet<string>} banned @param {number} now @returns {Intent} */
+function propose(view, memory, phase, brain, banned, now) {
+  const { state } = view, has = (/** @type {import('./table-state.js').ButtonAction} */ a) => litButton(state, a) != null;
+  switch (phase) {
+    case 'matchEnd': return has('again') ? { type: 'again' } : wait('找不到「再玩一局」');
+    case 'popup': return has('close') ? { type: 'close' } : wait('找不到關閉鈕');
+    case 'lobby': case 'pick': return has('pickTable') || phase === 'pick' ? { type: 'pickTable' } : wait('找不到選桌的鈕');
+    case 'unknown': return wait('認不得這個畫面，不點');
+    case 'waiting': case 'handEnd': return has('close') && !banned.has('close') ? { type: 'close' } : wait('等別人');
+    case 'ready': return afterReady(view, memory, banned, now);
+  }
+  if (phase !== 'claim' && has('close') && !banned.has('close')) return { type: 'close' };
+  // 胡：能胡一定胡（真的能胡由 G1、G2 確認）；靠字形認出來的門檻低一點
+  if (!banned.has('win') && (litButton(state, 'win', SURE) || litButton(state, 'win')?.byText)) return { type: 'win' };
+  if (phase === 'claim') {
+    const any = /** @type {const} */ (['chow', 'pong', 'kong']).some((a) => litButton(state, a, SURE));
+    if (any) return brain.claim(view, memory);
+    return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '不能胡' } : wait('按鈕還沒看清楚', 'unlit');
+  }
+  if (!view.drawn && phase === 'myTurn') return wait('等摸牌出現');
+  if (!view.whole || view.drawn === '?') return view.drawn && waited(memory, 'unsure', now) >= UNSURE ? { type: 'discard', tile: view.drawn, ready: false, fromDrawn: true } : wait('手牌還沒讀清楚', 'unsure');
+  return brain.turn(view, memory, banned) ?? wait('算不出能做什麼');
+}
+
+/**
+ * @param {{view:View, memory:Memory, phase:Phase, brain:Brain, settings:import('./policies/index.js').Settings}} o
+ * @returns {{intent:Intent, changed:Changed[]}}
+ */
+export function decide({ view, memory, phase, brain, settings }) {
+  /** @type {Changed[]} */
+  const changed = [];
+  /** @type {Set<string>} */
+  // 只顯示建議時不提「關掉提示面板」：關不掉，還會擋住真正要給的建議
+  const banned = new Set(settings.live === false || (memory.closedAt != null && settings.now - memory.closedAt < CLOSE_EVERY) ? ['close'] : []);
+  for (let round = 0; round < 6; round++) {
+    const first = propose(view, memory, phase, brain, banned, settings.now);
+    /** @type {Intent|null} */
+    let intent = first;
+    for (const p of INTENT_POLICIES) {
+      const next = p.apply(intent, view, memory, settings);
+      if (next !== intent) changed.push({ id: p.id, from: intent, to: next });
+      intent = next;
+      if (!intent) break;
+    }
+    if (intent) return { intent, changed };
+    banned.add(first.type);
+  }
+  return { intent: wait('每個動作都被保護規則擋下'), changed };
+}
