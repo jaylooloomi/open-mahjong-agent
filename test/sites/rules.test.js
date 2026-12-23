@@ -33,7 +33,8 @@ test('platform 只用 Node 內建模組與自己', () => {
 
 test('座標只寫在 layout.js：其他檔案沒有大到像座標的數字', () => {
   for (const site of SITES) for (const f of listJs(`sites/${site}`)) {
-    if (f.endsWith('/layout.js')) continue;
+    // rules.js 放底台與等待的毫秒數
+    if (/\/(layout|rules)\.js$/.test(f)) continue;
     // 顏色最大 255、三色加總的門檻最大 765：只有「加總跟門檻比」那種可以超過 255
     const code = strip(read(f)).replace(/r \+ g \+ b [<>]=? \d+/g, '');
     const big = [...code.matchAll(/(?<![\w$.#])\d+(?:\.\d+)?(?![\w$])/g)].map((m) => Number(m[0])).filter((n) => n > 255);

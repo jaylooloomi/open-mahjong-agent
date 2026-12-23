@@ -19,6 +19,7 @@
   "table-teal": {"file":"glyphs/table-teal.png","at":[403,170]},
   "again": {"file":"glyphs/again.png","at":[840,718]},
   "tsumo": {"file":"glyphs/tsumo.png","at":[745,530]},
+  "ready-pressed": {"file":"glyphs/ready-pressed.png","at":[496,520]},
   "row100x50": {"file":"glyphs/row100x50.png","at":[400,288]},
   "badge1": {"file":"glyphs/badge1.png","at":[830,341]},
   "badge2": {"file":"glyphs/badge2.png","at":[603,216]},
