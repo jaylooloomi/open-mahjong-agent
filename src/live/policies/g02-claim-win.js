@@ -1,7 +1,10 @@
 // @ts-check
-/** G2：胡別人的牌：手牌讀得完整但根本沒聽牌，就不是胡鈕，不按（按了結果是槓，拆掉 789 筒）。 */
+/**
+ * G2：胡別人的牌：位置像胡鈕、顏色卻不是，而且手牌讀得完整但根本沒聽牌，就不是胡鈕，不按（按了結果是槓，拆掉 789 筒）。
+ * 顏色也是胡專用的就一定是胡鈕：能胡遊戲才會亮，手牌對不上是手牌認錯了，照按（實戰：7 筒記成 6 筒，9 萬該胡卻去碰）。
+ */
 import { isComplete } from '../../core/analysis.js';
-import { countsOf } from '../table-state.js';
+import { countsOf, litButton } from '../table-state.js';
 
 export const id = 'G2', title = '沒聽牌就不按胡', stage = 'intent';
 
@@ -19,7 +22,7 @@ export function tenpai(counts, need) {
 
 /** @type {import('./index.js').IntentPolicy} */
 export function apply(intent, view, memory) {
-  if (intent.type !== 'win' || view.prompt !== 'claim' || memory.ready || !view.whole) return intent;
+  if (intent.type !== 'win' || view.prompt !== 'claim' || memory.ready || !view.whole || litButton(view.state, 'win')?.byColor) return intent;
   const counts = countsOf(view.hand ?? []);
   return !counts || tenpai(counts, 5 - (view.melds ?? 0)) ? intent : null;
 }
