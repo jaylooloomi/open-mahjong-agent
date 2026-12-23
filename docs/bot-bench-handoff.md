@@ -100,10 +100,28 @@ docker build -f scripts/bot-bench/Dockerfile --target cpp -t bot-bench-cpp outpu
 
 外部專案 clone 到 `output/external/<擁有者>__<名稱>/` 並 checkout 上表的 commit。權重轉檔與 C++ 編譯的指令在 `convert_weights.py`、`meowcats/build.sh` 檔頭。
 
-評估與報表：
+換牌驗證用的牌庫。前 5,000 副（第 2～5001 行）的 sha256 是 `c4f91da231f40b580e8d6a5fd4df635f996ee5478df1c71b057eb625781aa0ae`；舊的 labB 沒有記錄種子，不保證是同一批牌：
 
 ```bash
-scripts/bot-bench/queue.sh lab20k 400 output/bot-bench/small 2 fast=standard fast=aggressive fast=taiwan-mahjong-ai:rule
+node scripts/deal-lab.js record --deals 6000 --seed labB --out output/deals/labB.ndjson --jobs 2
+```
+
+評估與報表（`fast=` 是 A 桌、`standard=` 是 B 桌；中斷後重跑同一行會跳過已完成的段）。小樣本：
+
+```bash
+scripts/bot-bench/queue.sh lab20k 300 output/bot-bench/small 2 fast=standard fast=aggressive fast=taiwan-mahjong-ai:rule
+```
+
+正式樣本：
+
+```bash
+CHUNK=500 scripts/bot-bench/queue.sh lab20k 5000 output/bot-bench/formal 2 fast=standard standard=standard fast=maijong:rule standard=maijong:rule
+```
+
+換牌驗證，與前兩名同桌對打（三家依序是主角的下家、對家、上家）：
+
+```bash
+CHUNK=500 scripts/bot-bench/queue.sh labB 5000 output/bot-bench/formal 2 fast=standard fast=aggressive standard=standard standard=aggressive standard,aggressive,standard=aggressive aggressive=standard
 ```
 
 ```bash
