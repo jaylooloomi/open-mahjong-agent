@@ -13,7 +13,7 @@ export const readRoundWind = (im) => R.readRoundWind(im)?.wind ?? null, readSeat
 export const readyBadges = (im) => R.readyFrom(R.badgeScores(im));
 export const findTsumo = (im) => { const t = R.findTsumo(im); return t && { x: t.x, y: t.y, j: t.score }; };
 export function buttons(im) { const b = R.readBar(im); if (!b) return null; const o = { layout: b.layout, fit: b.fit }; for (const n of NAMES) { o[n] = b.lit.includes(n) ? 'lit' : 'dark'; o[`${n}X`] = b.x[n]; } return o; }
-export function find100x50(im) { const p = R.findStakesRow(im); return p ? { x: p.x, y: p.y, j: p.score } : { j: 0 }; }
+export function find100x50(im) { const p = R.stakesRows(im).find((r) => r.stakes.base === 100 && r.stakes.perTai === 50); return p ? { x: p.x, y: p.y, j: p.score } : { j: 0 }; }
 export function readFlowers(im) { const [r, t, l] = R.readWall(im) != null ? R.countOppFlowers(im) : [0, 0, 0], q = (n) => Array(n).fill('?'); return [R.readOwnFlowers(im), q(r), q(t), q(l)]; }
 export async function openReaders() {
   const ctx = R.makeContext(`${DATA}/cache`), pool = await openPool({ cacheDir: `${DATA}/cache`, compare: 6, fields: 4 });
