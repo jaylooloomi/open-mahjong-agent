@@ -29,6 +29,7 @@ import { kindOf } from '../src/core/tiles.js';
 import { createBrain } from '../src/live/brain.js';
 import { createController } from '../src/live/controller.js';
 import { labelOf } from '../src/live/describe.js';
+import { rulesOf } from '../src/live/site-rules.js';
 import { kindOfLabel } from '../src/live/table-state.js';
 import { Browser } from './assist/cdp.js';
 
@@ -66,12 +67,12 @@ let recent = [];
 let image = null;
 let clicking = false, stopped = false, frames = 0;
 
-const adapter = await createAdapter(), screen = show ? new Screen() : null, brain = createBrain({ watch: adapter.defaults.watch });
+const adapter = await createAdapter(), screen = show ? new Screen() : null, rules = rulesOf(adapter.rules), brain = createBrain({ watch: adapter.defaults.watch, rules });
 /** 主控最近一次決定時，它以為的牌面（跟真的比，查為什麼決定不一樣） @type {any} */
 let believed = null;
 let hwnd = 0;
 const controller = createController({
-  adapter, brain,
+  adapter, rules, brain,
   io: {
     async capture() {
       frames++;

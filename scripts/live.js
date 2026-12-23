@@ -25,7 +25,8 @@ import { Screen } from '../platform/windows/screen.js';
 import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
 import { stakesText } from '../src/live/policies/g11-stakes.js';
-import { USAGE, dataDir, lastStakes, lock, parseArgs, running, saveStakes, unlock } from './live-options.js';
+import { clickBan, rulesOf } from '../src/live/site-rules.js';
+import { USAGE, dataDir, lastStakes, lock, parseArgs, running, saveStakes, startEntry, unlock } from './live-options.js';
 
 const quit = (/** @type {string} */ text) => { console.error(text); process.exit(1); };
 const parsed = parseArgs(process.argv.slice(2)), opt = 'error' in parsed ? quit(`${parsed.error}\n${USAGE}`) : parsed, { site, mode } = opt;
@@ -100,8 +101,8 @@ prune();
 let full = false;
 function checkRoom() { full = !room(); if (full) note(`磁碟剩不到 ${ROOM / 1e9} GB：先不存截圖`); }
 checkRoom();
-/** 這個網站准不准自動點：規則還有不確定的（null）就只顯示建議 */
-const allowed = adapter.defaults.autoClick && !Object.values(adapter.rules).includes(null);
+/** 不准自動點的原因：規則還有不確定的（null）就只顯示建議 */
+const ban = clickBan(adapter), rules = rulesOf(adapter.rules);
 
 /** 視窗被整個蓋住時瀏覽器會停止更新，截到的一直是同一張舊畫面：先不點，並提醒使用者 */
 async function lookAround() {
@@ -137,7 +138,7 @@ const io = {
   wheel: (x, y, notches) => screen.wheel(hwnd, x, y, notches, title),
   now: Date.now,
   sleep,
-  enabled: () => allowed && covered === 0 && (mode === 'click' || (mode === 'go' && existsSync(GO))),
+  enabled: () => ban == null && covered === 0 && (mode === 'click' || (mode === 'go' && existsSync(GO))),
   record,
   show(text, box) { void overlay?.show(box && { x: client.x + box.x, y: client.y + box.y, w: box.w, h: box.h }, text); },
   hide() { if (covered < 2) void overlay?.clear(); },
@@ -150,9 +151,10 @@ const io = {
   },
 };
 
-const controller = createController({ adapter, io, options: { ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }), ...(opt.readyMin == null ? {} : { readyMin: opt.readyMin }) } });
+const controller = createController({ adapter, io, rules, options: { ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }), ...(opt.readyMin == null ? {} : { readyMin: opt.readyMin }) } });
 controller.memory.stakes = lastStakes(DATA, Date.now());
-note(`開始：${title}（${!allowed ? '這個網站還有不確定的規則，只顯示建議' : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${opt.stakes === 'max' ? '能打多大就打多大' : `固定 ${stakesText(opt.stakes ?? /** @type {any} */ (adapter.rules))}`}）`);
+record(startEntry({ site, rules, stakes: opt.stakes }, Date.now()));
+note(`開始：${title}（${ban ? `只顯示建議：${ban}` : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${opt.stakes === 'max' ? '能打多大就打多大' : `固定 ${stakesText(opt.stakes ?? rules)}`}）`);
 let ending = false;
 process.on('SIGINT', () => { if (ending) process.exit(1); ending = true; note('收到中斷：等不是輪到自己時結束（再按一次馬上結束）'); });
 await controller.run(() => ending || existsSync(STOP));

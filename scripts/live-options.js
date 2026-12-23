@@ -53,6 +53,14 @@ export function dataDir(root, site, custom) {
   return inside(root) && !inside(out) ? { error: `MAJ_DATA 不能放在 repo 裡 output/ 以外的地方（截圖有帳號名稱）：${dir}` } : { dir };
 }
 
+/**
+ * 開始那一筆紀錄：這次照什麼底台、抽成打。寄幣是抽完才進帳的，分析工具要靠它換回抽之前的輸贏。
+ * @param {{site:string, rules:import('../src/core/rules.js').Rules, stakes?:import('../src/live/table-state.js').StakesRule}} o @param {number} at
+ */
+export function startEntry({ site, rules, stakes = rules }, at) {
+  return { t: 'start', at, hand: 0, site, stakes: stakes === 'max' ? stakes : [stakes.base, stakes.perTai], feePercent: rules.feePercent };
+}
+
 /** 上次打的底台記多久 */
 const RECENT = 5 * 60000;
 /** 記下現在打的底台：程式停在結算畫面再重開時，那裡看不到底台 @param {string} dir @param {{base:number, perTai:number}} stakes @param {number} now */

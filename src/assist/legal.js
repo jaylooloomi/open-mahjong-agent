@@ -4,12 +4,14 @@
  * 只用你看得到的資訊）。畫面上動作鈕亮哪幾顆，用來確認現在是不是在等你決定。
  */
 import { isComplete, waitingKinds } from '../core/analysis.js';
+import { DEFAULT_RULES } from '../core/rules.js';
 import { countsOfIds, kindOf, rankOf } from '../core/tiles.js';
 import { EMPTY } from './recognize.js';
 
 /** @typedef {import('../core/contracts.js').Observation} Observation */
 /** @typedef {import('../core/contracts.js').DecisionRequest} DecisionRequest */
 /** @typedef {import('../core/contracts.js').Action} Action */
+/** @typedef {import('../core/rules.js').Rules} Rules */
 /** @typedef {import('./recognize.js').ScreenState} ScreenState */
 
 /**
@@ -34,10 +36,10 @@ export function litButtons(s) {
  * 輪到你打牌時的合法動作。
  * @param {Observation} obs
  * @param {{kind:'chow'|'pong', claimed:number, base:number}|null} myClaim 你剛吃碰（還沒打牌）
- * @param {{loose?: boolean}} [o]
+ * @param {{loose?: boolean, rules?: Rules}} [o]
  * @returns {DecisionRequest|null}
  */
-export function turnRequest(obs, myClaim, { loose = false } = {}) {
+export function turnRequest(obs, myClaim, { loose = false, rules = DEFAULT_RULES } = {}) {
   const me = obs.seats[0];
   const hand = /** @type {number[]} */ (me.hand);
   const all = me.drawn != null ? [...hand, me.drawn] : [...hand];
@@ -58,7 +60,7 @@ export function turnRequest(obs, myClaim, { loose = false } = {}) {
     const waits = waitingKinds(after, type === 'concealed' ? need - 1 : need, own);
     return waits.length > 0 && waits.length === before.length && waits.every((x, i) => x === before[i]);
   };
-  if (!myClaim && obs.wall.drawable >= 2) {
+  if (!(myClaim && rules.forbidKongAfterClaim) && obs.wall.drawable >= 2) {
     for (let k = 0; k < 34; k++) if (counts[k] === 4 && keepsWaits(k, 'concealed')) options.push({ type: 'concealedKong', kind: k });
     for (const m of me.melds) {
       const k = kindOf(m.tiles[0]);
@@ -67,7 +69,7 @@ export function turnRequest(obs, myClaim, { loose = false } = {}) {
   }
   /** @type {Set<number>} */
   const forbidden = new Set();
-  if (myClaim) {
+  if (myClaim && rules.forbidSwapCalling) {
     forbidden.add(myClaim.claimed);
     if (myClaim.kind === 'chow') {
       const k = myClaim.claimed;
@@ -79,7 +81,7 @@ export function turnRequest(obs, myClaim, { loose = false } = {}) {
   let legal = candidates.filter((id) => !forbidden.has(kindOf(id)));
   if (!legal.length) legal = candidates;
   for (const id of legal) options.push({ type: 'discard', tile: id });
-  if (!me.ready.declared) {
+  if (rules.allowReady && !me.ready.declared) {
     const meldIds = me.melds.flatMap((m) => m.tiles).filter((x) => x != null);
     /** @type {Map<number, boolean>} */
     const byKind = new Map();
@@ -100,10 +102,10 @@ export function turnRequest(obs, myClaim, { loose = false } = {}) {
 
 /**
  * 別家打出一張、你可以吃碰槓胡時的合法動作。
- * @param {Observation} obs @param {number} from 打出的人 @param {number} tile 那張牌的 id
+ * @param {Observation} obs @param {number} from 打出的人 @param {number} tile 那張牌的 id @param {{rules?: Rules}} [o]
  * @returns {DecisionRequest|null}
  */
-export function claimRequest(obs, from, tile) {
+export function claimRequest(obs, from, tile, { rules = DEFAULT_RULES } = {}) {
   const me = obs.seats[0];
   const counts = countsOfIds(/** @type {number[]} */ (me.hand));
   const need = 5 - me.melds.length;
@@ -113,9 +115,9 @@ export function claimRequest(obs, from, tile) {
   counts[k]++;
   if (isComplete(counts, need)) options.push({ type: 'ron' });
   counts[k]--;
-  if (!me.ready.declared && obs.wall.drawable > 3) {
+  if (!me.ready.declared && obs.wall.drawable > rules.endgameClaimLimit) {
     if (counts[k] >= 2) options.push({ type: 'pong' });
-    if (counts[k] >= 3 && obs.wall.drawable >= 2 && from !== 3) options.push({ type: 'kong' });
+    if (counts[k] >= 3 && obs.wall.drawable >= 2 && !(rules.forbidKongFromUpper && from === 3)) options.push({ type: 'kong' });
     if (from === 3 && k < 27) {
       const r = k % 9;
       for (const base of [k - 2, k - 1, k]) {

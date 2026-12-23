@@ -4,6 +4,7 @@ import { BOT_STYLES } from '../ai/bots.js';
 import { Advisor } from '../assist/advisor.js';
 import { claimRequest } from '../assist/legal.js';
 import { EMPTY } from '../assist/recognize.js';
+import { DEFAULT_RULES } from '../core/rules.js';
 import { LABELS, kindOf } from '../core/tiles.js';
 import { dealerFromSeatWind, kindOfLabel, litButton, sorted, SURE } from './table-state.js';
 
@@ -102,12 +103,12 @@ export function claimedTile(view) {
 const wholeTable = (s) => [s.rivers, s.melds].every((xs) => xs?.length === 4 && [0, 1, 2, 3].every((i) => xs[i]?.value != null));
 
 /**
- * @param {{style?: string, watch?: boolean, readyMin?: number, foldDraws?: number}} [o] watch：每張截圖都會用 see()、watch() 告訴它整張牌桌。readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
+ * @param {{style?: string, rules?: import('../core/rules.js').Rules, watch?: boolean, readyMin?: number, foldDraws?: number}} [o] rules：網站的規則，決定哪些動作合法（沒寫就是預設值）。watch：每張截圖都會用 see()、watch() 告訴它整張牌桌。readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
  *   foldDraws：自己還能摸的張數（剩餘 ÷ 4）× 此值 < 還差幾張才聽牌，就不吃碰槓、只打最安全的牌；0 是不管。都沒寫就照電腦打法
  */
-export function createBrain({ style = 'standard', watch = false, readyMin, foldDraws } = {}) {
+export function createBrain({ style = 'standard', rules = DEFAULT_RULES, watch = false, readyMin, foldDraws } = {}) {
   const over = { ...(readyMin == null ? {} : { readyLive: readyMin }), ...(foldDraws == null ? {} : { foldDraws }) };
-  const advisor = new Advisor(/** @type {any} */ (null), { style: Object.keys(over).length ? { ...BOT_STYLES[style], ...over } : style }), { tracker } = advisor;
+  const advisor = new Advisor(/** @type {any} */ (null), { style: Object.keys(over).length ? { ...BOT_STYLES[style], ...over } : style, rules }), { tracker } = advisor;
 
   /** 把剛吃碰的告訴它（吃碰後不能打同一張） @param {Memory} memory */
   const tellClaim = (memory) => {
@@ -128,7 +129,7 @@ export function createBrain({ style = 'standard', watch = false, readyMin, foldD
 
     /** 輪到自己（含吃碰後）：打哪張、要不要報聽或槓 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned 這次不能做的動作 @returns {Intent|null} */
     turn(view, memory, banned) {
-      const s = toScreen(view, memory, { buttons: !memory.claim, raw: watch && wholeTable(view.state) });
+      const s = toScreen(view, memory, { buttons: !memory.claim || !rules.forbidKongAfterClaim, raw: watch && wholeTable(view.state) });
       // 吃碰後沒有摸牌：最右邊那張也是原本的手牌（兩張一樣好時，打法會先打剛摸的）
       if (memory.claim && view.drawn && view.drawn !== '?') { s.hand = sorted([...s.hand, view.drawn]); s.drawn = null; }
       if (banned.has('win')) delete s.marks['btn.win'];
@@ -151,7 +152,7 @@ export function createBrain({ style = 'standard', watch = false, readyMin, foldD
       tracker.update(toScreen(view, memory, { raw: watch && wholeTable(view.state) }));
       const obs = tracker.observation(), k = kindOfLabel(tile), held = new Set(obs.seats[0].hand);
       const id = [0, 1, 2, 3].map((i) => k * 4 + i).find((x) => !held.has(x));
-      const all = id == null ? null : claimRequest(obs, from, id);
+      const all = id == null ? null : claimRequest(obs, from, id, { rules });
       if (!all) return { type: 'pass', reason: `${tile} 不合規則` };
       // 畫面上沒亮的鈕不能按
       const on = (/** @type {string} */ t) => t === 'pass' || (t !== 'ron' && litButton(view.state, /** @type {'pong'} */ (t), SURE) != null);
