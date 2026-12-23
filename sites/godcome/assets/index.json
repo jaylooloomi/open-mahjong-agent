@@ -18,6 +18,8 @@
   "table-purple": {"file":"glyphs/table-purple.png","at":[404,170]},
   "table-teal": {"file":"glyphs/table-teal.png","at":[403,170]},
   "again": {"file":"glyphs/again.png","at":[840,718]},
+  "back": {"file":"glyphs/back.png","at":[56,718]},
+  "bigger": {"file":"glyphs/bigger.png","at":[850,718]},
   "tsumo": {"file":"glyphs/tsumo.png","at":[745,530]},
   "ready-pressed": {"file":"glyphs/ready-pressed.png","at":[496,520]},
   "badge1": {"file":"glyphs/badge1.png","at":[830,341]},
@@ -28,6 +30,9 @@
   "seat-north": {"file":"glyphs/seat-north.png","at":[1017,719]},
   "seat-east": {"file":"glyphs/seat-east.png","at":[1017,719]},
   "seat-south": {"file":"glyphs/seat-south.png","at":[1017,719]},
+  "confirm-close": {"file":"glyphs/confirm-close.png","at":[344,552]},
+  "coin-gold": {"file":"glyphs/coin-gold.png","at":[498,259]},
+  "coin-mark": {"file":"glyphs/coin-mark.png","at":[72,539]},
   "lobby": {"file":"glyphs/lobby.png"},
   "pick": {"file":"glyphs/pick.png"},
   "dealer": {"file":"glyphs/dealer.png"}

@@ -1,6 +1,6 @@
 // @ts-check
 /** 神來也的轉接層：一張截圖 → TableState；意圖 → 要點哪裡。不記得上一張截圖，也不替主控做決定。 */
-import { MISSING, dealerFromSeatWind, litButton, meldOf, seen, windIndex } from '../../src/live/table-state.js';
+import { MISSING, dealerFromSeatWind, litButton, meldOf, seen, tableFor, tablesOf, windIndex } from '../../src/live/table-state.js';
 import { FRAME, layout } from './layout.js';
 import { openInline, openPool } from './pool.js';
 import * as R from './readers/index.js';
@@ -33,17 +33,25 @@ const onTable = (im) => R.titleScore(im) > TITLE || R.hasRedButtons(im) || (R.ha
 /** 不在牌桌：這是什麼畫面、有什麼可以按 @param {Image} im @returns {{screen: import('../../src/live/table-state.js').ScreenKind, buttons: () => Button[]}} */
 function offTable(im) {
   const again = R.findAgain(im);
-  if (again) return { screen: 'matchEnd', buttons: () => [{ action: 'again', lit: true, ...again, what: '再玩一局' }] };
-  const close = R.findClose(im);
-  if (close) {
-    const { x, y, what, avoid } = close;
-    return { screen: 'popup', buttons: () => [{ action: 'close', lit: true, x, y, score: 1, what }, .../** @type {Button[]} */ (avoid ? [{ action: 'buy', lit: true, ...avoid, score: 1, what: '付費鈕，不能按', size: { w: layout.close.pair.width[1], h: 2 * layout.close.pair.h } }] : [])] };
+  if (again) return { screen: 'matchEnd', buttons: () => {
+    const back = R.findBack(im), bigger = R.findBigger(im, again);
+    /** @type {Button[]} */
+    const out = [{ action: 'again', lit: true, ...again, what: '再玩一局' }];
+    if (back) out.push({ action: 'back', lit: true, ...back, what: '返回' });
+    if (bigger) out.push({ action: 'bigger', lit: true, ...bigger, what: '玩大局' });
+    return out;
+  } };
+  // 只有整頁像大廳還不夠：卡片會換位置，要真的看到「自選底台」四個字才有鈕
+  const popup = R.findPopup(im), lobby = R.lobbyScore(im) > LOBBY, card = lobby && !popup?.close ? R.findPickCard(im) : null;
+  // 兩顆鈕的字都認不出來、又看得到「自選底台」：是大廳（「單筆買一送一」泡泡兩邊的紅底很像兩顆鈕）。真的確認框後面的大廳是壓暗的，認不到那四個字
+  if (popup && (popup.close || !card)) {
+    const as = (/** @type {'close'|'buy'} */ action) => (/** @type {import('./readers/lobby.js').Spot} */ b) => ({ action, lit: true, score: 1, ...b });
+    return { screen: 'popup', buttons: () => [...(popup.close ? [popup.close] : []).map(as('close')), ...popup.buys.map(as('buy'))] };
   }
-  const lobby = R.lobbyScore(im), [x, y] = layout.lobby.pickTable;
-  if (lobby > LOBBY) return { screen: 'lobby', buttons: () => [{ action: 'pickTable', lit: true, x, y, score: lobby, what: '自選底台' }] };
-  // 選桌清單有兩種認法：整頁的縮圖，或讀得到任何一列的底台（活動橫幅換了縮圖就不像）。只回報要玩的那一列，沒有就沒有鈕
-  const rows = R.stakesRows(im), row = rows.find((r) => r.stakes.base === rules.base && r.stakes.perTai === rules.perTai);
-  if (rows.length || R.pickScore(im) > PICK) return { screen: 'pick', buttons: () => (row ? [{ action: 'pickTable', lit: true, ...row, what: `${row.stakes.base} 底 ${row.stakes.perTai} 台` }] : []) };
+  if (lobby) return { screen: 'lobby', buttons: () => (card ? [{ action: 'pickTable', lit: true, ...card, what: '自選底台' }] : []) };
+  // 選桌清單有兩種認法：整頁的縮圖，或讀得到任何一列的底台（活動橫幅換了縮圖就不像）。能進的桌全部回報（打不起的是暗的，讀不到），要進哪一桌由主控決定
+  const rows = R.stakesRows(im);
+  if (rows.length || R.pickScore(im) > PICK) return { screen: 'pick', buttons: () => rows.map((row) => ({ action: 'pickTable', lit: true, ...row, what: `${row.stakes.base} 底 ${row.stakes.perTai} 台` })) };
   return { screen: 'unknown', buttons: () => [] };
 }
 
@@ -60,7 +68,7 @@ function tableButtons(im, drawn) {
     const tsumo = bar.lit.includes('win') && R.findTsumo(im) != null;
     prompt = bar.lit.includes('ready') || tsumo || R.hasDrawn(im) ? 'turn' : bar.layout;
     // 只有輪到自己那種排法看過「聽」按下去的樣子；別的排法不寫 pressed，報聽有沒有成功看自己頭上的標記
-    for (const [name, x] of /** @type {[import('./readers/buttons.js').Action, number][]} */ (Object.entries(bar.x))) out.push({ action: name, lit: bar.lit.includes(name), x, y, score: 1, ...(name === 'win' && tsumo ? { byText: true } : {}), ...(name === 'ready' && !bar.late && bar.layout === 'turn' ? { pressed: R.isReadyPressed(im) } : {}) });
+    for (const [name, x] of /** @type {[import('./readers/buttons.js').Action, number][]} */ (Object.entries(bar.x))) out.push({ action: name, lit: bar.lit.includes(name), x, y, score: 1, ...(name === 'win' && tsumo ? { byText: true } : {}), ...(name === 'ready' && !bar.late && bar.layout === 'turn' ? { pressed: R.isReadyPressed(im) } : name !== 'ready' && bar.held.includes(name) ? { pressed: true } : {}) });
   }
   if (choosing) prompt = 'claim';
   if (bar || choosing) out.push({ action: 'pass', lit: true, x: B.cancel.x, y: B.cancel.y, score: 1 });
@@ -168,7 +176,7 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
         const out = { at: 0, screen: m.off.screen };
         if (want.includes('buttons')) { out.buttons = m.off.buttons(); out.prompt = seen(/** @type {const} */ ('none')); }
         if (want.includes('stakes')) readers.stakes(im, out);
-        if (want.includes('coins')) out.coins = MISSING;
+        if (want.includes('coins')) out.coins = seen(R.readCoinsAway(im));
         return out;
       }
       /** @type {TableState} */
@@ -204,6 +212,9 @@ export function locate(intent, state) {
     return spots.length === intent.choice.of ? press({ action: 'chow', ...spots[intent.choice.index] }) : null;
   }
   if (intent.type === 'wait') return null;
+  if (intent.type === 'scroll') { const [x, y] = layout.lobby.wheel; return state.screen === 'pick' ? [{ x, y, wheel: intent.down ? -1 : 1 }] : null; }
+  // 選桌頁一定要說是哪一桌：不能隨便進一列
+  if (intent.type === 'pickTable' && state.screen === 'pick') return press(tableFor(tablesOf(state), intent.stakes ?? { base: 0, perTai: 0 }));
   const action = intent.type === 'concealedKong' || intent.type === 'addedKong' ? 'kong' : intent.type;
   return press(litButton(state, action));
 }

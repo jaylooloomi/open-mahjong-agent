@@ -42,10 +42,10 @@ const drop = (tile) => discard(tile, { fromDrawn: true });
 const set = (o = {}) => ({ ...SETTINGS, ...o });
 /** 照測試說的做的電腦；沒說要做什麼卻被問到就算錯 @param {Partial<Brain>} [o] @returns {Brain} */
 const brainOf = (o = {}) => ({ turn: () => assert.fail('不該問電腦打哪張'), claim: () => assert.fail('不該問電腦要不要吃碰'), ...o });
-/** 從畫面走到決定：情況由 phase.js 判斷 @param {TableState} state @param {import('./helpers.js').Memory} memory @param {{brain?:Brain, now?:number, minCoins?:number}} [o] */
-function run(state, memory, { brain = brainOf(), now = 0, minCoins = 0 } = {}) {
+/** 從畫面走到決定：情況由 phase.js 判斷 @param {TableState} state @param {import('./helpers.js').Memory} memory @param {{brain?:Brain, now?:number, minCoins?:number, stakes?:import('../../src/live/table-state.js').StakesRule}} [o] */
+function run(state, memory, { brain = brainOf(), now = 0, minCoins = 0, stakes } = {}) {
   const v = viewOf(state, memory, now);
-  return decide({ view: v, memory, phase: phaseOf(v, memory), brain, settings: set({ now, minCoins }) });
+  return decide({ view: v, memory, phase: phaseOf(v, memory), brain, settings: set({ now, minCoins, ...(stakes ? { stakes } : {}) }) });
 }
 /** 不在牌桌的畫面 @param {'lobby'|'pick'|'matchEnd'|'popup'} screen @param {string} buttons @param {[number, number]} [stakes] @returns {TableState} */
 const off = (screen, buttons, stakes) => ({ at: 0, screen, buttons: lit(buttons), prompt: seen(/** @type {const} */ ('none')), ...(stakes ? { stakes: seen({ base: stakes[0], perTai: stakes[1] }) } : {}) });
@@ -117,7 +117,7 @@ test('G2：碰過 9 筒、沒聽牌卻亮胡鈕：不按胡，改按「不要」
 test('G2：胡被擋下、槓鈕也亮著：改問電腦要不要槓', () => {
   /** @type {Intent} */
   const kong = { type: 'kong', tile: '9p' };
-  assert.deepEqual(run(table({ prompt: 'claim', buttons: 'win kong pass' }), memoryOf({ tiles: tiles(NOT_READY) }), { brain: brainOf({ claim: () => kong }) }).intent, kong);
+  assert.deepEqual(run(table({ prompt: 'claim', buttons: 'win kong pong pass' }), memoryOf({ tiles: tiles(NOT_READY) }), { brain: brainOf({ claim: () => kong }) }).intent, kong);
 });
 
 test('G2：有聽牌、已經報聽、或手牌有認不出的：照按胡', () => {
@@ -320,7 +320,7 @@ function readyTable({ pressed, works }) {
 
 test('G7：聽鈕怎麼按都沒反應：牌照打，不進入報聽狀態（免得之後摸什麼打什麼）', async () => {
   const { fake, c } = readyTable({ pressed: false, works: false });
-  await runFor(c, fake, 5000);
+  await runFor(c, fake, 6500);
   assert.deepEqual(fake.clicks.map((k) => k.x), [X.ready, X.ready, X.ready, 3090, 3090]);
   assert.equal(c.memory.ready, null);
   assert.ok(c.memory.tiles && !c.memory.tiles.includes('3p'));
@@ -349,6 +349,7 @@ test('G8：剩餘張數讀不到時，四家牌河少了一半以上也算換局
   assert.equal(isNewHand({ wallUp: 0, before: 40, now: 3 }), true);
   assert.equal(isNewHand({ wallUp: 0, before: 40, now: 20 }), false, '剛好一半不算');
   assert.equal(isNewHand({ wallUp: 0, before: 40, now: null }), false, '讀不到牌河不能當作清空');
+  assert.equal(isNewHand({ wallUp: 0, before: 1, now: 0 }), false, '剛開局：唯一一張棄牌被碰走，不是換局');
 });
 
 test('G8：剩餘張數只讀錯一次、或牌河被浮層蓋住：還是同一局', () => {
@@ -443,10 +444,32 @@ test('G11：選桌只找到 1000/500 那一列、看不出底台、或沒找到�
 test('G11：底台對就照按；大廳的「自選底台」還沒選桌，不擋', () => {
   assert.deepEqual(run(off('matchEnd', 'again', [100, 50]), memoryOf()).intent, AGAIN);
   assert.deepEqual(run(off('matchEnd', 'again'), memoryOf({ stakes: { base: 100, perTai: 50 } })).intent, AGAIN);
-  assert.deepEqual(run(pickRow([100, 50]), memoryOf()).intent, PICK);
+  assert.deepEqual(run(pickRow([100, 50]), memoryOf()).intent, { ...PICK, stakes: { base: 100, perTai: 50 } });
   assert.deepEqual(run(off('lobby', 'pickTable'), memoryOf()).intent, PICK);
   const play = drop('E');
   assert.equal(g11.apply(play, view({ hand: TO_READY, drawn: 'E', stakes: [120, 60] }), memoryOf(), SETTINGS), play, '已經在打的這局照打');
+});
+
+test('G11：底台不對、結算頁又有「返回」：回去重新選桌，不用等人手動換', () => {
+  const { intent, changed } = run(off('matchEnd', 'again back', [500, 200]), memoryOf());
+  assert.deepEqual([intent, changed.map((c) => c.id)], [{ type: 'back' }, ['G11']]);
+  assert.deepEqual(run(off('matchEnd', 'again back', [100, 50]), memoryOf()).intent, AGAIN);
+});
+
+test('G11：能打多大就打多大：打完一律回去重新挑，不管剛才打多大，都不直接按「再玩一局」', () => {
+  for (const stakes of /** @type {[number, number][]} */ ([[100, 50], [1000, 500]])) {
+    assert.deepEqual(run(off('matchEnd', 'again back', stakes), memoryOf(), { stakes: 'max' }).intent, { type: 'back' });
+    assert.equal(run(off('matchEnd', 'again', stakes), memoryOf(), { stakes: 'max' }).intent.type, 'wait', '找不到「返回」也不能改按「再玩一局」');
+  }
+});
+
+test('G11：結算頁有「玩大局」：能打多大就打多大時直接按它；固定底台時不按', () => {
+  const end = () => off('matchEnd', 'again back bigger', [100, 50]), memory = memoryOf();
+  assert.deepEqual(run(end(), memory, { stakes: 'max' }).intent, { type: 'bigger' });
+  assert.deepEqual(run(end(), memoryOf()).intent, AGAIN);
+  memory.waits.bigger = 1000;
+  assert.deepEqual(run(end(), memory, { stakes: 'max', now: 8000 }).intent, { type: 'bigger' }, '還沒反應：再按');
+  assert.deepEqual(run(end(), memory, { stakes: 'max', now: 9000 }).intent, { type: 'back' }, '按了 8 秒還在結算頁：進不去，改回去自己挑');
 });
 
 // ── G12 付費鈕 ──
@@ -516,13 +539,25 @@ test('G14：寄幣低於下限：不按再玩一局，也不選桌', () => {
   assert.deepEqual(changed.map((c) => c.id), ['G14']);
   assert.equal(run(off('lobby', 'pickTable'), memory, { minCoins: 1000 }).intent.type, 'wait');
   assert.equal(run(pickRow([100, 50]), memory, { minCoins: 1000 }).intent.type, 'wait');
+  for (const buttons of ['again back', 'again back bigger']) assert.equal(run(off('matchEnd', buttons), memory, { minCoins: 1000, stakes: 'max' }).intent.type, 'wait', '停在結算頁，不進下一桌');
 });
 
-test('G14：剛好等於下限、還不知道寄幣、或這局還沒打完：不擋', () => {
+test('G14：剛好等於下限、沒設下限、或這局還沒打完：不擋', () => {
   const v = view({}), o = set({ minCoins: 1000 }), play = drop('E');
   assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: 1000 }), o), AGAIN);
-  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: null }), o), AGAIN);
+  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: null }), set({ minCoins: 0 })), AGAIN);
+  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: 0 }), set({ minCoins: 0 })), AGAIN);
   assert.equal(g14.apply(play, v, memoryOf({ coins: 0 }), o), play);
+});
+
+test('G14：設了下限卻還沒讀到寄幣：不能當作夠，先不進下一桌', () => {
+  assert.equal(g14.apply(AGAIN, view({}), memoryOf(), set({ minCoins: 1000 }))?.type, 'wait');
+});
+
+test('G14：結算頁的寄幣比牌桌上記的新：照新的算', () => {
+  const o = set({ minCoins: 1000 }), v = view({});
+  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: 1200, purse: 900 }), o)?.type, 'wait', '最後一局輸掉了');
+  assert.equal(g14.apply(AGAIN, v, memoryOf({ coins: 900, purse: 1200 }), o), AGAIN);
 });
 
 // ── G15 取消代打 ──

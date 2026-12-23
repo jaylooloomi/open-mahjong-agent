@@ -76,7 +76,7 @@ function barOf(s, choices, at) {
     // 搶槓的「胡」是發光的粉紅鈕，會認成暗的：別家的牌亮著大圖、又只有「取消」能按時，能做的只有胡
     if (cancel && others && !out.some((b) => b.lit)) { const win = out.find((b) => b.action === 'win'); if (win) win.lit = true; }
     // 按過「聽」、還沒選牌：五顆鈕都收起來，只剩「取消」
-    if (cancel && !out.length && !others && s.drawn) out.push({ action: 'ready', lit: false, ...at(center(MARKS['btn.ready'].rect)), score: 1, pressed: true });
+    if (cancel && !out.length && !others && s.drawn) out.push({ action: 'ready', lit: true, ...at(center(MARKS['btn.ready'].rect)), score: 1, pressed: true });
   }
   if (cancel) out.push({ action: 'pass', lit: true, ...at(center(MARKS.cancel.rect)), score: 1 });
   const lit = (/** @type {ButtonAction[]} */ ...names) => out.some((b) => b.lit && names.includes(b.action));
@@ -159,7 +159,7 @@ export async function createAdapter({ templates } = {}) {
 /** 意圖 → 點哪裡；這張畫面上找不到就回 null @param {Intent} intent @param {TableState} state @returns {Click[]|null} */
 export function locate(intent, state) {
   const map = /** @type {Map2|undefined} */ (state.site?.map);
-  if (!map || intent.type === 'wait') return null;
+  if (!map || intent.type === 'wait' || intent.type === 'scroll') return null;
   /** @param {{x:number, y:number}} p @param {{w:number, h:number}} size @returns {Click[]} */
   const press = (p, { w, h }) => [{ x: Math.round(p.x), y: Math.round(p.y), box: { x: Math.round(p.x - w / 2), y: Math.round(p.y - h / 2), w: Math.round(w), h: Math.round(h) } }];
   const scaled = (/** @type {{x:number, y:number, w:number, h:number}} */ r) => press({ x: (r.x + r.w / 2) * map.sx + map.ox, y: (r.y + r.h / 2) * map.sy + map.oy }, { w: r.w * map.sx, h: r.h * map.sy });
