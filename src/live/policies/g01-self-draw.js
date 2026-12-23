@@ -1,5 +1,5 @@
 // @ts-check
-/** G1：自摸：手牌加摸牌真的湊成胡才按（把加槓當胡按下去，拆掉 789 筒）。 */
+/** G1：自摸：手牌加摸牌真的湊成胡才按（把加槓當胡按下去，拆掉 789 筒）；顏色、「自摸」兩個字都對就一定是胡鈕，不用看手牌。 */
 import { isComplete } from '../../core/analysis.js';
 import { countsOf, litButton } from '../table-state.js';
 import { waitsOf } from './g04-ready-concealed-kong.js';
@@ -10,7 +10,8 @@ export const id = 'G1', title = '真的湊成胡才按自摸', stage = 'intent';
 export function apply(intent, view, memory) {
   if (intent.type !== 'win' || view.prompt === 'claim') return intent;
   const { hand, drawn, melds } = view, counts = hand && drawn && melds != null ? countsOf([...hand, drawn]) : null;
-  const text = litButton(view.state, 'win')?.byText;
+  const button = litButton(view.state, 'win'), text = button?.byText;
+  if (text && button?.byColor) return intent;
   if (counts && hand && view.whole) {
     const n = /** @type {number} */ (melds);
     // 認到「自摸」兩個字、手牌也有聽牌，卻沒湊成：是摸牌認錯了

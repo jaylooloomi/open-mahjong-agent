@@ -25,6 +25,7 @@ import { LABELS } from '../core/tiles.js';
  * @property {number} score               多確定（1 最確定）；低於 SURE 的只在聽牌後拿來參考
  * @property {boolean} [pressed]          按下去的狀態：報聽鈕按過變成「取消聽」；吃碰槓胡按過變暗（lit 是 false），在等別家決定
  * @property {boolean} [byText]           是靠字形認出來的（不是顏色）
+ * @property {boolean} [byColor]          胡鈕：顏色是胡專用的（別顆鈕沒有這種顏色），不會是把槓看成胡
  * @property {Stakes} [stakes]            選桌：這一列是多少底台
  * @property {number|null} [rounds]       選桌：這一列打幾圈（1/4 圈是 0.25）；null 是讀不出來，沒寫是這個網站不分圈數
  * @property {string} [what]              給人看的說明

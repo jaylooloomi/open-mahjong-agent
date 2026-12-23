@@ -69,7 +69,7 @@ function tableButtons(im, drawn) {
     const tsumo = bar.lit.includes('win') && R.findTsumo(im) != null;
     prompt = bar.lit.includes('ready') || tsumo || R.hasDrawn(im) ? 'turn' : bar.layout;
     // 只有輪到自己那種排法看過「聽」按下去的樣子；別的排法不寫 pressed，報聽有沒有成功看自己頭上的標記
-    for (const [name, x] of /** @type {[import('./readers/buttons.js').Action, number][]} */ (Object.entries(bar.x))) out.push({ action: name, lit: bar.lit.includes(name), x, y, score: 1, ...(name === 'win' && tsumo ? { byText: true } : {}), ...(name === 'ready' && !bar.late && bar.layout === 'turn' ? { pressed: R.isReadyPressed(im) } : name !== 'ready' && bar.held.includes(name) ? { pressed: true } : {}) });
+    for (const [name, x] of /** @type {[import('./readers/buttons.js').Action, number][]} */ (Object.entries(bar.x))) out.push({ action: name, lit: bar.lit.includes(name), x, y, score: 1, ...(name === 'win' && tsumo ? { byText: true } : {}), ...(name === 'win' && bar.lit.includes(name) && R.isWinColor(im, x) ? { byColor: true } : {}), ...(name === 'ready' && !bar.late && bar.layout === 'turn' ? { pressed: R.isReadyPressed(im) } : name !== 'ready' && bar.held.includes(name) ? { pressed: true } : {}) });
   }
   if (choosing) prompt = 'claim';
   if (bar || choosing) out.push({ action: 'pass', lit: true, x: B.cancel.x, y: B.cancel.y, score: 1 });
