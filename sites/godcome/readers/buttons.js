@@ -8,7 +8,7 @@ import { layout } from '../layout.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
 /** @typedef {'chow'|'pong'|'kong'|'ready'|'win'} Action */
-/** @typedef {{layout:'claim'|'turn', fit:number, lit:Action[], x:Record<Action, number>}} Bar  layout：等別人出牌／輪到自己的排法；x：每顆鈕的位置 */
+/** @typedef {{layout:'claim'|'turn', fit:number, lit:Action[], x:Partial<Record<Action, number>>, late?:boolean}} Bar  layout：等別人出牌／輪到自己的排法；x：每顆鈕的位置；late：只有「補聽、補槓」兩顆 */
 
 const L = layout.bar;
 /** 亮著的鈕：橘、藍、綠、粉紅（自摸）；灰的是不能按 */
@@ -41,6 +41,9 @@ export function readBar(im) {
     best = { layout: kind, fit, on: rings.map((r) => r.on), lit: names.filter((_, i) => rings[i].on >= 2), x: /** @type {Record<Action, number>} */ (Object.fromEntries(names.map((n, i) => [n, xs[i]]))) };
   }
   if (!best) return null;
+  // 「補聽、補槓」兩顆：別的排法對不齊、這兩個位置卻完整是圓鈕
+  const late = /** @type {[Action, number][]} */ (Object.entries(L.late)), rings = late.map(([, x]) => ring(im, x));
+  if (best.fit < 12 && rings.every((r) => r.any === L.ring.length)) return { layout: 'turn', late: true, fit: 2 * L.ring.length, lit: late.filter((_, i) => rings[i].on >= 2).map(([n]) => n), x: L.late };
   const { on: _, ...bar } = best;
   return bar;
 }
@@ -63,6 +66,18 @@ export function findTsumo(im) {
   const { j, x, y } = tsumoScore(im);
   return j > 0.6 ? { x: x + L.tsumo.w / 2, y: y + L.tsumo.h / 2, score: j } : null;
 }
+
+const readyInk = (/** @type {number} */ r, /** @type {number} */ g) => r > 200 && g > 200;
+/** @type {import('../../../src/vision/glyph.js').Mask|null} */
+let pressed = null;
+/** 報聽鈕按過了沒（字從「聽」變成「取消聽」） @param {Image} im */
+export function readyPressedScore(im) {
+  const { w, h, at: [x, y], shift: [a, b] } = L.readyPressed;
+  pressed ??= maskOf(glyph('ready-pressed'), x, y, w, h, readyInk);
+  return findMask(im, pressed, readyInk, [x + a, x + b], [y + a, y + b]).j;
+}
+/** @param {Image} im */
+export const isReadyPressed = (im) => readyPressedScore(im) > 0.6;
 
 const orange = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 220 && g > 60 && g < 150 && b < 60;
 /** 亮著的橘色圓鈕（槓、補槓），不寫死位置 @param {Image} im */
