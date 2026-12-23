@@ -16,5 +16,5 @@ export const timing = Object.freeze({
   lobby: 3000,
 });
 
-/** 動畫中途的畫面會認錯：都要連續兩張一樣才動作 */
-export const defaults = Object.freeze({ autoClick: true, timing, stableFrames: Object.freeze({ claim: 2, turn: 2 }), minCoins: 0 });
+/** 動畫中途的畫面會認錯：都要連續兩張一樣才動作。辨識本來就一次認完整張牌桌，所以每張都看（watch） */
+export const defaults = Object.freeze({ autoClick: true, timing, stableFrames: Object.freeze({ claim: 2, turn: 2 }), minCoins: 0, watch: true });
