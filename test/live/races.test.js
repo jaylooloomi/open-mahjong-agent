@@ -591,6 +591,26 @@ test('按了碰、手牌還在動：自己的副露讀到剛碰的那組，看�
   assert.equal(g.m.claim?.kind, 'pong');
 });
 
+test('中途重開、自己的副露才讀到一次就輪到自己：組數跟手牌張數對得上就照看到的，不能當成不知道（槓鈕亮著會亂認成別張）', async () => {
+  const hand = '1m 2m 3m 4m 6m 7m 4s 4s 5s 6s', melds = ['7p back back back|6m 6m 6m', '', '', ''];
+  /** @type {any[]} */
+  const own = [];
+  const { c, run } = play((at) => (at < 1200 ? table({ hand, wall: 40, melds }) : table({ hand, drawn: '8s', wall: 39, melds, prompt: 'turn', buttons: 'kong pass' })), { brain: brainOf({ turn: (/** @type {any} */ v) => { own.push(v.own); return { type: 'discard', tile: '8s', ready: false, fromDrawn: true }; } }) });
+  await run(1500);
+  assert.deepEqual(own[0], [['7p', 'back', 'back', 'back'], ['6m', '6m', '6m']]);
+  assert.deepEqual(c.memory.own.known, [], '只拿來看，不記成確認過的');
+});
+
+test('中途重開、自己的副露才讀到一次就問要不要碰：組數跟手牌張數對得上，手牌就是讀完整了，照樣能碰', async () => {
+  const hand = '1m 2m 3m 4m 6m 7m 4s 4s 5s 6s', melds = ['7p back back back|6m 6m 6m', '', '', ''];
+  /** @type {any[]} */
+  const got = [];
+  // 重開後第一張截圖就輪過自己：沒有記得的手牌，只能看畫面
+  const { run } = play((at) => (at < 1100 ? table({ hand, wall: 40, melds }) : table({ hand, wall: 40, melds, prompt: 'claim', buttons: 'pong pass', last: [2, '4s'] })), { brain: brainOf({ claim: (/** @type {any} */ v) => { got.push([v.source, v.whole, v.own.length]); return { type: 'pass', reason: '測試' }; } }) });
+  await run(1500);
+  assert.deepEqual(got[0], ['screen', true, 2]);
+});
+
 test('按了碰、自己的副露認錯一次（跟碰的牌無關）：不能當成碰到', async () => {
   let at0 = Infinity, n = 0;
   const g = play((at) => (at < at0 + 300 ? table({ prompt: 'claim', buttons: 'pong pass', wall: 40 }) : table({ hand: '?', wall: 40, melds: [n++ < 6 ? '5p 5p 5p' : '', '', '', ''] })), { onClick: (x, at) => { if (x === X.pong) at0 = Math.min(at0, at); }, brain: brainOf({ claim: () => PONG_E }) });
