@@ -16,7 +16,8 @@ const wide = (/** @type {Segment} */ g) => g.w >= 16 && g.h >= 17;
 const digitLike = (/** @type {Segment} */ g) => g.w >= 3 && g.w <= 13 && g.h >= 13 && g.h <= 19;
 const comma = (/** @type {Segment} */ g) => g.h < 10;
 
-const STAKES = readJson('stakes'), COINS = readJson('coins');
+/** 底台自己的樣本只有打過的那幾種（0、1、2、5、6），其他數字用寄幣的（同一種字型）：300 底讀不到的話，會一直當成上一桌的底台 */
+const COINS = readJson('coins'), STAKES = [...readJson('stakes'), ...COINS];
 /** 夠不夠像；跟第二像的數字差多少才算分得開 */
 const LIMIT = { maxErr: 6, minGap: 0.5 };
 

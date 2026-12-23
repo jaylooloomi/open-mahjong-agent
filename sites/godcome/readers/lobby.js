@@ -183,19 +183,35 @@ export function stakesRows(im) {
   return out;
 }
 
-// ── 結算：「再玩一局」────────────────────────────────
+// ── 結算：「再玩一局」「返回」「玩大局」───────────────────────────
 const blackInk = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => Math.max(r, g, b) < 90;
-/** @type {Mask|null} */
-let again = null;
-/** 位置會變（多了「玩大局」就往左移）：整條底部粗掃，再在最像的附近細掃 @param {Image} im @returns {{j:number, x:number, y:number}} 左上角 */
-export function againScore(im) {
-  const { w, h, at: [ax, ay], x, y } = layout.again;
-  again ??= maskOf(glyph('again'), ax, ay, w, h, blackInk);
-  const b = findMask(im, again, blackInk, /** @type {Range} */ (/** @type {unknown} */ (x)), /** @type {Range} */ (/** @type {unknown} */ (y)));
-  return findMask(im, again, blackInk, [b.x - 4, b.x + 4], [b.y - 4, b.y + 4], b);
+/** @type {Map<string, Mask>} */
+const words = new Map();
+/** 位置會變（多了「玩大局」就往左移）：整條底部粗掃，再在最像的附近細掃 @param {Image} im @param {'again'|'back'|'bigger'} name @returns {{j:number, x:number, y:number}} 左上角 */
+function wordScore(im, name) {
+  const { w, h, at: [ax, ay], x, y } = layout[name];
+  let mask = words.get(name);
+  if (!mask) words.set(name, (mask = maskOf(glyph(name), ax, ay, w, h, blackInk)));
+  const b = findMask(im, mask, blackInk, /** @type {Range} */ (/** @type {unknown} */ (x)), /** @type {Range} */ (/** @type {unknown} */ (y)));
+  return findMask(im, mask, blackInk, [b.x - 4, b.x + 4], [b.y - 4, b.y + 4], b);
 }
-/** @param {Image} im @returns {{x:number, y:number, score:number}|null} 中心 */
-export function findAgain(im) {
-  const b = againScore(im);
-  return b.j > 0.55 ? { x: b.x + layout.again.w / 2, y: b.y + layout.again.h / 2, score: b.j } : null;
+/** @param {Image} im @param {'again'|'back'|'bigger'} name @param {number} [min] 多像才算 @returns {{x:number, y:number, score:number}|null} 中心 */
+function findWord(im, name, min = 0.55) {
+  const b = wordScore(im, name);
+  return b.j > min ? { x: b.x + layout[name].w / 2, y: b.y + layout[name].h / 2, score: b.j } : null;
+}
+export const againScore = (/** @type {Image} */ im) => wordScore(im, 'again');
+export const backScore = (/** @type {Image} */ im) => wordScore(im, 'back');
+/** 「再玩一局」 @param {Image} im */
+export const findAgain = (im) => findWord(im, 'again');
+/** 「返回」：回去重新選桌 @param {Image} im */
+export const findBack = (im) => findWord(im, 'back');
+export const biggerScore = (/** @type {Image} */ im) => wordScore(im, 'bigger');
+/**
+ * 「玩大局」：直接換到更大的桌（寄幣夠多才有）。「再玩一局」跟它有兩個字一樣，沒有「玩大局」時也有 0.64 分：門檻要高，而且要在「再玩一局」右邊另一顆鈕上。
+ * @param {Image} im @param {{x:number}} again 「再玩一局」的中心
+ */
+export function findBigger(im, again) {
+  const b = findWord(im, 'bigger', 0.75);
+  return b && b.x - again.x > layout.bigger.apart ? b : null;
 }

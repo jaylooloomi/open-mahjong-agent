@@ -21,6 +21,8 @@ export const timing = Object.freeze({
   choiceWait: 2000,
   /** 同一個大廳、廣告、結算動作最少隔多久 */
   lobby: 3000,
+  /** 選桌頁寫的：300 底以上的桌每手 3 秒，100、120 底是 6 秒 */
+  fast: Object.freeze({ base: 300, pace: 0.6 }),
 });
 
 /** 出現吃碰選單時只要看到一張就動作（要搶時間）；其他狀況要連續兩張截圖一樣 */

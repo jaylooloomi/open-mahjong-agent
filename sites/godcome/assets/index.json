@@ -18,6 +18,8 @@
   "table-purple": {"file":"glyphs/table-purple.png","at":[404,170]},
   "table-teal": {"file":"glyphs/table-teal.png","at":[403,170]},
   "again": {"file":"glyphs/again.png","at":[840,718]},
+  "back": {"file":"glyphs/back.png","at":[56,718]},
+  "bigger": {"file":"glyphs/bigger.png","at":[850,718]},
   "tsumo": {"file":"glyphs/tsumo.png","at":[745,530]},
   "ready-pressed": {"file":"glyphs/ready-pressed.png","at":[496,520]},
   "badge1": {"file":"glyphs/badge1.png","at":[830,341]},

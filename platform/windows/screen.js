@@ -88,6 +88,14 @@ export class Screen {
   }
 
   /**
+   * 在視窗內容區 (x, y) 轉滾輪：送訊息進視窗，不動到滑鼠。
+   * @param {number} hwnd @param {number} x @param {number} y @param {number} notches 幾格；負的往下 @param {string} [title] 點之前再確認的視窗標題
+   */
+  async wheel(hwnd, x, y, notches, title = '') {
+    await this.send(`wheel ${hwnd} ${Math.round(x)} ${Math.round(y)} ${Math.round(notches)}${title && ` ${title}`}`);
+  }
+
+  /**
    * 螢幕上這塊區域（實體像素）有幾個取樣點（0～5）最上面是這個視窗：被別的視窗蓋住時變少。
    * @param {number} hwnd @param {{x:number, y:number, w:number, h:number}} r
    */
