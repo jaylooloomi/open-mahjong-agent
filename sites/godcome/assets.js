@@ -1,18 +1,17 @@
 // @ts-check
 /**
  * 神來也的樣板（都在 assets/，從截圖裁下來的小圖；index.json 記每張原本的位置）。
- * 裁切圖貼回 1053×812 的原位再給辨識程式用，座標就跟整張截圖一樣。
+ * 裁切圖貼回整張畫面的原位再給辨識程式用，座標就跟整張截圖一樣。
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { loadPng, placeAt } from '../../platform/png.js';
+import { FRAME } from './layout.js';
 
-/** @typedef {import('../../src/assist/image.js').Image} Image */
+/** @typedef {import('../../src/vision/color.js').Image} Image */
 /** @typedef {{file:string, at:[number, number], hand:(string|null)[], drawn:string|null, pop?:{cx:number, cy:number, label:string}}} TileShot */
 
 const DIR = new URL('./assets/', import.meta.url);
-/** 視窗內容區大小：所有位置都是在這個大小量的 */
-export const FRAME = Object.freeze({ width: 1053, height: 812 });
 
 /** @type {{tiles: TileShot[], glyphs: Record<string, {file:string, at?:[number, number]}>}} */
 export const INDEX = JSON.parse(readFileSync(new URL('index.json', DIR), 'utf8'));
