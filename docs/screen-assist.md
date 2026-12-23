@@ -345,14 +345,31 @@ node scripts/assist.js --verify --prompts 100 [--seed 文字] [--speed 1]
 8. **聽牌圓章、剩餘張數**用整塊樣板比會認錯，改成顏色判斷與逐字辨識。
 9. **莊家標記**要剛好一個位置有才採用（結算面板蓋住時會亂認）。
 
-## 實戰版程式（scripts/real/）
+## 看畫面打牌（scripts/live.js）
 
-神來也實戰用的程式碼放在 `scripts/real/`（正在依 `docs/refactor.md` 拆到 `sites/godcome/`）。
+新的主控，跟網站無關；神來也的辨識與座標在 `sites/godcome/`，規則見 `docs/refactor.md`。只能在 Windows 上用，視窗大小會自動調好。
+
+```
+node scripts/live.js --site godcome            資料夾裡有 GO 這個檔才真的點，沒有就只顯示建議（隨時可切換）
+node scripts/live.js --site godcome --watch    只顯示建議，不點
+node scripts/live.js --site godcome --click    直接點
+node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：等不是輪到自己才結束
+```
+
+- `--min-coins N`：寄幣低於 N 就不再進下一桌；`--no-overlay`：不顯示提示框。打錯的參數會直接說，不會開始打。
+- 同時只能跑一支。要換新版：先 `--stop`，再啟動。
+- 紀錄、截圖、樣板快取、`GO` 檔放在 `output/live/godcome/`（環境變數 `MAJ_DATA` 可以換地方）：`<日期>.ndjson` 一行一筆，`live.log` 是同樣內容的中文版，`shots/` 只留最新的。
+- 遊戲視窗被整個蓋住時，瀏覽器會停止更新畫面：程式會先不點並提醒，露出一部分就繼續。
+- 只打 `sites/godcome/rules.js` 設定的底台；其他底台不選、不按「再玩一局」。
+
+## 舊的實戰版程式（scripts/real/）
+
+舊主控，重構階段 7 會刪掉。
 
 - **樣板與回歸截圖都在 repo**：`sites/godcome/assets/`（牌面、按鈕字、數字、花）與 `sites/godcome/regress/`。截圖都裁掉瀏覽器外框，帳號、頭像、場次代碼塗黑。乾淨 clone 就能啟動。
 - 紀錄、截圖、樣板快取、`GO` 檔放在 `output/live/godcome/`，可用環境變數 `MAJ_DATA` 換地方（從 repo 根目錄執行）。
 - 主程式：`node scripts/real/play.mjs`。資料夾裡有 `GO` 這個檔案才真的點擊。
-- 回歸測試：`node scripts/site-regress.js --site godcome`（142 筆，走轉接層的 `read()`，印每筆花幾毫秒）；`npm test` 也跑同一套。
+- 回歸測試：`node scripts/site-regress.js --site godcome`（161 筆，走轉接層的 `read()`，印每筆花幾毫秒）；`npm test` 也跑同一套。
 
 ### 平行運算（2026-12-23）
 
