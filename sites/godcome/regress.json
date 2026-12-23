@@ -9,6 +9,18 @@
   {"name":"聽標記：上家","file":"chowpick1.png","at":[186,209],"as":"table","expect":{"ready":[false,false,false,true]}},
   {"name":"沒有聽標記","file":"river1.png","at":[186,209],"as":"table","expect":{"ready":[false,false,false,false]}},
   {"name":"確認框（藍／綠）按左邊","file":"lobby2.png","at":[16,162],"expect":{"click":{"close":[403,544]}}},
+  {"name":"確認框左右對調：按「確定關閉」，「把握機會」是付費鈕","file":"lobby2.png","at":[16,162],"swap":[[300,532],[547,532],[206,74]],"expect":{"screen":"popup","click":{"close":[650,544]},"avoid":[[403,544],[403,568]]}},
+  {"name":"確認框：「把握機會」回報成付費鈕","file":"lobby2.png","at":[16,162],"expect":{"screen":"popup","click":{"close":[403,544]},"avoid":[[650,544],[650,568]]}},
+  {"name":"確認框（合成）「放棄優惠｜確定加購」：都有「確定」兩個字，但不是關閉，兩顆都不按","file":"confirm-buy-text.png","at":[258,500],"expect":{"screen":"popup","click":{"close":null},"avoid":[[403,544],[650,544]]}},
+  {"name":"確認框（合成）「放棄優惠｜確定開通」：兩顆都不按","file":"confirm-buy-text2.png","at":[258,500],"expect":{"screen":"popup","click":{"close":null},"avoid":[[403,544],[650,544]]}},
+  {"name":"確認框的字認不出來：兩顆都當付費鈕，不按","file":"lobby2.png","at":[16,162],"swap":[[344,550],[344,0],[118,34]],"expect":{"screen":"popup","click":{"close":null},"avoid":[[403,544],[650,544]]}},
+  {"name":"翻倍廣告：中下方的購買鈕回報成付費鈕","file":"end1.png","at":[16,162],"expect":{"screen":"popup","click":{"close":[1015,216]},"avoid":[[526,650],[436,618],[616,684]]}},
+  {"name":"轉盤廣告：「NTD 70 立即轉」回報成付費鈕","file":"s0510.png","at":[258,162],"expect":{"screen":"popup","click":{"close":[1015,216]},"avoid":[[527,680],[438,646],[616,712]]}},
+  {"name":"大廳：點「自選底台」","file":"lobby4.png","at":[0,162],"expect":{"screen":"lobby","click":{"pickTable":[198,480]}}},
+  {"name":"大廳的卡片對調：跟著「自選底台」走，不能點到「馬上玩」","file":"lobby4.png","at":[0,162],"swap":[[104,342],[302,342],[192,282]],"expect":{"screen":"lobby","click":{"pickTable":[396,480]}}},
+  {"name":"大廳（合成）卡片對調、下面有「單筆買一送一」泡泡：泡泡兩邊的紅底像兩顆鈕，不能當成確認框","file":"lobby-swapped.png","at":[20,180],"expect":{"screen":"lobby","click":{"pickTable":[400,480],"close":null}}},
+  {"name":"大廳：看不到「自選底台」就沒有鈕","file":"lobby4.png","at":[0,162],"swap":[[128,510],[128,0],[152,54]],"expect":{"screen":"lobby","click":{"pickTable":null}}},
+  {"name":"大廳還在載入（背景全黑）：還不算大廳，不點","file":"lobby-loading.png","at":[110,508],"expect":{"screen":"unknown","click":{"pickTable":null}}},
   {"name":"結束後翻倍廣告：按 X 不按購買","file":"end1.png","at":[16,162],"expect":{"click":{"close":[1015,216]}}},
   {"name":"大廳：認得出、沒有廣告","file":"lobby4.png","at":[0,162],"expect":{"screen":"lobby","click":{"close":null}}},
   {"name":"牌桌不是大廳","file":"win1.png","at":[0,162],"expect":{"screen":"table","click":{"close":null}}},
@@ -140,5 +152,7 @@
   {"name":"手牌 1115（16 張）","file":"hand-1115.png","at":[0,600],"as":"table","expect":{"hand":"2m 4m 6m 1p 2p 2p 3p 5p 7p 9p 4s 4s 6s 6s 9s 9s","drawn":""}},
   {"name":"手牌 1147（16 張）","file":"hand-1147.png","at":[0,600],"as":"table","expect":{"hand":"6m 7m 8m 3p 3p 4p 4p 6p 6p 7p 8p 9p 1s 2s 5s 6s","drawn":""}},
   {"name":"手牌 1217（13 張）","file":"hand-1217.png","at":[0,600],"as":"table","expect":{"hand":"4m 5m 5m 3p 3p 8p 9p 1s 2s 2s 4s 4s 5s","drawn":""}},
-  {"name":"胡牌慶祝畫面攤開的牌：不能當成在牌桌上","file":"row-celebrate.png","at":[650,616],"expect":{"screen":"unknown"}}
+  {"name":"胡牌慶祝畫面攤開的牌：不能當成在牌桌上","file":"row-celebrate.png","at":[650,616],"expect":{"screen":"unknown"}},
+  {"name": "下家副露：碰 7 條＋暗槓（三張牌背疊一張，看不到正面）：不能把碰的 7 條借去當暗槓", "file": "kong-hidden1.png", "at": [775, 325], "as": "table", "expect": {"melds": [null, "7s 7s 7s|back back back back", null, null]}},
+  {"name": "下家副露：吃、吃、碰＋暗槓，四組都要讀到", "file": "kong-hidden2.png", "at": [775, 325], "as": "table", "expect": {"melds": [null, "1s 2s 3s|3s 4s 5s|7s 7s 7s|back back back back", null, null]}}
 ]

@@ -203,8 +203,12 @@ function split(tiles) {
   return out;
 }
 
+/** 這段正面剛好是完整的幾組，沒有多出來的牌 @param {Tile[]} run */
+const complete = (run) => { const n = run.filter((t) => !t.gap).length; return n >= 3 && n === run.length && split(run).flat().length === n; };
+
 /**
  * 分組。牌背那段 2～4 張，加上旁邊的正面湊滿 4 張成一組（3 背＋1 面：取靠得近的那張；2 背：兩邊要一樣）；湊不成的牌背丟掉。
+ * 別家的暗槓是三張牌背、第四張疊在中間，看不到正面：旁邊的正面已經是完整的一組（例如碰），就不能借，四張都當牌背。
  * @param {Tile[]} tiles @returns {string[][]}
  */
 function group(tiles) {
@@ -223,10 +227,14 @@ function group(tiles) {
     let faces = [];
     if (n === 3) faces = prev != null && next != null ? [dist(next, j - 1) < dist(prev, i) ? next : prev] : prev != null ? [prev] : next != null ? [next] : [];
     else if (n === 2 && prev != null && next != null && tiles[prev].label === tiles[next].label) faces = [prev, next];
-    const whole = n + faces.length === 4;
+    let end = j;
+    while (end < tiles.length && !tiles[end].back) end++;
+    const hidden = n === 3 && faces.length > 0 && complete(faces[0] === prev ? cur : tiles.slice(j, end));
+    if (hidden) faces = [];
+    const whole = hidden || n + faces.length === 4;
     if (whole && prev != null && faces.includes(prev)) cur.pop();
     flush();
-    if (whole) out.push([...faces.map((x) => tiles[x].label), ...Array(n).fill('back')]);
+    if (whole) out.push([...faces.map((x) => tiles[x].label), ...Array(4 - faces.length).fill('back')]);
     i = j + (whole && next != null && faces.includes(next) ? 1 : 0);
   }
   flush();
