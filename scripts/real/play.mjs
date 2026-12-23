@@ -251,6 +251,9 @@ for (;;) {
     // 自己摸牌時的「胡」：手牌要讀完整、而且真的湊成胡才按（17:06 手牌只讀到 5 張，把加槓當胡按下去，拆掉 789 筒）
     const turnWinOk = () => { if (!Number.isInteger(m) || !drawn) return false; const c = new Array(34).fill(0); for (const x of [...hand, drawn]) { const k = kindFromLabel(x); if (k == null || k < 0) return false; c[k]++; } return isComplete(c, 5 - m); };
     if (bar && bar.win === 'lit' && bar.layout === 'turn' && !turnWinOk()) { if (!Number.isInteger(m)) { prevKey = null; continue; } log(`胡鈕亮但手牌沒湊成胡，不按胡（手 ${hand.join(' ')} 摸 ${drawn}）`); bar.win = 'dark'; }
+    // 別人打牌時的「胡」：手牌讀得完整、而且根本沒聽牌（沒有任何一張能湊成胡），就不是胡鈕，不按（12/23 10:05 手上 789筒＋碰 9筒，按「胡」的位置結果是槓，拆掉 789筒）
+    const claimTenpai = () => { if (!Number.isInteger(m)) return null; const c = new Array(34).fill(0); for (const x of hand) { const k = kindFromLabel(x); if (k == null || k < 0) return null; c[k]++; } for (let t = 0; t < 34; t++) { if (c[t] >= 4) continue; c[t]++; const ok = isComplete(c, 5 - m); c[t]--; if (ok) return true; } return false; };
+    if (bar && bar.win === 'lit' && bar.layout === 'claim' && claimTenpai() === false) { log(`胡鈕亮但手牌沒聽牌，不按胡（手 ${hand.join(' ')}）`); bar.win = 'dark'; }
     if (bar && bar.win === 'lit') { what = '胡'; at = [bar.winX, 550]; }
     else if (bar && bar.layout === 'claim' && (bar.pong === 'lit' || bar.chow === 'lit' || bar.kong === 'lit') && Number.isInteger(m)) {
       // 吃碰：亮起來的手牌是能用的牌；碰的那張＝亮的那一對，吃的那張讀左邊放大圈
