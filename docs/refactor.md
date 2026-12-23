@@ -81,6 +81,7 @@ test/live  test/vision  test/sites
 | `wall`、`roundWind`、`seatWind`、`dealer`、`stakes`、`coins` | 剩餘張數、風（0 東～3 北）、莊家與連幾、底台、寄幣 |
 | `buttons`、`prompt` | 按鈕（動作、亮不亮、位置、多確定、按下去了沒）；`prompt` 是等你吃碰（`claim`）、輪到你（`turn`）或沒有（`none`） |
 | `choices`、`litTiles` | 多種吃法的選擇框、手牌哪幾格亮著 |
+| `riverCut` | 各家牌河最後面有幾格被倒數、按鈕蓋住（可能有牌、看不到）；網站沒有這種情形就不用給 |
 
 讀到的值一律是 `{value, score}`，讀不到是 `{value: null, score: 0}`；沒要求讀的欄位是 `undefined`。
 
@@ -97,7 +98,8 @@ test/live  test/vision  test/sites
  * @property {string} id
  * @property {{title:string, width:number, height:number}} window
  * @property {Partial<Rules>} rules             交給 createRules()，含 feePercent
- * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number}} defaults
+ * @property {{x:number, y:number, w:number, h:number}} [overlay]  浮層蓋住的範圍（沒寫就是整個視窗）
+ * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number, watch?:boolean}} defaults
  * @property {(im:Image, want:Field[]) => Promise<TableState>} read     只讀 want 指定的欄位
  * @property {(intent:Intent, state:TableState) => Click[]|null} locate 找不到回 null，不可以回猜的位置
  * @property {() => void} close                 收掉背景執行緒
@@ -108,6 +110,7 @@ test/live  test/vision  test/sites
 - A2. 座標**只能**寫在 `layout.js`，用具名的區域，例如 `layout.statusBar`、`layout.hand.slots`。
 - A3. 位置**應該**用「搜尋區域＋字形或形狀」找，固定座標只當搜尋起點。按鈕**必須**至少有兩種認法（顏色、字形），避免網站改色就失效。
 - A4. 慢的欄位（副露、牌河）放背景執行緒，**不得**擋住出牌。
+- A4a. `defaults.watch`：讀一次就認完整張牌桌、而且很快的網站（沙盒）設成 `true`，主控每張截圖都看牌桌，才知道每張牌是誰打的、被誰拿走。沒設的網站只在需要時讀，用記憶補。
 - A5. 規則不確定的項目寫 `null` 並列在 `rules.js` 開頭；還有 `null` 時不得打開自動點擊。
 
 ### 3.3 意圖 Intent
@@ -239,7 +242,7 @@ test/live  test/vision  test/sites
 | 種類 | 內容 | 何時跑 |
 |---|---|---|
 | 單元 | `phase`、`memory`、`confirm`、每條保護規則 | `npm test` |
-| 辨識回歸 | 每個網站的 `regress.json`，神來也目前 165 筆，全部走轉接層的 `read()` | `npm test`；單獨跑用 `node scripts/site-regress.js --site <網站>` |
+| 辨識回歸 | 每個網站的 `regress.json`，神來也目前 195 筆、沙盒 7 筆（答案是當時後端的牌局），全部走轉接層的 `read()` | `npm test`；單獨跑用 `node scripts/site-regress.js --site <網站>` |
 | 重播 | 一串 TableState（`test/live/helpers.js` 的假牌桌）餵給主控，比對輸出的意圖與點擊 | `npm test` |
 | 沙盒端到端 | 主控看沙盒畫面打完整將，跟直接接後端的決定比對 | 改主控的 PR |
 | 實戰 | 由使用者決定時機 | 階段 5 之後 |
@@ -319,7 +322,28 @@ test/live  test/vision  test/sites
 | 3 建 `src/vision` | 完成 | #150 | 2010 張截圖、29 種讀取，新舊輸出逐項相同；`scripts/real` 的 23 支舊讀取器刪掉 |
 | 4 統一介面 | 完成 | #151 | `sites/godcome/index.js`；142 筆案例走 `read()`，每個欄位都有案例 |
 | 5 新主控 | 完成 | #154、#156、#157 | `src/live` + `scripts/live.js`；G1～G15 都有測試；90 分鐘錄影重播，差異逐筆說明（見下） |
-| 6～8 | 進行中 | | |
+| 6 沙盒轉接層 | 完成 | #164 | `sites/sandbox/`；`scripts/assist.js` 改成只負責轉到新程式；10 將對照一致率 97.0%（舊做法 95.3%），見下 |
+| 7 刪舊程式 | 進行中 | | |
+| 8 明星三缺一 | 等截圖 | | 需要使用者提供遊戲畫面 |
+
+重構期間另外合併的實戰修正（都先加會失敗的測試）：#158、#159（能打多大就打多大）、#160（不到一圈的桌不打）、#161（聽的牌剩 4 張以下先不按聽）、#162（胡鈕亮著就按胡）。
+
+### 階段 6 的沙盒對照
+
+同一個種子（`cmp1-0`～`cmp1-9`）先讓後端的電腦打一將，再讓主控只看截圖、自己點完同一將，逐次比對決定（`node scripts/sandbox-verify.js --match 1 --from N --seed cmp1`）。標準答案是「從這一將開頭就坐在那個位子上的電腦」，它記得有人報聽之後別家打過哪些牌。
+
+| | 決定次數 | 一致 | 沒點成 |
+|---|---|---|---|
+| 新主控，10 將 | 793 | 769（97.0%） | 1（已修，見下） |
+| 舊主控（2026-12-21，每次用全新電腦算答案的比法） | | 95.3% | |
+
+沒點成的那 1 次是階段 6 新寫的轉接層的錯：能「暗槓 二萬」也能「加槓 三萬」時會跳出兩個 4 張牌的框，程式當成兩個 3 張牌的吃法框，等了 10 秒沒有按。改成整排最寬的排法先比，並補上 2～4 個、每框 3 或 4 張的測試；修好後重打同一將：91 次決定、一致 97.8%、沒點成 0，那次暗槓 2 秒按成。
+
+23 筆不一樣都用存下來的牌面重算過，原因都是**重構前就有的辨識問題**，不是主控的邏輯，之後另開 PR 修：
+
+- 別家牌河（最多）：分不清被吃碰走的是誰打的牌，連帶把「宣告聽牌那張」記到別張。
+- 左右家的槓：第四張疊在中間，被蓋住的兩張讀成別的牌，整組讀錯。
+- 有幾次單看當下的牌面，兩邊答案其實一樣，差在之前記下的「報聽之後別家打過哪些牌」（同樣是牌河認錯造成的）。
 
 ### 階段 5 的重播比對
 

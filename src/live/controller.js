@@ -40,6 +40,8 @@ import { fresh, viewKey, viewOf } from './view.js';
 
 /** 每張截圖都要讀的；手牌比較慢，要搶時間的時候不讀 @type {readonly Field[]} */
 const BASE = ['buttons', 'wall', 'coins', 'ready', 'stakes'];
+/** 一次看完整張牌桌的網站（defaults.watch）：每張截圖連這些也讀 @type {readonly Field[]} */
+const TABLE = ['rivers', 'flowers', 'lastDiscard', 'roundWind', 'seatWind', 'dealer', 'melds0', 'melds1', 'melds2', 'melds3'];
 /** 在背景讀的（副露；看不到剩餘張數時的牌河）最快多久讀一次 */
 const EVERY = 500;
 /** 沒做成的動作，同一個畫面這麼久之內不再試；輪到自己時限只有約 9 秒，等短一點 */
@@ -74,15 +76,19 @@ const brief = (v, m) => ({
   hand: v.hand?.join(' ') ?? null, drawn: v.drawn, from: v.source, prompt: v.prompt,
   lit: (v.state.buttons ?? []).filter((b) => b.lit && b.action !== 'pass').map((b) => (b.score >= SURE ? b.action : `${b.action}?`)),
   own: v.own.map((g) => g.join(' ')), melds: m.melds.slice(1).map((gs) => gs.map((g) => g.join(' '))), rivers: m.rivers.map((r) => r.join(' ')), flowers: m.flowers.map((f) => f.join(' ')),
-  badges: m.badges, wall: m.wall, roundWind: m.roundWind, seatWind: m.seatWind, dealer: m.dealer && [m.dealer.seat, m.dealer.streak], stakes: m.stakes && [m.stakes.base, m.stakes.perTai], coins: m.coins,
+  badges: [...m.badges], wall: m.wall, roundWind: m.roundWind, seatWind: m.seatWind, dealer: m.dealer && [m.dealer.seat, m.dealer.streak], stakes: m.stakes && [m.stakes.base, m.stakes.perTai], coins: m.coins,
 });
 
 /**
  * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, brain?:import('./decide.js').Brain}} o
  */
-export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
-  const { timing, stableFrames } = adapter.defaults, { fast } = timing, memory = createMemory();
+export function createController({ adapter, io, options = {}, brain = createBrain({ style: options.style, watch: adapter.defaults.watch, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
+  const { timing, stableFrames, watch = false } = adapter.defaults, { fast } = timing, memory = createMemory();
   const stakes = options.stakes ?? { base: adapter.rules.base ?? 0, perTai: adapter.rules.perTai ?? 0 }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
+  /** 每張截圖要讀的 @type {readonly Field[]} */
+  const every = watch ? [...BASE, ...TABLE] : BASE;
+  /** 整張牌桌連續幾張截圖一樣（watch 才用） */
+  let still = { key: '', n: 0 };
   /** 連續幾張截圖一樣 */
   let same = { key: '', n: 0 };
   /** 沒做成的動作：同一個畫面（含剩餘張數）連續幾次、什麼時候可以再試 */
@@ -269,7 +275,7 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     blind = false;
     const choosing = memory.pending?.intent.type === 'chow' && memory.pending.intent.choice.of > 1;
     /** @type {TableState} */
-    const raw = { ...await adapter.read(im, choosing ? [...BASE, 'choices'] : BASE), at };
+    const raw = { ...await adapter.read(im, choosing ? [...every, 'choices'] : every), at };
     const table = raw.screen === 'table';
     // 等你決定要不要吃碰時要搶時間：手牌用記得的，不重讀。只有槓亮著時可能是自己摸到第四張（按鈕用等吃碰的排法），要看有沒有摸牌
     const needHand = () => table && !raw.hand && !(raw.prompt?.value === 'claim' && (memory.ready || fresh(memory)) && asksOf(raw).join() !== 'kong' && asksOf(raw).length > 0);
@@ -287,7 +293,13 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     let view = viewOf(raw, memory, at);
     const synced = syncReady(memory, view, at, DOUBT);
     if (synced) { note(synced); view = viewOf(raw, memory, at); }
-    if (table && view.prompt === 'none') { const n = raw.hand?.value?.length ?? 16, jobs = Promise.all([readMelds(im, at, Math.max(view.melds ?? 0, Math.floor((16 - n) / 3))), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
+    if (watch && table) {
+      brain.see?.(raw);
+      const now = JSON.stringify([raw.hand, raw.drawn, raw.rivers, raw.melds, raw.lastDiscard, raw.ready, raw.wall]);
+      still = now === still.key ? { key: now, n: still.n + 1 } : { key: now, n: 1 };
+      if (still.n === stableFrames.turn) brain.watch?.(view, memory);
+    }
+    if (!watch && table && view.prompt === 'none') { const n = raw.hand?.value?.length ?? 16, jobs = Promise.all([readMelds(im, at, Math.max(view.melds ?? 0, Math.floor((16 - n) / 3))), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
 
     if (memory.pending) {
       const p = memory.pending;
@@ -318,11 +330,14 @@ export function createController({ adapter, io, options = {}, brain = createBrai
     // 報聽後不用讀別的；剩餘張數讀不到時靠牌河看是不是已經換局了
     const more = DETAILS[phase] ?? (phase === 'ready' && raw.wall?.value == null ? /** @type {const} */ (['rivers']) : null);
     if (more) {
-      const hand = memory.hand, details = await adapter.read(im, more);
-      Object.assign(raw, Object.fromEntries(Object.entries(details).filter(([k, v]) => v !== undefined && !['at', 'screen'].includes(k))));
-      for (const e of observe(memory, { at, screen: details.screen, rivers: details.rivers, flowers: details.flowers, roundWind: details.roundWind, seatWind: details.seatWind, dealer: details.dealer, stakes: details.stakes }, at)) io.record(e);
-      if (hand !== memory.hand) return;
-      view = viewOf(raw, memory, at);
+      // 一次看完整張牌桌的網站：這張截圖剛才就讀過、記過了
+      if (!watch) {
+        const hand = memory.hand, details = await adapter.read(im, more);
+        Object.assign(raw, Object.fromEntries(Object.entries(details).filter(([k, v]) => v !== undefined && !['at', 'screen'].includes(k))));
+        for (const e of observe(memory, { at, screen: details.screen, rivers: details.rivers, flowers: details.flowers, roundWind: details.roundWind, seatWind: details.seatWind, dealer: details.dealer, stakes: details.stakes }, at)) io.record(e);
+        if (hand !== memory.hand) return;
+        view = viewOf(raw, memory, at);
+      }
       if (phase === 'claim' && view.whole) memory.asked = { tile: claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
     }
 
