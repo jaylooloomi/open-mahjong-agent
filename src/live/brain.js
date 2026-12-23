@@ -50,7 +50,8 @@ export function toScreen(view, memory, { buttons = false } = {}) {
   return /** @type {ScreenState} */ (/** @type {unknown} */ ({
     hand: view.hand ?? [], drawn: view.drawn || null,
     melds: [view.own, ...memory.melds.slice(1)],
-    flowers: neutralFlowers(memory.flowers, dealer ?? 0),
+    // 花台看的是門風，不是誰做莊
+    flowers: neutralFlowers(memory.flowers, dealerFromSeatWind(memory.seatWind) ?? dealer ?? 0),
     rivers: memory.rivers,
     pop: pop && pop.floating && pop.seat !== 0 && pop.tile !== '?' ? { position: pop.seat, label: pop.tile } : null,
     minScore: 1, marks,
@@ -77,10 +78,12 @@ export function claimedTile(view) {
     const tile = shown && shown.seat === 3 && shown.tile !== '?' ? shown.tile : null, fits = tile != null && cand.has(kindOfLabel(tile));
     if (tile && ((score > POP_SURE && !cand.size) || fits)) return { tile, from: 3 };
     if (cand.size === 1) return { tile: LABELS[[...cand][0]], from: 3 };
+    // 放大圈跟亮著的牌對不上：不能用
+    if (cand.size && !litButton(state, 'pong', SURE)) return null;
   }
   if (litButton(state, 'pong', SURE)) {
     const pairs = [...new Set(lit)].filter((t) => t !== '?' && lit.filter((x) => x === t).length >= 2);
-    if (pairs.length === 1) return { tile: pairs[0], from: 1 };
+    if (pairs.length === 1) return { tile: pairs[0], from: litButton(state, 'chow', SURE) ? 3 : 1 };
   }
   // 亮牌看不出來：放大圈還在就用它
   return shown && shown.floating && shown.seat !== 0 && shown.tile !== '?' ? { tile: shown.tile, from: shown.seat } : null;

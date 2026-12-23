@@ -12,7 +12,7 @@ import { countsOf, sorted, without } from './table-state.js';
 /** @typedef {import('./table-state.js').Intent} Intent */
 /** @typedef {{tiles:string[]|null, melds:number, doubt?:number}} ReadyState  tiles：聽牌手（不知道是 null）；doubt：看不出聽鈕按成了沒，從什麼時候開始等「聽」標記 */
 /** @typedef {{kind:'chow'|'pong', claimed:string, tiles:string[], rest:string[]|null, at:number, confirmed:boolean}} Claim  剛吃碰、還沒打牌；rest：扣掉用掉的兩張剩下的手牌 */
-/** @typedef {{intent:Intent, step:'ready'|'choice'|'main', tries:number, at:number, since:number, before:{hand:string[], drawn:string, wall:number|null, own:number}, seen:number, key:string, pressed?:boolean|'maybe'}} Pending  按了、還沒確認：since 第一次按、at 最近一次按、key 按的時候畫面長怎樣、pressed 聽鈕按成了沒 */
+/** @typedef {{intent:Intent, step:'ready'|'choice'|'main', tries:number, at:number, since:number, before:{hand:string[], drawn:string, wall:number|null, own:number}, seen:number, key:string, shot?:string, asks?:string[], pressed?:boolean|'maybe'}} Pending  按了、還沒確認：since 第一次按、at 最近一次按、key 按的時候問的是什麼、shot 畫面長怎樣、asks 亮著哪些鈕、pressed 聽鈕按成了沒 */
 /** @typedef {{t:string, at:number, hand:number, [key:string]:any}} Event */
 
 /**
@@ -85,7 +85,7 @@ export function observe(m, s, now) {
   if (coins != null) m.coinsOnce = coins;
 
   const total = (/** @type {string[][]} */ rs) => rs.reduce((n, r) => n + r.length, 0);
-  const rivers = s.rivers?.every((r) => r?.value) ? s.rivers.map((r) => /** @type {string[]} */ (r?.value)) : null;
+  const rivers = s.rivers?.length === 4 && s.rivers.every((r) => r?.value) ? s.rivers.map((r) => /** @type {string[]} */ (r?.value)) : null;
   const wall = s.wall?.value ?? null;
   // 同一張截圖會分兩次讀（後來補讀的沒有剩餘張數）：沿用剛才的判斷
   if (s.wall !== undefined) m.wallSame = wall != null && m.wall != null && wall <= m.wall;
@@ -100,7 +100,7 @@ export function observe(m, s, now) {
   } else if (wall != null && m.wallUp === 0 && m.wallDrop !== 1) m.wall = wall;
 
   // 牌河只會變長：動作列、放大圈會蓋住，某家變短就沿用上次的
-  if (rivers) m.rivers = rivers.map((r, i) => (r.length < m.rivers[i].length ? m.rivers[i] : r));
+  s.rivers?.forEach((r, i) => { if (r?.value && r.value.length >= m.rivers[i].length) m.rivers[i] = r.value; });
   s.flowers?.forEach((f, i) => { if (f?.value) m.flowers[i] = f.value; });
   s.ready?.forEach((r, i) => { if (r.value != null) m.badges[i] = r.value; });
   if (s.roundWind?.value != null) m.roundWind = s.roundWind.value;
@@ -131,19 +131,22 @@ export const wholeHand = (tiles) => tiles != null && tiles.length > 0 && (16 - t
  */
 function seeHand(m, s) {
   const hand = s.hand?.value ?? null, drawn = s.drawn?.value ?? null, prompt = s.prompt?.value;
-  if (m.ready || prompt === 'claim' || prompt === 'turn') return;
+  if (m.ready || prompt === 'claim') return;
   if (drawn) {
-    if (!hand || !wholeHand(hand) || drawn === '?') return;
-    m.turn = { tiles: hand, drawn };
     m.waiting = null;
+    // 看到摸牌但讀不全：記得的手牌從這時起就過期了，等看到打完的樣子再說
+    if (!hand || !wholeHand(hand) || drawn === '?') { m.turn ??= { tiles: [], drawn }; return; }
+    m.turn = { tiles: hand, drawn };
     if (!m.claim && !m.pending) inferClaim(m, [...hand, drawn]);
     return;
   }
-  if (drawn == null || !hand || !wholeHand(hand)) return;
+  if (prompt === 'turn' || drawn == null || !hand || !wholeHand(hand)) return;
   if (m.turn) {
     const all = sorted([...m.turn.tiles, m.turn.drawn]), gone = missingOne(all, hand);
     if (gone) { settle(m, hand); return; }
   }
+  // 沒有吃碰過、也沒輪到自己，手牌不會變少：只讀到右邊一截
+  if (m.tiles && !m.asked && !m.turn && !m.claim && hand.length < m.tiles.length) return;
   const same = m.waiting?.join() === hand.join();
   m.waiting = hand;
   if (same && !m.pending) settle(m, hand);
@@ -185,8 +188,8 @@ export function syncReady(m, v, now, doubt) {
   }
   m.badgeUp = on ? m.badgeUp + 1 : 0;
   if (m.badgeUp < 2) return null;
-  // 報聽後手牌鎖住：用記得的；不記得就看畫面，一直讀不清楚就不管手牌（只胡、摸什麼打什麼）
-  const tiles = wholeHand(m.tiles) ? m.tiles : v.source === 'screen' && wholeHand(v.hand) ? v.hand : null;
+  // 報聽後手牌鎖住：用記得的（看過摸牌、還不知道打了哪張時已經過期，不能用）；不記得就看畫面，一直讀不清楚就不管手牌（只胡、摸什麼打什麼）
+  const tiles = wholeHand(m.tiles) && !m.turn ? m.tiles : v.source === 'screen' && wholeHand(v.hand) ? v.hand : null;
   if (!tiles && m.badgeUp < 10) return null;
   m.ready = { tiles: tiles && sorted(tiles), melds: tiles ? (16 - tiles.length) / 3 : v.melds ?? m.own.known.length };
   m.badgeUp = 0;

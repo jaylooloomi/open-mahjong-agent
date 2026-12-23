@@ -1,0 +1,700 @@
+// @ts-check
+/** 主控的狀態：跨截圖的記憶、補手牌、現在是什麼情況、按完確認、交給電腦打法的牌面。 */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { claimedTile, createBrain, neutralFlowers, toScreen } from '../../src/live/brain.js';
+import { commit, verdict } from '../../src/live/confirm.js';
+import { createController } from '../../src/live/controller.js';
+import { missingOne, newHand, observe, seeMelds, settle, syncReady, wholeHand } from '../../src/live/memory.js';
+import { phaseOf } from '../../src/live/phase.js';
+import { MISSING, seen } from '../../src/live/table-state.js';
+import { ownMelds, viewKey, viewOf } from '../../src/live/view.js';
+import { fakeTable, groups, lit, memoryOf, readyMemory, runFor, table, tiles, view } from './helpers.js';
+
+/** @typedef {import('../../src/live/memory.js').Memory} Memory */
+/** @typedef {import('../../src/live/memory.js').Pending} Pending */
+/** @typedef {import('../../src/live/table-state.js').Intent} Intent */
+/** @typedef {import('../../src/live/table-state.js').TableState} TableState */
+
+const HAND = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 9s C C 5s 5s';
+/** 拿掉幾張 @param {string} hand @param {string} gone */
+const less = (hand, gone) => { const out = tiles(hand); for (const t of tiles(gone)) out.splice(out.indexOf(t), 1); return out.join(' '); };
+/** 不在牌桌 @param {TableState['screen']} screen @returns {TableState} */
+const off = (screen) => ({ ...table(), screen });
+/** 依序看幾張截圖，回傳記下的事 @param {Memory} m @param {...Parameters<typeof table>[0]} shots */
+const watch = (m, ...shots) => shots.flatMap((o) => observe(m, table(o), 0));
+
+// ── memory：一張截圖一張截圖累積 ──
+
+test('寄幣：連續兩次讀到同一個新數字才算，變了就記這局輸贏', () => {
+  const m = memoryOf();
+  assert.deepEqual(watch(m, { coins: 2538 }, { coins: 2538, stakes: [100, 50] }), [], '第一次知道有多少，不是輸贏');
+  assert.equal(m.coins, 2538);
+  assert.deepEqual(watch(m, { coins: 238 }, { coins: 2538 }, { coins: 238 }, { coins: 2238 }), [], '轉場讀錯、沒有連續兩次一樣');
+  assert.equal(m.coins, 2538);
+  const [lose] = watch(m, { coins: 2238 });
+  assert.deepEqual([lose.t, lose.coins, lose.stakes, lose.winner], ['handEnd', [2538, 2238], [100, 50], null], '看不出誰贏就不寫');
+  assert.equal(watch(m, { coins: 2838 }, { coins: 2838 })[0].winner, 0);
+});
+
+test('剩餘張數：讀不到沿用；一下子少很多多半是讀錯，連續兩次才信', () => {
+  const m = memoryOf();
+  watch(m, { wall: 50 }, { wall: null }, {});
+  assert.equal(m.wall, 50);
+  watch(m, { wall: 5 });
+  assert.equal(m.wall, 50, '50 讀成 5');
+  watch(m, { wall: 49 }, { wall: 4 });
+  assert.equal(m.wall, 49);
+  watch(m, { wall: 4 });
+  assert.equal(m.wall, 4, '中間漏看很久，真的少了');
+});
+
+test('換局：剩餘張數連續兩次變多才算，讀錯一次不算', () => {
+  const m = memoryOf({ wall: 40, tiles: tiles(HAND) });
+  assert.deepEqual(watch(m, { wall: 64 }, { wall: 40 }, { wall: 64 }, { wall: 39 }), []);
+  assert.deepEqual([m.hand, m.wall, m.tiles], [1, 39, tiles(HAND)]);
+  assert.deepEqual(watch(m, { wall: 64 }, { wall: 62 }).map((e) => e.t), ['newHand']);
+  assert.deepEqual([m.hand, m.wall, m.tiles], [2, 62, null]);
+});
+
+test('換局：上一局的手牌、副露、牌河、聽牌手都清掉；底台、寄幣、風、莊家留著，連幾要重讀', () => {
+  const own = groups('C C C');
+  const m = memoryOf({
+    hand: 3, tiles: ['3p'], turn: { tiles: ['3p'], drawn: 'E' }, own: { read: own, known: own }, melds: [[], own, [], []], meldsOnce: [[], own, [], []], rivers: [['1m'], [], [], []], flowers: [['f1'], [], [], []],
+    badges: [true, false, true, false], ready: { tiles: ['3p'], melds: 5 }, claim: { kind: 'pong', claimed: 'C', tiles: own[0], rest: null, at: 0, confirmed: true }, asked: { tile: 'C', tiles: ['C', 'C'] },
+    wall: 3, waits: { G5: 1 }, winAt: 5, stakes: { base: 100, perTai: 50 }, coins: 2000, coinsOnce: 2000, roundWind: 1, seatWind: 2, dealer: { seat: 1, streak: 2, sure: true },
+  });
+  newHand(m);
+  assert.deepEqual(m, memoryOf({ hand: 4, stakes: { base: 100, perTai: 50 }, coins: 2000, coinsOnce: 2000, roundWind: 1, seatWind: 2, dealer: { seat: 1, streak: null, sure: true } }));
+});
+
+test('牌河：被蓋住變短的那家沿用上次的，別家照樣更新', () => {
+  const m = memoryOf({ wall: 50 });
+  watch(m, { wall: 50, rivers: ['1m 2m 3m', 'E', 'S', '9p 8p'] }, { wall: 49, rivers: ['1m', 'E W', '', '9p 8p 7p'] });
+  assert.deepEqual(m.rivers, [tiles('1m 2m 3m'), tiles('E W'), ['S'], tiles('9p 8p 7p')]);
+});
+
+test('牌河：有一家讀不到，別家讀到的還是要更新', () => {
+  const m = memoryOf({ wall: 50, rivers: [['1m'], ['E'], ['S'], ['9p']] });
+  observe(m, { ...table({ wall: 49 }), rivers: [seen(tiles('1m')), seen(tiles('E W')), MISSING, seen(tiles('9p 8p'))] }, 0);
+  assert.deepEqual(m.rivers, [['1m'], tiles('E W'), ['S'], tiles('9p 8p')]);
+});
+
+test('牌河少了一半以上：剩餘張數沒變多就只是被蓋住；讀不到剩餘張數才當作換局', () => {
+  const rivers = ['1m 2m 3m', 'E W', 'S N', '9p 8p'], covered = ['1m', '', '', '9p'];
+  const same = memoryOf({ wall: 50, tiles: tiles(HAND) });
+  assert.deepEqual(watch(same, { wall: 50, rivers }, { wall: 48 }, { rivers: covered }), []);
+  assert.deepEqual([same.rivers[0], same.tiles], [tiles('1m 2m 3m'), tiles(HAND)]);
+  const next = memoryOf({ wall: 50, tiles: tiles(HAND) });
+  assert.deepEqual(watch(next, { wall: 50, rivers }, { wall: null, rivers: covered }).map((e) => e.t), ['newHand']);
+  assert.deepEqual([next.rivers, next.tiles], [covered.map(tiles), null]);
+});
+
+test('「沒有」和「讀不到」分開：讀不到沿用上次，沒有就是沒有', () => {
+  const m = memoryOf({ flowers: [['f1'], ['?'], [], []], badges: [false, true, false, false], roundWind: 1, seatWind: 2, stakes: { base: 100, perTai: 50 }, own: { read: groups('C C C'), known: [] } });
+  const before = structuredClone(m);
+  observe(m, { ...table({}), flowers: [MISSING, MISSING, MISSING, MISSING], ready: [MISSING, MISSING, MISSING, MISSING], roundWind: MISSING, seatWind: MISSING, stakes: MISSING, dealer: MISSING, coins: MISSING, hand: MISSING, drawn: MISSING, melds: [MISSING, MISSING, undefined, MISSING] }, 0);
+  assert.deepEqual(m, before);
+  watch(m, { badges: [0, 0, 1, 0], roundWind: 0, melds: ['', null, null, null] });
+  assert.deepEqual([m.badges, m.roundWind, m.own.read], [[false, false, true, false], 0, []]);
+});
+
+test('不在牌桌上：只記底台', () => {
+  const m = memoryOf({ wall: 50, tiles: tiles(HAND) });
+  observe(m, { ...table({ stakes: [100, 50], wall: 3, coins: 1, hand: '1m', rivers: ['', '', '', ''] }), screen: 'matchEnd' }, 0);
+  assert.deepEqual(m, memoryOf({ wall: 50, tiles: tiles(HAND), stakes: { base: 100, perTai: 50 } }));
+});
+
+test('莊家：看過莊家標記之後，門風推出來的不能蓋掉它', () => {
+  const m = memoryOf(), dealer = (/** @type {number} */ seat, /** @type {number|null} */ streak, /** @type {number} */ score) => observe(m, { ...table({}), dealer: seen({ seat, streak }, score) }, 0);
+  dealer(2, null, 0.5);
+  assert.equal(m.dealer?.seat, 2, '還沒看過標記：先用推的');
+  dealer(1, 3, 1);
+  dealer(2, null, 0.5);
+  assert.deepEqual([m.dealer?.seat, m.dealer?.streak], [1, 3]);
+});
+
+test('別家副露：連續兩次讀到才算；之後被蓋住也不會不見', () => {
+  const m = memoryOf(), a = '1m 2m 3m', b = 'E E E';
+  const right = (/** @type {(string|null)[]} */ ...reads) => { watch(m, ...reads.map((r) => ({ melds: [null, r, null, null] }))); return m.melds[1]; };
+  assert.deepEqual(right(a, b), [], '每次都不一樣，都不算');
+  assert.deepEqual(right(a, `${a}|${b}`), groups(a));
+  assert.deepEqual(right('', b, null, ''), groups(a), '只增不減；沒有連續讀到的也不加');
+  assert.deepEqual(right(b, b), groups(`${a}|${b}`));
+});
+
+test('別家副露：碰變成槓就換掉；之後又只看到三張，也不會多出一組碰', () => {
+  const m = memoryOf(), left = (/** @type {string[]} */ ...reads) => { for (const r of reads) seeMelds(m, 3, groups(r)); return m.melds[3]; };
+  assert.deepEqual(left('C C C', 'C C C'), groups('C C C'));
+  assert.deepEqual(left('C C C C'), groups('C C C'), '槓也要連續兩次');
+  assert.deepEqual(left('C C C C'), groups('C C C C'));
+  assert.deepEqual(left('C C C', 'C C C'), groups('C C C C'), '同一種牌只有四張，不可能又槓又碰');
+});
+
+test('自己打了哪張：摸牌消失後看手牌少了哪張，不管想打的是哪張', () => {
+  const m = memoryOf({ tiles: tiles(HAND), asked: { tile: 'N', tiles: tiles(HAND) } });
+  watch(m, { hand: HAND, drawn: 'E' });
+  assert.deepEqual([m.turn?.drawn, m.tiles], ['E', tiles(HAND)], '還沒打出去，記得的手牌不變');
+  watch(m, { hand: `${less(HAND, '9s')} E` });
+  assert.deepEqual([m.tiles, m.turn, m.asked], [tiles('1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 5s 5s E C C'), null, null]);
+});
+
+test('等別人時手牌會變暗：認錯一次不採用，連續兩次一樣才採用', () => {
+  const old = tiles(HAND), dim = less(HAND, '9s') + ' 8s', m = memoryOf({ tiles: old });
+  watch(m, { hand: dim }, { hand: HAND }, { hand: dim });
+  assert.deepEqual(new Set(m.tiles), new Set(old));
+  watch(m, { hand: dim });
+  assert.ok(m.tiles?.includes('8s'));
+});
+
+test('等別人時只讀到右邊 13 張：沒有吃碰過，不會少 3 張', () => {
+  const m = memoryOf({ tiles: tiles(HAND) }), hand = tiles(HAND).slice(3).join(' ');
+  watch(m, { hand }, { hand }, { hand });
+  assert.equal(m.tiles?.length, 16);
+});
+
+test('手牌讀不全、等吃碰（牌會變暗）、報聽後：都不改記得的手牌', () => {
+  const m = memoryOf({ tiles: tiles(HAND) }), other = less(HAND, '9s') + ' 8s';
+  for (const o of [{ hand: other.replace('1m', '?') }, { hand: '5s 5s' }, { hand: '5s 5s', drawn: '2m' }, { hand: other, drawn: '?' }, { hand: other, prompt: /** @type {const} */ ('claim') }]) watch(m, o, o, o);
+  assert.deepEqual([m.tiles, m.waiting], [tiles(HAND), null]);
+  // 看到摸牌但讀不全：只記著「輪到過自己」，吃碰照樣用記得的手牌，但不能拿來當聽牌手
+  assert.deepEqual(m.turn, { tiles: [], drawn: '2m' });
+  assert.equal(view({ prompt: 'claim', buttons: 'pong pass' }, m).source, 'memory');
+  for (let i = 0; i < 3; i++) sync(m, { badges: ON, hand: '5s 5s' });
+  assert.equal(m.ready, null);
+  const r = readyMemory(HAND);
+  watch(r, { hand: other }, { hand: other }, { hand: other, drawn: 'E' });
+  assert.deepEqual([r.tiles, r.turn], [null, null]);
+});
+
+test('使用者自己按碰、吃：問過之後手牌少了兩張，就知道是剛吃碰', () => {
+  const ask = (/** @type {string} */ tile) => memoryOf({ tiles: tiles(HAND), asked: { tile, tiles: tiles(HAND) } });
+  const pong = ask('C'), rest = less(HAND, 'C C 5s');
+  watch(pong, { hand: rest, drawn: '5s' });
+  assert.deepEqual([pong.claim?.kind, pong.claim?.claimed, pong.own.known, pong.tiles], ['pong', 'C', groups('C C C'), null]);
+  watch(pong, { hand: rest, drawn: '5s' });
+  assert.equal(pong.own.known.length, 1, '同一次只記一組');
+  watch(pong, { hand: `${less(rest, '9s')} 5s` });
+  assert.deepEqual([pong.claim, pong.tiles?.length], [null, 13], '打出去之後就不是剛吃碰了');
+  const chow = ask('3p');
+  watch(chow, { hand: less(HAND, '1p 2p 5s'), drawn: '5s' });
+  assert.deepEqual([chow.claim?.kind, chow.claim?.tiles], ['chow', tiles('1p 2p 3p')]);
+});
+
+test('不是吃碰的不要猜：沒問過、少的兩張湊不成一組、槓（補了一張）', () => {
+  const cases = /** @type {[string|null, string, string][]} */ ([[null, less(HAND, 'C C 5s'), '5s'], ['3p', less(HAND, '1p 9s 5s'), '5s'], ['1p', less(HAND, '9m 2p 5s'), '5s'], ['C', less(HAND, 'C 5s 5s'), '7p']]);
+  for (const [tile, hand, drawn] of cases) {
+    const m = memoryOf({ tiles: tiles(HAND), asked: tile ? { tile, tiles: tiles(HAND) } : null });
+    watch(m, { hand, drawn });
+    assert.deepEqual([m.claim, m.own.known], [null, []], `問 ${tile}`);
+  }
+});
+
+test('使用者自己打牌、馬上又問吃碰：摸牌前記的手牌已經過期，不能拿來判斷', () => {
+  const m = memoryOf({ tiles: tiles(HAND) }), now = `${less(HAND, 'C')} E`;
+  watch(m, { hand: HAND, drawn: 'E' });
+  const s = table({ hand: now, prompt: 'claim', buttons: 'pong pass' });
+  observe(m, s, 0);
+  assert.deepEqual(viewOf(s, m, 0).hand, tiles(now), '中已經打掉一張，不能再碰');
+});
+
+test('settle：確定手牌之後，摸牌、剛吃碰、問過的都結束', () => {
+  const m = memoryOf({ turn: { tiles: [], drawn: 'E' }, waiting: ['1m'], asked: { tile: 'C', tiles: [] }, claim: { kind: 'pong', claimed: 'C', tiles: [], rest: null, at: 0, confirmed: true } });
+  settle(m, tiles('C 1s 1m 1p E'));
+  assert.deepEqual([m.tiles, m.turn, m.waiting, m.asked, m.claim], [tiles('1m 1p 1s E C'), null, null, null, null]);
+});
+
+test('missingOne：剛好少一張才算；多換了一張、認不出來都不算', () => {
+  assert.equal(missingOne(tiles('1m 1m E'), tiles('E 1m')), '1m');
+  assert.equal(missingOne(tiles('1m 1m E'), tiles('1m')), null);
+  assert.equal(missingOne(tiles('1m 2m E'), tiles('1m 3m')), null);
+  assert.equal(missingOne(tiles('1m ? E'), tiles('1m E')), null);
+});
+
+/** 看一張截圖並對一下「聽」標記 @param {Memory} m @param {Parameters<typeof table>[0]} o @param {number} [now] */
+const sync = (m, o, now = 0) => { const s = table(o); observe(m, s, now); return syncReady(m, viewOf(s, m, now), now, 12000); };
+const ON = [1, 0, 0, 0], OFF = [0, 0, 0, 0];
+
+test('使用者自己按了聽：連續兩次看到自己的「聽」標記才進入報聽狀態', () => {
+  const m = memoryOf({ tiles: tiles(HAND) });
+  for (const badges of [ON, OFF, ON]) assert.equal(sync(m, { badges }), null, '只看到一次不算');
+  assert.ok(sync(m, { badges: ON }));
+  assert.deepEqual(m.ready, { tiles: tiles('1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 5s 5s 9s C C'), melds: 0 });
+});
+
+test('報聽標記：不記得手牌就看畫面；一直讀不清楚就不管手牌', () => {
+  const shown = memoryOf(), hand = less(HAND, '1p 2p 9s');
+  sync(shown, { badges: ON, hand });
+  sync(shown, { badges: ON, hand });
+  assert.deepEqual([shown.ready?.tiles?.length, shown.ready?.melds], [13, 1]);
+  const dark = memoryOf({ own: { read: [], known: groups('E E E') } });
+  for (let i = 0; i < 9; i++) assert.equal(sync(dark, { badges: ON, hand: '? 5s 5s' }), null);
+  sync(dark, { badges: ON, hand: '? 5s 5s' });
+  assert.deepEqual(dark.ready, { tiles: null, melds: 1 });
+});
+
+test('使用者自己報聽、還不知道打了哪張：不能把摸牌前的手牌當成聽牌手', () => {
+  const m = memoryOf({ tiles: tiles(HAND) });
+  watch(m, { hand: HAND, drawn: '3p' });
+  // 打掉 9 條報聽，手牌馬上變暗、讀不全
+  for (let i = 0; i < 3; i++) sync(m, { badges: ON, hand: '5s C C' });
+  assert.ok(!m.ready?.tiles?.includes('9s'), `聽牌手記成 ${m.ready?.tiles?.join(' ')}`);
+});
+
+test('看不出聽鈕按成了沒：出現標記就確定，太久沒出現就取消；正在等結果時不動', () => {
+  const doubt = () => memoryOf({ ready: { tiles: tiles(HAND), melds: 0, doubt: 1000 } });
+  const yes = doubt();
+  assert.equal(sync(yes, { badges: OFF }, 12000), null, '還在等');
+  sync(yes, { badges: ON }, 12500);
+  assert.equal(sync(yes, { badges: OFF }, 60000), null);
+  assert.deepEqual(yes.ready, { tiles: tiles(HAND), melds: 0 }, '確定過就不再懷疑');
+  const no = doubt();
+  assert.ok(sync(no, { badges: OFF }, 13000));
+  assert.equal(no.ready, null);
+  const busy = memoryOf({ tiles: tiles(HAND), pending: pend({ type: 'win' }), badgeUp: 5 });
+  assert.equal(sync(busy, { badges: ON }), null);
+  assert.equal(busy.ready, null);
+});
+
+// ── view：補手牌 ──
+
+test('手牌從哪來：平常看畫面', () => {
+  const v = view({ hand: HAND, drawn: 'E' }, memoryOf({ tiles: tiles(less(HAND, '9s') + ' 8s') }));
+  assert.deepEqual([v.source, v.hand, v.drawn, v.melds, v.whole], ['screen', tiles(HAND), 'E', 0, true]);
+  const none = view({});
+  assert.deepEqual([none.hand, none.melds, none.whole], [null, null, false], '讀不到不是沒有牌');
+  assert.equal(view({ hand: HAND.replace('C C', 'C ?') }).whole, false);
+  assert.deepEqual([view({ hand: less(HAND, 'C C') }).melds, view({ hand: less(HAND, 'C C') }).whole], [1, true], '吃碰後 14 張，最右邊那張不在摸牌的位置');
+});
+
+test('手牌從哪來：等吃碰時用記得的；摸牌了但手牌讀不全，也用記得的', () => {
+  const m = memoryOf({ tiles: tiles(HAND) });
+  const claim = view({ hand: '1m ? ?', drawn: '5s', prompt: 'claim' }, m);
+  assert.deepEqual([claim.source, claim.hand, claim.drawn, claim.whole], ['memory', tiles(HAND), '', true]);
+  const turn = view({ hand: '9p 2s 2s', drawn: '2m' }, m);
+  assert.deepEqual([turn.source, turn.hand, turn.drawn, turn.whole], ['memory', tiles(HAND), '2m', true]);
+  assert.deepEqual(turn.state.hand?.value, tiles(HAND), '找位置也照補好的');
+});
+
+test('手牌從哪來：剛吃碰、牌還在動，用吃碰前的扣掉兩張', () => {
+  const rest = tiles(less(HAND, 'C C')), m = memoryOf({ claim: { kind: 'pong', claimed: 'C', tiles: tiles('C C C'), rest, at: 1000, confirmed: true } });
+  const v = view({ hand: '9s 5s', drawn: '5s' }, m, 2000);
+  assert.deepEqual([v.source, [...v.hand ?? [], v.drawn], v.melds, v.whole], ['rest', rest, 1, true]);
+  const read = view({ hand: less(HAND, 'C C 9s'), drawn: '9s' }, m, 2000);
+  assert.deepEqual([read.source, read.drawn], ['screen', '9s'], '讀得全就看畫面');
+  assert.equal(view({ hand: '9s 5s', drawn: '5s' }, m, 60000).source, 'screen', '太久了，不再推算');
+});
+
+// 手牌是從右邊往左讀的，左邊讀不到就只剩右邊一截；張數剛好差 3 的倍數時，看起來也像讀完整
+test('剛吃碰、手牌只讀到右邊一截（剛好少 3 張）：也是讀不全，要用推算的', () => {
+  const rest = tiles(less(HAND, 'C C')), m = memoryOf({ claim: { kind: 'pong', claimed: 'C', tiles: tiles('C C C'), rest, at: 1000, confirmed: true } });
+  const v = view({ hand: rest.slice(3, 13).join(' '), drawn: rest[13] }, m, 2000);
+  assert.deepEqual([...v.hand ?? [], v.drawn], rest);
+});
+
+test('輪到自己、手牌只讀到右邊一截（剛好少 3 張）：用記得的', () => {
+  const v = view({ hand: tiles(HAND).slice(3).join(' '), drawn: '3p' }, memoryOf({ tiles: tiles(HAND) }));
+  assert.deepEqual([v.hand, v.melds], [tiles(HAND), 0]);
+});
+
+test('等吃碰時不可能有 14 張：是讀不全，不能說手牌完整', () => {
+  assert.equal(view({ hand: tiles(HAND).slice(2).join(' '), prompt: 'claim' }).whole, false);
+});
+
+test('手牌從哪來：報聽後用聽牌手；不知道聽牌手才看畫面', () => {
+  const m = readyMemory(less(HAND, 'C C 9s'), 'C C C');
+  const v = view({ hand: '9p 2s', drawn: '3p' }, m);
+  assert.deepEqual([v.source, v.hand, v.drawn, v.melds, v.whole], ['ready', m.ready?.tiles, '3p', 1, true]);
+  const blind = view({ hand: '9p 2s', drawn: '3p' }, memoryOf({ ready: { tiles: null, melds: 1 } }));
+  assert.deepEqual([blind.source, blind.melds, blind.whole], ['screen', 1, false]);
+});
+
+test('自己的副露：讀不全的用記得的補，還是不夠就留問號', () => {
+  const own = (/** @type {string} */ read, /** @type {string} */ known, /** @type {number} */ n) => ownMelds({ read: groups(read), known: groups(known) }, n).map((g) => g.join(' ')).join('|');
+  const a = '1m 2m 3m', b = 'C C C', c = '5s 5s 5s';
+  assert.equal(own(`${a}|${b}`, '', 0), '', '新的一局還沒有副露');
+  assert.equal(own(`${a}|${b}`, c, 2), `${a}|${b}`, '讀得全就看畫面');
+  assert.equal(own(`${a}|C ? C`, `${a}|${b}`, 2), `${a}|${b}`);
+  assert.equal(own(a, b, 2), `${a}|${b}`, '剛碰的那組還沒讀到');
+  assert.equal(own('back back back back', 'E back back back', 1), 'E back back back', '自己的暗槓只看得到牌背');
+  assert.equal(own('', '', 1), '? ? ?');
+});
+
+test('自己的副露：讀到的跟記得的是同一組碰，不能算成兩組', () => {
+  assert.deepEqual(ownMelds({ read: groups('C C C'), known: groups('C C C') }, 2), groups('C C C|? ? ?'));
+});
+
+test('畫面一不一樣：只比會影響判斷的', () => {
+  const o = { hand: HAND, drawn: 'E', prompt: /** @type {const} */ ('turn'), buttons: 'ready' }, key = viewKey(view(o));
+  assert.equal(viewKey(view({ ...o, wall: 40, coins: 1, badges: ON, at: 9 })), key);
+  const dark = view(o);
+  dark.state.buttons?.push({ action: 'kong', lit: false, x: 1, y: 1, score: 1 });
+  assert.equal(viewKey(dark), key, '暗的鈕不算');
+  for (const d of [{ drawn: 'S' }, { hand: less(HAND, '9s') }, { buttons: 'ready*' }, { buttons: 'ready kong' }, { buttons: 'ready?' }, { prompt: /** @type {const} */ ('none') }]) assert.notEqual(viewKey(view({ ...o, ...d })), key, JSON.stringify(d));
+});
+
+// ── phase ──
+
+test('現在是什麼情況', () => {
+  const claimed = memoryOf({ claim: { kind: 'pong', claimed: 'C', tiles: tiles('C C C'), rest: null, at: 0, confirmed: true } }), ready = readyMemory(HAND);
+  const is = (/** @type {Parameters<typeof table>[0]} */ o, /** @type {Memory} */ m = memoryOf()) => phaseOf(view(o, m), m);
+  for (const screen of /** @type {const} */ (['lobby', 'pick', 'matchEnd', 'popup', 'unknown'])) assert.equal(phaseOf(viewOf(off(screen), ready, 0), ready), screen);
+  assert.equal(is({ hand: HAND }), 'waiting');
+  assert.equal(is({ prompt: 'claim' }, memoryOf({ tiles: tiles(HAND) })), 'claim');
+  assert.equal(is({ hand: HAND, drawn: 'E' }), 'myTurn');
+  assert.equal(is({ hand: '5s', drawn: '?' }), 'myTurn', '看不出摸到什麼，還是輪到自己');
+  assert.equal(is({ hand: HAND, prompt: 'turn' }), 'myTurn', '按鈕先出現');
+  assert.equal(is({ hand: less(HAND, 'C C 5s'), drawn: '5s' }, claimed), 'afterClaim');
+  assert.equal(is({ hand: less(HAND, 'C C') }, claimed), 'afterClaim', '最右邊那張還沒移到摸牌的位置');
+  assert.equal(is({ hand: less(HAND, 'C C') }), 'waiting', '沒有吃碰過，14 張是讀錯');
+  assert.equal(is({}), 'handEnd');
+});
+
+test('現在是什麼情況：報聽之後只有等或動作兩種', () => {
+  const ready = readyMemory(HAND), is = (/** @type {Parameters<typeof table>[0]} */ o) => phaseOf(view(o, ready), ready);
+  assert.equal(is({}), 'waiting');
+  assert.equal(is({ drawn: 'E', hand: '5s' }), 'ready');
+  assert.equal(is({ prompt: 'claim', buttons: 'win pass' }), 'ready');
+  assert.equal(is({ buttons: 'kong?' }), 'ready', '槓鈕不在固定位置也算');
+});
+
+// ── confirm：按完看結果 ──
+
+/** 按了、等結果：0 秒按的 @param {Intent} intent @param {Partial<Pending['before']>} [before] @param {Partial<Pending>} [o] @returns {Pending} */
+function pend(intent, before = {}, o = {}) {
+  return { intent, step: 'main', tries: 0, at: 0, since: 0, seen: 0, key: 'k', before: { hand: tiles(HAND), drawn: '', wall: 50, own: 0, ...before }, ...o };
+}
+/** 跟主控一樣：先記進記憶，再看結果 @param {Pending} p @param {Parameters<typeof table>[0]|TableState} o @param {{m?:Memory, now?:number, key?:string}} [at] */
+function result(p, o, { m = memoryOf({ wall: 50 }), now = 700, key } = {}) {
+  const s = 'screen' in o ? o : table({ wall: 50, ...o });
+  observe(m, s, now);
+  return verdict(p, s, m, { now, retry: 700, choiceWait: 2000, key });
+}
+/** @param {string} tile @param {boolean} [ready] @returns {Intent} */
+const discard = (tile, ready = false) => ({ type: 'discard', tile, ready, fromDrawn: false });
+/** @param {number} [of] @returns {Intent} */
+const chow = (of = 1) => ({ type: 'chow', tiles: tiles('1p 2p 3p'), claimed: '3p', choice: { index: 0, of } });
+/** @type {Intent} */
+const PONG = { type: 'pong', tile: 'C' };
+
+test('打牌：摸牌消失、手牌讀得全就是打出去了；還在就等、再按', () => {
+  const p = () => pend(discard('9s'), { drawn: 'E' });
+  assert.equal(result(p(), { hand: HAND, drawn: 'E' }, { now: 100 }), 'wait');
+  assert.equal(result(p(), { hand: HAND, drawn: 'E' }), 'again');
+  assert.equal(result(p(), { hand: HAND, drawn: 'E', prompt: 'turn', buttons: 'ready*' }), 'again');
+  assert.equal(result(p(), { hand: `${less(HAND, '9s')} E` }, { now: 100 }), 'ok');
+  assert.equal(result(p(), { prompt: 'claim', buttons: 'pong pass' }, { now: 100 }), 'ok', '別人已經在出牌');
+  assert.equal(result(p(), { hand: `${less(HAND, '9s')} E`, drawn: 'S', wall: 46 }), 'ok', '中間漏看，又輪到自己了');
+  assert.equal(result(p(), {}), 'wait', '沒讀到摸牌不等於摸牌消失');
+});
+
+test('打牌：畫面閃一下（手牌讀不全）要連續兩次才算', () => {
+  const p = pend(discard('9s'), { drawn: 'E' });
+  assert.equal(result(p, { hand: '1m ?' }), 'wait');
+  assert.equal(result(p, { hand: '1m ?' }), 'ok');
+});
+
+test('吃碰後打牌：最右邊那張本來就不在摸牌的位置，手牌真的少一張才算', () => {
+  const hand = less(HAND, 'C C'), p = pend(discard('9s'), { hand: tiles(hand) });
+  assert.equal(result(p, { hand }), 'again');
+  assert.equal(result(p, { hand: less(hand, '9s') }), 'ok');
+});
+
+test('吃碰後打牌：手牌是推算的（最右邊當成摸牌），畫面上 14 張都還在就是沒打出去', () => {
+  const all = less(HAND, 'C C'), p = pend(discard('9s'), { hand: tiles(less(all, '5s')), drawn: '5s' });
+  assert.deepEqual([result(p, { hand: all }, { now: 100 }), result(p, { hand: all }, { now: 250 }), result(p, { hand: all })], ['wait', 'wait', 'again']);
+});
+
+test('打牌：摸牌還在手上，就算按鈕列被認成等吃碰的排法，也不算打出去', () => {
+  assert.notEqual(result(pend(discard('9s', true), { drawn: 'E' }, { pressed: 'maybe' }), { hand: HAND, drawn: 'E', prompt: 'claim', buttons: 'pass' }, { now: 100 }), 'ok');
+});
+
+test('報聽：聽鈕變成按下去才算；看不出來就等一下、繼續打牌', () => {
+  const step = (/** @type {Partial<import('../../src/live/table-state.js').Button>|null} */ b, /** @type {number} */ now) => result(pend(discard('9s', true), { drawn: 'E' }, { step: 'ready' }), { ...table({ hand: HAND, drawn: 'E', prompt: 'turn' }), buttons: b ? [{ ...lit('ready')[0], ...b }] : [] }, { now });
+  assert.equal(step({ pressed: true }, 0), 'ok');
+  assert.equal(step({ pressed: false }, 100), 'wait');
+  assert.equal(step({ pressed: false }, 700), 'again');
+  assert.equal(step({}, 100), 'wait');
+  assert.equal(step({}, 400), 'ok');
+  assert.equal(step(null, 100), 'wait');
+  assert.equal(step(null, 400), 'ok');
+});
+
+test('吃碰：手牌少兩張、或輪到自己而沒有人摸過牌，就是成功了', () => {
+  for (const [intent, hand] of /** @type {[Intent, string][]} */ ([[PONG, less(HAND, 'C C')], [chow(), less(HAND, '1p 2p')]])) {
+    assert.equal(result(pend(intent), { prompt: 'claim', buttons: 'chow pong pass' }, { now: 100 }), 'wait');
+    assert.equal(result(pend(intent), { prompt: 'claim', buttons: 'chow pong pass' }), 'again');
+    assert.equal(result(pend(intent), { hand }), 'ok');
+    assert.equal(result(pend(intent), { hand: less(hand, '5s'), drawn: '5s' }), 'ok');
+    assert.equal(result(pend(intent), { hand: '5s', drawn: '5s' }), 'ok', '牌還在動，讀不全');
+    assert.equal(result(pend(intent), { hand: '? 5s' }), 'wait');
+    assert.equal(result(pend(intent), {}, { m: memoryOf({ wall: 50, own: { read: groups('C C C'), known: [] } }) }), 'ok', '自己的副露多一組');
+  }
+});
+
+test('吃碰：被別人搶走（有人摸牌、手牌沒變少）或一直沒結果，就是沒做成', () => {
+  assert.equal(result(pend(PONG), { hand: HAND, wall: 49 }), 'lost');
+  assert.equal(result(pend(PONG), { hand: HAND, wall: 50 }, { now: 7000 }), 'wait');
+  assert.equal(result(pend(PONG), { hand: HAND, wall: 50 }, { now: 8000 }), 'lost');
+  assert.equal(result(pend(PONG), { prompt: 'claim', buttons: 'pong pass', wall: 48 }), 'lost', '已經是下一次詢問');
+});
+
+test('吃碰：手牌只讀到右邊 14 張、要用掉的那兩張還在手上，不是碰成功', () => {
+  const right = tiles(HAND).slice(2).join(' ');
+  assert.equal(result(pend(PONG), { hand: right }), 'wait');
+});
+
+test('吃碰：自己的副露之前少讀一組，後來讀到了，不是這次碰成功', async () => {
+  const hand = less(HAND, '1p 2p 9s'), first = '1p 2p 3p';
+  let asking = false, clicked = false;
+  const fake = fakeTable({
+    look: () => (clicked ? table({ hand, wall: 50, melds: [first, null, null, null] }) : asking ? table({ prompt: 'claim', buttons: 'pong pass', wall: 50 }) : table({ hand, wall: 50, melds: ['', null, null, null] })),
+    onClick: () => { clicked = true; },
+  });
+  const c = createController({ adapter: fake.adapter, io: fake.io, brain: { turn: () => null, claim: () => PONG } });
+  await runFor(c, fake, 600);
+  asking = true;
+  await runFor(c, fake, 2000);
+  assert.deepEqual([clicked, c.memory.claim, c.memory.own.known], [true, null, []], '別人碰走了，不能記成自己碰到');
+});
+
+test('吃：有好幾種吃法，等選擇框跳出來再選', () => {
+  const claim = { prompt: /** @type {const} */ ('claim'), buttons: 'pass' };
+  assert.equal(result(pend(chow(3)), claim, { now: 1900 }), 'wait', '框還沒出來，不能再按一次吃');
+  assert.equal(result(pend(chow(3)), { ...claim, choices: [100, 200] }), 'wait', '數目不對');
+  assert.equal(result(pend(chow(3)), { ...claim, choices: [100, 200, 300] }, { now: 100 }), 'choose');
+  assert.equal(result(pend(chow(3)), claim, { now: 2000 }), 'again');
+  assert.equal(result(pend(chow(3), {}, { step: 'choice' }), { ...claim, choices: [100, 200, 300] }), 'again', '選了沒反應就再選');
+});
+
+test('明槓：手牌少三張，或少兩張（已經補牌）', () => {
+  const hand = `${less(HAND, '9s')} C`, p = () => pend({ type: 'kong', tile: 'C' }, { hand: tiles(hand) }), rest = less(hand, 'C C C');
+  assert.equal(result(p(), { hand: rest }), 'ok');
+  assert.equal(result(p(), { hand: rest, drawn: 'E', wall: 49 }), 'ok');
+  assert.equal(result(p(), { hand, wall: 49 }), 'lost');
+});
+
+test('明槓：補牌會讓剩餘張數少一張，手牌一時讀不全不能當成被搶走', () => {
+  const p = pend({ type: 'kong', tile: 'C' }, { hand: tiles(`${less(HAND, '9s')} C`) });
+  assert.notEqual(result(p, { hand: '5s 5s', drawn: 'E', wall: 49 }), 'lost', '自己補到牌了，一定是槓成功');
+});
+
+test('暗槓、加槓：補了一張或副露多了就是成功；鈕還亮著就再按', () => {
+  for (const type of /** @type {const} */ (['concealedKong', 'addedKong'])) {
+    const p = (own = 0) => pend({ type, tile: 'C' }, { drawn: 'C', own }), still = { hand: HAND, drawn: 'C', prompt: /** @type {const} */ ('turn'), buttons: 'kong' };
+    assert.equal(result(p(), still, { now: 100 }), 'wait');
+    assert.equal(result(p(), still), 'again');
+    assert.equal(result(p(), { drawn: 'E', hand: '5s', wall: 49 }), 'ok');
+    assert.equal(result(p(1), { hand: HAND }, { m: memoryOf({ wall: 50, own: { read: groups('C C C C'), known: [] } }) }), 'ok', '碰變成槓，組數一樣');
+    assert.equal(result(p(), { hand: HAND, drawn: 'C' }, { now: 3000 }), 'wait');
+    assert.equal(result(p(), { hand: HAND, drawn: 'C' }, { now: 4000 }), 'lost');
+  }
+});
+
+test('不要：按鈕列消失、有人摸牌、換了一個問題都算；一樣的問題還在才再按', () => {
+  const p = pend({ type: 'pass' }), claim = { prompt: /** @type {const} */ ('claim'), buttons: 'pong pass' };
+  assert.equal(result(p, claim, { now: 100, key: 'k' }), 'wait');
+  assert.equal(result(p, claim, { key: 'k' }), 'again');
+  assert.equal(result(p, claim, { key: '另一題' }), 'ok', '再按會把新的機會按掉');
+  assert.equal(result(p, { ...claim, wall: 49 }, { key: 'k' }), 'ok');
+  assert.equal(result(p, { hand: HAND }, { now: 100 }), 'ok');
+});
+
+test('胡：胡鈕還亮著就再按；離開牌桌就是打完了', () => {
+  const p = pend({ type: 'win' });
+  assert.equal(result(p, { prompt: 'claim', buttons: 'win pass' }, { now: 100 }), 'wait');
+  assert.equal(result(p, { prompt: 'claim', buttons: 'win pass' }), 'again');
+  assert.equal(result(p, {}), 'ok');
+  assert.equal(result(p, off('matchEnd'), { now: 100 }), 'wait');
+  assert.equal(result(p, off('matchEnd')), 'ok');
+});
+
+test('彈窗蓋住牌桌：看不到打出去、碰到了沒，不能當成功', () => {
+  for (const p of [pend(discard('9s', true), { drawn: 'E' }, { pressed: true }), pend(PONG)]) assert.notEqual(result(p, off('popup'), { now: 1000 }), 'ok', p.intent.type);
+});
+
+test('剩餘張數讀錯一次（50 讀成 5）：牌都沒動，不能當成打出去、槓到或被搶走', () => {
+  const wall = 5;
+  assert.deepEqual([
+    result(pend(discard('9s'), { drawn: 'E' }), { hand: HAND, drawn: 'E', wall }),
+    result(pend({ type: 'concealedKong', tile: 'C' }, { drawn: 'C' }), { hand: HAND, drawn: 'C', prompt: 'turn', buttons: 'kong', wall }),
+    result(pend(PONG), { hand: '5s', wall }),
+  ], ['again', 'again', 'wait']);
+});
+
+// ── commit：確認了才改記憶 ──
+
+test('還沒確認：看幾張截圖都不改手牌、副露、聽牌手', () => {
+  const m = memoryOf({ wall: 50, tiles: tiles(HAND), pending: pend(PONG) }), claim = { prompt: /** @type {const} */ ('claim'), buttons: 'pong pass' };
+  for (const now of [100, 700, 1400]) result(/** @type {Pending} */ (m.pending), claim, { m, now });
+  assert.deepEqual([m.tiles, m.own, m.claim, m.ready], [tiles(HAND), { read: [], known: [] }, null, null]);
+});
+
+test('打牌成功：以畫面剩下的手牌為準；看不到才當作打了想打的那張', () => {
+  const p = pend(discard('9s'), { drawn: 'E' }), seenM = memoryOf(), blind = memoryOf();
+  commit(seenM, p, table({ hand: HAND }), 0);
+  assert.deepEqual(new Set(seenM.tiles), new Set(tiles(HAND)), '其實打掉的是東');
+  commit(blind, p, table({ prompt: 'claim' }), 0);
+  assert.ok(blind.tiles?.includes('E') && !blind.tiles.includes('9s'));
+  const ready = readyMemory(HAND);
+  commit(ready, pend(discard('E'), { drawn: 'E' }), table({ hand: HAND }), 0);
+  assert.deepEqual([ready.ready?.tiles, ready.tiles], [tiles(HAND), null], '報聽後摸打，聽牌手不變');
+});
+
+test('打牌成功：手牌本來就沒讀全，不能把殘缺的記成手牌', () => {
+  const m = memoryOf();
+  commit(m, pend({ ...discard('E'), fromDrawn: true }, { hand: tiles('5s 5s 9s C C'), drawn: 'E' }), table({ hand: '5s 5s 9s C C' }), 0);
+  assert.ok(m.tiles == null || wholeHand(m.tiles), `記成 ${m.tiles?.join(' ')}`);
+});
+
+test('報聽成功：聽鈕真的按成了才進入報聽狀態；看不出來就先存疑', () => {
+  const after = (/** @type {Pending['pressed']} */ pressed) => { const m = memoryOf(); commit(m, pend(discard('9s', true), { drawn: 'E' }, { pressed }), table({ hand: `${less(HAND, '9s')} E` }), 5000); return m; };
+  assert.deepEqual([after(false).ready, after(undefined).ready], [null, null]);
+  assert.deepEqual(after(true).ready, { tiles: after(false).tiles, melds: 0 });
+  assert.equal(after('maybe').ready?.doubt, 5000);
+});
+
+test('吃、碰、明槓成功：記下那組副露與剩下的手牌', () => {
+  const run = (/** @type {Intent} */ intent, before = {}) => { const m = memoryOf({ tiles: tiles(HAND), asked: { tile: 'C', tiles: tiles(HAND) } }); commit(m, pend(intent, before), table(), 3000); return m; };
+  const pong = run(PONG);
+  assert.deepEqual(pong.claim, { kind: 'pong', claimed: 'C', tiles: tiles('C C C'), rest: tiles('1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 5s 5s 9s'), at: 3000, confirmed: true });
+  assert.deepEqual([pong.own.known, pong.tiles, pong.asked], [groups('C C C'), null, null]);
+  const eat = run(chow());
+  assert.deepEqual([eat.claim?.claimed, eat.claim?.rest?.join(' '), eat.own.known], ['3p', '1m 2m 3m 4m 5m 6m 7m 8m 9m 5s 5s 9s C C', groups('1p 2p 3p')]);
+  const kong = run({ type: 'kong', tile: 'C' });
+  assert.deepEqual([kong.claim, kong.own.known, kong.tiles], [null, groups('C C C C'), null]);
+});
+
+test('暗槓、加槓成功：聽牌手跟著改；加槓是把碰的那組變成四張', () => {
+  const free = memoryOf({ tiles: tiles(HAND), own: { read: [], known: groups('C C C|E E E') } });
+  commit(free, pend({ type: 'addedKong', tile: 'E' }), table(), 0);
+  assert.deepEqual([free.own.known, free.tiles], [groups('C C C|E E E E'), null]);
+  commit(free, pend({ type: 'concealedKong', tile: '5s' }), table(), 0);
+  assert.deepEqual(free.own.known[2], tiles('5s back back back'));
+  const hand = less(HAND, 'C C 9s'), ready = readyMemory(`${hand} 9p 9p 9p`);
+  commit(ready, pend({ type: 'concealedKong', tile: '9p' }), table(), 0);
+  assert.deepEqual(ready.ready, { tiles: tiles(hand), melds: 1 });
+  const added = readyMemory(hand, 'E E E');
+  added.own.known = groups('E E E');
+  commit(added, pend({ type: 'addedKong', tile: 'E' }), table(), 0);
+  assert.deepEqual([added.ready, added.own.known], [{ tiles: tiles(hand), melds: 1 }, groups('E E E E')]);
+});
+
+test('不要、胡：不改手牌', () => {
+  for (const type of /** @type {const} */ (['pass', 'win'])) {
+    const m = memoryOf({ tiles: tiles(HAND) });
+    commit(m, pend({ type }), table(), 0);
+    assert.deepEqual(m, memoryOf({ tiles: tiles(HAND) }));
+  }
+});
+
+// ── brain：交給電腦打法的牌面 ──
+
+/** 等吃碰的畫面：哪些牌亮著、放大圈是誰的哪張、有多像
+ * @param {{hand?:string, on?:string, buttons:string, last?:[number, string]|null, score?:number, floating?:boolean}} o */
+function asking({ hand = '1m 2m 4m 5m 5m 6m 7p 7p 1s 2s 3s 7s 8s 9s C C', on = '', buttons, last = null, score = 1, floating = true }) {
+  const m = memoryOf({ tiles: tiles(hand), wall: 40 }), left = tiles(on);
+  const lights = tiles(hand).map((t) => { const i = left.indexOf(t); if (i >= 0) left.splice(i, 1); return i >= 0 ? '1' : '0'; }).join('').padStart(16, '1');
+  const s = table({ prompt: 'claim', buttons: `${buttons} pass`, litTiles: lights });
+  s.lastDiscard = last ? seen({ seat: last[0], tile: last[1], floating }, score) : seen(/** @type {const} */ (false));
+  return { v: viewOf(s, m, 0), m };
+}
+const claimed = (/** @type {Parameters<typeof asking>[0]} */ o) => claimedTile(asking(o).v);
+
+test('別人打哪張：亮的牌只有一種可能就用推的', () => {
+  assert.deepEqual(claimed({ buttons: 'chow', on: '1m 2m' }), { tile: '3m', from: 3 }, '一二萬 → 三萬');
+  assert.deepEqual(claimed({ buttons: 'chow', on: '8s 9s' }), { tile: '7s', from: 3 }, '八九條 → 七條');
+  assert.deepEqual(claimed({ buttons: 'chow', on: '7s 9s' }), { tile: '8s', from: 3 }, '差一格 → 中間');
+  assert.equal(claimed({ buttons: 'pong', on: '7p 7p' })?.tile, '7p', '碰：亮的那一對');
+  assert.deepEqual(claimed({ hand: '1m 2m 7p 7p', buttons: 'chow', on: '1m 2m' }), { tile: '3m', from: 3 }, '有副露時亮不亮要靠右對齊');
+});
+
+test('別人打哪張：亮的牌有兩種可能，要跟上家的放大圈對得上', () => {
+  const two = { hand: '1m 2m 4m 5m 7p 7p 1s 2s 3s 7s', buttons: 'chow', on: '4m 5m' };
+  assert.deepEqual(claimed({ ...two, last: [3, '6m'], score: 0.5, floating: false }), { tile: '6m', from: 3 }, '不夠像，但對得上');
+  assert.equal(claimed({ ...two, last: [3, '9s'], score: 0.5, floating: false }), null);
+  assert.equal(claimed(two), null, '沒有放大圈就不猜');
+});
+
+test('別人打哪張：放大圈不夠像、又跟亮的牌對不上，不能用', () => {
+  assert.equal(claimed({ hand: '1m 2m 4m 5m 7p 7p 1s 2s 3s 7s', buttons: 'chow', on: '4m 5m', last: [3, '9s'], score: 0.91 }), null, '四五萬亮著，不可能是九條');
+});
+
+test('別人打哪張：吃、碰都亮著，一定是上家打的', () => {
+  assert.deepEqual(claimed({ buttons: 'chow pong', on: '4m 5m 5m 6m' }), { tile: '5m', from: 3 });
+});
+
+test('別人打哪張：亮的牌看不出來才看放大圈；自己打的、認不出的不算', () => {
+  assert.deepEqual(claimed({ buttons: 'pong', last: [2, '7p'] }), { tile: '7p', from: 2 });
+  assert.deepEqual(claimed({ buttons: 'chow', last: [3, '3m'], score: 0.95, floating: false }), { tile: '3m', from: 3 });
+  assert.equal(claimed({ buttons: 'chow', last: [3, '3m'], score: 0.5, floating: false }), null);
+  assert.equal(claimed({ buttons: 'pong', last: [0, '7p'] }), null);
+  assert.equal(claimed({ buttons: 'pong', last: [2, '?'] }), null);
+});
+
+test('看不清的花：換成跟那家門風無關、也沒出現過的，張數不變', () => {
+  assert.deepEqual(neutralFlowers([['?', 'f3'], ['?'], [], []], 0), [['f2', 'f3'], ['f1'], [], []]);
+  const many = neutralFlowers([['?', '?'], ['?', '?'], ['?', '?'], ['?']], 2), all = many.flat();
+  assert.equal(new Set(all).size, all.length);
+  many.forEach((fs, seat) => { const w = (seat + 2) % 4; assert.ok(!fs.includes(`f${w + 1}`) && !fs.includes(`f${w + 5}`), `座位 ${seat}`); });
+});
+
+test('看不清的花：門風不一定跟著莊家轉，讀得到門風就以門風為準', () => {
+  // 自己東風、下家做莊：下家是南風，不能給他夏、蘭
+  const s = toScreen(view({}), memoryOf({ seatWind: 0, dealer: { seat: 1, streak: 0, sure: true }, flowers: [[], ['?'], [], []] }));
+  assert.equal(s.flowers[1].length, 1);
+  assert.ok(!['f2', 'f6'].includes(s.flowers[1][0]), `給了下家 ${s.flowers[1][0]}，會多算門風花的台`);
+});
+
+test('交給打法的標記：知道多少寫多少', () => {
+  const m = memoryOf({ wall: 33, stakes: { base: 100, perTai: 50 }, roundWind: 1, seatWind: 3, dealer: { seat: 2, streak: 0, sure: true }, badges: [false, false, true, false], melds: [[], groups('C C C'), [], []] });
+  const o = { hand: HAND, drawn: 'E', buttons: 'ready kong? win', last: /** @type {[number, string]} */ ([2, '3p']) };
+  const s = toScreen(view(o, m), m, { buttons: true });
+  assert.deepEqual(s.marks, { counter: '33', 'rules.base': '100', 'rules.perTai': '50', 'round.wind': '南', 'seat.wind': '北', dealer2: '莊', streak2: '·', badge2: '聽', 'btn.ready': '聽', 'btn.win': '胡' }, '不太確定的槓鈕不告訴它');
+  assert.deepEqual([s.hand, s.drawn, s.melds[1], s.pop], [tiles(HAND), 'E', groups('C C C'), { position: 2, label: '3p' }]);
+  assert.ok(!Object.keys(toScreen(view(o, m), m).marks).some((k) => k.startsWith('btn')), '不是自己的回合不寫鈕');
+  const few = toScreen(view({}), memoryOf({ seatWind: 1 }));
+  assert.deepEqual(few.marks, { counter: '50', 'seat.wind': '南', dealer3: '莊' }, '沒看過莊家標記：用門風推，不知道連幾就不寫');
+});
+
+const TENPAI = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 5p 5p 7s 8s';
+/** @param {Parameters<typeof table>[0]} o @param {Partial<Memory>} [memory] @param {string[]} [banned] */
+const turn = (o, memory = {}, banned = []) => { const m = memoryOf({ wall: 40, ...memory }); return createBrain().turn(view({ prompt: 'turn', ...o }, m), m, new Set(banned)); };
+
+test('輪到自己：打掉孤張報聽、湊成就自摸、鈕亮著才槓', () => {
+  assert.deepEqual(turn({ hand: TENPAI, drawn: 'E', buttons: 'ready' }), { type: 'discard', tile: 'E', ready: true, fromDrawn: true });
+  assert.deepEqual(turn({ hand: less(TENPAI, '8s') + ' W', drawn: '8s', buttons: 'ready' }), { type: 'discard', tile: 'W', ready: true, fromDrawn: false });
+  assert.deepEqual(turn({ hand: TENPAI, drawn: '9s', buttons: 'win' }), { type: 'win' });
+  assert.notEqual(turn({ hand: TENPAI, drawn: '9s', buttons: 'win' }, {}, ['win'])?.type, 'win', '被保護規則擋下的不再提');
+  const kong = { hand: less(TENPAI, '1p 2p 3p') + ' C C C', drawn: 'C' };
+  assert.deepEqual(turn({ ...kong, buttons: 'kong' }), { type: 'concealedKong', tile: 'C' });
+  assert.equal(turn(kong)?.type, 'discard');
+  assert.equal(turn({ ...kong, buttons: 'kong' }, {}, ['concealedKong'])?.type, 'discard');
+});
+
+test('吃碰後：不能打剛吃進來的那張，也不能打同一搭的另一頭', () => {
+  const claim = /** @type {const} */ ({ kind: 'chow', claimed: '3p', rest: null, at: 0, confirmed: true }), own = { read: groups('3p 4p 5p'), known: [] };
+  for (const drawn of ['3p', '6p']) {
+    const o = { hand: less(TENPAI, '1p 2p 3p'), drawn };
+    assert.equal(/** @type {any} */ (turn(o, { own })).tile, drawn, '平常會打這張');
+    const got = /** @type {any} */ (turn(o, { own, claim: { ...claim, tiles: tiles('3p 4p 5p') } }));
+    assert.equal(got.type, 'discard');
+    assert.notEqual(got.tile, drawn);
+  }
+});
+
+test('別人打牌：碰完、吃完就聽牌的要拿；鈕沒亮、看不出是哪張就不要', () => {
+  const claim = (/** @type {Parameters<typeof asking>[0]} */ o) => { const { v, m } = asking({ hand: HAND, ...o }); return createBrain().claim(v, m); };
+  assert.deepEqual(claim({ buttons: 'pong', on: 'C C', last: [2, 'C'] }), PONG);
+  assert.deepEqual(claim({ buttons: 'chow', on: '1p 2p', last: [3, '3p'] }), chow());
+  assert.equal(claim({ buttons: 'pong', last: [3, '3p'] }).type, 'pass', '吃鈕沒亮');
+  assert.equal(claim({ buttons: 'pong', last: [2, '7p'] }).type, 'pass', '手上沒有，碰不了');
+  assert.equal(claim({ buttons: 'pong' }).type, 'pass');
+  assert.equal(claim({ hand: less(HAND, '1m'), buttons: 'pong', on: 'C C' }).type, 'pass', '手牌少讀一張');
+});
+
+test('吃：好幾種吃法時說明是第幾種', () => {
+  const { v, m } = asking({ hand: '1m 2m 3m 4m 5m 6m 7m 8m 9m 1s 3s 4s 6s 7s W W', buttons: 'chow', on: '3s 4s 6s 7s', last: [3, '5s'] }), a = createBrain().claim(v, m);
+  assert.ok(a.type === 'chow');
+  assert.deepEqual([a.claimed, a.choice.of, ['3s 4s 5s', '4s 5s 6s', '5s 6s 7s'][a.choice.index]], ['5s', 3, a.tiles.join(' ')]);
+});

@@ -69,7 +69,8 @@ export function decide({ view, memory, phase, brain, settings }) {
   /** @type {Changed[]} */
   const changed = [];
   /** @type {Set<string>} */
-  const banned = new Set(memory.closedAt != null && settings.now - memory.closedAt < CLOSE_EVERY ? ['close'] : []);
+  // 只顯示建議時不提「關掉提示面板」：關不掉，還會擋住真正要給的建議
+  const banned = new Set(settings.live === false || (memory.closedAt != null && settings.now - memory.closedAt < CLOSE_EVERY) ? ['close'] : []);
   for (let round = 0; round < 6; round++) {
     const first = propose(view, memory, phase, brain, banned, settings.now);
     /** @type {Intent|null} */
