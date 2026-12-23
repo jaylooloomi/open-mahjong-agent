@@ -25,6 +25,7 @@ import { countsOf, sorted, without } from './table-state.js';
  * @property {string[][][]} meldsOnce            上一次讀到的（連續兩次一樣才算）
  * @property {string[][]} rivers
  * @property {string[][]} flowers
+ * @property {number[]} fewer                    每家的花上一次讀到幾張
  * @property {boolean[]} badges                  誰報聽了
  * @property {Claim|null} claim
  * @property {ReadyState|null} ready  報聽之後：聽牌手與當時的副露組數
@@ -51,7 +52,7 @@ import { countsOf, sorted, without } from './table-state.js';
 export function createMemory() {
   return {
     hand: 1, tiles: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
-    rivers: [[], [], [], []], flowers: [[], [], [], []], badges: [false, false, false, false], claim: null, ready: null, pending: null,
+    rivers: [[], [], [], []], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null,
     winAt: null, closedAt: null, waits: {}, asked: null, waiting: null,
   };
@@ -100,8 +101,10 @@ export function observe(m, s, now) {
   } else if (wall != null && m.wallUp === 0 && m.wallDrop !== 1) m.wall = wall;
 
   // 牌河只會變長：動作列、放大圈會蓋住，某家變短就沿用上次的
-  s.rivers?.forEach((r, i) => { if (r?.value && r.value.length >= m.rivers[i].length) m.rivers[i] = r.value; });
-  s.flowers?.forEach((f, i) => { if (f?.value) m.flowers[i] = f.value; });
+  // 被放大圈蓋住、認不出的格子用之前看到的補
+  s.rivers?.forEach((r, i) => { const old = m.rivers[i]; if (r?.value && r.value.length >= old.length) m.rivers[i] = r.value.map((t, k) => (t === '?' ? old[k] ?? '?' : t)); });
+  // 花也只會變多：變少多半是被蓋住，連續兩次都比較少才信（之前多認了一張）
+  s.flowers?.forEach((f, i) => { if (!f?.value) return; const n = f.value.length; if (n >= m.flowers[i].length || m.fewer[i] === n) m.flowers[i] = f.value; m.fewer[i] = n; });
   s.ready?.forEach((r, i) => { if (r.value != null) m.badges[i] = r.value; });
   if (s.roundWind?.value != null) m.roundWind = s.roundWind.value;
   if (s.seatWind?.value != null) m.seatWind = s.seatWind.value;
