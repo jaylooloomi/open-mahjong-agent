@@ -41,18 +41,20 @@ const allOr = (now, old) => (now?.length === 4 && now.every((x) => x?.value != n
  * 這張畫面的副露與牌河；被吃碰的大字、放大圈、按鈕蓋住的看起來就像沒有，不能照單全收。
  * 副露只增不減：變少就用記得的。牌河最多少掉剛被拿走的那一張：少得更多就用記得的（最後一張不一定還在，算被蓋住）。
  * 中間被鬧鐘蓋住的格子也補記得的。
- * @param {View} view @param {Memory} memory @returns {{melds:string[][][], rivers:string[][], riverCut:number[]}}
+ * riverSeen：記得的整排，被蓋住的格子是什麼牌從這裡查。最後一張真的在被蓋住的範圍裡才給（可能已經被拿走，由電腦自己判斷）；整排讀不到時不能說它還在。
+ * @param {View} view @param {Memory} memory @returns {{melds:string[][][], rivers:string[][], riverCut:number[], riverSeen:string[][]}}
  */
 function onScreen({ state, own }, memory) {
   const melds = allOr(state.melds, []).map((gs, i) => { const old = i ? memory.melds[i] : own; return gs.length < old.length ? old : gs.map((g) => g.tiles); });
-  const riverCut = [0, 1, 2, 3].map((i) => state.riverCut?.[i] ?? 0);
+  const riverCut = [0, 1, 2, 3].map((i) => state.riverCut?.[i] ?? 0), riverSeen = [...memory.rivers];
   const rivers = allOr(state.rivers, memory.rivers).map((r, i) => {
     const old = memory.rivers[i];
+    if (r.length + riverCut[i] < old.length) riverSeen[i] = old.slice(0, -1);
     if (r.length >= old.length - 1) return r.map((t, k) => (t === '?' ? old[k] ?? '?' : t));
     riverCut[i] = Math.max(1, riverCut[i]);
     return old.slice(0, -1);
   });
-  return { melds, rivers, riverCut };
+  return { melds, rivers, riverCut, riverSeen };
 }
 
 /** 一格一格依序對到打過的牌裡最早的那張（看不到的格子就是下一張）；對不起來回 null @param {string[]} row @param {string[]} all @returns {number[]|null} */
@@ -70,14 +72,19 @@ function align(row, all) {
 
 /**
  * 自己的牌河：看不到的格子（有的網站鬧鐘固定蓋住第 9、10 格）用自己打過的補。中間有牌被拿走時，從前面、從後面對到同一張才補。
+ * 別家副露裡有的那種可能就是自己打的被拿走：先佔一格 '?'。不說的話晚一點才補回來，會被當成別人報聽之後才打、沒被胡的安全牌。
  * @param {string[]} river @param {Memory} memory @param {number} cut 最後面還有幾格被蓋住：打了、還沒讀到的接在後面；看得清楚卻沒有的，是被拿走了
+ * @param {string[][]} own 自己的副露：加槓的那張離開手上，看起來也像打出去；四張都在自己的槓裡，牌河就不會有
  */
-function ownRiver(river, { thrown, melds }, cut) {
-  const from = align(river, thrown);
+function ownRiver(river, { thrown: all, melds }, cut, own) {
+  const thrown = all.filter((t) => !own.some((g) => g.length === 4 && g.includes(t))), from = align(river, thrown);
   if (!from) return river;
   const last = thrown.length - 1, back = align([...river].reverse(), [...thrown].reverse())?.reverse().map((k) => last - k);
-  const taken = new Set(melds.slice(1).flat(2)), rest = thrown.slice((from.at(-1) ?? -1) + 1).filter((t) => !taken.has(t));
-  return [...river.map((t, i) => (t === '?' && back?.[i] === from[i] ? thrown[from[i]] : t)), ...(rest.length <= cut ? rest : [])];
+  const taken = new Set(melds.slice(1).flat(2)), rest = thrown.slice((from.at(-1) ?? -1) + 1), sure = rest.filter((t) => !taken.has(t));
+  // 蓋住的格子放得下全部：可能都還在。放不下，就是有幾張被拿走了
+  const tail = rest.length <= cut ? rest.map((t) => (taken.has(t) ? '?' : t)) : sure.length <= cut ? sure : [];
+  while (tail.at(-1) === '?') tail.pop();
+  return [...river.map((t, i) => (t === '?' && back?.[i] === from[i] && !taken.has(thrown[from[i]]) ? thrown[from[i]] : t)), ...tail];
 }
 
 /**
@@ -102,7 +109,7 @@ export function toScreen(view, memory, { buttons = false, raw = false } = {}) {
   memory.badges.forEach((on, seat) => { if (on && (seat !== 0 || memory.ready || memory.badgeUp >= 2)) marks[`badge${seat}`] = '聽'; });
   const table = raw ? onScreen(view, memory) : { melds: [view.own, ...memory.melds.slice(1)], rivers: [...memory.rivers] };
   // 牌河只增不減的那份：這次沒讀到的，打過的都接上去
-  table.rivers[0] = ownRiver(table.rivers[0], memory, raw ? 0 : view.state.rivers?.[0]?.value ? view.state.riverCut?.[0] ?? 0 : Infinity);
+  table.rivers[0] = ownRiver(table.rivers[0], memory, raw ? 0 : view.state.rivers?.[0]?.value ? view.state.riverCut?.[0] ?? 0 : Infinity, table.melds[0]);
   if (buttons) for (const [action, label] of /** @type {const} */ ([['ready', '聽'], ['kong', '槓'], ['win', '胡']])) if (litButton(view.state, action, SURE)) marks[`btn.${action}`] = label;
   return /** @type {ScreenState} */ (/** @type {unknown} */ ({
     hand: view.hand ?? [], drawn: view.drawn || null,
@@ -159,13 +166,15 @@ export function createBrain({ style = 'standard', rules = DEFAULT_RULES, watch =
   const over = { ...(readyMin == null ? {} : { readyLive: readyMin }), ...(foldDraws == null ? {} : { foldDraws }) };
   const advisor = new Advisor(/** @type {any} */ (null), { style: Object.keys(over).length ? { ...BOT_STYLES[style], ...over } : style, rules }), { tracker } = advisor;
 
-  let told = false;
+  /** 告訴過它的那次吃碰 @type {typeof tracker.myClaim} */
+  let told = null;
   /** 把剛吃碰的告訴它（吃碰後不能打同一張）；打過牌了就收回：自己的牌河常常看不到變長，它自己不一定知道 @param {Memory} memory */
   const tellClaim = (memory) => {
     const c = memory.claim;
-    if (c) tracker.myClaim = { kind: c.kind, claimed: kindOfLabel(c.claimed), base: Math.min(...c.tiles.map(kindOfLabel)) };
-    else if (told) tracker.myClaim = null;
-    told = c != null;
+    if (c) tracker.myClaim = told = { kind: c.kind, claimed: kindOfLabel(c.claimed), base: Math.min(...c.tiles.map(kindOfLabel)) };
+    // 只收回自己說過的那次：之後又吃碰、記憶沒看出來時，它自己看到的才是對的
+    else if (told && tracker.myClaim === told) tracker.myClaim = null;
+    if (!c) told = null;
   };
 
   return {

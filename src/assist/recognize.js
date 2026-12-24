@@ -226,6 +226,7 @@ export const HIDDEN = '?';
  * @property {string[][]} flowers     每個位置的花
  * @property {string[][]} rivers      每個位置的牌河（打出順序）
  * @property {number[]} [riverCut]    每個位置的牌河最後面被倒數蓋住、沒算進去的格數（那裡可能還有牌）
+ * @property {string[][]} [riverSeen] 每個位置的牌河記得的整排（主控給的）：被蓋住的格子是什麼牌
  * @property {{position:number, label:string}|null} pop  放大圈（可吃碰的那張或剛打出的牌）
  * @property {number} minScore        所有判定為有牌的格子裡最低的相關係數（低代表可能認錯）
  * @property {Record<string, string>} marks  每個固定標記辨識出的文字（MARKS 的名稱 → 樣板名稱）

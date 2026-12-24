@@ -177,6 +177,35 @@ test('Tracker：上一張剛被拿走、圈又蓋住後面：不能以為上一�
   assert.equal(riverOf(t, 3), '1m 9m 6p* 5m');
 });
 
+test('Tracker：上一張一直被蓋住、還沒記到，但主控看過：新打的接在它後面；剛被拿走的不算', () => {
+  const seen = { rivers: [['E'], [], [], []], riverCut: [0, 0, 0, 2], riverSeen: [['E'], [], [], ['N']], pop: { position: 3, label: 'C' } };
+  const t = new Tracker();
+  t.update(screen(seen));
+  assert.equal(riverOf(t, 3), 'N C');
+  const gone = new Tracker();
+  gone.update(screen({ rivers: [['E'], [], [], ['N']] }));
+  gone.update(screen({ rivers: [['E'], [], [], []], melds: [[], [['N', 'N', 'N']], [], []] }));
+  gone.update(screen({ ...seen, melds: [[], [['N', 'N', 'N']], [], []] }));
+  assert.equal(riverOf(gone, 3), 'N* C');
+  // 露出來之後還是一樣
+  t.update(screen({ rivers: [['E'], [], [], ['N', 'C']] }));
+  assert.equal(riverOf(t, 3), 'N C');
+});
+
+test('Tracker：剛開局，第一張牌被碰走、或被圈蓋住，四家牌河看起來都空了：不是新的一局', () => {
+  const taken = new Tracker(), covered = new Tracker(), marks = { counter: '60' };
+  taken.update(screen({ rivers: [['P'], [], [], []], marks }));
+  taken.update(screen({ melds: [[], [['P', 'P', 'P']], [], []], marks }));
+  assert.deepEqual([riverOf(taken, 0), taken.handNumber], ['P*', 1]);
+  covered.update(screen({ rivers: [[], ['8s'], [], []], marks }));
+  covered.update(screen({ riverCut: [0, 2, 0, 0], pop: { position: 1, label: 'F' }, marks }));
+  assert.deepEqual([riverOf(covered, 1), covered.handNumber], ['8s F', 1]);
+  // 真的換局：看得清清楚楚、都沒有牌
+  covered.update(screen({ rivers: [[], ['8s', 'F'], [], []], marks }));
+  covered.update(screen({ marks }));
+  assert.deepEqual([riverOf(covered, 1), covered.handNumber], ['', 2]);
+});
+
 test('Tracker：牌河中間有一格看不出是哪張：後面的照記，那一格算有牌、不算是哪種', () => {
   const t = new Tracker(), hand = ['1m'];
   t.update(screen({ hand, rivers: [['1s', '?', '?', '9s'], ['?', '9s'], [], []] }));
