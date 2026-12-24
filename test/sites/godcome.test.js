@@ -69,6 +69,16 @@ test('整排手牌都看不到：剛摸的牌也是「讀不到」，不能說�
   assert.deepEqual([s.hand, s.drawn], [MISSING, MISSING]);
 });
 
+test('別家的副露：手牌還沒立起來（還在發牌）、整片都是桌面色時是讀不到，不能說沒有副露', async () => {
+  const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'none-start.png')), im = imageOf(SITE, c, layout.frame), want = /** @type {const} */ (['melds1', 'melds2', 'melds3']);
+  assert.deepEqual((await adapters.asTable.read({ ...im }, want)).melds?.slice(1).map((m) => m?.value), [[], [], []]);
+  for (const seat of /** @type {const} */ ([1, 2, 3])) {
+    const { back, table: [[tx, ty]] } = layout.noMelds[seat], t = 4 * (ty * im.width + tx);
+    for (const [x, y] of back) im.data.copyWithin(4 * (y * im.width + x), t, t + 4);
+  }
+  assert.deepEqual((await adapters.asTable.read({ ...im }, want)).melds?.slice(1), [MISSING, MISSING, MISSING]);
+});
+
 test('蓋住時記得的東西不會變：自己的花連續兩次被蓋住，還是記得剛才那幾張', async () => {
   const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'bar-chow-pong.png')), m = createMemory();
   m.flowers[0] = ['f1', 'f4'];
@@ -91,8 +101,44 @@ test('連莊數字：認得出才說，不能把別的數字看成 2（連 7 看
   assert.deepEqual(await streak(null), { seat: 3, streak: 2 });
   const seven = ['#######', '#######', '.....#.', '....##.', '....#..', '...##..', '...##..', '...#...', '..##...', '..##...', '..##...', '..##...'];
   const three = ['..###...', '#######.', '.....##.', '.....##.', '.....##.', '..####..', '..#####.', '.....###', '......##', '#....###', '#######.', '..####..'];
-  for (const [d, rows] of /** @type {[number, string[]][]} */ ([[7, seven], [3, three]])) assert.ok([d, null].includes(/** @type {any} */ (await streak(rows))?.streak), `連 ${d} 看成連 ${(await streak(rows))?.streak}`);
+  assert.deepEqual(await streak(seven), { seat: 3, streak: 7 }, '沒看過的字：跟寄幣的數字比，還是認得出來');
+  assert.ok([3, null].includes(/** @type {any} */ (await streak(three))?.streak));
   assert.deepEqual(await streak(null, 8), { seat: 3, streak: null }, '下半截被蓋住');
+});
+
+test('連莊數字：從哪一邊被蓋掉幾像素，都只能讀對或說不知道，不能變成別的數字', async () => {
+  const yellow = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 35 && g > 0.78 * r && g < 1.05 * r && b < 0.45 * g, bad = [];
+  for (const file of ['unknown-1797960446287.png', '1797954071501.png', '1797954561291.png', 's0131.png']) {
+    const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === file)), [seat, real] = c.expect.dealer, [ax, ay] = layout.dealer.anchors[seat];
+    const whole = imageOf(SITE, c, layout.frame), d = segments(whole, { x0: ax + 20, x1: ax + 60, y0: ay - 5, y1: ay + 25 }, yellow).at(-1);
+    assert.ok(d);
+    for (const [side, on] of /** @type {[string, (x:number, y:number, n:number) => boolean][]} */ ([['左', (x, _, n) => x < d.a + n], ['右', (x, _, n) => x > d.b - n], ['上', (_, y, n) => y < d.y0 + n], ['下', (_, y, n) => y > d.y1 - n]])) for (let n = 1; n < d.w; n++) {
+      const im = { ...whole, data: whole.data.slice() };
+      for (let y = d.y0 - 1; y <= d.y1 + 1; y++) for (let x = d.a - 1; x <= d.b + 1; x++) if (on(x, y, n)) im.data.set([90, 60, 120], 4 * (y * im.width + x));
+      const got = (await adapters.asTable.read(im, ['dealer'])).dealer?.value?.streak ?? null;
+      if (got !== null && got !== real) bad.push(`連 ${real} ${side}邊蓋 ${n} 像素看成連 ${got}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('自己的花：蓋住一截、兩張疊在一起（淡入淡出）認不清，要說讀不到，不能認成別張；白色的浮層不是花', async () => {
+  const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'flowers-five.png')), L = layout.ownFlowers, real = c.expect.flowers[0].split(' ');
+  /** 改第 k 張的像素（to：[x, y] 從牌面左上角算） @param {number} k @param {(x:number, y:number, rgb:number[]) => number[]} to */
+  const read = async (k, to) => {
+    const im = imageOf(SITE, c, layout.frame), from = im.data.slice(), x0 = L.x0 + L.pitch * k;
+    for (let y = 0; y < L.h; y++) for (let x = -L.shift; x < L.w + L.shift; x++) { const p = 4 * ((L.y0 + y) * im.width + x0 + x); im.data.set(to(x, y, [...from.subarray(p, p + 3)]), p); }
+    return (await adapters.asTable.read(im, ['flowers'])).flowers?.[0]?.value ?? null;
+  };
+  const whole = imageOf(SITE, c, layout.frame);
+  assert.deepEqual(await read(0, (_x, _y, q) => q), real);
+  // 春的下半截蓋成黑的，剩下的最像梅
+  assert.deepEqual(await read(2, (_x, y, q) => (y >= L.h - 18 ? [20, 20, 20] : q)), null, '蓋住下半截');
+  for (let a = 0; a < real.length; a++) for (let b = 0; b < real.length; b++) if (a !== b) {
+    const got = await read(a, (x, y, q) => { const p = 4 * ((L.y0 + y) * whole.width + L.x0 + L.pitch * b + x); return q.map((v, i) => (v + whole.data[p + i]) / 2); });
+    assert.equal(got, null, `${real[a]} 疊 ${real[b]}`);
+  }
+  assert.equal(await read(1, () => [255, 255, 255]), null, '白色的浮層');
 });
 
 test('門風：兩個字疊在一起（換局的淡入淡出）分不出來，要說讀不到', async () => {

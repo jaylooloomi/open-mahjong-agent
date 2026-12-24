@@ -104,10 +104,22 @@ async function covered(file, r, side, part, color, want) {
 }
 
 test('按鈕被蓋住一半：不能認成別的亮著的鈕（碰看成胡、槓看成吃）', async () => {
-  const lit = async (/** @type {string} */ file, /** @type {string} */ key, /** @type {'top'|'left'|'right'} */ side, /** @type {number} */ part) => ((await covered(file, MARKS[key].rect, side, part, [14, 20, 26], ['buttons'])).buttons ?? []).filter((b) => b.lit).map((b) => b.action);
+  const lit = async (/** @type {string} */ file, /** @type {string} */ key, /** @type {'top'|'left'|'right'} */ side, /** @type {number} */ part, color = [14, 20, 26]) => ((await covered(file, MARKS[key].rect, side, part, color, ['buttons'])).buttons ?? []).filter((b) => b.lit).map((b) => b.action);
   assert.deepEqual(await lit('chow-pong.png', 'btn.pong', 'right', 0.6), ['chow', 'pass']);
   assert.deepEqual(await lit('pong-kong.png', 'btn.kong', 'left', 0.5), ['pong', 'pass']);
   assert.deepEqual(await lit('added-kong.png', 'btn.kong', 'top', 0.4), ['pass']);
+  // 暗的「胡」左半邊變成桌面色：跟亮的「胡」一樣像，分不出亮暗就不能按
+  assert.deepEqual(await lit('chow-pong.png', 'btn.win', 'left', 0.5, [24, 92, 84]), ['chow', 'pong', 'pass']);
+  // 整顆被一塊牌面色蓋住：什麼字都沒有，不能當成亮著的「吃」
+  assert.deepEqual(await lit('chow-pong.png', 'btn.win', 'left', 1, [238, 234, 220]), ['chow', 'pong', 'pass']);
+});
+
+test('「取消」的位置是別的東西（手牌的花紋）：有一點像，但不能當成有「取消」可以按', async () => {
+  const im = shot('added-kong.png'), s = await read(im), { sx, sy, ox, oy } = /** @type {any} */ (s.site?.map), r = MARKS.cancel.rect, from = im.data.slice();
+  assert.ok(litButton(s, 'pass'));
+  const at = (/** @type {number} */ x, /** @type {number} */ y) => [Math.round(x * sx + ox), Math.round(y * sy + oy)], [x1, y1] = at(r.x, r.y), [x0, y0] = at(756, 616);
+  for (let y = 0; y < r.h * sy; y++) { const i = 4 * ((y0 + y) * im.width + x0); im.data.set(from.subarray(i, i + 4 * Math.ceil(r.w * sx)), 4 * ((y1 + y) * im.width + x1)); }
+  assert.equal(litButton(await read({ ...im }), 'pass'), null);
 });
 
 test('圈風、剩餘張數被蓋住一截：認不清就說讀不到，不能看成別的字', async () => {
@@ -115,6 +127,34 @@ test('圈風、剩餘張數被蓋住一截：認不清就說讀不到，不能�
   const wall = async (/** @type {number} */ part) => (await covered('two-dealers.png', COUNTER_DIGITS, 'top', part, [14, 20, 26], ['wall'])).wall?.value;
   assert.equal(await wall(0), 40);
   for (const part of [0.45, 0.5, 0.55]) assert.equal(await wall(part), null, `40 蓋掉上面 ${part}`);
+});
+
+test('剩餘張數：兩個數字疊在一起（正在換）認不清，要說讀不到，不能變成第三個數字（5 疊 25 看成 23）', async () => {
+  const im = shot('two-chows.png'), next = shot('two-kongs.png'), { sx, sy, ox, oy } = /** @type {any} */ ((await read(im)).site?.map), r = COUNTER_DIGITS;
+  assert.deepEqual([(await adapters.adapter.read(im, ['wall'])).wall?.value, (await adapters.adapter.read(next, ['wall'])).wall?.value], [5, 25]);
+  for (let y = Math.round(r.y * sy + oy); y < (r.y + r.h) * sy + oy; y++) for (let x = Math.round(r.x * sx + ox); x < (r.x + r.w) * sx + ox; x++) for (let k = 0; k < 3; k++) { const i = 4 * (y * im.width + x) + k; im.data[i] = im.data[i] * 0.4 + next.data[i] * 0.6; }
+  assert.equal((await adapters.adapter.read({ ...im }, ['wall'])).wall?.value, null);
+});
+
+test('連莊數字：被蓋住一大半、只剩一點點，要說不知道，不能說沒連莊', async () => {
+  assert.deepEqual((await covered('chow-pong.png', MARKS.streak0.rect, 'left', 0.7, [14, 20, 26], ['dealer'])).dealer?.value, { seat: 0, streak: null });
+});
+
+test('連莊數字：用沙盒的字型畫上 3、5、8，認不清要說不知道，不能看成別的（前兩個靠差距擋、後一個靠分數擋）', async () => {
+  /** 微軟正黑粗體 17 級縮成 0.837 倍；0～9 是墨的濃淡 @type {[number, string[]][]} */
+  const drawn = [
+    [3, ['00000000000', '00000000000', '00000000000', '00000000000', '01455300000', '06767950000', '01000691000', '00000591000', '00001860000', '00789600000', '00345970000', '00000393000', '00000194000', '04000692000', '09989940000', '01333100000', '00000000000']],
+    [5, ['00000000000', '00000000000', '00000000000', '00000000000', '00799997000', '00783333000', '00770000000', '00770000000', '00798750000', '00455796000', '00000069100', '00000049200', '00000069100', '01744695000', '00678730000', '00000000000', '00000000000']],
+    [8, ['00000000000', '00000000000', '00000000000', '00000000000', '00026874000', '00297469400', '00591008700', '00591019500', '00188378100', '00029993000', '00396269500', '00870006900', '00960005910', '00694138700', '00169996100', '00000100000', '00000000000']],
+  ];
+  const im = shot('two-kongs.png'), s = await adapters.adapter.read(im, ['dealer']), { sx, sy, ox, oy } = /** @type {any} */ (s.site?.map), r = MARKS.streak3.rect;
+  assert.deepEqual(s.dealer?.value, { seat: 3, streak: 2 });
+  const x0 = Math.round((r.x + r.w * 0.5) * sx + ox), y0 = Math.round(r.y * sy + oy), i0 = 4 * (y0 * im.width + x0), bare = [...im.data.subarray(i0, i0 + 3)], ink = [242, 242, 90];
+  for (const [d, rows] of drawn) {
+    const next = { ...im, data: im.data.slice() };
+    rows.forEach((line, y) => [...line].forEach((v, x) => next.data.set(bare.map((b, k) => b + ((ink[k] - b) * Number(v)) / 9), 4 * ((y0 + y) * im.width + x0 + x))));
+    assert.deepEqual((await adapters.adapter.read(next, ['dealer'])).dealer?.value, { seat: 3, streak: null }, `連 ${d}`);
+  }
 });
 
 test('連莊數字：沒學過的數字（連 7）要說不知道，不能看成連 2 或沒連莊', async () => {
