@@ -139,8 +139,8 @@ test('自己的花：蓋住一截、兩張疊在一起（淡入淡出）認不�
     assert.equal(got, null, `${real[a]} 疊 ${real[b]}`);
   }
   assert.equal(await read(1, () => [255, 255, 255]), null, '白色的浮層');
-  // 後面那格是壓暗的牌面（淡藍色）：不是桌面，不能說花到這裡為止
-  assert.equal(await read(real.length, () => [217, 227, 243]), null, '壓暗的牌面');
+  // 後面那格是壓暗的牌面（灰裡帶一點藍，飽和度 0.13）：不是桌面，不能說花到這裡為止
+  assert.equal(await read(real.length, () => [150, 158, 172]), null, '壓暗的牌面');
 });
 
 test('門風：兩個字疊在一起（換局的淡入淡出）分不出來，要說讀不到', async () => {
