@@ -20,6 +20,13 @@ test('參數：認得的都收，打錯的直接說，不會默默開始打', ()
   for (const bad of ['', '--site', '--site ../x', '--site godcome --stopp', '--site godcome --min-coins', '--site godcome --min-coins --watch', '--site godcome --min-coins 1.5k', '--site godcome --watch --click']) assert.ok('error' in args(bad), bad);
 });
 
+test('--once 可以配固定底台，啟動時交給主控', () => {
+  assert.deepEqual(args('--site godcome --stakes 100/50 --once --click'), {
+    site: 'godcome', mode: 'click', minCoins: undefined, overlay: true, once: true, stakes: { base: 100, perTai: 50 },
+  });
+  assert.match(script('live.js'), /once: opt\.once/);
+});
+
 test('--ready-min：聽牌剩幾張以上才按聽', () => {
   assert.equal(/** @type {any} */ (args('--site godcome --ready-min 6')).readyMin, 6);
   assert.equal(/** @type {any} */ (args('--site godcome')).readyMin, undefined);
