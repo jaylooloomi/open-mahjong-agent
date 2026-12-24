@@ -5,15 +5,8 @@
  * 用 Node 內建的 fetch 與 WebSocket，不裝套件。
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
-
-// Chrome 優先，沒有才用 Edge
-const BROWSERS = [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-];
+import { mkdirSync } from 'node:fs';
+import { findBrowser } from '../../platform/windows/browser.js';
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -23,7 +16,7 @@ export class Browser {
    *   headless：不開視窗（不會蓋到別的程式），用 screenshot()、click() 看畫面與點擊
    */
   static async launch({ url, port = 9333, profile, x = 40, y = 40, w = 1280, h = 860, exe, headless = false }) {
-    const path = exe ?? BROWSERS.find((p) => existsSync(p));
+    const path = exe ?? findBrowser();
     if (!path) throw new Error('找不到 Edge 或 Chrome');
     mkdirSync(profile, { recursive: true });
     const proc = spawn(path, [
@@ -58,6 +51,8 @@ export class Browser {
       this.ws.onopen = resolve;
       this.ws.onerror = () => reject(new Error('連不上瀏覽器'));
     });
+    // 視窗被關掉：等著的都不會有回應了，馬上報錯，不要一直等
+    this.ws.onclose = () => { for (const p of this.pending.values()) p.reject(new Error('瀏覽器視窗關掉了')); this.pending.clear(); };
     this.ws.onmessage = (ev) => {
       const msg = JSON.parse(String(ev.data));
       const p = this.pending.get(msg.id);
@@ -71,6 +66,7 @@ export class Browser {
   /** @param {string} method @param {object} [params] */
   call(method, params = {}) {
     const id = ++this.id;
+    if (this.ws.readyState > 1) return Promise.reject(new Error('瀏覽器視窗關掉了'));
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.ws.send(JSON.stringify({ id, method, params }));

@@ -1,4 +1,4 @@
-﻿# 建議視窗（由 scripts/assist/overlay.js 啟動）：置頂、無邊框、透明、滑鼠點穿，而且不會被截圖截到。
+﻿# 建議視窗（由 platform/windows/overlay.js 啟動）：置頂、無邊框、透明、滑鼠點穿，而且不會被截圖截到。
 # stdin 每行一個指令（座標都是螢幕實體像素）：
 #   area x y w h                → 視窗蓋住的範圍（通常是畫布）
 #   show x y w h<TAB>文字       → 在 (x,y,w,h) 畫框，旁邊寫文字；w=0 時只寫字（放在範圍左上）

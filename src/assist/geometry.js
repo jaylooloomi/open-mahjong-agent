@@ -8,6 +8,9 @@
  */
 import * as L from '../view/layout.js';
 
+/** 動作列（吃碰槓聽胡、取消、選吃法的框）的位置：沙盒轉接層從這裡拿 */
+export { ACTION_BAR } from '../view/layout.js';
+
 /**
  * @typedef {{kind:'rect', x:number, y:number, w:number, h:number, edge:number, top?:number, turn?:boolean}} RectSlot
  *   top：牌面上方另外扣掉的高度（站著的手牌上緣是牌背色）

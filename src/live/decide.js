@@ -2,6 +2,7 @@
 /** 決定要做什麼：依現在的情況提出一個動作，再讓保護規則逐條檢查；被擋下的動作換下一個。只輸出意圖，不碰座標。 */
 import { isComplete } from '../core/analysis.js';
 import { countIn } from './memory.js';
+import { UNSURE } from './policies/g01-self-draw.js';
 import { INTENT_POLICIES } from './policies/index.js';
 import { stakesText } from './policies/g11-stakes.js';
 import { countsOf, isHeld, litButton, SURE, tableFor, tablesOf } from './table-state.js';
@@ -23,8 +24,6 @@ export const DETAILS = {
 
 /** @param {string} reason @param {string} [key] 從什麼時候開始等（記在 memory.waits） @returns {Intent} */
 const wait = (reason, key) => ({ type: 'wait', reason, ...(key ? { key } : {}) });
-/** 手牌一直讀不清楚：等這麼久就打摸到的那張，免得超時被代打 */
-const UNSURE = 3000;
 /** 報聽後摸牌的動畫會蓋住手牌約 3 秒，蓋住的可能就是要胡的那張：等這麼久還看不到才打 */
 const COVERED = 6000;
 /** 摸到的牌湊成胡了、胡鈕卻還沒亮：等這麼久還是沒有，就是摸牌認錯了，照常打 */
@@ -36,6 +35,8 @@ const SCROLL_AFTER = 1500;
 /** 牌桌上的提示面板最多多久關一次 */
 const CLOSE_EVERY = 10000;
 
+/** 打摸到的那張；看不出是哪張是 '?' @param {string} tile @returns {Intent} */
+const dropDrawn = (tile) => ({ type: 'discard', tile, ready: false, fromDrawn: true });
 /** 問要不要時，有沒有哪個鈕亮著 @param {View['state']} state */
 const anyLit = (state) => /** @type {const} */ (['chow', 'pong', 'kong', 'ready', 'win']).some((a) => litButton(state, a));
 /** 這件事等了多久 @param {Memory} memory @param {string} key @param {number} now */
@@ -59,7 +60,9 @@ function afterReady(view, memory, banned, now, pace) {
   if (prompt === 'claim' && !banned.has('pass')) return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '聽牌中' } : wait('按鈕還沒看清楚', 'unlit');
   if (drawn === '?' && waited(memory, 'covered', now) < COVERED * pace) return wait('摸到的牌還看不清楚', 'covered');
   if (prompt !== 'claim' && complete(view) && !banned.has('win') && waited(memory, 'winSoon', now) < WIN_SOON * pace) return wait('摸到能胡的牌，等胡鈕亮', 'winSoon');
-  return drawn ? { type: 'discard', tile: drawn, ready: false, fromDrawn: true } : wait('等摸牌');
+  if (drawn) return dropDrawn(drawn);
+  // 輪到自己卻一直看不到摸到的牌：打最右邊那格。不是輪到自己就一直等
+  return prompt !== 'turn' ? wait('等摸牌') : waited(memory, 'covered', now) < COVERED * pace ? wait('等摸牌', 'covered') : dropDrawn('?');
 }
 
 /** 這麼多次捲之前、捲之後都看不到打得起的列（整頁都是暗的）：才當成捲到底了 */
@@ -113,8 +116,10 @@ function propose(view, memory, phase, brain, banned, settings) {
     if (isHeld(state) && !anyLit(state)) return wait('已經按了，等別家決定');
     return anyLit(state) || waited(memory, 'unlit', now) >= UNLIT ? { type: 'pass', reason: '不能胡' } : wait('按鈕還沒看清楚', 'unlit');
   }
-  if (!view.drawn && phase === 'myTurn') return wait('等摸牌出現');
-  if (!view.whole || view.drawn === '?') return view.drawn && waited(memory, 'unsure', now) >= UNSURE * pace ? { type: 'discard', tile: view.drawn, ready: false, fromDrawn: true } : wait('手牌還沒讀清楚', 'unsure');
+  // 摸到的牌看不到、手牌讀不全：等太久就打最右邊那格（吃碰後沒有摸牌，那格不一定有牌，再等）
+  const late = waited(memory, 'unsure', now) >= UNSURE * pace;
+  if (!view.drawn && phase === 'myTurn') return late ? dropDrawn('?') : wait('等摸牌出現', 'unsure');
+  if (!view.whole || view.drawn === '?') return view.drawn && late ? dropDrawn(view.drawn) : wait('手牌還沒讀清楚', 'unsure');
   return brain.turn(view, memory, banned) ?? wait('算不出能做什麼');
 }
 

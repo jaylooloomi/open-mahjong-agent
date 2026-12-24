@@ -45,9 +45,19 @@ export const layout = Object.freeze({
     /** 兩張牌背之間邊框的位置（牌面寬的比例） */
     joint: [0.75, 1.45],
   },
-  ownFlowers: { x0: 213, pitch: 32, w: 28, y0: 574, h: 40, max: 8, edge: { from: 3, to: 27, blueY: 619, whiteY: 613 } },
+  /** 只看牌面上半（下緣常被手牌蓋住）；corner：右上角，每張花這裡都是空白 */
+  ownFlowers: { x0: 213, pitch: 32, w: 28, y0: 574, h: 33, max: 8, shift: 3, corner: { dx: 18, dy: 4, w: 8, h: 9 }, bare: { dx: 4, dy: 16, w: 20, h: 16 } },
 
   // ── 別家副露 ──────────────────────────────────────────
+  /**
+   * 真的沒有副露時，第一組該在的地方看得到什麼：back 是立著的手牌（牌背）、table 是桌面。有副露的話這些點都落在牌面的留白上；
+   * 量過 2,487 張牌桌：有副露的 3,298 次，沒有一次被當成沒有。
+   */
+  noMelds: {
+    1: { back: [[903, 537], [912, 537], [920, 537], [905, 552], [914, 552], [924, 552], [917, 569], [925, 569]], table: [[945, 569], [953, 569], [952, 592], [960, 592], [968, 592]] },
+    2: { back: [[668, 320], [668, 326], [687, 318], [687, 326], [707, 318], [707, 326]], table: [[672, 332], [684, 332], [696, 332], [708, 332], [720, 332]] },
+    3: { back: [[280, 326], [284, 331], [277, 337], [282, 337], [268, 351], [274, 351]], table: [[262, 325], [260, 326], [254, 336], [246, 350], [245, 353]] },
+  },
   topMelds: { x: [440, 740], face: { y: 313, w: 18, h: 20 }, dy: [-2, 0, 2], pitch: 20.5, joint: [-0.3, 0.1] },
   /**
    * 上下家副露沿著牌牆斜斜排，牌橫躺。line：斜線上某個 y 的 x；step：下一張的距離；
@@ -57,11 +67,11 @@ export const layout = Object.freeze({
     left: { line: { x: 265, y: 318, slope: -0.67 }, y: [280, 560], sx: -1, slope: 0.68, step: { at: 318, base: 10, per: 0.021 }, box: { at: 318, skew: -0.45, u: 10, du: 0.013, v: 28, dv: 0.02 }, flip: false, handSide: 1 },
     right: { line: { x: 875, y: 490, slope: 0.6 }, y: [320, 620], sx: 1, slope: 0.68, step: { at: 550, base: 16, per: 0.025 }, box: { at: 490, skew: 0.6, u: 13, du: 0.01, v: 32, dv: 0.04 }, flip: true, handSide: -1 },
   },
-  /** 別家的花：很小、疊在一起，只數張數。lines：掃描線；from～to 掃描方向；near／far：只有一張時的兩端；pitch：每多一張 */
+  /** 別家的花：很小、疊在一起，只數張數。lines：掃描線；from～to 掃描方向；near／far：只有一張時的兩端；pitch：每多一張；bare：第一張花的位置，沒有花時是桌面 */
   oppFlowers: {
-    1: { axis: 'y', lines: [891, 893], from: 574, to: 500, first: 8, near: 570, far: 561, pitch: 6, clear: { line: 872, from: 548, to: 572 } },
-    2: { axis: 'x', lines: [344, 346], from: 701, to: 600, first: 7, near: 697, far: 680, pitch: 18.5, clear: null },
-    3: { axis: 'y', lines: [296, 298], from: 358, to: 430, first: 6, near: 362, far: 371, pitch: 6, clear: { line: 314, from: 360, to: 376 } },
+    1: { axis: 'y', lines: [891, 893], from: 574, to: 500, first: 8, near: 570, far: 561, pitch: 6, clear: { line: 872, from: 548, to: 572 }, bare: [884, 558, 16, 10] },
+    2: { axis: 'x', lines: [344, 346], from: 701, to: 600, first: 7, near: 697, far: 680, pitch: 18.5, clear: null, bare: [681, 345, 15, 6] },
+    3: { axis: 'y', lines: [296, 298], from: 358, to: 430, first: 6, near: 362, far: 371, pitch: 6, clear: { line: 314, from: 360, to: 376 }, bare: [289, 362, 14, 10] },
   },
 
   // ── 牌河、放大圈 ──────────────────────────────────────
@@ -76,6 +86,10 @@ export const layout = Object.freeze({
     pitch: 33,
     center: { dx: 16, dy: 22 },
     paper: { dx: 3, dy: 2, w: 26, h: 32 },
+    /** 沒有牌時看得到桌面的部分：避開上緣（對家第一張花的角、上一排牌的藍邊）和下緣（自己這邊的牌牆） */
+    bare: { dx: 3, dy: 14, w: 26, h: 16 },
+    /** 萬子的數字在格子裡的位置（下面是「萬」字） */
+    number: { dx: 5, dy: 3, w: 22, h: 11 },
     /** 只比牌面下半段：萬子的數字縮小後分不開。from／h：手牌牌面裡從上面多少開始、多高；dy／dh：牌河格子裡的位置 */
     faces: [{ from: 24, h: 58, dy: 8, dh: 23 }, { from: 32, h: 50, dy: 10, dh: 20 }],
     face: { dx: 3, w: 26 },
@@ -113,8 +127,8 @@ export const layout = Object.freeze({
   },
   roundWind: { ...WIND, x: 22, y: 722, templates: { 東: ['round-east', 22, 722], 西: ['round-west', 70, 722] } },
   seatWind: { ...WIND, x: 1020, y: 722, templates: { 北: ['seat-north', 1020, 722], 東: ['seat-east', 1020, 722], 南: ['seat-south', 1020, 722] } },
-  /** 頭上的「聽」標記：字的中心；自己的在手牌右上方，樣板用別家的 */
-  badges: { w: 28, h: 30, own: [817, 563], seats: { 1: [844, 356], 2: [617, 231], 3: [207, 357] } },
+  /** 頭上的「聽」標記：字的中心；自己的在手牌右上方，樣板用別家的。bob：標記會上下晃，往上最多 10 像素 */
+  badges: { w: 28, h: 30, bob: [-12, 6], own: [817, 563], bare: [804, 549, 26, 20], seats: { 1: [844, 356], 2: [617, 231], 3: [207, 357] } },
   dealer: {
     /** 紅色「莊」方塊中心（依座位）；只看方塊中央的菱形 */
     anchors: [[168, 572], [796, 508], [718, 392], [330, 403]],
@@ -139,6 +153,22 @@ export const layout = Object.freeze({
     /** 報聽鈕按過之後變成「取消聽」：字的範圍 */
     readyPressed: { w: 54, h: 58, at: [499, 523], shift: [-4, 4] },
     frame: { w: 90, h: 90 },
+    /** 鈕上的字（顏色認不出來時用）。at：樣板的左上角；of：取樣板那張圖裡，這顆鈕的中心 */
+    words: {
+      chow: { glyph: 'word-chow', w: 51, h: 49, at: [101, 527], of: [126, 550] },
+      pong: { glyph: 'word-pong', w: 53, h: 48, at: [263, 527], of: [291, 550] },
+      kong: { glyph: 'word-kong', w: 53, h: 51, at: [428, 526], of: [455, 550] },
+      ready: { glyph: 'word-ready', w: 53, h: 50, at: [500, 527], of: [526, 550] },
+      win: { glyph: 'word-win', w: 53, h: 52, at: [756, 525], of: [784, 550] },
+      tsumo: { glyph: 'tsumo', w: 78, h: 40, at: [745, 530], of: [784, 550] },
+      readyPressed: { glyph: 'ready-pressed', w: 54, h: 58, at: [499, 523], of: [526, 550] },
+      lateReady: { glyph: 'word-late-ready', w: 79, h: 40, at: [609, 531], of: [648, 550] },
+      lateKong: { glyph: 'word-late-kong', w: 79, h: 40, at: [773, 531], of: [812, 550] },
+      cancel: { glyph: 'word-cancel', w: 58, h: 30, at: [919, 535], of: [947, 551] },
+      cancelAuto: { glyph: 'word-cancel-auto', w: 117, h: 30, at: [468, 589], of: [526, 604] },
+    },
+    /** 字可以離原位多遠（鈕稍微移動還認得到；兩種排法的同一顆鈕差 31 以上，不會混在一起） */
+    wordShift: { x: 15, y: 12, step: 3 },
   },
   /** 橘色亮鈕（槓、補槓）不在固定位置時：在這一帶找 */
   litArea: { y0: 490, y1: 610 },

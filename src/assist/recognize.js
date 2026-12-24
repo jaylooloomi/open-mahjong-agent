@@ -18,13 +18,6 @@ import { DISCARD_POP } from '../view/layout.js';
 export const GRID = Object.freeze({ w: 10, h: 14 });
 
 /**
- * 樣板分組：同一組的牌畫法與大小一樣。
- * hand 你的暗手、meld0 你的副露、kong0 你的槓疊上去那張、river 牌河、flower0 你的花、
- * meld2 對家副露、flower2 對家的花、side1／side3 下家／上家的副露（平躺）、flower1／flower3 下家／上家的花、pop 放大圈
- */
-export const GROUPS = Object.freeze(['hand', 'meld0', 'kong0', 'river', 'flower0', 'meld2', 'flower2', 'side1', 'side3', 'flower1', 'flower3', 'pop']);
-
-/**
  * @param {Image} img @param {Slot} slot @param {PixelMap} map
  * @returns {Float32Array} 正規化過的向量
  */
@@ -33,7 +26,9 @@ export function sampleSlot(img, slot, map) {
 }
 
 /**
- * 樣板：每組每種牌一個平均向量。
+ * 樣板：每組每種牌一個平均向量。同一組的牌畫法與大小一樣：
+ * hand 你的暗手、meld0 你的副露、kong0 你的槓疊上去那張、river 牌河、flower0 你的花、
+ * meld2 對家副露、flower2 對家的花、side1／side3 下家／上家的副露（平躺）、flower1／flower3 下家／上家的花、pop 放大圈
  */
 export class Templates {
   /** @param {Record<string, {labels:string[], vecs:Float32Array[], w?:number, h?:number}>} groups */
@@ -110,7 +105,7 @@ export class Templates {
       src.labels.forEach((label, i) => {
         if (label === EMPTY || g.labels.includes(label)) return;
         g.labels = [...g.labels, label];
-        g.vecs = [...g.vecs, src.vecs[i]];
+        g.vecs = [...g.vecs, name === 'kong0' && label !== 'back' ? stacked(src.vecs[i]) : src.vecs[i]];
       });
     }
     return new Templates(groups);
@@ -134,6 +129,19 @@ function fromBase64(text) {
 
 /** 沒學過的牌種向哪一組借樣板（依序：槓疊上去那張先借副露的，再借手牌的） */
 const BORROW = Object.freeze({ meld0: 'hand', kong0: 'meld0' });
+
+/** 平放的樣板換成疊上去那張的樣子：圖案壓扁、往下移（比例跟沙盒畫的一樣）。沒換的話二萬會像八萬 @param {Float32Array} vec */
+function stacked(vec) {
+  const { squash, dy } = L.MELD.raisedGlyph, [flat, up] = [0, 3].map((j) => G.bottomMeldSlot(0, j)), row = GRID.w * 3, out = new Float32Array(vec.length);
+  const yOf = (/** @type {import('./geometry.js').Slot} */ slot, /** @type {number} */ v) => G.facePoint(slot, 0, v)[1] - /** @type {import('./geometry.js').RectSlot} */ (slot).y;
+  const y0 = yOf(flat, 0), tall = yOf(flat, 1) - y0;
+  for (let j = 0; j < GRID.h; j++) {
+    // 這一排在平放的牌上是哪一排（可能在兩排中間）；超出圖案的是白底，跟最邊上那排一樣
+    const at = Math.max(0, Math.min(GRID.h - 1, (((yOf(up, (j + 0.5) / GRID.h) - dy) / squash - y0) / tall) * GRID.h - 0.5)), a = Math.floor(at), b = Math.min(GRID.h - 1, a + 1);
+    for (let i = 0; i < row; i++) out[j * row + i] = vec[a * row + i] * (1 - at + a) + vec[b * row + i] * (at - a);
+  }
+  return normalize(out);
+}
 
 /**
  * 固定位置的標記（不是牌）：莊家標記、動作鈕。每個是一塊固定的框、自己的取樣格數，
@@ -166,6 +174,30 @@ export const MARKS = (() => {
 })();
 
 /**
+ * 標記要多像、比第二像的高多少才算（量過 170 張有答案的沙盒畫面，加上把標記蓋掉一部分的試驗）：
+ * - 莊：對的 0.493 以上，壓暗的手牌被當成莊的最高 0.365。
+ * - 連莊：對的 0.822／0.060 以上。往下移就會把 3 看成 1；用同一種字型畫 4～9（九種視窗大小 648 個）有 19 個會過，多半是 7 看成 2，要補樣板才分得開。
+ * - 圈風：對的 0.937／0.334，蓋掉一截看錯的最高 0.420。
+ * - 動作鈕：對的 0.928／0.114 以上（搶槓粉紅的「胡」約 0.75／0.14，認成暗的）；一整塊牌面色像「吃」0.614／0.115，暗的「胡」蓋掉一半像亮的 0.696／0.001。
+ * @type {Record<string, {score:number, gap:number}>}
+ */
+const MARK_MIN = { dealer: { score: 0.43, gap: 0.3 }, streak: { score: 0.82, gap: 0.055 }, round: { score: 0.6, gap: 0.1 }, button: { score: 0.65, gap: 0.05 }, cancel: { score: 0.6, gap: 0.3 } };
+/** 連莊的「沒有字」要比有字的像這麼多才算（對的 0.337 以上） */
+const NO_STREAK_GAP = 0.2;
+
+/**
+ * 標記寫什麼。認不清時：文字（連莊、圈風）是 HIDDEN，那裡可能有字；莊、動作鈕是 EMPTY，看不清的鈕不能按。
+ * @param {string} group @param {{label:string|null, score:number, second:number}} r @returns {string}
+ */
+function markText(group, { label, score, second }) {
+  if (label == null) return EMPTY;
+  const gap = score - second, min = MARK_MIN[group];
+  if (label === EMPTY) return group === 'streak' && gap < NO_STREAK_GAP ? HIDDEN : EMPTY;
+  if (score >= min.score && gap >= min.gap) return label;
+  return group === 'streak' || group === 'round' ? HIDDEN : EMPTY;
+}
+
+/**
  * @param {Image} img @param {Mark} m @param {PixelMap} map
  */
 export function sampleMark(img, m, map) {
@@ -178,7 +210,7 @@ export const PRESENT = 0.6;
 const WEAK = 0.3;
 /** 樣板裡「空格」的名稱 */
 export const EMPTY = '·';
-/** 被放大圈蓋住、看不清楚的牌 */
+/** 被放大圈蓋住、看不清楚的牌；看不清楚的字 */
 export const HIDDEN = '?';
 
 /**
@@ -272,7 +304,7 @@ export function recognize(img, map, T) {
   const markScores = {};
   for (const [name, m] of Object.entries(MARKS)) {
     const r = T.classify(m.group, sampleMark(img, m, map));
-    marks[name] = r.label ?? EMPTY;
+    marks[name] = markText(m.group, r);
     markScores[name] = r.score;
   }
   // 動作鈕有三種排法，位置互相重疊：取整排最像的那一種，其他兩種當作沒有
@@ -476,6 +508,7 @@ export function counterGlyphs(img, map) {
 
 /**
  * 剩餘張數（字串）；看不出來時 null。
+ * 門檻：對的字分數 0.815、差距 0.0197 以上；用這組門檻，數字蓋掉一截時看錯的從 1,335 次降到 308 次。
  * @param {Image} img @param {PixelMap} map @param {Templates} T
  */
 export function readCounter(img, map, T) {
@@ -484,7 +517,7 @@ export function readCounter(img, map, T) {
   let text = '';
   for (const g of glyphs) {
     const r = T.classify('digit', g);
-    if (r.score < 0.6 || r.label == null) return null;
+    if (r.label == null || r.score < 0.8 || r.score - r.second < 0.015) return null;
     text += r.label;
   }
   return text;

@@ -4,6 +4,7 @@ import { BOT_STYLES } from '../ai/bots.js';
 import { Advisor } from '../assist/advisor.js';
 import { claimRequest } from '../assist/legal.js';
 import { EMPTY } from '../assist/recognize.js';
+import { DEFAULT_RULES } from '../core/rules.js';
 import { LABELS, kindOf } from '../core/tiles.js';
 import { dealerFromSeatWind, kindOfLabel, litButton, sorted, SURE } from './table-state.js';
 
@@ -37,6 +38,16 @@ export function neutralFlowers(flowers, dealer) {
 const allOr = (now, old) => (now?.length === 4 && now.every((x) => x?.value != null) ? now.map((x) => /** @type {T} */ (/** @type {any} */ (x).value)) : old);
 
 /**
+ * 這張畫面的副露與牌河；被吃碰的大字、放大圈、按鈕蓋住的看起來就像沒有，不能照單全收。
+ * 副露只增不減：變少就用記得的。牌河最多少掉剛被拿走的那一張：少得更多就在後面補 '?'，叫電腦留著記過的。
+ * @param {View} view @param {Memory} memory @returns {{melds:string[][][], rivers:string[][]}}
+ */
+function onScreen({ state, own }, memory) {
+  const melds = allOr(state.melds, []).map((gs, i) => { const old = i ? memory.melds[i] : own; return gs.length < old.length ? old : gs.map((g) => g.tiles); });
+  return { melds, rivers: allOr(state.rivers, memory.rivers).map((r, i) => (r.length < memory.rivers[i].length - 1 ? [...r, '?'] : r)) };
+}
+
+/**
  * 換成電腦打法用的格式。
  * @param {View} view @param {Memory} memory
  * @param {{buttons?: boolean, raw?: boolean}} [o] buttons：輪到自己時才把亮著的鈕告訴它；raw：牌河、副露用這張畫面讀到的（被吃碰走的牌會從牌河消失，電腦要看得到才知道是誰拿走的；記憶裡的牌河只增不減）
@@ -58,10 +69,9 @@ export function toScreen(view, memory, { buttons = false, raw = false } = {}) {
   if (buttons) for (const [action, label] of /** @type {const} */ ([['ready', '聽'], ['kong', '槓'], ['win', '胡']])) if (litButton(view.state, action, SURE)) marks[`btn.${action}`] = label;
   return /** @type {ScreenState} */ (/** @type {unknown} */ ({
     hand: view.hand ?? [], drawn: view.drawn || null,
-    melds: raw ? allOr(view.state.melds, []).map((gs) => gs.map((g) => g.tiles)) : [view.own, ...memory.melds.slice(1)],
+    ...(raw ? { ...onScreen(view, memory), riverCut: view.state.riverCut } : { melds: [view.own, ...memory.melds.slice(1)], rivers: memory.rivers }),
     // 花台看的是門風，不是誰做莊
     flowers: neutralFlowers(memory.flowers, dealerFromSeatWind(memory.seatWind) ?? dealer ?? 0),
-    ...(raw ? { rivers: allOr(view.state.rivers, memory.rivers), riverCut: view.state.riverCut } : { rivers: memory.rivers }),
     pop: pop && pop.floating && (raw || pop.seat !== 0) && pop.tile !== '?' ? { position: pop.seat, label: pop.tile } : null,
     minScore: 1, marks,
   }));
@@ -98,16 +108,19 @@ export function claimedTile(view) {
   return shown && shown.floating && shown.seat !== 0 && shown.tile !== '?' ? { tile: shown.tile, from: shown.seat } : null;
 }
 
+/** 輪到自己時能做的 */
+const MINE = new Set(['discard', 'concealedKong', 'addedKong', 'tsumo']);
+
 /** 這張畫面看得到整張牌桌（四家牌河、副露都讀到了） @param {View['state']} s */
 const wholeTable = (s) => [s.rivers, s.melds].every((xs) => xs?.length === 4 && [0, 1, 2, 3].every((i) => xs[i]?.value != null));
 
 /**
- * @param {{style?: string, watch?: boolean, readyMin?: number, foldDraws?: number}} [o] watch：每張截圖都會用 see()、watch() 告訴它整張牌桌。readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
+ * @param {{style?: string, rules?: import('../core/rules.js').Rules, watch?: boolean, readyMin?: number, foldDraws?: number}} [o] rules：網站的規則，決定哪些動作合法（沒寫就是預設值）。watch：每張截圖都會用 see()、watch() 告訴它整張牌桌。readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
  *   foldDraws：自己還能摸的張數（剩餘 ÷ 4）× 此值 < 還差幾張才聽牌，就不吃碰槓、只打最安全的牌；0 是不管。都沒寫就照電腦打法
  */
-export function createBrain({ style = 'standard', watch = false, readyMin, foldDraws } = {}) {
+export function createBrain({ style = 'standard', rules = DEFAULT_RULES, watch = false, readyMin, foldDraws } = {}) {
   const over = { ...(readyMin == null ? {} : { readyLive: readyMin }), ...(foldDraws == null ? {} : { foldDraws }) };
-  const advisor = new Advisor(/** @type {any} */ (null), { style: Object.keys(over).length ? { ...BOT_STYLES[style], ...over } : style }), { tracker } = advisor;
+  const advisor = new Advisor(/** @type {any} */ (null), { style: Object.keys(over).length ? { ...BOT_STYLES[style], ...over } : style, rules }), { tracker } = advisor;
 
   /** 把剛吃碰的告訴它（吃碰後不能打同一張） @param {Memory} memory */
   const tellClaim = (memory) => {
@@ -128,15 +141,15 @@ export function createBrain({ style = 'standard', watch = false, readyMin, foldD
 
     /** 輪到自己（含吃碰後）：打哪張、要不要報聽或槓 @param {View} view @param {Memory} memory @param {ReadonlySet<string>} banned 這次不能做的動作 @returns {Intent|null} */
     turn(view, memory, banned) {
-      const s = toScreen(view, memory, { buttons: !memory.claim, raw: watch && wholeTable(view.state) });
+      const s = toScreen(view, memory, { buttons: !memory.claim || !rules.forbidKongAfterClaim, raw: watch && wholeTable(view.state) });
       // 吃碰後沒有摸牌：最右邊那張也是原本的手牌（兩張一樣好時，打法會先打剛摸的）
       if (memory.claim && view.drawn && view.drawn !== '?') { s.hand = sorted([...s.hand, view.drawn]); s.drawn = null; }
       if (banned.has('win')) delete s.marks['btn.win'];
       if (banned.has('concealedKong') || banned.has('addedKong')) delete s.marks['btn.kong'];
       tracker.update(s);
       tellClaim(memory);
-      // 上一家打的牌還在放大圈裡、槓鈕又亮著時，會被當成別人出牌：拿掉放大圈再問一次
-      const a = (advisor.decide(s, { loose: true }) ?? advisor.decide({ ...s, pop: null }, { loose: true }))?.action;
+      // 上一家打的牌還在放大圈裡、槓鈕又亮著時，會被當成別人出牌（答案是碰、不要）：拿掉放大圈再問一次
+      const first = advisor.decide(s, { loose: true })?.action, a = first && MINE.has(first.type) ? first : advisor.decide({ ...s, pop: null }, { loose: true })?.action;
       if (!a) return null;
       if (a.type === 'discard') { const tile = LABELS[kindOf(a.tile)]; return { type: 'discard', tile, ready: a.ready === true, fromDrawn: tile === view.drawn }; }
       if (a.type === 'concealedKong' || a.type === 'addedKong') return { type: a.type, tile: LABELS[a.kind] };
@@ -151,7 +164,7 @@ export function createBrain({ style = 'standard', watch = false, readyMin, foldD
       tracker.update(toScreen(view, memory, { raw: watch && wholeTable(view.state) }));
       const obs = tracker.observation(), k = kindOfLabel(tile), held = new Set(obs.seats[0].hand);
       const id = [0, 1, 2, 3].map((i) => k * 4 + i).find((x) => !held.has(x));
-      const all = id == null ? null : claimRequest(obs, from, id);
+      const all = id == null ? null : claimRequest(obs, from, id, { rules });
       if (!all) return { type: 'pass', reason: `${tile} 不合規則` };
       // 畫面上沒亮的鈕不能按
       const on = (/** @type {string} */ t) => t === 'pass' || (t !== 'ron' && litButton(view.state, /** @type {'pong'} */ (t), SURE) != null);
