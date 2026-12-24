@@ -2,13 +2,14 @@
 /** 主控的狀態：跨截圖的記憶、補手牌、現在是什麼情況、按完確認、交給電腦打法的牌面。 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { blindThreats } from '../../src/ai/bots.js';
 import { LABELS, kindOf } from '../../src/core/tiles.js';
 import { claimedTile, createBrain, neutralFlowers, toScreen } from '../../src/live/brain.js';
 import { commit, verdict } from '../../src/live/confirm.js';
 import { createController } from '../../src/live/controller.js';
 import { missingOne, newHand, observe, seeMelds, settle, syncReady, wholeHand } from '../../src/live/memory.js';
 import { phaseOf } from '../../src/live/phase.js';
-import { MISSING, seen, sorted } from '../../src/live/table-state.js';
+import { MISSING, kindOfLabel, seen, sorted } from '../../src/live/table-state.js';
 import { ownMelds, viewKey, viewOf } from '../../src/live/view.js';
 import { fakeTable, groups, lit, memoryOf, readyMemory, runFor, table, tiles, view } from './helpers.js';
 
@@ -318,6 +319,12 @@ test('missingOne：剛好少一張才算；多換了一張、認不出來都不�
 /** 看一張截圖並對一下「聽」標記 @param {Memory} m @param {Parameters<typeof table>[0]} o @param {number} [now] */
 const sync = (m, o, now = 0) => { const s = table(o); observe(m, s, now); return syncReady(m, viewOf(s, m, now), now, 12000); };
 const ON = [1, 0, 0, 0], OFF = [0, 0, 0, 0];
+
+test('使用者自己碰、手上本來就有三張：第三張剛好在最右邊（摸牌的位置），是碰、不是明槓', () => {
+  const m = memoryOf({ tiles: tiles(less(HAND, '2p') + ' C'), asked: { tile: 'C', tiles: tiles(less(HAND, '2p') + ' C') } });
+  observe(m, table({ hand: less(HAND, '2p C C'), drawn: 'C' }), 0);
+  assert.deepEqual([m.claim?.kind, m.claim?.claimed, m.own.known], ['pong', 'C', groups('C C C')]);
+});
 
 test('使用者自己按了聽：連續兩次看到自己的「聽」標記才進入報聽狀態', () => {
   const m = memoryOf({ tiles: tiles(HAND) });
@@ -932,6 +939,130 @@ test('中途重開、手牌剛好只讀到右邊 13 張又看到「聽」標記�
   assert.equal(m.ready, null);
   syncReady(m, v(), 10, 12000);
   assert.equal(m.ready?.tiles, null, '一直對不上：只知道報聽了，不管手牌');
+});
+
+test('牌河中間被鬧鐘蓋住、整排被動作列蓋住：把記得的補給電腦，不能只給前半段', () => {
+  // 沙盒 cmp1-6 第 1 局實際讀到的：鬧鐘蓋住自己的第 9、10 張
+  const rivers = ['9m 5m 5m 2p 1s 7m 1m 8m 2m 6p 5p W 9m', 'C 5s 6s N', 'W E C P', 'E 8s W N'], hand = '2m 2m 3m 7m 9m 3p 4p 1s 5s 7s 8s 8s 9s';
+  const m = memoryOf({ wall: 20, rivers: rivers.map(tiles) });
+  // 電腦這邊是空的（剛接手，或中途清空過）
+  const told = (/** @type {string} */ mine) => { const brain = createBrain({ watch: true }); brain.watch(view({ hand, melds: ['C C C', '', '', ''], rivers: [mine, ...rivers.slice(1)] }, m), m); return brain.advisor.tracker.observation().seats[0].discards.map((d) => LABELS[kindOf(d.tile)]).join(' '); };
+  assert.equal(told('9m 5m 5m 2p 1s 7m 1m 8m ? ? 5p W 9m'), rivers[0], '鬧鐘蓋住中間兩格');
+  assert.equal(told(rivers[0]), rivers[0]);
+  // 最後一張可能剛被拿走，看不到就不能說有
+  assert.equal(told(''), rivers[0].slice(0, -3), '動作列蓋住整排');
+  assert.equal(told('9m 5m 5m 2p 1s 7m 1m 8m ? ? 5p W'), rivers[0].slice(0, -3), '最後一張剛被拿走');
+});
+
+test('上家牌河最後一張被鬧鐘蓋住、又打出新的一張：不能把蓋住的那張改寫成新的', () => {
+  // 沙盒 cmp1-4 第 2 局實際讀到的：三萬被蓋住、八萬在放大圈裡，電腦少算一張三萬才去碰
+  const rivers = ['W 1s 9p', '5s W 9m', 'N 2m 4m', 'W 9s P 2s N 3m 3m'], hand = '2m 3m 6m 7m 8m 8m 8m 3p 3p 4p 5p 6s 7s 7s 8s 9s', m = memoryOf({ wall: 22, rivers: rivers.map(tiles) });
+  const brain = createBrain({ watch: true }), left = () => brain.advisor.tracker.observation().seats[3].discards.filter((d) => !d.claimed).map((d) => LABELS[kindOf(d.tile)]).join(' ');
+  const look = (/** @type {string} */ r, /** @type {number} */ cut, /** @type {any} */ o = {}) => { const v = view({ hand, melds: ['', '', '', ''], rivers: [...rivers.slice(0, 3), r], ...o }, m); v.state.riverCut = [0, 0, 0, cut]; brain.watch(v, m); return left(); };
+  assert.equal(look(rivers[3], 0), rivers[3]);
+  assert.equal(look('W 9s P 2s N 3m', 3, { last: [3, '8m'] }), `${rivers[3]} 8m`, '蓋住的還在，新的接在後面');
+  assert.equal(look(rivers[3], 0), rivers[3], '新的那張被拿走了');
+});
+
+test('自己的牌河有幾格永遠看不到（鬧鐘固定蓋住第 9、10 格）：用自己打過的補；中間有被拿走的、分不出來就不補', () => {
+  const mine = '1s 2s 3s 4s 5s 6s 7s 8s 9s E S'.split(' ');
+  const told = (/** @type {string} */ river, /** @type {string[]} */ thrown, /** @type {any} */ o = {}) => toScreen(view(o), memoryOf({ rivers: [tiles(river), [], [], []], thrown, ...o.memory })).rivers[0].join(' ');
+  assert.equal(told('1s 2s 3s 4s 5s 6s 7s 8s ? ? S', mine), mine.join(' '));
+  assert.equal(told('1s 2s 4s 5s 6s 7s 8s 9s ? ? W', [...mine, 'W']), '1s 2s 4s 5s 6s 7s 8s 9s E S W', '前面的 3 條被拿走了');
+  assert.equal(told('1s 2s ? 5s', ['1s', '2s', '3s', '4s', '5s']), '1s 2s ? 5s', '3 條、4 條不知道是哪張被拿走');
+  assert.equal(told('1s 9p ? 5s', ['1s', '2s', '3s', '5s']), '1s 9p ? 5s', '對不起來（中途接手、代打過）就照畫面');
+  // 最後面被蓋住、還沒讀到的也補上；看得清楚卻沒有的，是被拿走了
+  const eight = mine.slice(0, 8).join(' ');
+  const covered = (/** @type {number} */ cut, /** @type {any} */ memory = {}) => { const v = view({ rivers: [eight, '', '', ''] }); v.state.riverCut = [cut, 0, 0, 0]; return toScreen(v, memoryOf({ rivers: [tiles(eight), [], [], []], thrown: mine.slice(0, 10), ...memory })).rivers[0].join(' '); };
+  assert.equal(covered(2), mine.slice(0, 10).join(' '));
+  assert.equal(covered(0), eight);
+  assert.equal(covered(2, { melds: [[], [tiles('E E E')], [], []] }), `${eight} 9s`, '東被下家碰走了');
+  assert.equal(told(eight, mine.slice(0, 9)), `${eight} 9s`, '問吃碰時整排蓋住，沒有讀');
+});
+
+test('整張牌桌都看的網站：上家第一張剛好一直被圈蓋住、電腦還沒記到，新打的不能排到它前面', () => {
+  const brain = createBrain({ watch: true }), m = memoryOf({ rivers: [[], [], [], ['N']] }), v = view({ hand: HAND, rivers: ['', '', '', ''], melds: ['', '', '', ''], last: [3, 'C'], wall: 50 }, m);
+  v.state.riverCut = [0, 0, 0, 2];
+  brain.watch(v, m);
+  assert.deepEqual(brain.advisor.tracker.discards[3].map((d) => LABELS[d.kind]), ['N', 'C']);
+});
+
+test('自己打過、但可能被別家拿走的那張：先佔一格，不能晚一點才補回來（會被當成別人報聽之後才打、沒被胡的安全牌）', () => {
+  const eight = '9s E S W N C F 1s', all = [...tiles(eight), '5p', '9m', 'P'], melds = [[], groups('4p 5p 6p'), [], []];
+  const told = (/** @type {string} */ row, /** @type {number} */ n, /** @type {number} */ cut) => { const v = view({ rivers: [row, '', '', ''] }); v.state.riverCut = [cut, 0, 0, 0]; return toScreen(v, memoryOf({ rivers: [tiles(row), [], [], []], thrown: all.slice(0, n), melds })).rivers[0].join(' '); };
+  assert.deepEqual([told(eight, 9, 2), told(eight, 10, 2), told(`${eight} ? ? P`, 11, 0)], [eight, `${eight} ? 9m`, `${eight} ? 9m P`]);
+  // 整條走一次：上家在自己打出 5 筒之後報聽
+  const brain = createBrain(), rivers = [['1p 9s E S', 'W N P 1s', 'F C 1m 2m'], ['1p 9s E S W', 'W N P 1s F', 'F C 1m 2m E'], ['1p 9s E S W N', 'W N P 1s F C', 'F C 1m 2m E S']];
+  rivers.forEach((others, i) => {
+    const row = i < 2 ? eight : `${eight} ? ? P`, o = { wall: 13 - 4 * i, rivers: [row, ...others] };
+    const m = memoryOf({ thrown: all.slice(0, 9 + i), wall: o.wall, rivers: o.rivers.map(tiles), melds, badges: [false, false, false, true], dealer: { seat: 1, streak: 0, sure: true } });
+    const v = view({ ...o, hand: '3m 4m 6m 7m 2p 3p 5p 8p 9p 2s 3s 4s 5s 6s 7s 8s', drawn: ['E', 'S', '7p'][i], badges: [0, 0, 0, 1], prompt: 'none' }, m);
+    v.state.riverCut = [i < 2 ? 2 : 0, 0, 0, 0];
+    brain.turn(v, m, new Set());
+  });
+  const { tracker, bot } = brain.advisor, safe = blindThreats(tracker.observation(), 0, /** @type {any} */ (bot).memory).find((x) => x.seat === 3)?.safe;
+  assert.deepEqual([safe?.has(kindOfLabel('5p')), safe?.has(kindOfLabel('9m'))], [false, true]);
+});
+
+test('加槓的那張不算打出去：四張都在自己的槓裡，牌河不會有', () => {
+  const river = tiles('9m N 9s E W S F 1p'), own = groups('C C C C'), v = view({ hand: '1m 2m 3m 4m 5m 6m 7p 8p 9p 5s 5s 6s 7s', rivers: [river.join(' '), '', '', ''] }, memoryOf({ own: { read: own, known: own } }));
+  v.state.riverCut = [2, 0, 0, 0];
+  assert.deepEqual(toScreen(v, memoryOf({ rivers: [river, [], [], []], thrown: [...river, 'C', 'P'], own: { read: own, known: own } })).rivers[0], [...river, 'P']);
+});
+
+test('自己連續碰兩次（第二次記憶沒看出來）：上一次的限制收回時，不能把電腦自己看到的這次也收回', () => {
+  const six = '2p 3p 4p|6m 6m 6m', brain = createBrain(), rivers = ['W N C', 'S 1p 9s', 'E 2m', '9s F'], m = memoryOf({ own: { read: groups(six), known: groups(six) }, rivers: rivers.map(tiles) }), none = new Set();
+  m.claim = { kind: 'pong', claimed: '6m', tiles: tiles('6m 6m 6m'), rest: null, at: 0, confirmed: true };
+  brain.turn(view({ hand: '5m 5m 7m 8m 8m 2p 3p 6p 8p 8p', drawn: '8p', prompt: 'turn', melds: [six, '', '', ''], rivers }, m), m, none);
+  m.claim = null;
+  const next = ['W N C 6p', ...rivers.slice(1)], o = { hand: '5m 5m 7m 8m 8m 2p 3p 8p 8p 8p', melds: [six, '', '', ''], rivers: next };
+  m.rivers = next.map(tiles);
+  const ask = view({ ...o, last: [2, '8p'], prompt: 'claim', buttons: 'pong kong pass' }, m);
+  brain.see(ask.state);
+  brain.claim(ask, m);
+  m.own.read = groups(`${six}|8p 8p 8p`);
+  const got = brain.turn(view({ ...o, hand: '5m 5m 7m 8m 8m 2p 3p', drawn: '8p', prompt: 'turn', melds: [`${six}|8p 8p 8p`, '', '', ''] }, m), m, none);
+  assert.equal(brain.advisor.tracker.myClaim?.claimed, kindOfLabel('8p'));
+  assert.notEqual(got?.tile, '8p');
+});
+
+test('自己明槓之後補進來的牌又能暗槓：明槓不是碰，沒有「不能槓」的限制', () => {
+  const rivers = ['W N 9s', 'S 1p 8p', 'E 2m', '9s F'], hand = '9m 9m 9m 1s 1s 1s 5m 6m 7m 2p 3p 4p 6s 7s E E', rest = '1s 1s 1s 5m 6m 7m 2p 3p 4p 6s 7s E E';
+  for (const grown of [false, true]) {
+    const brain = createBrain(), m = memoryOf({ wall: 50, tiles: tiles(hand), rivers: rivers.map(tiles) });
+    const ask = view({ hand, prompt: 'claim', buttons: 'pong kong pass', last: [2, '9m'], rivers, wall: 50 }, m);
+    brain.see(ask.state);
+    brain.claim(ask, m);
+    const mine = (/** @type {string} */ meld) => { m.own.read = groups(meld); return view({ hand: rest, drawn: '1s', prompt: 'turn', buttons: 'kong pass', rivers, melds: [meld, '', '', ''], wall: 49 }, m); };
+    // 第四張晚一張截圖才疊上去：先看成碰
+    if (grown) brain.turn(mine('9m 9m 9m'), m, new Set());
+    assert.deepEqual(brain.turn(mine('9m 9m 9m 9m'), m, new Set()), { type: 'concealedKong', tile: '1s' }, grown ? '先看成碰' : '一次看到四張');
+  }
+});
+
+test('自己打出去的牌：確認打出、或看到手牌少了一張都記下來；報聽後也記；換局清掉', () => {
+  const m = memoryOf(), hand = tiles(HAND), at = (/** @type {any} */ intent, drawn = 'C', now = 0) => commit(m, /** @type {any} */ ({ intent, step: 'main', before: { hand, drawn, wall: 40, own: 0 } }), table({ hand: '1m' }), now);
+  at({ type: 'discard', tile: 'C', ready: false, fromDrawn: true });
+  assert.deepEqual(m.thrown, ['C']);
+  m.ready = { tiles: hand, melds: 0 };
+  at({ type: 'discard', tile: 'P', ready: false, fromDrawn: true }, 'P');
+  assert.deepEqual(m.thrown, ['C', 'P']);
+  newHand(m);
+  assert.deepEqual(m.thrown, []);
+  // 使用者自己打的
+  observe(m, table({ hand: HAND, drawn: 'F' }), 0);
+  observe(m, table({ hand: HAND, drawn: '' }), 100);
+  assert.deepEqual(m.thrown, ['F']);
+});
+
+test('吃完打過牌了（自己的牌河看不到變長）：不能一直以為剛吃碰，之後摸到同一張可以打', () => {
+  const eight = 'E S W N C F 9m 1s', rest = ['9m 1s', '9m 1s', '9m 1s'], thirteen = '1m 2m 3m 4m 5m 6m 7p 8p 9p 5s 5s 6s 7s', brain = createBrain(), m = memoryOf(), none = new Set();
+  const turn = (/** @type {any} */ o) => brain.turn(view({ rivers: [eight, ...rest], dealer: [1, 0], ...o }, m), m, /** @type {any} */ (none));
+  turn({ hand: '1m 2m 3m 4m 5m 6m 7p 8p 9p 4p 5p 5s 5s 6s 7s P', drawn: 'E', prompt: 'turn', wall: 40 });
+  Object.assign(m, { claim: { kind: 'chow', claimed: '3p', tiles: tiles('3p 4p 5p'), rest: tiles(`${thirteen} P`), at: 0, confirmed: true }, own: { read: groups('3p 4p 5p'), known: groups('3p 4p 5p') } });
+  turn({ hand: thirteen, drawn: 'P', melds: ['3p 4p 5p', '', '', ''], wall: 38 });
+  m.claim = null;
+  for (let k = 0; k < 2; k++) assert.equal(turn({ hand: thirteen, drawn: '3p', prompt: 'turn', buttons: 'ready pass', melds: ['3p 4p 5p', '', '', ''], wall: 34 - 4 * k })?.tile, '3p', `第 ${k + 1} 輪`);
 });
 
 test('每張截圖都看牌桌：「碰」的大字、放大圈、按鈕蓋住的副露與牌河，不能當成沒有', () => {

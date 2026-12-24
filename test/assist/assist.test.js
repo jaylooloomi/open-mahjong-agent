@@ -5,9 +5,10 @@ import { deflateSync, inflateSync } from 'node:zlib';
 import * as G from '../../src/assist/geometry.js';
 import { decodePng, dot, normalize } from '../../src/assist/image.js';
 import { claimRequest, litButtons, turnRequest } from '../../src/assist/legal.js';
-import { EMPTY, PRESENT, Templates, readMeld } from '../../src/assist/recognize.js';
+import { EMPTY, PRESENT, Templates, readMeld, recognize } from '../../src/assist/recognize.js';
 import { Tracker } from '../../src/assist/tracker.js';
-import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
+import { unseenCounts } from '../../src/ai/bots.js';
+import { LABELS, kindFromLabel, kindOf } from '../../src/core/tiles.js';
 import * as L from '../../src/view/layout.js';
 
 /** 做一張 RGBA PNG（不壓縮的濾波 0） @param {number} w @param {number} h @param {(x:number, y:number) => number[]} px */
@@ -57,6 +58,21 @@ test('geometry 跟畫面版面同一份公式', () => {
   const s = G.opponentMeldSlot(3, 0, 0);
   assert.equal(s.kind, 'affine');
   assert.deepEqual(s.kind === 'affine' && s.P0, q.farInner);
+});
+
+test('空牌河：第一格就確定是空的，每張截圖不必重讀同一格或掃過後面所有格子', () => {
+  const img = { width: L.WIDTH, height: L.HEIGHT, data: new Uint8Array(L.WIDTH * L.HEIGHT * 4) };
+  const templates = new Templates({});
+  let reads = 0;
+  templates.classify = (group) => {
+    if (group === 'river') reads++;
+    return { label: EMPTY, score: 1, second: 0 };
+  };
+  for (let frame = 1; frame <= 2; frame++) {
+    const state = recognize(img, { sx: 1, sy: 1 }, templates);
+    assert.deepEqual(state.rivers, [[], [], [], []]);
+    assert.equal(reads, 4 * frame);
+  }
 });
 
 test('Templates 存成 JSON 再讀回來，分類結果一樣', () => {
@@ -152,6 +168,68 @@ test('Tracker：吃碰前那張沒進過穩定畫面的牌河，用最後看到�
   const obs = t.observation();
   assert.deepEqual(obs.seats[1].discards.map((d) => [kindOf(d.tile), d.claimed]), [[kindFromLabel('E'), false], [kindFromLabel('5m'), true]]);
   assert.equal(obs.seats[2].melds[0].fromSeat, 1);
+});
+
+/** 某家的牌河：* 被拿走、! 報聽時打的、? 有牌但看不到 @param {Tracker} t @param {number} p */
+const riverOf = (t, p) => t.discards[p].map((d) => `${d.kind < 0 ? '?' : LABELS[d.kind]}${d.claimed ? '*' : ''}${d.readyDeclared ? '!' : ''}`).join(' ');
+
+test('Tracker：放大圈蓋住那家牌河最後一張：蓋住的那張還在，新打的接在後面，被碰走的是新打的', () => {
+  // 上家打過 6p；又打 5m，圈剛好蓋住第 3 格；下家碰走 5m
+  const t = new Tracker(), before = { rivers: [[], [], [], ['1m', '9m', '6p']] };
+  t.update(screen(before));
+  const pop = screen({ rivers: [[], [], [], ['1m', '9m']], riverCut: [0, 0, 0, 2], pop: { position: 3, label: '5m' } });
+  for (let i = 0; i < 3; i++) { t.seePop(pop); t.update(pop); assert.equal(riverOf(t, 3), '1m 9m 6p 5m', `第 ${i + 1} 張截圖`); }
+  t.update(screen({ ...before, melds: [[], [['5m', '5m', '5m']], [], []] }));
+  assert.equal(riverOf(t, 3), '1m 9m 6p 5m*');
+  assert.equal(t.observation().seats[1].melds[0].fromSeat, 3);
+});
+
+test('Tracker：上一張剛被拿走、圈又蓋住後面：不能以為上一張還在', () => {
+  const t = new Tracker();
+  t.update(screen({ rivers: [[], [], [], ['1m', '9m', '6p']] }));
+  t.update(screen({ rivers: [[], [], [], ['1m', '9m']], melds: [[], [['6p', '6p', '6p']], [], []] }));
+  t.update(screen({ rivers: [[], [], [], ['1m']], riverCut: [0, 0, 0, 2], melds: [[], [['6p', '6p', '6p']], [], []], pop: { position: 3, label: '5m' } }));
+  assert.equal(riverOf(t, 3), '1m 9m 6p* 5m');
+});
+
+test('Tracker：上一張一直被蓋住、還沒記到，但主控看過：新打的接在它後面；剛被拿走的不算', () => {
+  const seen = { rivers: [['E'], [], [], []], riverCut: [0, 0, 0, 2], riverSeen: [['E'], [], [], ['N']], pop: { position: 3, label: 'C' } };
+  const t = new Tracker();
+  t.update(screen(seen));
+  assert.equal(riverOf(t, 3), 'N C');
+  const gone = new Tracker();
+  gone.update(screen({ rivers: [['E'], [], [], ['N']] }));
+  gone.update(screen({ rivers: [['E'], [], [], []], melds: [[], [['N', 'N', 'N']], [], []] }));
+  gone.update(screen({ ...seen, melds: [[], [['N', 'N', 'N']], [], []] }));
+  assert.equal(riverOf(gone, 3), 'N* C');
+  // 露出來之後還是一樣
+  t.update(screen({ rivers: [['E'], [], [], ['N', 'C']] }));
+  assert.equal(riverOf(t, 3), 'N C');
+});
+
+test('Tracker：剛開局，第一張牌被碰走、或被圈蓋住，四家牌河看起來都空了：不是新的一局', () => {
+  const taken = new Tracker(), covered = new Tracker(), marks = { counter: '60' };
+  taken.update(screen({ rivers: [['P'], [], [], []], marks }));
+  taken.update(screen({ melds: [[], [['P', 'P', 'P']], [], []], marks }));
+  assert.deepEqual([riverOf(taken, 0), taken.handNumber], ['P*', 1]);
+  covered.update(screen({ rivers: [[], ['8s'], [], []], marks }));
+  covered.update(screen({ riverCut: [0, 2, 0, 0], pop: { position: 1, label: 'F' }, marks }));
+  assert.deepEqual([riverOf(covered, 1), covered.handNumber], ['8s F', 1]);
+  // 真的換局：看得清清楚楚、都沒有牌
+  covered.update(screen({ rivers: [[], ['8s', 'F'], [], []], marks }));
+  covered.update(screen({ marks }));
+  assert.deepEqual([riverOf(covered, 1), covered.handNumber], ['', 2]);
+});
+
+test('Tracker：牌河中間有一格看不出是哪張：後面的照記，那一格算有牌、不算是哪種', () => {
+  const t = new Tracker(), hand = ['1m'];
+  t.update(screen({ hand, rivers: [['1s', '?', '?', '9s'], ['?', '9s'], [], []] }));
+  assert.deepEqual([riverOf(t, 0), riverOf(t, 1)], ['1s ? ? 9s', '? 9s']);
+  const obs = t.observation(), left = unseenCounts(obs), of = (/** @type {string} */ l) => left[kindFromLabel(l)];
+  assert.deepEqual(obs.seats.map((x) => x.discards.length), [4, 2, 0, 0], '張數要對：報聽之後打過哪些是照順序數的');
+  assert.deepEqual([of('9s'), of('1s'), of('1m'), left.reduce((a, b) => a + b, 0)], [2, 3, 3, 34 * 4 - 4]);
+  t.update(screen({ hand, rivers: [['1s', '?', '?', '9s'], ['5p', '9s', 'E'], [], []] }));
+  assert.equal(riverOf(t, 1), '5p 9s E', '之後看清楚了');
 });
 
 test('Tracker：吃只能吃上家打的：別家牌河剛好少一張、放大圈在別家，都不能算成被吃走', () => {

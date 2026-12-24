@@ -6,9 +6,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
 import { choiceBoxes, drawnTile, handTile } from '../../sites/sandbox/layout.js';
 import { barOf, locate } from '../../sites/sandbox/index.js';
-import { COUNTER_DIGITS, EMPTY, MARKS } from '../../src/assist/recognize.js';
+import { COUNTER_DIGITS, EMPTY, MARKS, badgeVisible } from '../../src/assist/recognize.js';
 import { FIELDS, MISSING, litButton } from '../../src/live/table-state.js';
-import { ACTION_BAR } from '../../src/view/layout.js';
+import { ACTION_BAR, WIDTH } from '../../src/view/layout.js';
 
 /** @typedef {import('../../src/live/table-state.js').Intent} Intent */
 /** @typedef {import('../../src/live/table-state.js').TableState} TableState */
@@ -43,6 +43,39 @@ test('找不到畫布：要讀的欄位都回「讀不到」，不能沒有這�
   const four = ['melds', 'rivers', 'flowers', 'ready'];
   for (const f of four) assert.deepEqual(s[f], Array(4).fill(MISSING), f);
   for (const f of [...FIELDS.filter((x) => !x.startsWith('melds') && !four.includes(x) && x !== 'buttons'), 'drawn']) assert.deepEqual(s[f], MISSING, f);
+});
+
+/** 模擬換局轉場，上緣 7 列和手牌區變成兩旁的底色。 */
+async function transition() {
+  const good = shot('pong-kong.png'), { adapter } = await openAdapters(SITE);
+  const first = await adapter.read(good, FIELDS);
+  const { map } = /** @type {any} */ (first.site);
+  const dark = { ...good, data: new Uint8Array(good.data) };
+  const at = 4 * (good.width * (map.oy + 200) + 20), page = good.data.subarray(at, at + 3);
+  for (let y = map.oy; y < map.oy + 7; y++) {
+    for (let x = 0; x < good.width; x++) dark.data.set(page, 4 * (y * good.width + x));
+  }
+  for (let y = Math.floor(map.oy + 550 * map.sy) + 1; y < map.oy + 660 * map.sy; y++) {
+    for (let x = map.ox + 40; x < map.ox + 1110 * map.sx; x++) dark.data.set(page, 4 * (y * good.width + x));
+  }
+  return { adapter, first, map, good, dark };
+}
+
+test('換局的轉場把牌桌上緣壓得跟底色一樣：找到的畫布矮了一截，不能整局用錯的位置', async () => {
+  const { adapter, first, map, good, dark } = await transition();
+  // 連續看不到手牌觸發重找。每次要用不同的截圖物件，避免直接命中快取。
+  for (let i = 0; i < 20; i++) await adapter.read({ ...dark }, FIELDS);
+  const again = await adapter.read({ ...good }, FIELDS);
+  assert.deepEqual(/** @type {any} */ (again.site).map, map);
+  assert.deepEqual([again.wall, again.rivers, again.prompt], [first.wall, first.rivers, first.prompt]);
+});
+
+test('一開始就在轉場：先用找到的，之後看得清楚就換成對的', async () => {
+  const { good, dark, map } = await transition(), { adapter } = await openAdapters(SITE);
+  const partial = await adapter.read(dark, FIELDS);
+  assert.notDeepEqual(/** @type {any} */ (partial.site).map, map);
+  const again = await adapter.read(good, FIELDS);
+  assert.deepEqual(/** @type {any} */ (again.site).map, map);
 });
 
 test('整排手牌都看不到：剛摸的牌也是「讀不到」，不能說沒有（會被當成已經打出去）', async () => {
@@ -120,6 +153,29 @@ test('「取消」的位置是別的東西（手牌的花紋）：有一點像�
   const at = (/** @type {number} */ x, /** @type {number} */ y) => [Math.round(x * sx + ox), Math.round(y * sy + oy)], [x1, y1] = at(r.x, r.y), [x0, y0] = at(756, 616);
   for (let y = 0; y < r.h * sy; y++) { const i = 4 * ((y0 + y) * im.width + x0); im.data.set(from.subarray(i, i + 4 * Math.ceil(r.w * sx)), 4 * ((y1 + y) * im.width + x1)); }
   assert.equal(litButton(await read({ ...im }), 'pass'), null);
+});
+
+test('動作列從右邊滑進來：經過你的「聽」圓章位置的大鈕，不能當成報聽了', async () => {
+  const lit = new Set();
+  for (const file of new Set(cases.map((c) => c.file))) {
+    const im = shot(file), s = await read(im), map = /** @type {any} */ (s.site?.map), wrong = [];
+    // 整條往右移，等於圓章的位置往左看
+    for (let shift = 0; shift <= WIDTH * map.sx; shift += 2) if (badgeVisible(im, { ...map, ox: map.ox - shift }, 0)) wrong.push(shift);
+    s.buttons?.forEach((b) => { if (b.lit) lit.add(b.action); });
+    assert.deepEqual(wrong, [], `${file}：往右移這幾格時看成報聽`);
+  }
+  assert.deepEqual([...lit].sort(), ['chow', 'kong', 'pass', 'pong', 'ready', 'win'], '每一種亮著的鈕都要試過');
+});
+
+test('「聽」圓章會跳動：跳到最高（9 px）那一格也要認得出來，沒報聽的位置不能認成有', async () => {
+  const on = new Set();
+  for (const file of new Set(cases.map((c) => c.file))) {
+    const im = shot(file), map = /** @type {any} */ ((await read(im)).site?.map), real = [1, 2, 3].filter((p) => badgeVisible(im, map, p));
+    real.forEach((p) => on.add(p));
+    // 圓章往上跳，等於它的位置往下看
+    for (let lift = 0; lift <= 9; lift++) assert.deepEqual([1, 2, 3].filter((p) => badgeVisible(im, { ...map, oy: map.oy + lift * map.sy }, p)), real, `${file}：跳起 ${lift} px`);
+  }
+  assert.deepEqual([...on].sort(), [1, 3], '下家、上家都要有報聽的截圖');
 });
 
 test('圈風、剩餘張數被蓋住一截：認不清就說讀不到，不能看成別的字', async () => {

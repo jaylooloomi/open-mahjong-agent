@@ -4,7 +4,7 @@
  * 畫布會跟著視窗大小縮放，每次讀都把位置與縮放放在 state.site，locate() 用它換成截圖裡的座標。
  */
 import { readFileSync } from 'node:fs';
-import { locateCanvas } from '../../src/assist/locate.js';
+import { isWholeCanvas, locateCanvas } from '../../src/assist/locate.js';
 import { EMPTY, HIDDEN, MARKS, PRESENT, Templates, recognize, sampleSlot } from '../../src/assist/recognize.js';
 import { MISSING, litButton, meldOf, missing, seen, windIndex } from '../../src/live/table-state.js';
 import { CHOICE_GAP, CHOICE_Y, TITLE, choiceBoxes, drawnTile, handTile } from './layout.js';
@@ -93,7 +93,7 @@ export function barOf(s, choices, at) {
  */
 export async function createAdapter({ templates } = {}) {
   const T = templates ?? Templates.fromJSON(JSON.parse(readFileSync(new URL('../../src/assist/templates.json', import.meta.url), 'utf8')));
-  /** 畫布在截圖裡的位置：視窗大小變了、或一直看不到手牌才重找 @type {{key:string, map:Map2}|null} */
+  /** 畫布位置。視窗大小變了、上次只找到部分畫布、或一直看不到手牌時重找。 @type {{key:string, map:Map2, whole:boolean}|null} */
   let canvas = null;
   let lost = 0;
   /** 同一張截圖分幾次讀時不重做 @type {WeakMap<Image, {map:Map2, state:ScreenState, choices:ReturnType<typeof readChoices>}|null>} */
@@ -104,9 +104,14 @@ export async function createAdapter({ templates } = {}) {
     const got = memo.get(im);
     if (got !== undefined) return got;
     const key = `${im.width}x${im.height}`;
-    if (canvas?.key !== key || lost >= LOST) {
+    if (canvas?.key !== key || !canvas.whole || lost >= LOST) {
       const c = locateCanvas(im);
-      canvas = c && { key, map: { sx: c.sx, sy: c.sy, ox: c.x, oy: c.y } };
+      // 同尺寸下，轉場時找到的局部畫布不能覆蓋已知的完整位置。
+      if (!c) canvas = null;
+      else {
+        const whole = isWholeCanvas(c);
+        if (whole || canvas?.key !== key || !canvas.whole) canvas = { key, map: { sx: c.sx, sy: c.sy, ox: c.x, oy: c.y }, whole };
+      }
       lost = 0;
     }
     if (!canvas) { memo.set(im, null); return null; }

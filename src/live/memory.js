@@ -15,7 +15,7 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
 /** @typedef {{tiles:string[]|null, melds:number, at:number}} Doubt  看不出聽鈕按成了沒：牌是 at 打出去的，看到「聽」標記才算報聽；在那之前只胡、摸什麼打什麼（G7） */
 /** @typedef {{kind:'chow'|'pong', claimed:string, tiles:string[], rest:string[]|null, at:number, confirmed:boolean}} Claim  剛吃碰、還沒打牌；rest：扣掉用掉的兩張剩下的手牌 */
 /** @typedef {{rows:string, down:boolean, turns:number, blank:number, seenTop:boolean}} Scroll  上次捲之前看到哪幾列、往哪捲；turns 換過幾次方向、blank 連續幾次捲之前之後都沒有打得起的列、seenTop 捲到過最上面 */
-/** @typedef {{intent:Intent, step:'ready'|'choice'|'main', tries:number, at:number, since:number, before:{hand:string[], drawn:string, wall:number|null, own:number}, seen:number, key:string, shot?:string, asks?:string[], pressed?:boolean|'maybe', gone?:boolean, auto?:boolean}} Pending  按了、還沒確認：since 第一次按、at 最近一次按、key 按的時候問的是什麼、shot 畫面長怎樣、asks 亮著哪些鈕、pressed 聽鈕按成了沒、gone 詢問消失過、auto 等結果時被切成代打過 */
+/** @typedef {{intent:Intent, step:'ready'|'choice'|'main', tries:number, at:number, since:number, before:{hand:string[], drawn:string, wall:number|null, own:number, thrown?:number}, seen:number, key:string, shot?:string, asks?:string[], pressed?:boolean|'maybe', gone?:boolean, auto?:boolean}} Pending  按了、還沒確認：since 第一次按、at 最近一次按、key 按的時候問的是什麼、shot 畫面長怎樣、asks 亮著哪些鈕、pressed 聽鈕按成了沒、gone 詢問消失過、auto 等結果時被切成代打過、before.thrown 按的時候自己打過幾張 */
 /** @typedef {{hand:number, stakes:import('./table-state.js').Stakes|null, ready:boolean|null, paid:boolean}} Ended  打完的一局：第幾局、底台、有沒有報聽（不知道是 null）、輸贏記過了沒 */
 /** @typedef {{t:string, at:number, hand:number, [key:string]:any}} Event */
 
@@ -29,6 +29,7 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
  * @property {string[][][]} melds                別家副露（1～3；0 不用，自己的在 own）
  * @property {string[][][]} meldsOnce            上一次讀到的（連續兩次一樣才算）
  * @property {string[][]} rivers
+ * @property {string[]} thrown                   自己打過的牌，依順序（含後來被拿走的）：自己的牌河有幾格一直被蓋住，用這個補
  * @property {string[][]} flowers
  * @property {number[]} fewer                    每家的花上一次讀到幾張
  * @property {boolean[]} badges                  誰報聽了
@@ -71,7 +72,7 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
 export function createMemory() {
   return {
     hand: 1, tiles: null, seen17: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
-    rivers: [[], [], [], []], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, doubt: null, pending: null,
+    rivers: [[], [], [], []], thrown: [], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, doubt: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, wallOld: null, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null, purse: null, purseOnce: null, away: false, heard: false,
     last: null, paid: false, calmAt: null, winAt: null, closedAt: null, scroll: null, listTop: false, waits: {}, asked: null, fulls: 0, ownAt: -Infinity, waiting: null, waitingAt: 0,
   };
@@ -222,7 +223,7 @@ function seeHand(m, s, now) {
     m.waiting = null;
     // 看到摸牌但讀不全：記得的手牌從這時起就過期了，等看到打完的樣子再說
     if (!hand || !wholeHand(hand) || drawn === '?') { m.turn ??= { tiles: [], drawn }; return; }
-    if (!m.claim && !m.pending && (inferKong(m, hand) || inferClaim(m, [...hand, drawn], now))) { m.turn = { tiles: hand, drawn }; return; }
+    if (!m.claim && !m.pending && (inferKong(m, hand, drawn) || inferClaim(m, [...hand, drawn], now))) { m.turn = { tiles: hand, drawn }; return; }
     // 同一輪又讀了一次、張數變少：是牌變暗只讀到右邊一截，不是真的變少
     if (!m.claim && m.turn?.drawn === drawn && hand.length < m.turn.tiles.length) return;
     m.turn = { tiles: hand, drawn };
@@ -231,7 +232,7 @@ function seeHand(m, s, now) {
   if (prompt === 'turn' || drawn == null || !hand || !wholeHand(hand)) return;
   if (m.turn) {
     const all = sorted([...m.turn.tiles, m.turn.drawn]), gone = missingOne(all, hand);
-    if (gone) { settle(m, hand, all); return; }
+    if (gone) { m.thrown.push(gone); settle(m, hand, all); return; }
   }
   // 打掉一張之後，張數跟輪到自己時的手牌（不含摸牌）一樣：不一樣就是只讀到一截
   if (m.turn?.tiles.length && hand.length !== m.turn.tiles.length) return;
@@ -255,9 +256,9 @@ const alike = (ts, n) => ts?.length === n && ts.every((t) => t === ts[0]);
 /**
  * 不是自己按的槓（使用者自己按），或按了之後畫面被彈窗蓋住、沒看到結果：手牌剛好少了三張或四張一樣的，就是槓了。
  * 不記的話，舊的 16 張會一直蓋掉畫面讀到的 13 張，整局打錯牌。
- * @param {Memory} m @param {string[]} hand 讀得完整的手牌（不含補進來的那張） @returns {boolean}
+ * @param {Memory} m @param {string[]} hand 讀得完整的手牌（不含補進來的那張） @param {string} drawn 最右邊那張：還是同一種，就是碰完剩下的第三張，不是槓 @returns {boolean}
  */
-function inferKong(m, hand) {
+function inferKong(m, hand, drawn) {
   const own = m.turn?.tiles.length ? [...m.turn.tiles, m.turn.drawn] : null, base = own ?? m.tiles ?? m.asked?.tiles;
   if (!base) return false;
   // 自己的回合暗槓：手牌加摸牌少四張；別人打的明槓：打完牌後的手牌少三張
@@ -266,6 +267,7 @@ function inferKong(m, hand) {
   const used = gone(base, hand);
   if (!alike(used, n)) return false;
   const tile = /** @type {string[]} */ (used)[0];
+  if (tile === drawn) return false;
   m.own.known.push(own ? [tile, 'back', 'back', 'back'] : [tile, tile, tile, tile]);
   m.tiles = m.asked = m.doubt = null;
   return true;
@@ -334,7 +336,9 @@ export function syncReady(m, v, now, doubt) {
     m.ready = { tiles, melds };
     return '看到自己頭上的「聽」標記：已經報聽';
   }
-  m.badgeUp = on ? m.badgeUp + 1 : 0;
+  // 只算這張畫面真的看到的：被動作列蓋住看不到時，記得的還是上一張的，不能算又看到一次
+  const own = v.state.ready?.[0];
+  if (!own || own.value != null) m.badgeUp = on ? m.badgeUp + 1 : 0;
   if (m.badgeUp < 2) return null;
   // 報聽後手牌鎖住：用記得的（看過摸牌、還不知道打了哪張時已經過期，不能用）；不記得就看畫面，一直讀不清楚就不管手牌（只胡、摸什麼打什麼）
   // 畫面剛好少讀 3、6、9 張也像完整的：張數要跟自己副露的組數對得上，或是跟輪到自己前、輪到自己時都一樣
