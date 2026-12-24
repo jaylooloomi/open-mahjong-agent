@@ -7,7 +7,7 @@ import { claimedTile, createBrain } from './brain.js';
 import { asksOf, commit, verdict } from './confirm.js';
 import { DETAILS, decide, rowsKey, scrolled } from './decide.js';
 import { labelOf } from './describe.js';
-import { createMemory, newHand, observe, seeMelds, syncReady, touched } from './memory.js';
+import { createMemory, lastPlayed, newHand, observe, seeMelds, syncReady, touched } from './memory.js';
 import { phaseOf, promptOf } from './phase.js';
 import { apply as neverPay } from './policies/g12-never-pay.js';
 import { withRetry } from './policies/g13-capture-retry.js';
@@ -38,7 +38,7 @@ import { fresh, viewKey, viewOf } from './view.js';
  * @property {() => void} [hide]
  * @property {(name:string, im:Image) => void} [snapshot]               存截圖，之後拿來查問題
  */
-/** @typedef {{stakes?:import('./table-state.js').StakesRule, minCoins?:number, readyMin?:number, style?:string, syncMelds?:boolean}} Options  readyMin：聽的牌剩幾張以上才按聽；syncMelds：副露讀完才往下走（重播用） */
+/** @typedef {{stakes?:import('./table-state.js').StakesRule, once?:boolean, minCoins?:number, readyMin?:number, style?:string, syncMelds?:boolean}} Options  once：只打一桌；readyMin：聽的牌剩幾張以上才按聽；syncMelds：副露讀完才往下走（重播用） */
 
 /** 每張截圖都要讀的；手牌比較慢，要搶時間的時候不讀 @type {readonly Field[]} */
 const BASE = ['buttons', 'wall', 'coins', 'ready', 'stakes'];
@@ -68,6 +68,8 @@ const DOUBT = 12000;
 const OFF_TABLE = new Set(['lobby', 'pick', 'matchEnd', 'popup', 'unknown']);
 /** 看到這些畫面，剛才那一局一定結束了（彈窗、認不得的畫面可能只是蓋在牌桌上） */
 const LEFT_TABLE = new Set(['lobby', 'pick', 'matchEnd']);
+/** 單桌結算等寄幣的時間上限，包含返回、關廣告和截圖重試 */
+const SETTLE_WAIT = 15000;
 /** 做成了手牌會變少的動作 */
 const TAKES = new Set(['chow', 'pong', 'kong', 'concealedKong', 'addedKong']);
 /** 自己的回合槓：槓完會補一張 */
@@ -130,6 +132,10 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
   const trouble = new Map();
   /** 要求停止了沒；停止時截圖一直失敗也要停得下來 */
   let stopping = () => false, blind = false;
+  let settleUntil = 0, finished = false;
+  /** 只比較離桌後連續兩張的讀數，不能用牌桌上的舊數字湊第二張 @type {number|null} */
+  let previousBalance = null;
+  const sent = new Set();
 
   const record = (/** @type {string} */ t, /** @type {object} */ rest) => io.record({ t, at: io.now(), hand: memory.hand, ...rest });
   const note = (/** @type {string} */ text) => record('note', { text });
@@ -219,10 +225,20 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     return true;
   }
 
-  /** 一將結束：記最後一局是第幾局、底台、有沒有報聽，剩多少寄幣（這頁沒寫、那一局也還沒記就是不知道） @param {TableState} raw */
-  function matchOver(raw) {
-    const { last, purse, coins } = memory, now = raw.coins?.value ?? null;
-    if (last) record('matchEnd', { hand: last.hand, coins: now != null && now === purse ? now : last.paid ? coins : null, stakes: last.stakes && [last.stakes.base, last.stakes.perTai], ready: last.ready });
+  /** 一將只記最後一局；沒看到餘額、那一局也還沒記就是不知道 @param {number|null} balance */
+  function matchOver(balance) {
+    const last = lastPlayed(memory), { coins } = memory;
+    if (last) record('matchEnd', { hand: last.hand, coins: balance ?? (last.paid ? coins : null), stakes: last.stakes && [last.stakes.base, last.stakes.perTai], ready: last.ready });
+  }
+
+  function expired() {
+    return settleUntil !== 0 && (io.now() >= settleUntil || stopping());
+  }
+
+  /** @param {number|null} balance */
+  function finish(balance) {
+    finished = true;
+    matchOver(balance);
   }
 
   /** 找位置，並擋下付費鈕 @param {Intent} intent @param {TableState} state */
@@ -351,7 +367,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     if (intent.type === 'close' && view.state.screen === 'table') memory.closedAt = now;
     if (intent.type === 'bigger') memory.waits.bigger ??= now;
     // 換桌了：底台是剛選的那種，還沒讀到之前不能當成上一桌的
-    if (intent.type === 'bigger' || intent.type === 'back' || intent.type === 'pickTable') memory.stakes = (intent.type === 'pickTable' && intent.stakes) || null;
+    if (!settleUntil && (intent.type === 'bigger' || intent.type === 'back' || intent.type === 'pickTable')) memory.stakes = (intent.type === 'pickTable' && intent.stakes) || null;
     if (intent.type === 'scroll') memory.scroll = scrolled(memory.scroll, rowsKey(view.state), intent.down);
     if (intent.type === 'pickTable') memory.listTop = view.state.screen === 'lobby';
     if (!await press(clicks)) return;
@@ -373,18 +389,33 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
 
   /** 看一張截圖，該做事就做 @returns {Promise<void>} */
   async function tick() {
+    if (finished) return;
+    if (expired()) return finish(null);
     blind = true;
-    const im = await withRetry(io.capture, { sleep: io.sleep, log: note, stopped: () => stopping(), lost: () => { same = { key: '', n: 0 }; } }), at = io.now();
+    const im = await withRetry(io.capture, { sleep: io.sleep, log: note, stopped: () => stopping() || expired(), lost: () => { same = { key: '', n: 0 }; previousBalance = null; } }), at = io.now();
     blind = false;
     const choosing = memory.pending?.intent.type === 'chow' && memory.pending.intent.choice.of > 1;
     /** @type {TableState} */
     const raw = { ...await adapter.read(im, choosing ? [...every, 'choices'] : every), at };
+    const balance = LEFT_TABLE.has(raw.screen) ? raw.coins?.value ?? null : null;
+    const confirmed = balance === previousBalance ? balance : null;
+    // observe 也會判斷輸贏。補讀時它必須和整桌結算用同一對連續截圖。
+    if (options.once && LEFT_TABLE.has(raw.screen) && (settleUntil || used(memory))) memory.purseOnce = previousBalance;
+    previousBalance = balance;
+    if (settleUntil) {
+      if (expired()) return finish(null);
+      // 只補讀結算、大廳、選桌頁。廣告上的數字與後來的牌桌都不能算進來。
+      if (!LEFT_TABLE.has(raw.screen) && raw.screen !== 'popup') return;
+    }
     const table = raw.screen === 'table';
     // 等你決定要不要吃碰時要搶時間：手牌用記得的，不重讀。只有槓亮著時可能是自己摸到第四張（按鈕用等吃碰的排法），要看有沒有摸牌
     const needHand = () => table && !raw.hand && !(raw.prompt?.value === 'claim' && (memory.ready || fresh(memory)) && asksOf(raw).join() !== 'kong' && asksOf(raw).length > 0);
     const readHand = async () => { const { hand, drawn, buttons, prompt, site } = await adapter.read(im, ['hand', 'buttons']); Object.assign(raw, { hand, drawn, buttons, prompt, site }); };
     if (needHand()) await readHand();
-    for (const e of observe(memory, raw, at)) io.record(e);
+    if (!settleUntil || raw.screen !== 'popup') {
+      for (const e of observe(memory, raw, at)) io.record(e);
+    }
+    if (settleUntil && confirmed != null) return finish(confirmed);
     // 剛發現換局：記得的手牌已經清掉，這張要讀
     if (needHand()) await readHand();
     // 之後（確認結果、找位置）都照這個
@@ -421,11 +452,18 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     if (phase === 'waiting' || phase === 'handEnd') { memory.waits = {}; stuck = null; waited = ''; skip = { key: '', until: 0, n: 0 }; if (!litButton(raw, 'cancelAuto')) { advised = ''; if (!memory.pending) io.hide?.(); } }
     if (OFF_TABLE.has(phase)) { stuck = null; io.hide?.(); } else off = { key: '', n: 0 };
     // 離開牌桌了：這一局的記憶（手牌、報聽）不能帶到下一桌
-    if (LEFT_TABLE.has(phase) && same.n === 2 && used(memory)) {
+    if (options.once && !settleUntil && LEFT_TABLE.has(phase) && (used(memory) || phase === 'matchEnd')) {
+      if (same.n < 2) return;
+      if (!used(memory)) { finished = true; note('啟動時已在結算頁，不續桌'); return; }
+      if (confirmed != null || lastPlayed(memory)?.paid) return finish(confirmed);
+      settleUntil = at + SETTLE_WAIT;
+      note('整桌結算，等寄幣顯示，不續桌');
+    } else if (!options.once && LEFT_TABLE.has(phase) && same.n === 2 && used(memory)) {
       newHand(memory);
-      if (phase === 'matchEnd') matchOver(raw);
+      if (phase === 'matchEnd') matchOver(balance === memory.purse ? balance : null);
       record('newHand', { wall: null });
     }
+    if (settleUntil && phase !== 'matchEnd' && phase !== 'popup') return;
     if (phase === 'unknown' && same.n === 2 && at - unknownAt >= UNKNOWN_EVERY) { unknownAt = at; note('認不得這個畫面，不點'); io.snapshot?.('unknown', im); }
 
     // 剩餘張數剛變多：可能換局了，記得的手牌、報聽不一定對，再看一張。之後一直讀不到就不等了；胡鈕亮著時只准按胡
@@ -461,7 +499,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
       if (phase === 'claim' && view.whole) memory.asked = { tile: claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
     }
 
-    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, live: io.enabled(), scroll: io.wheel != null, pace } });
+    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, once: options.once, live: io.enabled(), scroll: io.wheel != null, pace } });
     if (maybeNew && intent.type !== 'win') return;
     if (intent.type === 'wait') {
       if (intent.key) memory.waits[intent.key] ??= at;
@@ -479,6 +517,10 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     if (OFF_TABLE.has(phase)) {
       // 要停了就不再進桌
       if (stopping()) return;
+      if (settleUntil) {
+        if (expired() || (intent.type !== 'back' && intent.type !== 'close') || sent.has(intent.type)) return;
+        sent.add(intent.type);
+      }
       // 捲清單不算：整頁都是暗的時候看不出有沒有動，捲到底由 decide.js 判斷
       if (intent.type !== 'scroll' && ++off.n === OFF_TRIES) { note(`按了 ${OFF_TRIES} 次畫面都沒有變：改成 ${OFF_SLOW / 1000} 秒才試一次，請看一下遊戲視窗`); io.snapshot?.(`stuck-${intent.type}`, im); }
     }
@@ -498,15 +540,16 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     async run(stop) {
       let last = '';
       stopping = stop;
-      while (!(stop() && (blind || (!memory.pending && IDLE.has(phase))))) {
+      while (!finished && !(stop() && (blind || (!memory.pending && IDLE.has(phase))))) {
         try { await tick(); last = ''; } catch (e) {
           const text = /** @type {Error} */ (e).stack ?? String(e);
           // 連紀錄都寫不進去（磁碟滿了）也要繼續打
-          if (text !== last && !(blind && stop())) try { record('error', { text }); } catch { /* 下一張再試 */ }
+          if (text !== last && !(blind && (stop() || expired()))) try { record('error', { text }); } catch { /* 下一張再試 */ }
           last = text;
         }
         await io.sleep(timing.poll);
       }
+      if (settleUntil && !finished) finish(null);
     },
   };
 }

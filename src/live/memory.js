@@ -85,9 +85,12 @@ const played = (m) => m.wallOld == null && touched(m);
 /** 這一局現在的情況；沒看過牌、可能按了聽還沒確定：不知道有沒有報聽 @param {Memory} m @returns {Ended} */
 const present = (m) => ({ hand: m.hand, stakes: m.stakes, ready: !played(m) ? null : m.ready ? true : m.doubt || m.badges[0] ? null : false, paid: m.paid });
 
+/** 最後實際打過的那一局，單桌結算時不用先開新局 @param {Memory} m */
+export const lastPlayed = (m) => played(m) ? present(m) : m.last;
+
 /** 換局：這一局的都清掉（輸贏還沒記的先存起來）；底台、寄幣、圈風、莊家沿用到讀到新的 @param {Memory} m */
 export function newHand(m) {
-  const { hand, roundWind, seatWind, dealer, stakes, coins, coinsOnce, purse, purseOnce, away } = m, last = played(m) ? present(m) : m.last;
+  const { hand, roundWind, seatWind, dealer, stakes, coins, coinsOnce, purse, purseOnce, away } = m, last = lastPlayed(m);
   Object.assign(m, createMemory(), { hand: hand + 1, roundWind, seatWind, dealer: dealer && { ...dealer, streak: null }, stakes, coins, coinsOnce, purse, purseOnce, away, last });
 }
 

@@ -9,13 +9,14 @@ export const USAGE = `用法：node scripts/live.js --site godcome [選項]
   --watch          只顯示建議，不點
   --click          直接點（都不寫：資料夾裡有 GO 這個檔才點）
   --stop           叫正在跑的那支停下來，等它結束
+  --once           只打一桌，整桌結算後補讀寄幣就停，不再選桌
   --stakes 100/50  只打這種底台（沒寫就照網站的設定）；打完按「再玩一局」
   --stakes max     能打多大就打多大：選桌時挑打得起的最大桌，打完有「玩大局」就按，沒有就回去重新挑
   --min-coins N    寄幣低於 N 就不再進下一桌
   --ready-min N    聽的牌剩 N 張以上才按聽（沒寫就照網站的設定；神來也是 5）
   --no-overlay     不顯示提示框`;
 
-/** @typedef {{site:string, mode:'watch'|'click'|'go'|'stop', minCoins:number|undefined, readyMin?:number, stakes?:import('../src/live/table-state.js').StakesRule, overlay:boolean}} LiveOptions */
+/** @typedef {{site:string, mode:'watch'|'click'|'go'|'stop', once?:boolean, minCoins:number|undefined, readyMin?:number, stakes?:import('../src/live/table-state.js').StakesRule, overlay:boolean}} LiveOptions */
 
 /** 打錯的參數要直接說，不能當作沒看到就開始打 @param {string[]} argv @returns {LiveOptions|{error:string}} */
 export function parseArgs(argv) {
@@ -24,6 +25,7 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--site') o.site = argv[++i] ?? '';
+    else if (k === '--once') o.once = true;
     else if (k === '--watch' || k === '--click' || k === '--stop') {
       if (o.mode !== 'go') return { error: '--watch、--click、--stop 只能選一個' };
       o.mode = /** @type {LiveOptions['mode']} */ (k.slice(2));
