@@ -122,7 +122,7 @@ test('連莊數字：從哪一邊被蓋掉幾像素，都只能讀對或說不�
   assert.deepEqual(bad, []);
 });
 
-test('自己的花：蓋住一截、兩張疊在一起（淡入淡出）認不清，要說讀不到，不能認成別張；白色的浮層不是花', async () => {
+test('自己的花：蓋住一截、兩張疊在一起（淡入淡出）認不清，要說讀不到，不能認成別張；白色的浮層不是花、壓暗的牌面不是桌面', async () => {
   const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'flowers-five.png')), L = layout.ownFlowers, real = c.expect.flowers[0].split(' ');
   /** 改第 k 張的像素（to：[x, y] 從牌面左上角算） @param {number} k @param {(x:number, y:number, rgb:number[]) => number[]} to */
   const read = async (k, to) => {
@@ -139,6 +139,8 @@ test('自己的花：蓋住一截、兩張疊在一起（淡入淡出）認不�
     assert.equal(got, null, `${real[a]} 疊 ${real[b]}`);
   }
   assert.equal(await read(1, () => [255, 255, 255]), null, '白色的浮層');
+  // 後面那格是壓暗的牌面（淡藍色）：不是桌面，不能說花到這裡為止
+  assert.equal(await read(real.length, () => [217, 227, 243]), null, '壓暗的牌面');
 });
 
 test('門風：兩個字疊在一起（換局的淡入淡出）分不出來，要說讀不到', async () => {
