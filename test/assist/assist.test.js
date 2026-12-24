@@ -5,7 +5,7 @@ import { deflateSync, inflateSync } from 'node:zlib';
 import * as G from '../../src/assist/geometry.js';
 import { decodePng, dot, normalize } from '../../src/assist/image.js';
 import { claimRequest, litButtons, turnRequest } from '../../src/assist/legal.js';
-import { EMPTY, PRESENT, Templates, readMeld } from '../../src/assist/recognize.js';
+import { EMPTY, PRESENT, Templates, readMeld, recognize } from '../../src/assist/recognize.js';
 import { Tracker } from '../../src/assist/tracker.js';
 import { unseenCounts } from '../../src/ai/bots.js';
 import { LABELS, kindFromLabel, kindOf } from '../../src/core/tiles.js';
@@ -58,6 +58,21 @@ test('geometry 跟畫面版面同一份公式', () => {
   const s = G.opponentMeldSlot(3, 0, 0);
   assert.equal(s.kind, 'affine');
   assert.deepEqual(s.kind === 'affine' && s.P0, q.farInner);
+});
+
+test('空牌河：第一格就確定是空的，每張截圖不必重讀同一格或掃過後面所有格子', () => {
+  const img = { width: L.WIDTH, height: L.HEIGHT, data: new Uint8Array(L.WIDTH * L.HEIGHT * 4) };
+  const templates = new Templates({});
+  let reads = 0;
+  templates.classify = (group) => {
+    if (group === 'river') reads++;
+    return { label: EMPTY, score: 1, second: 0 };
+  };
+  for (let frame = 1; frame <= 2; frame++) {
+    const state = recognize(img, { sx: 1, sy: 1 }, templates);
+    assert.deepEqual(state.rivers, [[], [], [], []]);
+    assert.equal(reads, 4 * frame);
+  }
 });
 
 test('Templates 存成 JSON 再讀回來，分類結果一樣', () => {

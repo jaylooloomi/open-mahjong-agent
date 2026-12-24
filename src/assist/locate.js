@@ -15,6 +15,15 @@ import { ASPECT, HEIGHT, WIDTH } from '../view/layout.js';
 
 /** @typedef {import('./image.js').Image} Image */
 /** @typedef {{x:number, y:number, w:number, h:number, sx:number, sy:number}} CanvasRect */
+
+/**
+ * 轉場變暗時，邊緣可能被當成底色。定位容許 3% 的誤差，長期沿用的位置只容許等比例縮放時的像素取整誤差。
+ * @param {CanvasRect} rect
+ */
+export function isWholeCanvas({ w, h }) {
+  return Math.abs(h - w / ASPECT) <= 1.5;
+}
+
 /**
  * @param {Image} img
  * @param {{background?: number[], candidates?: number, tolerance?: number, gap?: number, minWidth?: number}} [o]

@@ -303,6 +303,9 @@ export function recognize(img, map, T) {
       let rs = readMeld((j) => look(group, G.opponentMeldSlot(position, k, j)), present, position === 1 ? 0 : position === 3 ? 2 : null);
       if (!rs || rs.length === 3) {
         const fit = lookMeld(group, (j) => G.opponentMeldSlot(position, k, j));
+        // 吃碰動畫蓋住牌面時，移動取樣框仍分不清兩組、整組又不清楚，先保留前面讀到的副露。
+        // 否則同一段動畫連續讀到兩次，主控就會把猜錯的那組記到局末。
+        if (fit && fit.mean < CLEAR && fit.mean - fit.second < CLOSE) break;
         if (fit && fit.mean >= MELD_FIT) rs = fit.rs;
       }
       if (!rs) break;
@@ -365,10 +368,23 @@ export function recognize(img, map, T) {
   const takeRiver = (r) => (r.score < CLEAR ? HIDDEN : take(r));
 
   // 牌河：試每個張數，取所有格子都有牌的最大張數（被放大圈蓋住的格子當作有牌、內容不明）
-  /** @type {string[][]} */
   /** @type {number[]} */
   const riverCut = [0, 0, 0, 0];
-  const rivers = [0, 1, 2, 3].map((position) => countRun((n) => G.riverSlots(position, n, flowers[0].length), 'river', 30, lookRiver, takeRiver, (k) => { riverCut[position] = k; }));
+  const rivers = [0, 1, 2, 3].map((position) => {
+    // 同一張畫面、同一家牌河的格子大小固定。排得太滿會改間距，依實際座標共用取樣結果。
+    /** @type {Map<string, ReturnType<typeof lookRiver>>} */
+    const cells = new Map();
+    /** @param {string} group @param {Slot} slot */
+    const readCell = (group, slot) => {
+      if (slot.kind !== 'rect') return lookRiver(group, slot);
+      const key = `${slot.x},${slot.y}`, cached = cells.get(key);
+      if (cached) return cached;
+      const result = lookRiver(group, slot);
+      cells.set(key, result);
+      return result;
+    };
+    return countRun((n) => G.riverSlots(position, n, flowers[0].length), 'river', 30, readCell, takeRiver, (k) => { riverCut[position] = k; });
+  });
   return { hand, drawn, melds, flowers, rivers, riverCut, pop, minScore, marks };
 }
 
@@ -383,11 +399,21 @@ export function recognize(img, map, T) {
 function countRun(layout, group, max, look, take, onCut) {
   /** @type {Array<{label:string|null, score:number, timer?:boolean}>} */
   let best = [];
-  for (let n = 1; n <= max; n++) {
-    const rs = layout(n).map((s) => look(group, s));
-    // 容許中間一格分數偏低（宣告聽牌那張上面有紅色箭頭、或被別的標記壓到），只要它不像空位；最後一格不行（會多認一張）
-    const weak = rs.filter((r) => r.label === EMPTY || r.score < PRESENT);
-    if (weak.length === 0 || (weak.length === 1 && weak[0] !== rs[rs.length - 1] && weak[0].label !== EMPTY && weak[0].score >= WEAK)) best = rs;
+  // 從長到短試，第一個成立的就是最長的一排。遇到空格就不用再讀這個排法。
+  for (let n = max; n > 0; n--) {
+    const slots = layout(n), rs = [];
+    let weak = false;
+    for (const slot of slots) {
+      const r = look(group, slot);
+      if (r.label === EMPTY || r.score < WEAK) break;
+      // 容許中間一格被箭頭或標記壓到。最後一格不行，會多認一張。
+      if (r.score < PRESENT) {
+        if (weak || rs.length === slots.length - 1) break;
+        weak = true;
+      }
+      rs.push(r);
+    }
+    if (rs.length === slots.length) { best = rs; break; }
   }
   // 最後面被倒數蓋住、看不清的格子不算（後面沒有認得到的牌，多半是空位）
   let cut = 0;
