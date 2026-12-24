@@ -51,7 +51,7 @@ npm run sim -- --matches 20 --rounds 1 --audit
 | `--view text` | 改注入文字畫面，逐行印出打牌過程與每局結果 |
 | `--json` | 統計以 JSON 輸出 |
 
-看畫面打牌（截圖認牌、算打法、需要時代點）：`node scripts/live.js --site godcome --watch`，用法見 [docs/screen-assist.md](docs/screen-assist.md)，分層與規則見 [docs/refactor.md](docs/refactor.md)。
+看畫面打牌（截圖認牌、算打法、需要時代點）：`node scripts/open.js 神來也` 會開瀏覽器讓你登入，進到遊戲就自動接手；只想看建議就加 `--watch`。用法見 [docs/screen-assist.md](docs/screen-assist.md)，分層與規則見 [docs/refactor.md](docs/refactor.md)。
 
 評估電腦打法（無畫面，預設不看別家手牌）：`node scripts/bot-eval.js --hands 100 --seed eval` 統計前 100 局每家的輸贏、胡牌率、自摸率、放槍率、流局率、平均台數與巡數、宣告聽牌與吃碰的成效，以及放槍當時自己離聽牌多遠。加 `--peek` 改成開著看四家手牌。加 `--old 另一份bots.js --mix new,old,new,old --rotate` 可以讓兩個版本對打並輪換座位，`--by-seat` 分座位列出。
 
@@ -164,7 +164,7 @@ Node 端的 `npm run sim` 用的是同一個 Session，只是容器裡只註冊�
 | --- | --- | --- |
 | 自己打牌 | 打開 `index.html`，或 `npm start` | 牌局 `Session` |
 | 模擬對局 | `npm run sim` | 牌局 `Session` |
-| 看畫面打牌 | `node scripts/live.js --site godcome --watch` | 看畫面主控 `Controller` |
+| 看畫面打牌 | `node scripts/open.js 神來也`：開視窗讓你登入，看到遊戲就自動接手 | 看畫面主控 `Controller` |
 | 沙盒驗證 | `node scripts/sandbox-verify.js --match 1` | 看畫面主控 `Controller` |
 
 | 介面 | 負責什麼 | 定義在 | 誰實作 |

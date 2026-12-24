@@ -10,6 +10,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ALIASES, namesOf, violations } from './live-scan.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'src');
@@ -115,16 +116,39 @@ test('邏輯層、DI 與純畫面模組在沒有 DOM 的 Node 裡都能載入', 
   assert.ok(pure.length > 15);
 });
 
-test('src/live 不寫網站名、座標、顏色；時間、截圖、點擊都由外面給', () => {
-  const live = modules.filter((m) => m.layer === 'live'), bad = [];
+/** sites/ 底下的網站：加了新網站自動算進來 */
+const SITES = readdirSync(join(ROOT, 'sites'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+const NAMES = namesOf(SITES);
+
+test('src/live 不寫網站名、座標、顏色、樣板；時間、亂數、截圖、點擊都由外面給', () => {
+  const live = modules.filter((m) => m.layer === 'live');
   assert.ok(live.length > 0);
-  for (const m of live) {
-    const raw = readFileSync(m.file, 'utf8');
-    for (const hit of raw.matchAll(/godcome|gamesofa|神來也|明星|sandbox|沙盒/g)) bad.push(`${m.rel}: ${hit[0]}`);
-    for (const hit of m.code.matchAll(/\b(Date\.now|performance|setTimeout|setInterval|Math\.random|process)\b|new Date\(\s*\)/g)) bad.push(`${m.rel}: ${hit[0]}`);
-    // 座標與顏色都是數字：主控裡大於 40 的只能是毫秒（整百），或還沒讀到張數時的預設值
-    const code = m.code.replace(/'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, "''").replace(/const WALL = \d+/, '');
-    for (const hit of code.matchAll(/(?<![\w$.#])\d+(?:\.\d+)?(?![\w$])/g)) { const n = Number(hit[0]); if (n > 40 && n % 100) bad.push(`${m.rel}: ${hit[0]}`); }
-  }
-  assert.deepEqual(bad, []);
+  assert.deepEqual(live.flatMap((m) => violations(readFileSync(m.file, 'utf8'), NAMES).map((v) => `${m.rel}: ${v}`)), []);
+});
+
+test('每個網站都登記了別名（中文名）：不然主控寫死中文名稱會抓不到', () => {
+  assert.ok(SITES.length > 0);
+  for (const site of SITES) assert.ok(ALIASES[site]?.length, `${site} 要在 test/live-scan.js 的 ALIASES 補上別名`);
+});
+
+test('掃描自己沒有失靈：故意違規的都抓得到', () => {
+  const names = namesOf(['newsite']);
+  /** @type {Record<string, string[]>} */
+  const bad = {
+    網站名稱: ["if (id === 'newsite') go();", "const a = 'NewSite';", '// 給 newsite 用的', "'mingxing'", "'Godcome'", '沙盒', '明星三缺一', 'const isSandbox = true;'],
+    座標: ['p = { x: 500, y: 600 };', 'p = { x: 12, y: 30 };', 'if (b.x > 640) go();', 'const y = 20;', 'io.click(100, 200);', 'if (40 < b.x) go();', 'return c.y - 25;', 'const box = { w: 90, h: 90 };', 'p = { x: 0.5 };', 'p = { x: 0, y: 7 };'],
+    像座標的數字: ['const p = [126, 187];', 'const p = [20, 30];', 'const BUTTON_X = 500;', 'const LEFT = 700, TOP = 300;', 'const spot = 455;', 'go(1_200);', 'const n = `${b.at + 640}`;', 'const HAND_ROW = 700;', 'const n = 4e2;', 'const SIZE = 700;', 'const TILE_SIZE = 700;', 'const X0 = 500, Y1 = 300;', 'const BUTTONX = 500;', 'const HANDY = 600;', 'const TILESIZE = 700;'],
+    顏色: ['if (g > 200 && r < 40) go();', "const c = '#ff8800';", "const c = 'rgb(1,2,3)';", 'const c = 0x28c;', "const c = \"#fff\";", 'if (90 < b) go();'],
+    像素: ['const v = im.data[4 * i];'],
+    樣板: ["const T = ['..##..', '.#..#.'];", "const T = '0110110001';", "read('assets/coins.json');", "load('hand.png');", 'const t = templates.hand;', `const T = '${'QUJD'.repeat(12)}';`],
+    時間: ['const t = Date.now();', 'const t = new Date;', 'const t = Date();', 'const t = `${Date.now()}`;', 'setTimeout(go, n);', 'setImmediate(go);', 'queueMicrotask(go);', 'const t = performance.now();', 'process.hrtime();', 'globalThis.setTimeout(go, n);', 'global.setTimeout(go, n);', 'self.performance.now();', 'global.process.exit();', 'new self.Date();', 'window?.setInterval(go, n);'],
+    亂數: ['const n = Math.random();', "const n = Math['random']();", 'const { random } = Math;', 'crypto.getRandomValues(a);', 'crypto.randomUUID();'],
+  };
+  for (const [what, list] of Object.entries(bad)) for (const code of list) assert.ok(violations(code, names).some((v) => v.startsWith(what)), `沒抓到${what}：${code}（${violations(code, names).join('、') || '什麼都沒抓到'}）`);
+});
+
+test('掃描不會冤枉正常的寫法', () => {
+  const good = ['for (let r = 0; r < 4; r++) go(r);', 'const at = { x: 0, y: 0 };', 'const MAX = 3000, SHOT_EVERY = 2000, DELAY = 500, RETRY = 700, UNTIL_READY = 1500, STEADY = 1500;', 'const WAIT = 1500, HOLD = 3000;', 'const WALL = 50;', 'for (let k = 0; k < 34; k++) c[k]++;', 'note(`每 ${SLOW / 1000} 秒 500 次`);', 'const n = (17 - hand.length) % 3;', 'if (Math.abs(c.x - b.x) <= b.size.w / 2) go();', '// 12:08 剩 120 張、#160、http://a.b',
+    "/** 底 300 @param {{x:number}} p */", 'return a / b / c;', "s.replace(/[?~]{40,50}'/g, '');", '[0, 1, 2, 3].map(go);', "const a = x ? `甲${y ? `乙${z}` : ''}丙` : '';", "type: 'discard', ready: false", 'await io.click(c.x, c.y);', 'io.sleep(timing.poll);', 'const s = { key: \'\', until: 0, n: 0 };'];
+  for (const code of good) assert.deepEqual(violations(code, namesOf(['newsite'])), [], code);
 });

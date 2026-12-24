@@ -7,6 +7,7 @@
  *   node scripts/live.js --site godcome --watch    只顯示建議，不點
  *   node scripts/live.js --site godcome --click    直接點
  *   node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：等不是輪到自己、沒有動作在等結果才結束
+ *   node scripts/open.js 神來也                    開瀏覽器讓你登入，進到遊戲就自動接手（下面的選項也能接在後面）
  *   node scripts/live.js --site sandbox …          同一套主控，看本機沙盒的視窗（npm start 打開的那頁）
  *
  * 選項：--min-coins N 寄幣低於 N 就不再進下一桌；--no-overlay 不顯示提示框。同時只能跑一支（會點的，整台電腦只能有一支）。
@@ -15,7 +16,6 @@
  *   <日期>.ndjson 一行一筆，給分析工具讀；live.log 同樣內容的中文版；shots/ 截圖（只留最新的）
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodePng } from '../platform/png.js';
@@ -25,7 +25,8 @@ import { Screen } from '../platform/windows/screen.js';
 import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
 import { stakesText } from '../src/live/policies/g11-stakes.js';
-import { USAGE, dataDir, lastStakes, lock, parseArgs, running, saveStakes, unlock } from './live-options.js';
+import { clickBan, rulesOf } from '../src/live/site-rules.js';
+import { USAGE, dataDir, lastStakes, lock, mayClick, parseArgs, pointer, running, saveStakes, sharedDir, startEntry, unlock } from './live-options.js';
 
 const quit = (/** @type {string} */ text) => { console.error(text); process.exit(1); };
 const parsed = parseArgs(process.argv.slice(2)), opt = 'error' in parsed ? quit(`${parsed.error}\n${USAGE}`) : parsed, { site, mode } = opt;
@@ -50,7 +51,7 @@ if (other != null) quit(`已經有一支在跑（程序 ${other}）。要換掉�
 process.on('exit', () => unlock(DATA));
 // 同一台電腦可能有好幾份程式（好幾個 worktree）：會點的只能有一支，不然兩支搶著點同一個視窗
 if (mode !== 'watch') {
-  const shared = path.join(os.tmpdir(), `open-mahjong-live-${site}`);
+  const shared = sharedDir(site);
   mkdirSync(shared, { recursive: true });
   const elsewhere = lock(shared);
   if (elsewhere != null) quit(`別的資料夾已經有一支在點這個遊戲（程序 ${elsewhere}）：先到那邊執行 --stop，或改用 --watch（紀錄在 ${path.join(shared, 'PID')}）`);
@@ -100,8 +101,8 @@ prune();
 let full = false;
 function checkRoom() { full = !room(); if (full) note(`磁碟剩不到 ${ROOM / 1e9} GB：先不存截圖`); }
 checkRoom();
-/** 這個網站准不准自動點：規則還有不確定的（null）就只顯示建議 */
-const allowed = adapter.defaults.autoClick && !Object.values(adapter.rules).includes(null);
+/** 不准自動點的原因：規則還有不確定的（null）就只顯示建議 */
+const ban = clickBan(adapter), rules = rulesOf(adapter.rules);
 
 /** 視窗被整個蓋住時瀏覽器會停止更新，截到的一直是同一張舊畫面：先不點，並提醒使用者 */
 async function lookAround() {
@@ -133,11 +134,10 @@ const io = {
     await lookAround();
     return shot.img;
   },
-  click: (x, y) => screen.click(hwnd, x, y, 'post', title),
-  wheel: (x, y, notches) => screen.wheel(hwnd, x, y, notches, title),
+  ...pointer(screen, title, () => hwnd),
   now: Date.now,
   sleep,
-  enabled: () => allowed && covered === 0 && (mode === 'click' || (mode === 'go' && existsSync(GO))),
+  enabled: () => mayClick({ ban, covered, mode, go: existsSync(GO) }),
   record,
   show(text, box) { void overlay?.show(box && { x: client.x + box.x, y: client.y + box.y, w: box.w, h: box.h }, text); },
   hide() { if (covered < 2) void overlay?.clear(); },
@@ -150,9 +150,10 @@ const io = {
   },
 };
 
-const controller = createController({ adapter, io, options: { ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }), ...(opt.readyMin == null ? {} : { readyMin: opt.readyMin }) } });
+const controller = createController({ adapter, io, rules, options: { ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }), ...(opt.readyMin == null ? {} : { readyMin: opt.readyMin }) } });
 controller.memory.stakes = lastStakes(DATA, Date.now());
-note(`開始：${title}（${!allowed ? '這個網站還有不確定的規則，只顯示建議' : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${opt.stakes === 'max' ? '能打多大就打多大' : `固定 ${stakesText(opt.stakes ?? /** @type {any} */ (adapter.rules))}`}）`);
+record(startEntry({ site, rules, stakes: opt.stakes }, Date.now()));
+note(`開始：${title}（${ban ? `只顯示建議：${ban}` : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${opt.stakes === 'max' ? '能打多大就打多大' : `固定 ${stakesText(opt.stakes ?? rules)}`}）`);
 let ending = false;
 process.on('SIGINT', () => { if (ending) process.exit(1); ending = true; note('收到中斷：等不是輪到自己時結束（再按一次馬上結束）'); });
 await controller.run(() => ending || existsSync(STOP));

@@ -9,6 +9,7 @@ import { colorDistance, paperLike, rgb } from '../../../src/vision/color.js';
 import { packCoarse, tileVectorAffine } from '../../../src/vision/tiles.js';
 import { LABELS } from '../../../src/core/tiles.js';
 import { layout } from '../layout.js';
+import { noMelds } from './bare.js';
 import { kindOf, legalGroup, sortTiles } from './groups.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
@@ -241,9 +242,10 @@ function group(tiles) {
   return out;
 }
 
-/** @param {TileTemplates} T @param {Image} im @param {'left'|'right'} side @returns {{tiles:string[], score:number}[]} */
+/** 一組都沒認出來、又看不到那裡是空的，回 null（讀不到） @param {TileTemplates} T @param {Image} im @param {'left'|'right'} side @returns {{tiles:string[], score:number}[]|null} */
 export function readSideMelds(T, im, side) {
   const tiles = walk(T, im, layout.sideMelds[side]);
   const score = Math.min(1, ...tiles.filter((t) => !t.gap && !t.back).map((t) => t.score));
-  return group(tiles).map((g) => ({ tiles: g, score }));
+  const groups = group(tiles);
+  return groups.length || noMelds(im, layout.noMelds[side === 'left' ? 3 : 1]) ? groups.map((g) => ({ tiles: g, score })) : null;
 }

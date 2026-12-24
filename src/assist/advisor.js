@@ -4,12 +4,11 @@
  * 只依賴像素；跟畫面怎麼來的（瀏覽器畫布、螢幕截圖）無關。
  */
 import { createBot } from '../ai/bots.js';
-import { LABELS, NAMES, kindOf } from '../core/tiles.js';
-import * as G from './geometry.js';
+import { DEFAULT_RULES } from '../core/rules.js';
+import { NAMES, kindOf } from '../core/tiles.js';
 import { claimRequest, litButtons, turnRequest } from './legal.js';
-import { EMPTY, HIDDEN, recognize } from './recognize.js';
+import { HIDDEN, recognize } from './recognize.js';
 import { Tracker } from './tracker.js';
-import { ACTION_BAR } from '../view/layout.js';
 
 /** @typedef {import('./recognize.js').ScreenState} ScreenState */
 /** @typedef {import('./recognize.js').Templates} Templates */
@@ -22,10 +21,8 @@ import { ACTION_BAR } from '../view/layout.js';
  * @property {'turn'|'claim'} kind
  * @property {Action} action
  * @property {string} text                     給人看的建議，例如「打 五萬」「碰」「不要」
- * @property {{x:number, y:number, w:number, h:number}|null} target  要點的地方（邏輯座標）：手牌那張或動作鈕
- * @property {DecisionRequest} request         從畫面推出的合法動作（自動點擊依它找選項框第幾個）
+ * @property {DecisionRequest} request         從畫面推出的合法動作
  * @property {ScreenState} state               給這個建議時的畫面
- * @property {'normal'|'loose'|'fallback'|'ban'} [how] 正常判斷／等太久後放寬張數重新判斷／保守做法／排除點了沒反應的牌後重判
  */
 
 /** 兩張辨識結果是不是一樣（只比會影響判斷的部分） @param {ScreenState} a @param {ScreenState} b */
@@ -40,12 +37,13 @@ export function sameState(a, b) {
 export class Advisor {
   /**
    * @param {Templates} templates
-   * @param {{style?: string|object}} [o]  電腦打法（BOT_STYLES 的名稱，或要覆寫的參數）
+   * @param {{style?: string|object, rules?: import('../core/rules.js').Rules}} [o]  style：電腦打法（BOT_STYLES 的名稱，或要覆寫的參數）；rules：牌局規則，決定哪些動作合法
    */
-  constructor(templates, { style = 'standard' } = {}) {
+  constructor(templates, { style = 'standard', rules = DEFAULT_RULES } = {}) {
     this.templates = templates;
     this.style = style;
-    this.tracker = new Tracker();
+    this.rules = rules;
+    this.tracker = new Tracker({ rules });
     this.bot = createBot('standard', { style });
     /** @type {ScreenState|null} */
     this.prev = null;
@@ -77,10 +75,10 @@ export class Advisor {
 
   /**
    * @param {ScreenState} s
-   * @param {{loose?: boolean, ban?: Set<number>}} [o]  ban：這次不能打的牌種
+   * @param {{loose?: boolean}} [o]  loose：張數對不上也照認到的手牌判斷
    * @returns {Advice|null}
    */
-  decide(s, { loose = false, ban = new Set() } = {}) {
+  decide(s, { loose = false } = {}) {
     const lit = litButtons(s);
     const obs0 = this.tracker.observation();
     /** @type {DecisionRequest|null} */
@@ -92,15 +90,15 @@ export class Advisor {
     const robKong = othersTile && lit.size === 1 && lit.has('cancel');
     if (othersTile && (robKong || lit.has('chow') || lit.has('pong') || lit.has('kong') || lit.has('win'))) {
       const last = obs0.lastDiscard;
-      if (last && !robKong) req = claimRequest(obs0, last.seat, last.tile);
+      if (last && !robKong) req = claimRequest(obs0, last.seat, last.tile, { rules: this.rules });
       // 胡鈕亮著，但手牌、副露沒認準而算不出能胡：照畫面直接建議胡（同自摸）
       if ((lit.has('win') || robKong) && !req?.options.some((o) => o.type === 'ron')) {
         const ron = /** @type {Action} */ ({ type: 'ron' });
         req = /** @type {DecisionRequest} */ ({ kind: robKong ? 'robKong' : 'claim', seat: 0, options: [ron, { type: 'pass' }], tile: last?.tile ?? null, fromSeat: last?.seat ?? null, forbiddenDiscards: [] });
-        return { kind: 'claim', action: ron, text: describe(ron, req), target: targetOf(ron, s), request: req, state: s };
+        return { kind: 'claim', action: ron, text: describe(ron, req), request: req, state: s };
       }
     } else {
-      req = turnRequest(obs0, this.tracker.myClaim, { loose });
+      req = turnRequest(obs0, this.tracker.myClaim, { loose, rules: this.rules });
       // 槓鈕亮著、剛摸的那張停在歪斜的摸牌動畫認不到（手牌少一張）：從能槓的牌推回摸到哪張
       if (!req && lit.has('kong') && obs0.seats[0].drawn == null) {
         const me = obs0.seats[0];
@@ -118,7 +116,7 @@ export class Advisor {
           const id = [0, 1, 2, 3].map((i) => k * 4 + i).find((x) => !used.has(x));
           if (id == null) continue;
           const guess = { ...obs0, seats: obs0.seats.map((p, i) => (i === 0 ? { ...p, drawn: id, hasDrawnTile: true } : p)) };
-          const r = turnRequest(guess, this.tracker.myClaim, { loose });
+          const r = turnRequest(guess, this.tracker.myClaim, { loose, rules: this.rules });
           if (r && r.options.some((o) => (o.type === 'concealedKong' || o.type === 'addedKong') && o.kind === k)) {
             req = r;
             obsGuess = guess;
@@ -130,49 +128,18 @@ export class Advisor {
       if (!req && Object.values(s.marks).includes('自摸')) {
         const tsumo = /** @type {Action} */ ({ type: 'tsumo' });
         req = /** @type {DecisionRequest} */ ({ kind: 'turn', seat: 0, options: [tsumo], tile: null, fromSeat: null, forbiddenDiscards: [] });
-        return { kind: 'turn', action: tsumo, text: describe(tsumo, req), target: targetOf(tsumo, s), request: req, state: s };
+        return { kind: 'turn', action: tsumo, text: describe(tsumo, req), request: req, state: s };
       }
     }
     if (!req) return null;
     // 輪到你時，畫面上沒亮的鈕（槓、自摸）不能按：不列進選項，免得建議了點不到
     if (req.kind === 'turn') {
       const options = req.options.filter((o) => !((o.type === 'concealedKong' || o.type === 'addedKong') && !lit.has('kong')) && !(o.type === 'tsumo' && !lit.has('win')));
-      // ban：點了沒反應的牌（畫面上變灰、規則不准打），這次不打它
-      const allowed = options.filter((o) => !(o.type === 'discard' && ban.has(kindOf(o.tile))));
-      if (allowed.some((o) => o.type === 'discard')) req = { ...req, options: allowed };
-      else if (options.some((o) => o.type === 'discard')) req = { ...req, options };
+      if (options.some((o) => o.type === 'discard')) req = { ...req, options };
     }
     const obs = obsGuess ? { ...obsGuess, request: req } : this.tracker.observation({ request: req });
     const action = this.bot.decide(obs, req);
-    return { kind: req.kind === 'claim' ? 'claim' : 'turn', action, text: describe(action, req), target: targetOf(action, s), request: req, state: s, how: loose ? 'loose' : 'normal' };
-  }
-
-  /**
-   * 畫面上明顯在等你決定，卻一直給不出建議時的保守做法：
-   * 胡鈕亮著就胡（decide 已處理）；別家的牌能吃碰槓就按取消；輪到你打牌（看得到剛摸那張）就打剛摸那張。
-   * @param {ScreenState} s @returns {Advice|null}
-   */
-  fallback(s) {
-    const lit = litButtons(s);
-    const othersTile = s.pop && s.pop.position !== 0;
-    /** @type {Action|null} */
-    let action = null;
-    /** @type {DecisionRequest} */
-    let req;
-    if (othersTile && lit.has('cancel') && (lit.has('chow') || lit.has('pong') || lit.has('kong'))) {
-      action = { type: 'pass' };
-      req = /** @type {DecisionRequest} */ ({ kind: 'claim', seat: 0, options: [action], tile: null, fromSeat: null, forbiddenDiscards: [] });
-    } else if (!othersTile && s.drawn && LABELS.includes(s.drawn) && !lit.has('chow') && !lit.has('pong')) {
-      action = /** @type {Action} */ ({ type: 'discard', tile: LABELS.indexOf(s.drawn) * 4 });
-      req = /** @type {DecisionRequest} */ ({ kind: 'turn', seat: 0, options: [action], tile: null, fromSeat: null, forbiddenDiscards: [] });
-    } else return null;
-    return { kind: req.kind === 'claim' ? 'claim' : 'turn', action, text: describe(action, req), target: targetOf(action, s), request: req, state: s, how: 'fallback' };
-  }
-
-  /** 畫面上是不是在等你決定（看得到剛摸那張，或動作鈕亮著） @param {ScreenState} s */
-  static waiting(s) {
-    const lit = litButtons(s);
-    return (s.drawn != null && s.drawn !== EMPTY && s.drawn !== HIDDEN) || lit.size > 0;
+    return { kind: req.kind === 'claim' ? 'claim' : 'turn', action, text: describe(action, req), request: req, state: s };
   }
 }
 
@@ -192,31 +159,4 @@ export function describe(a, req) {
     case 'pass': return req.kind === 'claim' ? '不要（按取消）' : '過';
     default: return a.type;
   }
-}
-
-/**
- * 建議要點的地方：打牌是手牌裡那張（同種牌取最右邊那張）；吃碰槓胡是動作鈕；不要是取消。
- * @param {Action} a @param {ScreenState} s
- */
-function targetOf(a, s) {
-  const A = ACTION_BAR;
-  const button = (/** @type {number} */ cx) => ({ x: cx - A.radius, y: A.centerY - A.radius, w: 2 * A.radius, h: 2 * A.radius });
-  if (a.type === 'discard') {
-    const label = LABELS[kindOf(a.tile)];
-    if (s.drawn === label) {
-      const d = G.drawnSlot();
-      return { x: d.x, y: d.y, w: d.w, h: d.h };
-    }
-    const i = s.hand.lastIndexOf(label);
-    if (i < 0) return null;
-    const slots = G.handSlots(s.melds[0].length, s.hand.length);
-    const r = slots[i];
-    return { x: r.x, y: r.y, w: r.w, h: r.h };
-  }
-  if (a.type === 'pong') return button(A.x.pong);
-  if (a.type === 'chow') return button(A.x.chow);
-  if (a.type === 'kong' || a.type === 'concealedKong' || a.type === 'addedKong') return button(A.x.kong);
-  if (a.type === 'ron' || a.type === 'tsumo') return button(A.x.win);
-  if (a.type === 'pass') return { x: A.cancel.cx - A.cancel.w / 2, y: A.cancel.cy - A.cancel.h / 2, w: A.cancel.w, h: A.cancel.h };
-  return null;
 }

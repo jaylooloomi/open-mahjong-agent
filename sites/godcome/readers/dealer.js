@@ -1,8 +1,8 @@
 // @ts-check
 /** 莊家與連莊數：紅色「莊」方塊（四家各有固定位置），旁邊黃字「X2」＝連 2 莊（連莊才有）。 */
 import { hit } from '../../../src/vision/color.js';
-import { dot, unit } from '../../../src/vision/glyph.js';
-import { picture } from '../assets.js';
+import { digitCells, dot, readDigits, unit } from '../../../src/vision/glyph.js';
+import { picture, readJson } from '../assets.js';
 import { layout } from '../layout.js';
 
 /** @typedef {import('../../../src/vision/color.js').Image} Image */
@@ -36,11 +36,29 @@ function findDealer(im) {
 }
 
 const yellow = (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => r > 35 && g > 0.78 * r && g < 1.05 * r && b < 0.45 * g;
-/** 連莊數字的字形（目前只看過 1、2；其他數字認不出來就回 null） @type {Record<string, string[]>} */
-const DIGITS = {
-  1: ['..##..', '####..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '#######'],
-  2: ['.#####.', '##..###', '.....##', '.....##', '.....##', '.....##', '....##.', '...###.', '...##..', '..##...', '.##.###', '.#######'],
-};
+/** 連莊數字的字形：真的看過的只有 1、2（同一個字差半像素會長得不一樣，看過的樣子都留） @type {[string, string[]][]} */
+const SHAPES = [
+  ['1', ['..##..', '####..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '#######']],
+  ['1', ['.###..', '####..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '######']],
+  ['2', ['.#####.', '##..###', '.....##', '.....##', '.....##', '.....##', '....##.', '...###.', '...##..', '..##...', '.##.###', '.#######']],
+  ['2', ['####..', '...##.', '....##', '....##', '....##', '...##.', '...##.', '..##..', '.##...', '##....', '##.###', '######']],
+  ['2', ['######.', '#...###', '.....##', '.....##', '.....##', '....##.', '....##.', '...##..', '..##...', '.##....', '#######', '#######']],
+  ['2', ['.####..', '#...##.', '.....##', '.....##', '.....##', '....##.', '....##.', '...##..', '..##...', '.##....', '###.###', '#######']],
+];
+/** 墨點圖 → 跟畫面上的字一樣縮成小格 @param {string[]} rows */
+function cellsOf(rows) {
+  const width = Math.max(...rows.map((r) => r.length)), height = rows.length, data = new Uint8Array(4 * width * height);
+  rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') data[4 * (y * width + x)] = 1; }));
+  return digitCells({ width, height, data }, { a: 0, b: width - 1, y0: 0, y1: height - 1, w: width, h: height }, (r) => r);
+}
+/** 寄幣的數字是同一種字型：拿來當對手，3、7 才不會因為只能選 1、2 就變成 2 */
+const DIGITS = [...SHAPES.map(([d, rows]) => ({ d, v: cellsOf(rows) })), ...readJson('coins')];
+/**
+ * 量過 3,539 張有 X 的畫面：看得到整個字的誤差最多 11、跟第二像的差 16 以上；被切掉一截的大多誤差 22 以上、差不到 5，
+ * 最難分的是「1」右邊蓋掉 3 像素：像 3，誤差 16.7、差 7.1。
+ * 用八種粗體字型畫 0～9 共 720 個，沒有一個讀錯（舊的比法把 7 的 42/72、3 的 27/72 讀成 2）。
+ */
+const LIMIT = { maxErr: 18, minGap: 8 };
 
 /** 「X」：兩條斜線都要有 @param {Image} im @param {number} x0 @param {number} y0 */
 function hasX(im, x0, y0) {
@@ -54,31 +72,16 @@ function hasX(im, x0, y0) {
   return a >= 8 && b >= 6;
 }
 
-/** X 後面的數字 @param {Image} im @param {number} x0 @param {number} y0 @returns {number|null} */
+/** X 後面的數字；看不清、分不出來回 null @param {Image} im @param {number} x0 @param {number} y0 @returns {number|null} */
 function streakDigit(im, x0, y0) {
   const { x: [xa, xb], y: [ya, yb] } = L.streak.digit;
-  /** @type {[number, number][]} */
-  const pts = [];
-  for (let y = y0 + ya; y <= y0 + yb; y++) for (let x = x0 + xa; x <= x0 + xb; x++) if (hit(im, x, y, yellow)) pts.push([x, y]);
-  if (pts.length < 8) return null;
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), left = Math.min(...xs), top = Math.min(...ys);
-  const w = Math.max(...xs) - left + 1, h = Math.max(...ys) - top + 1;
-  if (w > 13 || h > 15 || h < 9) return null;
-  const ink = new Set(pts.map(([x, y]) => (y - top) * 100 + x - left));
-  /** @type {{d:number, s:number}|null} */
-  let best = null;
-  for (const [d, rows] of Object.entries(DIGITS)) {
-    const th = rows.length, tw = Math.max(...rows.map((r) => r.length));
-    let both = 0, any = 0;
-    for (let y = 0; y < Math.max(th, h); y++) for (let x = 0; x < Math.max(tw, w); x++) {
-      const a = y < h && x < w && rows[Math.round((y * th) / h)]?.[Math.round((x * tw) / w)] === '#', b = ink.has(y * 100 + x);
-      if (a && b) both++;
-      if (a || b) any++;
-    }
-    const s = both / (any || 1);
-    if (!best || s > best.s) best = { d: Number(d), s };
-  }
-  return best && best.s >= 0.45 ? best.d : null;
+  let a = Infinity, b = -1, top = Infinity, bottom = -1;
+  for (let y = y0 + ya; y <= y0 + yb; y++) for (let x = x0 + xa; x <= x0 + xb; x++) if (hit(im, x, y, yellow)) { a = Math.min(a, x); b = Math.max(b, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  const w = b - a + 1, h = bottom - top + 1;
+  if (b < 0 || h > 15 || h < 9) return null;
+  const s = readDigits(im, [{ a, b, y0: top, y1: bottom, w, h }], yellow, DIGITS, LIMIT);
+  // 沒連莊就沒有 X：0 一定是看錯
+  return Number(s) || null;
 }
 
 /** @param {Image} im @returns {{seat:number, streak:number|null, score:number}|null} streak：0 沒連莊；null 有 X 但數字看不清 */

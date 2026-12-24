@@ -86,7 +86,7 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
  * @property {string} id
  * @property {{title:string, width?:number, height?:number}} window  沒寫大小：跟著視窗縮放的畫面，不調視窗
  * @property {{x:number, y:number, w:number, h:number}} [overlay]  浮層蓋住的範圍（沒寫就是整個視窗）
- * @property {Partial<import('../core/rules.js').Rules>} rules  交給 createRules()，含 feePercent
+ * @property {Partial<Omit<import('../core/rules.js').Rules, 'tai'>> & {tai?: Partial<import('../core/rules.js').Rules['tai']>}} rules  交給 createRules()（見 site-rules.js）。底台、留牌、圈數、最後幾張不能吃碰、能不能槓上家的牌、吃碰後能不能槓、吃碰後不能打哪張、能不能報聽會影響合法動作；feePercent 只寫進紀錄；過水看畫面上亮哪些鈕就知道，台數電腦打法不看
  * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number, watch?:boolean, readyMin?:number, foldDraws?:number}} defaults  watch：整張牌桌一次讀完、不費時的網站，每張截圖都讀全部並交給電腦記牌（誰吃了誰的牌、哪張是報聽時打的）；readyMin：聽的牌剩幾張以上才按聽；foldDraws：剩下能摸的次數 × 此值不夠摸到聽牌，就不吃碰、只打安全牌（沒寫就照電腦打法）
  * @property {(im:Image, want:readonly Field[]) => Promise<TableState>} read  只讀 want 指定的欄位；at 由主控填
  * @property {(intent:Intent, state:TableState) => Click[]|null} locate  找不到回 null，不可以回猜的位置
@@ -100,6 +100,19 @@ export const SURE = 0.8;
 export const MISSING = Object.freeze({ value: null, score: 0 });
 /** null／undefined 當成讀不到 @template T @param {T|null|undefined} value @param {number} [score] @returns {Read<T>} */
 export const seen = (value, score = 1) => (value == null ? MISSING : { value, score });
+/** 不在牌桌、找不到畫面：牌桌才有的欄位都是讀不到（沒要求讀的不填） @param {readonly Field[]} want @returns {Partial<TableState>} */
+export function missing(want) {
+  /** @type {Partial<TableState>} */
+  const out = {};
+  for (const f of want) {
+    if (f === 'buttons') continue;
+    if (f.startsWith('melds')) (out.melds ??= [])[Number(f.slice(-1))] = MISSING;
+    else if (f === 'rivers' || f === 'flowers' || f === 'ready') out[f] = [MISSING, MISSING, MISSING, MISSING];
+    else out[/** @type {'wall'} */ (f)] = MISSING;
+    if (f === 'hand') out.drawn = MISSING;
+  }
+  return out;
+}
 
 /** 某個動作的鈕（亮著、最確定的那顆） @param {{buttons?: Button[]}} state @param {ButtonAction} action @param {number} [min] 至少多確定 @returns {Button|null} */
 export function litButton(state, action, min = 0) {

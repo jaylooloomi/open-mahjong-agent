@@ -1,7 +1,9 @@
 // @ts-check
 /** scripts/live.js 的參數、資料夾檢查、「同時只能跑一支」。都不碰畫面，可以單獨測。 */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { findSite } from '../sites/list.js';
 
 export const USAGE = `用法：node scripts/live.js --site godcome [選項]
   --watch          只顯示建議，不點
@@ -44,6 +46,24 @@ export function parseArgs(argv) {
 }
 
 /**
+ * scripts/open.js 的參數：先說網站（「開啟神來也」、「神來也」），後面可以接 live.js 的選項。沒寫 --watch 就會自動點。
+ * @param {string[]} argv @param {readonly import('../sites/list.js').SiteEntry[]} sites
+ * @returns {{site:import('../sites/list.js').SiteEntry, args:string[]}|{error:string}} args：接手時給 live.js 的參數
+ */
+export function openArgs(argv, sites) {
+  const cut = argv.findIndex((a) => a.startsWith('--')), said = argv.slice(0, cut < 0 ? undefined : cut).join(''), own = cut < 0 ? [] : argv.slice(cut);
+  const site = findSite(said, sites);
+  if (!site) return { error: `要開哪個網站？可以說：${sites.map((s) => s.names[0]).join('、')}` };
+  if (own.includes('--stop')) return { error: `要停下來請用：node scripts/live.js --site ${site.id} --stop` };
+  const args = ['--site', site.id, ...(own.includes(site.options[0]) ? [] : site.options), ...own, ...(own.includes('--watch') || own.includes('--click') ? [] : ['--click'])];
+  const checked = parseArgs(args);
+  return 'error' in checked ? checked : { site, args };
+}
+
+/** 整台電腦共用：哪一支正在點這個網站（可能從別的 worktree 開的） @param {string} site */
+export const sharedDir = (site) => path.join(os.tmpdir(), `open-mahjong-live-${site}`);
+
+/**
  * 紀錄與截圖放哪。截圖裡有帳號、其他玩家的名稱：在 repo 裡只能放在 output/（git 不收）。
  * @param {string} root repo 根目錄 @param {string} site @param {string|undefined} custom 環境變數 MAJ_DATA @returns {{dir:string}|{error:string}}
  */
@@ -52,6 +72,35 @@ export function dataDir(root, site, custom) {
   const inside = (/** @type {string} */ base) => { const r = path.relative(base, dir); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
   return inside(root) && !inside(out) ? { error: `MAJ_DATA 不能放在 repo 裡 output/ 以外的地方（截圖有帳號名稱）：${dir}` } : { dir };
 }
+
+/** scripts/sandbox-verify.js 的紀錄與瀏覽器設定檔放哪：一樣吃 MAJ_DATA，放在裡面自己的資料夾，不跟實戰的紀錄混在一起 @param {string} root @param {string|undefined} custom @returns {{dir:string, profile:string}|{error:string}} */
+export function verifyDirs(root, custom) {
+  const [at, profile] = ['sandbox-verify', 'sandbox-profile'].map((name) => dataDir(root, name, custom && path.join(custom, name)));
+  return 'error' in at ? at : 'error' in profile ? profile : { dir: at.dir, profile: profile.dir };
+}
+
+/**
+ * 開始那一筆紀錄：這次照什麼底台、抽成打。寄幣是抽完才進帳的，分析工具要靠它換回抽之前的輸贏。
+ * @param {{site:string, rules:import('../src/core/rules.js').Rules, stakes?:import('../src/live/table-state.js').StakesRule}} o @param {number} at
+ */
+export function startEntry({ site, rules, stakes = rules }, at) {
+  return { t: 'start', at, hand: 0, site, stakes: stakes === 'max' ? stakes : [stakes.base, stakes.perTai], feePercent: rules.feePercent };
+}
+
+/**
+ * 現在可不可以真的點。
+ * @param {{ban:string|null, covered:number, mode:LiveOptions['mode'], go:boolean}} o  ban：不准自動點的原因；covered：視窗連續幾次整個被蓋住（畫面是舊的）；go：資料夾裡有沒有 GO 這個檔
+ */
+export const mayClick = ({ ban, covered, mode, go }) => ban == null && covered === 0 && (mode === 'click' || (mode === 'go' && go));
+
+/**
+ * 主控的點擊與滾輪：送到現在那個視窗，每次都附上標題，點之前才能再確認沒有被切到別的分頁。
+ * @param {Pick<import('../platform/windows/screen.js').Screen, 'click'|'wheel'>} screen @param {string} title @param {() => number} hwnd 現在的視窗（可能會換）
+ */
+export const pointer = (screen, title, hwnd) => ({
+  click: (/** @type {number} */ x, /** @type {number} */ y) => screen.click(hwnd(), x, y, title),
+  wheel: (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ notches) => screen.wheel(hwnd(), x, y, notches, title),
+});
 
 /** 上次打的底台記多久 */
 const RECENT = 5 * 60000;

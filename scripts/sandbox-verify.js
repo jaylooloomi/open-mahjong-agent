@@ -12,7 +12,7 @@
  *
  * 主控只看得到截圖。window.sandbox 的真實狀態只拿來比對，以及它 10 秒內沒做成時替它按下，讓牌局繼續（算「沒點成」）。
  * 標準答案是「從這一將開頭就坐在你位子上的電腦」：它記得有人報聽之後別家打過哪些牌（現物）。每次用全新電腦算的答案（舊的比法）另外列。
- * 紀錄在 output/live/sandbox-verify/。
+ * 紀錄在 output/live/sandbox-verify/（設了環境變數 MAJ_DATA 就在它裡面的 sandbox-verify/）。
  */
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -29,8 +29,10 @@ import { kindOf } from '../src/core/tiles.js';
 import { createBrain } from '../src/live/brain.js';
 import { createController } from '../src/live/controller.js';
 import { labelOf } from '../src/live/describe.js';
+import { rulesOf } from '../src/live/site-rules.js';
 import { kindOfLabel } from '../src/live/table-state.js';
 import { Browser } from './assist/cdp.js';
+import { verifyDirs } from './live-options.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2), has = (/** @type {string} */ k) => argv.includes(k);
@@ -39,7 +41,9 @@ const sleep = (/** @type {number} */ ms) => /** @type {Promise<void>} */ (new Pr
 
 /** 等它自己做成最多多久；做得慢算超過多久；看建議時等畫面反映多久 */
 const LIMIT = 10000, SLOW = 3000, SETTLE = 1200;
-const DIR = path.join(ROOT, 'output/live/sandbox-verify'), STAMP = Date.now(), LOG = path.join(DIR, `${STAMP}.ndjson`);
+const at = verifyDirs(ROOT, process.env.MAJ_DATA);
+if ('error' in at) { console.error(at.error); process.exit(1); }
+const { dir: DIR, profile: PROFILE } = at, STAMP = Date.now(), LOG = path.join(DIR, `${STAMP}.ndjson`);
 
 /** 後端的決定與主控的意圖換成同一種寫法來比 @param {any} a */
 const keyOfAction = (a) => (a.type === 'discard' ? `d${kindOf(a.tile)}${a.ready ? 'r' : ''}` : a.type === 'chow' ? `c${a.base}` : a.type === 'ron' || a.type === 'tsumo' ? 'win' : a.type);
@@ -54,7 +58,7 @@ const write = (/** @type {object} */ line) => appendFileSync(LOG, `${JSON.string
 const port = Number(opt('--port', '8792')), show = has('--show'), match = has('--match') || !has('--prompts');
 const server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve.js'), '--port', String(port)], { stdio: 'ignore' });
 await sleep(800);
-const browser = await Browser.launch({ url: `http://127.0.0.1:${port}/dev.html`, port: Number(opt('--cdp', '9334')), profile: path.join(ROOT, 'output/live/sandbox-profile', opt('--cdp', '9334')), headless: !show });
+const browser = await Browser.launch({ url: `http://127.0.0.1:${port}/dev.html`, port: Number(opt('--cdp', '9334')), profile: path.join(PROFILE, opt('--cdp', '9334')), headless: !show });
 await browser.waitSandbox();
 await sleep(1500);
 
@@ -66,12 +70,12 @@ let recent = [];
 let image = null;
 let clicking = false, stopped = false, frames = 0;
 
-const adapter = await createAdapter(), screen = show ? new Screen() : null, brain = createBrain({ watch: adapter.defaults.watch });
+const adapter = await createAdapter(), screen = show ? new Screen() : null, rules = rulesOf(adapter.rules), brain = createBrain({ watch: adapter.defaults.watch, rules });
 /** 主控最近一次決定時，它以為的牌面（跟真的比，查為什麼決定不一樣） @type {any} */
 let believed = null;
 let hwnd = 0;
 const controller = createController({
-  adapter, brain,
+  adapter, rules, brain,
   io: {
     async capture() {
       frames++;

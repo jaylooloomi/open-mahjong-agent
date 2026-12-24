@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { locateCanvas } from '../../src/assist/locate.js';
 import { EMPTY, HIDDEN, MARKS, PRESENT, Templates, recognize, sampleSlot } from '../../src/assist/recognize.js';
-import { MISSING, litButton, meldOf, seen, windIndex } from '../../src/live/table-state.js';
+import { MISSING, litButton, meldOf, missing, seen, windIndex } from '../../src/live/table-state.js';
 import { CHOICE_GAP, CHOICE_Y, TITLE, choiceBoxes, drawnTile, handTile } from './layout.js';
 import { defaults, rules } from './rules.js';
 
@@ -123,7 +123,7 @@ export async function createAdapter({ templates } = {}) {
     rules, defaults,
     async read(im, want) {
       const got = look(im);
-      if (!got) return { at: 0, screen: 'unknown', ...(want.includes('buttons') ? { buttons: [], prompt: seen(/** @type {const} */ ('none')) } : {}) };
+      if (!got) return { at: 0, screen: 'unknown', ...missing(want), ...(want.includes('buttons') ? { buttons: [], prompt: seen(/** @type {const} */ ('none')) } : {}) };
       const { map, state: s, choices } = got, at = (/** @type {{x:number, y:number}} */ p) => ({ x: Math.round(p.x * map.sx + map.ox), y: Math.round(p.y * map.sy + map.oy) });
       const { marks } = s, ask = new Set(want);
       /** @type {TableState} */
@@ -133,7 +133,7 @@ export async function createAdapter({ templates } = {}) {
       // 被動作列、倒數、放大圈蓋住的牌河格子是 '?'（那裡不一定有牌）：最後面的不算，中間的留著給主控用記得的補
       const dealt = s.hand.length + 3 * s.melds[0].length >= 16;
       if (ask.has('buttons')) { out.buttons = bar.buttons; out.prompt = seen(bar.prompt); }
-      if (ask.has('hand')) { out.hand = s.hand.length ? seen(s.hand, s.minScore) : MISSING; out.drawn = seen(s.drawn ?? ''); }
+      if (ask.has('hand')) { out.hand = s.hand.length ? seen(s.hand, s.minScore) : MISSING; out.drawn = s.hand.length || s.drawn ? seen(s.drawn ?? '') : MISSING; }
       for (const seat of SEATS) if (ask.has(/** @type {Field} */ (`melds${seat}`))) (out.melds ??= [])[seat] = dealt ? seen(s.melds[seat].map(meldOf)) : MISSING;
       if (ask.has('rivers')) {
         const ends = s.rivers.map((r) => r.findLastIndex((t) => t !== HIDDEN) + 1);
@@ -149,7 +149,7 @@ export async function createAdapter({ templates } = {}) {
       if (ask.has('stakes')) out.stakes = MISSING;
       if (ask.has('coins')) out.coins = MISSING;
       // 莊家只會有一個：認到兩個就是認錯了
-      if (ask.has('dealer')) { const at = SEATS.filter((p) => marks[`dealer${p}`] !== EMPTY); out.dealer = at.length === 1 ? seen({ seat: at[0], streak: Number(marks[`streak${at[0]}`]) || 0 }) : MISSING; }
+      if (ask.has('dealer')) { const at = SEATS.filter((p) => marks[`dealer${p}`] !== EMPTY); const text = marks[`streak${at[0]}`]; out.dealer = at.length === 1 ? seen({ seat: at[0], streak: text === HIDDEN ? null : Number(text) || 0 }) : MISSING; }
       // 你的聽牌圓章會被動作列蓋住：這時看不到，不是沒有
       if (ask.has('ready')) out.ready = SEATS.map((p) => (p === 0 && bar.prompt !== 'none' ? MISSING : seen(marks[`badge${p}`] !== EMPTY)));
       if (ask.has('choices')) out.choices = seen(choices?.tiles === 3 ? choices.list.map(at) : []);

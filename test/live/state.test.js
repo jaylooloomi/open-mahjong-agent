@@ -2,6 +2,7 @@
 /** 主控的狀態：跨截圖的記憶、補手牌、現在是什麼情況、按完確認、交給電腦打法的牌面。 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { LABELS, kindOf } from '../../src/core/tiles.js';
 import { claimedTile, createBrain, neutralFlowers, toScreen } from '../../src/live/brain.js';
 import { commit, verdict } from '../../src/live/confirm.js';
 import { createController } from '../../src/live/controller.js';
@@ -65,7 +66,7 @@ test('換局：上一局的手牌、副露、牌河、聽牌手都清掉；底�
     wall: 3, waits: { G5: 1 }, winAt: 5, stakes: { base: 100, perTai: 50 }, coins: 2000, coinsOnce: 2000, roundWind: 1, seatWind: 2, dealer: { seat: 1, streak: 2, sure: true },
   });
   newHand(m);
-  assert.deepEqual(m, memoryOf({ hand: 4, stakes: { base: 100, perTai: 50 }, coins: 2000, coinsOnce: 2000, roundWind: 1, seatWind: 2, dealer: { seat: 1, streak: null, sure: true } }));
+  assert.deepEqual(m, memoryOf({ hand: 4, stakes: { base: 100, perTai: 50 }, coins: 2000, coinsOnce: 2000, roundWind: 1, seatWind: 2, dealer: { seat: 1, streak: null, sure: true }, last: { hand: 3, stakes: { base: 100, perTai: 50 }, ready: true, paid: false } }));
 });
 
 test('牌河：被蓋住變短的那家沿用上次的，別家照樣更新', () => {
@@ -160,7 +161,7 @@ test('別家副露：連續兩次讀到才算；之後被蓋住也不會不見',
 });
 
 test('別家副露：碰變成槓就換掉；之後又只看到三張，也不會多出一組碰', () => {
-  const m = memoryOf(), left = (/** @type {string[]} */ ...reads) => { for (const r of reads) seeMelds(m, 3, groups(r)); return m.melds[3]; };
+  const m = memoryOf(), left = (/** @type {string[]} */ ...reads) => { for (const r of reads) seeMelds(m, 3, groups(r), 0); return m.melds[3]; };
   assert.deepEqual(left('C C C', 'C C C'), groups('C C C'));
   assert.deepEqual(left('C C C C'), groups('C C C'), '槓也要連續兩次');
   assert.deepEqual(left('C C C C'), groups('C C C C'));
@@ -359,6 +360,19 @@ test('看不出聽鈕按成了沒：出現標記就確定，太久沒出現就�
   assert.equal(busy.ready, null);
 });
 
+test('看不出聽鈕按成了沒（還不算報聽）：看到標記才進入報聽；太久沒看到、聽鈕又亮了、自己吃碰了，就是沒報成', () => {
+  const doubt = () => memoryOf({ tiles: tiles(HAND), doubt: { tiles: tiles(HAND), melds: 0, at: 1000 } });
+  const yes = doubt();
+  assert.equal(sync(yes, { badges: OFF }, 12000), null, '還在等');
+  assert.ok(sync(yes, { badges: ON }, 12500));
+  assert.deepEqual([yes.ready, yes.doubt], [{ tiles: tiles(HAND), melds: 0 }, null]);
+  const late = doubt(), again = doubt(), pong = doubt();
+  assert.ok(sync(late, { badges: OFF }, 13000));
+  assert.ok(sync(again, { hand: HAND, drawn: 'E', prompt: 'turn', buttons: 'ready pass' }, 5000));
+  commit(pong, pend(PONG), table(), 3000);
+  for (const m of [late, again, pong]) assert.deepEqual([m.ready, m.doubt], [null, null]);
+});
+
 // ── view：補手牌 ──
 
 test('手牌從哪來：平常看畫面', () => {
@@ -459,6 +473,13 @@ test('現在是什麼情況：報聽之後只有等或動作兩種', () => {
   assert.equal(is({ drawn: 'E', hand: '5s' }), 'ready');
   assert.equal(is({ prompt: 'claim', buttons: 'win pass' }), 'ready');
   assert.equal(is({ buttons: 'kong?' }), 'ready', '槓鈕不在固定位置也算');
+});
+
+test('現在是什麼情況：按鈕用等吃碰的排法、卻有摸牌又只有槓亮：是自己摸到第四張', () => {
+  const o = { hand: HAND, drawn: 'C', prompt: /** @type {const} */ ('claim') }, is = (/** @type {Parameters<typeof table>[0]} */ x) => { const v = view(x); return [phaseOf(v, memoryOf()), v.prompt]; };
+  assert.deepEqual(is({ ...o, buttons: 'kong pass' }), ['myTurn', 'turn']);
+  assert.deepEqual(is({ ...o, buttons: 'kong pong pass' }), ['claim', 'claim'], '別人打的能槓就一定也能碰');
+  assert.deepEqual(is({ ...o, drawn: '', buttons: 'kong pass' }), ['claim', 'claim'], '還沒看到摸牌：不能猜');
 });
 
 // ── confirm：按完看結果 ──
@@ -647,6 +668,13 @@ test('彈窗蓋住牌桌：看不到打出去、碰到了沒，不能當成功',
   for (const p of [pend(discard('9s', true), { drawn: 'E' }, { pressed: true }), pend(PONG)]) assert.notEqual(result(p, off('popup'), { now: 1000 }), 'ok', p.intent.type);
 });
 
+test('離開牌桌看不到結果：胡、不要也不能當成功；例外是胡完的慶祝畫面（認不得的畫面）、已經打完了', () => {
+  const at = (/** @type {'win'|'pass'} */ type, /** @type {TableState['screen']} */ screen) => result(pend({ type }), off(screen), { now: 1000 });
+  assert.deepEqual([at('win', 'popup'), at('pass', 'popup'), at('pass', 'unknown')], ['lost', 'lost', 'lost']);
+  assert.equal(at('win', 'unknown'), 'ok', '胡牌的慶祝畫面就是認不得的畫面');
+  for (const type of /** @type {const} */ (['win', 'pass'])) assert.equal(at(type, 'matchEnd'), 'ok', '結算了，不會再問');
+});
+
 test('剩餘張數讀錯一次（50 讀成 5）：牌都沒動，不能當成打出去、槓到或被搶走', () => {
   const wall = 5;
   assert.deepEqual([
@@ -685,7 +713,7 @@ test('報聽成功：聽鈕真的按成了才進入報聽狀態；看不出來�
   const after = (/** @type {Pending['pressed']} */ pressed) => { const m = memoryOf(); commit(m, pend(discard('9s', true), { drawn: 'E' }, { pressed }), table({ hand: `${less(HAND, '9s')} E` }), 5000); return m; };
   assert.deepEqual([after(false).ready, after(undefined).ready], [null, null]);
   assert.deepEqual([after(true).ready?.tiles, after(true).ready?.melds], [after(false).tiles, 0]);
-  assert.equal(after('maybe').ready?.doubt, 5000);
+  assert.deepEqual([after('maybe').ready, after('maybe').doubt], [null, { tiles: after(false).tiles, melds: 0, at: 5000 }], '看到自己頭上的「聽」標記才算報聽');
   assert.ok(Number(after(true).ready?.doubt) > 5000, '看到按下去了：還是要等自己的「聽」標記，只是多等一會兒');
 });
 
@@ -749,6 +777,7 @@ test('別人打哪張：亮的牌有兩種可能，要跟上家的放大圈對�
   assert.deepEqual(claimed({ ...two, last: [3, '6m'], score: 0.5, floating: false }), { tile: '6m', from: 3 }, '不夠像，但對得上');
   assert.equal(claimed({ ...two, last: [3, '9s'], score: 0.5, floating: false }), null);
   assert.equal(claimed(two), null, '沒有放大圈就不猜');
+  assert.equal(claimed({ ...two, last: [3, '?'], floating: false }), null, '看不清楚是哪張也不猜');
 });
 
 test('別人打哪張：放大圈不夠像、又跟亮的牌對不上，不能用', () => {
@@ -886,6 +915,14 @@ test('輪到自己：畫面比記得的少一組，自己的副露也讀到多�
   assert.equal(view({ hand: '5s 5s', drawn: 'W' }, turn).source, 'screen', '已經是下一輪');
 });
 
+test('中途重開、已經報聽：自己的副露才讀到一次，跟手牌張數對得上就認得出來，不用多等一次', () => {
+  const m = memoryOf(), hand = '4m 5m 6m 7m 8m 9m 1p 2p 3p 7s 8s E E', v = () => viewOf(table({ hand }), m, 0);
+  m.badges = [true, false, false, false];
+  seeMelds(m, 0, [tiles('C C C')], 0);
+  for (let i = 0; i < 2; i++) syncReady(m, v(), i, 12000);
+  assert.deepEqual(m.ready, { tiles: tiles(hand), melds: 1 });
+});
+
 test('中途重開、手牌剛好只讀到右邊 13 張又看到「聽」標記：跟自己副露的組數對不上，不能當成聽牌手', () => {
   const m = memoryOf(), hand = '4m 5m 6m 7m 8m 9m 1p 2p 3p 7s 8s E E';
   for (const drawn of ['9p', '9p']) observe(m, table({ hand, drawn }), 0);
@@ -895,4 +932,28 @@ test('中途重開、手牌剛好只讀到右邊 13 張又看到「聽」標記�
   assert.equal(m.ready, null);
   syncReady(m, v(), 10, 12000);
   assert.equal(m.ready?.tiles, null, '一直對不上：只知道報聽了，不管手牌');
+});
+
+test('每張截圖都看牌桌：「碰」的大字、放大圈、按鈕蓋住的副露與牌河，不能當成沒有', () => {
+  // 沙盒 cmp1-1 第 2 局實際讀到的
+  const rivers = ['N C C 8s 8p', 'S N C 1m', 'N 9s 1m 1m 8s', 'S 9s 3m C 7s'], melds = ['9p 9p 9p|2p 4p 3p', '', 'E E E|W W W|P P P', '6p 5p 7p|F F F'], hand = '2m 2m 3m 7m 9m 3p 4p 1s 5s 7s';
+  const brain = createBrain({ watch: true }), m = memoryOf({ wall: 37, rivers: rivers.map(tiles), melds: melds.map(groups), own: { read: groups(melds[0]), known: [] } });
+  const look = (/** @type {any} */ o) => { brain.watch(view({ hand, ...o }, m), m); return brain.advisor.tracker.observation().seats.map((s) => [s.discards.filter((d) => !d.claimed).map((d) => LABELS[kindOf(d.tile)]).join(' '), s.melds.length]); };
+  const all = rivers.map((r, i) => [r, groups(melds[i]).length]);
+  assert.deepEqual(look({ rivers, melds }), all);
+  assert.deepEqual(look({ rivers: [...rivers.slice(0, 3), ''], melds }), all, '「碰」蓋住上家的整排牌河');
+  assert.deepEqual(look({ rivers: ['', ...rivers.slice(1, 3), '? ? 3m C 7s'], melds: [melds[0], '', melds[2], '6p 5p 7p'] }), all, '按鈕列蓋住自己的牌河，放大圈蓋住上家的一組副露');
+  assert.deepEqual(look({ rivers: rivers.map((r) => r.split(' ').slice(0, 2).join(' ')), melds: melds.map((g) => g.split('|')[0]) }), all, '四家都蓋住一部分：不能當成換局');
+  // 真的被拿走只會少最後一張：照畫面，才知道是誰拿走的
+  const taken = look({ rivers: [...rivers.slice(0, 3), 'S 9s 3m C'], melds: [melds[0], '7s 7s 7s', ...melds.slice(2)] });
+  assert.deepEqual([taken[3], taken[1]], [['S 9s 3m C', 2], ['S N C 1m', 1]]);
+  assert.equal(brain.advisor.tracker.observation().seats[1].melds[0].fromSeat, 3);
+});
+
+test('同一局裡莊家沒變、連莊的數字這次看不清楚：留著記得的；換了莊家或換局才忘掉', () => {
+  const m = memoryOf(), dealer = (/** @type {number} */ seat, /** @type {number|null} */ streak) => { observe(m, { ...table({}), dealer: seen({ seat, streak }) }, 0); return m.dealer?.streak; };
+  assert.equal(dealer(1, 2), 2);
+  assert.equal(dealer(1, null), 2, '看不清楚不是沒有連莊');
+  assert.equal(dealer(1, 3), 3);
+  assert.equal(dealer(2, null), null, '換人做莊：不知道連幾');
 });

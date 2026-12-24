@@ -3,6 +3,7 @@
 import { afterClaimHand } from './policies/g10-after-claim.js';
 import { MISSING, seen } from './table-state.js';
 import { wholeHand } from './memory.js';
+import { promptOf } from './phase.js';
 
 /** @typedef {import('./table-state.js').TableState} TableState */
 /** @typedef {import('./memory.js').Memory} Memory */
@@ -21,12 +22,13 @@ import { wholeHand } from './memory.js';
 
 /** 記得的這組是不是就是讀到的那組（碰後來變成槓也算同一組） @param {string[]} a @param {string[]} b */
 const sameGroup = (a, b) => a.join() === b.join() || (a[0] === a[1] && b[0] === b[1] && a[0] === b[0]);
-/** 自己的副露：畫面讀不全（剛吃碰完、牌還在動）就用記得的補；沒有副露時是空的 @param {Memory['own']} own @param {number} n 應該有幾組 */
-export function ownMelds({ read, known }, n) {
+/** 自己的副露：畫面讀不全（剛吃碰完、牌還在動）就用記得的補；沒有副露時是空的 @param {Memory['own']} own @param {number} n 應該有幾組 @param {string[][]} [once] 最近一次讀到的，還沒讀到第二次：組數剛好才用（中途重開，總比不知道好） */
+export function ownMelds({ read, known }, n, once = []) {
   if (n <= 0) return [];
   // 整組都是牌背（自己的暗槓）看不到是哪張：當作沒讀到，用記得的補
-  const ok = read.slice(0, n).filter((g) => !g.includes('?') && !g.every((x) => x === 'back'));
-  const out = ok.length >= n ? ok : known.length >= n ? known.slice(0, n) : [...ok, ...known.filter((g) => !ok.some((x) => sameGroup(x, g))).slice(-(n - ok.length))];
+  const clear = (/** @type {string[][]} */ gs) => gs.slice(0, n).filter((g) => !g.includes('?') && !g.every((x) => x === 'back'));
+  const ok = clear(read), again = once.length === n ? clear(once) : [];
+  const out = ok.length >= n ? ok : known.length >= n ? known.slice(0, n) : again.length === n ? again : [...ok, ...known.filter((g) => !ok.some((x) => sameGroup(x, g))).slice(-(n - ok.length))];
   while (out.length < n) out.push(['?', '?', '?']);
   return out;
 }
@@ -38,7 +40,7 @@ const meldsBy = (tiles) => (16 - tiles.length) / 3;
 
 /** @param {TableState} state @param {Memory} memory @param {number} now @returns {View} */
 export function viewOf(state, memory, now) {
-  const prompt = state.prompt?.value ?? 'none', read = state.hand?.value ?? null;
+  const prompt = promptOf(state), read = state.hand?.value ?? null;
   let hand = read, drawn = state.drawn?.value ?? '';
   /** @type {View['source']} */
   let source = 'screen';
@@ -59,10 +61,10 @@ export function viewOf(state, memory, now) {
   }
   const n = hand?.length ?? 0, melds = memory.ready ? memory.ready.melds : !hand ? null : (16 - n) % 3 === 0 ? (16 - n) / 3 : !drawn && (17 - n) % 3 === 0 ? (17 - n) / 3 : null;
   // 等吃碰時牌會變暗，剛好少讀 3、6、9 張也像完整的：組數要跟自己的副露對得上
-  const fits = source !== 'screen' || prompt !== 'claim' || memory.ready != null || melds === memory.own.read.length || melds === memory.own.known.length;
+  const fits = source !== 'screen' || prompt !== 'claim' || memory.ready != null || [memory.own.read, memory.own.known, memory.meldsOnce[0]].some((gs) => gs.length === melds);
   return {
     state: { ...state, hand: hand ? seen(hand) : MISSING, drawn: seen(drawn) },
-    hand, drawn, melds, whole: hand != null && melds != null && fits && !hand.includes('?') && (n === 16 - 3 * melds || (!drawn && prompt !== 'claim' && n === 17 - 3 * melds)), own: ownMelds(memory.own, melds ?? 0), prompt, source,
+    hand, drawn, melds, whole: hand != null && melds != null && fits && !hand.includes('?') && (n === 16 - 3 * melds || (!drawn && prompt !== 'claim' && n === 17 - 3 * melds)), own: ownMelds(memory.own, melds ?? 0, memory.meldsOnce[0]), prompt, source,
   };
 }
 

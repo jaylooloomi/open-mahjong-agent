@@ -1,6 +1,6 @@
 // @ts-check
 /** 神來也的轉接層：一張截圖 → TableState；意圖 → 要點哪裡。不記得上一張截圖，也不替主控做決定。 */
-import { MISSING, dealerFromSeatWind, litButton, meldOf, seen, tableFor, tablesOf, windIndex } from '../../src/live/table-state.js';
+import { MISSING, dealerFromSeatWind, litButton, meldOf, missing, seen, tableFor, tablesOf, windIndex } from '../../src/live/table-state.js';
 import { FRAME, layout } from './layout.js';
 import { openInline, openPool } from './pool.js';
 import * as R from './readers/index.js';
@@ -59,7 +59,7 @@ function offTable(im) {
 /** 牌桌上的按鈕 @param {Image} im @param {string|null|undefined} drawn 剛摸的牌（知道的話）；有摸牌才找「自摸」兩個字 @returns {{buttons: Button[], prompt: 'claim'|'turn'|'none'}} */
 function tableButtons(im, drawn) {
   // 吃法選擇框是橘色的，跟亮著的鈕同色，會被認成按鈕：框跳出來時只剩「取消」能按
-  const choosing = R.hasBar(im) && R.choiceBoxes(im).length > 1, bar = choosing ? null : R.readBar(im), y = B.y;
+  const cancel = R.findCancel(im), chosen = cancel && R.chosenBox(im), choosing = chosen != null || (cancel != null && R.choiceBoxes(im).length > 1), bar = choosing ? null : R.readBar(im, cancel), y = B.y;
   /** @type {Button[]} */
   const out = [];
   /** @type {'claim'|'turn'|'none'} */
@@ -69,10 +69,18 @@ function tableButtons(im, drawn) {
     const tsumo = bar.lit.includes('win') && R.findTsumo(im) != null;
     prompt = bar.lit.includes('ready') || tsumo || R.hasDrawn(im) ? 'turn' : bar.layout;
     // 只有輪到自己那種排法看過「聽」按下去的樣子；別的排法不寫 pressed，報聽有沒有成功看自己頭上的標記
-    for (const [name, x] of /** @type {[import('./readers/buttons.js').Action, number][]} */ (Object.entries(bar.x))) out.push({ action: name, lit: bar.lit.includes(name), x, y, score: 1, ...(name === 'win' && tsumo ? { byText: true } : {}), ...(name === 'win' && bar.lit.includes(name) && R.isWinColor(im, x) ? { byColor: true } : {}), ...(name === 'ready' && !bar.late && bar.layout === 'turn' ? { pressed: R.isReadyPressed(im) } : name !== 'ready' && bar.held.includes(name) ? { pressed: true } : {}) });
+    for (const [name, x] of /** @type {[import('./readers/buttons.js').Action, number][]} */ (Object.entries(bar.x))) {
+      // word：顏色認不出來、靠鈕上的字認到的
+      const word = bar.words?.[name];
+      out.push({ action: name, lit: bar.lit.includes(name), x, y: word?.y ?? y, score: word?.score ?? 1, ...(word || (name === 'win' && tsumo) ? { byText: true } : {}), ...(name === 'win' && bar.lit.includes(name) && R.isWinColor(im, x) ? { byColor: true } : {}), ...(name === 'ready' && !bar.late && bar.layout === 'turn' ? { pressed: word?.pressed ?? R.isReadyPressed(im) } : name !== 'ready' && bar.held.includes(name) ? { pressed: true } : {}) });
+    }
   }
   if (choosing) prompt = 'claim';
-  if (bar || choosing) out.push({ action: 'pass', lit: true, x: B.cancel.x, y: B.cancel.y, score: 1 });
+  // 選過了、在等別家決定：是按下去的吃，再按「取消」會把自己的吃取消掉
+  if (chosen != null) out.push({ action: 'chow', lit: false, x: chosen, y: layout.choices.clickY, score: 1, pressed: true });
+  // 有一顆分不出能不能按（可能就是胡）：取消也不能算可以按，按了會把胡放掉
+  const unsure = Object.values(bar?.words ?? {}).some((w) => !w.state);
+  if (cancel && (bar || choosing)) out.push({ action: 'pass', ...cancel, ...(unsure ? { lit: false } : {}) });
   if (!choosing && !bar?.lit.includes('kong')) {
     // 兩種排法的位置會重疊：旁邊已經認出一顆亮著的鈕就不是槓
     const taken = (/** @type {number} */ x) => bar?.lit.some((a) => Math.abs(/** @type {number} */ (bar.x[a]) - x) < B.frame.w) ?? false;
@@ -85,7 +93,8 @@ function tableButtons(im, drawn) {
     const t = R.findTsumo(im);
     if (t) { out.push({ action: 'win', lit: true, x: t.x, y, score: t.score, byText: true }); if (!bar) prompt = 'turn'; }
   }
-  if (R.hasCancelAuto(im)) { const [x, cy] = layout.cancelAuto.click; out.push({ action: 'cancelAuto', lit: true, x, y: cy, score: 1, what: '取消代打' }); }
+  const stop = R.findCancelAuto(im);
+  if (stop) out.push({ action: 'cancelAuto', ...stop, what: '取消代打' });
   if (R.hasHint(im)) { const [x, cy] = layout.hint.click; out.push({ action: 'close', lit: true, x, y: cy, score: 1, what: '關掉胡牌提示' }); }
   return { buttons: out, prompt };
 }
@@ -97,7 +106,7 @@ function handOf({ hand, drawn, first, scores }) {
   return {
     // 一張都沒有：不是真的沒牌，是讀不到
     hand: tiles.length ? seen(tiles, Math.min(...used)) : MISSING,
-    drawn: seen(drawn ? sure(drawn, DRAWN) : '', drawn ? scores[DRAWN] : 1),
+    drawn: drawn ? seen(sure(drawn, DRAWN), scores[DRAWN]) : tiles.length ? seen('') : MISSING,
   };
 }
 
@@ -129,14 +138,19 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
   const readers = {
     async hand(im, out) { const h = await handRead(im); if (h.hand.length) dx = h.dx; Object.assign(out, handOf(h)); out.site = { dx: h.dx }; },
     ...Object.fromEntries([0, 1, 2, 3].map((seat) => [`melds${seat}`, async (/** @type {Image} */ im, /** @type {TableState} */ out) => {
-      const groups = /** @type {{tiles:string[]}[]} */ (await pool.field(/** @type {'melds0'} */ (`melds${seat}`), im));
-      (out.melds ??= [])[seat] = seen(groups.map((g) => meldOf(g.tiles)));
+      const groups = /** @type {{tiles:string[]}[]|null} */ (await pool.field(/** @type {'melds0'} */ (`melds${seat}`), im));
+      (out.melds ??= [])[seat] = seen(groups?.map((g) => meldOf(g.tiles)));
     }])),
-    async rivers(im, out) { out.rivers = /** @type {{tiles:string[]}[]} */ (await pool.field('rivers', im)).map((r) => seen(r.tiles)); },
+    async rivers(im, out) {
+      const rivers = /** @type {{tiles:string[], cut:number}[]} */ (await pool.field('rivers', im));
+      // 第一格就被蓋住（按鈕列、放大圈、結算面板）：有沒有牌都不知道
+      out.rivers = rivers.map((r) => (r.cut && !r.tiles.length ? MISSING : seen(r.tiles)));
+      out.riverCut = rivers.map((r) => r.cut);
+    },
     flowers(im, out) {
       // 剩餘張數讀得到（上方沒有浮層）時才數別家的花
       const others = R.readWall(im) != null ? R.countOppFlowers(im) : null;
-      out.flowers = [seen(R.readOwnFlowers(im)), ...[0, 1, 2].map((i) => (others ? seen(/** @type {string[]} */ (Array(others[i]).fill('?'))) : MISSING))];
+      out.flowers = [seen(R.readOwnFlowers(im)), ...[0, 1, 2].map((i) => { const n = others?.[i]; return n == null ? MISSING : seen(/** @type {string[]} */ (Array(n).fill('?'))); })];
     },
     async lastDiscard(im, out) {
       const pop = await pool.field('pop', im), circle = pop ? seen({ seat: pop.seat, tile: pop.tile, floating: true }, pop.score) : seen(/** @type {const} */ (false));
@@ -155,7 +169,7 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
       const seat = dealerFromSeatWind(windIndex(R.readSeatWind(im)?.wind));
       out.dealer = seat == null ? MISSING : seen({ seat, streak: null }, 0.5);
     },
-    ready(im, out) { const s = R.badgeScores(im); out.ready = R.readyFrom(s).map((on, i) => seen(on, Math.abs(s[i]))); },
+    ready(im, out) { const s = R.badgeScores(im); out.ready = R.readyFrom(im, s).map((on, i) => seen(on, Math.abs(s[i]))); },
     stakes(im, out) { out.stakes = seen(R.readStakes(im)); },
     coins(im, out) { out.coins = seen(R.readCoins(im)); },
     choices(im, out) { out.choices = seen(R.choiceBoxes(im).map((x) => ({ x, y: layout.choices.clickY }))); },
@@ -174,7 +188,7 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
       if (!m.table) {
         m.off ??= offTable(im);
         /** @type {TableState} */
-        const out = { at: 0, screen: m.off.screen };
+        const out = { at: 0, screen: m.off.screen, ...missing(want) };
         if (want.includes('buttons')) { out.buttons = m.off.buttons(); out.prompt = seen(/** @type {const} */ ('none')); }
         if (want.includes('stakes')) readers.stakes(im, out);
         if (want.includes('coins')) out.coins = seen(R.readCoinsAway(im));
