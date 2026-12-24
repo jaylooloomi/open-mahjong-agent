@@ -113,8 +113,9 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
       return now - p.since >= GIVE_UP ? 'lost' : 'wait';
     }
     case 'concealedKong': case 'addedKong': {
-      // 槓完會補一張：自己的回合裡剩餘張數只會因為這樣變少
-      if (drew || m.own.read.some((g) => g.length === 4 && g.includes(intent.tile ?? '')) || m.own.read.length > before.own) return 'ok';
+      // 槓完會補一張：自己的回合裡剩餘張數只會因為這樣變少。沒看到補進來的牌、或暗槓後手牌一張沒少：是被代打打掉、下家摸牌了
+      const mine = drawn || prompt === 'turn', kept = intent.type === 'concealedKong' && hand != null && !hand.includes('?') && hand.length >= before.hand.length;
+      if ((drew && mine && !kept) || m.own.read.some((g) => g.length === 4 && g.includes(intent.tile ?? '')) || m.own.read.length > before.own) return 'ok';
       // 剩餘張數讀不到時看手牌：剛好少了槓掉的那幾張、又補進一張別的牌
       if (hand && drawn && drawn !== intent.tile && left([...before.hand, ...(before.drawn ? [before.drawn] : [])], intent.tile, intent.type === 'addedKong' ? 1 : 4)?.join() === sorted(hand).join()) return 'ok';
       if (newAsk(p, s, m)) return 'lost';

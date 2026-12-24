@@ -20,7 +20,8 @@ function careful(intent, drawn) {
 /** @type {import('./index.js').IntentPolicy} */
 export function apply(intent, view, memory, { now, readyWait }) {
   const lit = litButton(view.state, 'ready', SURE), want = intent.type === 'discard' && intent.ready && !lit;
-  if (want && now - (memory.waits.G7 ?? now) < readyWait) return { type: 'wait', reason: '等聽鈕亮起', key: 'G7' };
+  // 可能已經報成了，聽鈕本來就不會再亮
+  if (want && !memory.doubt && now - (memory.waits.G7 ?? now) < readyWait) return { type: 'wait', reason: '等聽鈕亮起', key: 'G7' };
   const next = want ? { ...intent, ready: false } : intent;
   return memory.doubt ? careful(next, view.drawn) : next;
 }

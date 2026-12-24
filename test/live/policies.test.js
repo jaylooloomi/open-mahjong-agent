@@ -382,7 +382,7 @@ test('G8：剩餘張數只讀錯一次、或牌河被浮層蓋住：還是同一
 
 // ── G9 副露 ──
 test('G9：副露認錯一次不算，連續兩次一樣才算；之後少讀到也不會消失', () => {
-  const memory = memoryOf(), see = (/** @type {string} */ text) => { seeMelds(memory, 2, groups(text)); return memory.melds[2]; };
+  const memory = memoryOf(), see = (/** @type {string} */ text) => { seeMelds(memory, 2, groups(text), 0); return memory.melds[2]; };
   assert.deepEqual(see('3s 3s 3s'), []);
   assert.deepEqual(see('8s 8s 8s'), [], '兩次不一樣，都不算');
   assert.deepEqual(see('8s 8s 8s'), groups('8s 8s 8s'));
@@ -394,7 +394,7 @@ test('G9：副露認錯一次不算，連續兩次一樣才算；之後少讀到
 test('G9：自己的副露也一樣：多出來的那組要連續兩次讀到；剛按的吃碰槓讀到同一組，一次就算；少了就是少了', () => {
   const at = (/** @type {any} */ intent, own = '') => {
     const memory = memoryOf({ own: { read: groups(own), known: [] }, pending: intent && /** @type {any} */ ({ intent, step: 'main' }) });
-    return (/** @type {string} */ text) => { seeMelds(memory, 0, groups(text)); return memory.own.read; };
+    return (/** @type {string} */ text) => { seeMelds(memory, 0, groups(text), 0); return memory.own.read; };
   };
   const see = at(null);
   assert.deepEqual([see('5p 5p 5p'), see('E E E'), see('E E E'), see('5p 5p 5p'), see('')], [[], [], groups('E E E'), groups('E E E'), []]);

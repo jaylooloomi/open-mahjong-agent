@@ -105,7 +105,7 @@ export class Templates {
       src.labels.forEach((label, i) => {
         if (label === EMPTY || g.labels.includes(label)) return;
         g.labels = [...g.labels, label];
-        g.vecs = [...g.vecs, src.vecs[i]];
+        g.vecs = [...g.vecs, name === 'kong0' && label !== 'back' ? stacked(src.vecs[i]) : src.vecs[i]];
       });
     }
     return new Templates(groups);
@@ -129,6 +129,19 @@ function fromBase64(text) {
 
 /** 沒學過的牌種向哪一組借樣板（依序：槓疊上去那張先借副露的，再借手牌的） */
 const BORROW = Object.freeze({ meld0: 'hand', kong0: 'meld0' });
+
+/** 平放的樣板換成疊上去那張的樣子：圖案壓扁、往下移（比例跟沙盒畫的一樣）。沒換的話二萬會像八萬 @param {Float32Array} vec */
+function stacked(vec) {
+  const { squash, dy } = L.MELD.raisedGlyph, [flat, up] = [0, 3].map((j) => G.bottomMeldSlot(0, j)), row = GRID.w * 3, out = new Float32Array(vec.length);
+  const yOf = (/** @type {import('./geometry.js').Slot} */ slot, /** @type {number} */ v) => G.facePoint(slot, 0, v)[1] - /** @type {import('./geometry.js').RectSlot} */ (slot).y;
+  const y0 = yOf(flat, 0), tall = yOf(flat, 1) - y0;
+  for (let j = 0; j < GRID.h; j++) {
+    // 這一排在平放的牌上是哪一排（可能在兩排中間）；超出圖案的是白底，跟最邊上那排一樣
+    const at = Math.max(0, Math.min(GRID.h - 1, (((yOf(up, (j + 0.5) / GRID.h) - dy) / squash - y0) / tall) * GRID.h - 0.5)), a = Math.floor(at), b = Math.min(GRID.h - 1, a + 1);
+    for (let i = 0; i < row; i++) out[j * row + i] = vec[a * row + i] * (1 - at + a) + vec[b * row + i] * (at - a);
+  }
+  return normalize(out);
+}
 
 /**
  * 固定位置的標記（不是牌）：莊家標記、動作鈕。每個是一塊固定的框、自己的取樣格數，
