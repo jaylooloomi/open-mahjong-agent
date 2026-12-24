@@ -88,7 +88,9 @@ export class Tracker {
     const count = Number.parseInt(s.marks.counter ?? '', 10);
     const sum = (/** @type {number[]} */ a) => a.reduce((x, y) => x + y, 0);
     const hidden = s.rivers.some((r) => r.includes(HIDDEN));
-    if (this.last && ((shown.every((n) => n === 0) && sum(tracked) > 0)
+    // 剛開局牌很少：被蓋住的、剛被拿走的扣掉，還有少才是真的空了
+    const covered = sum(tracked.map((n, p) => Math.min(n, s.riverCut?.[p] ?? 0))), taken = Math.max(0, sum(s.melds.map((m, p) => m.length - this.melds[p].length)));
+    if (this.last && ((shown.every((n) => n === 0) && sum(tracked) > covered + taken)
       || (Number.isFinite(count) && this.drawable != null && count > this.drawable + 3)
       || (!hidden && sum(shown) + sum(s.riverCut ?? [0]) + 2 < sum(tracked)))) this.reset();
 
@@ -100,7 +102,8 @@ export class Tracker {
         for (let k = before; k < now.length; k++) {
           const source = this.claimSource(now[k], s, p);
           this.meldSource[p][k] = source;
-          if (source && p === 0) {
+          // 明槓會補一張：沒有「剛吃碰」的限制
+          if (source && p === 0 && now[k].length === 3) {
             const kinds = now[k].slice(0, 3).map(kindOfLabel);
             const same = kinds.every((x) => x === kinds[0]);
             this.myClaimMelds = now.length;
@@ -111,6 +114,10 @@ export class Tracker {
       }
       this.melds[p] = now.map((m) => [...m]);
     }
+
+    // 第四張晚一點才疊上去：先看成碰，其實是槓
+    const mine = this.myClaim;
+    if (mine?.kind === 'pong' && this.melds[0].some((m) => m.length === 4 && m.some((l) => kindOfLabel(l) === mine.claimed))) this.myClaim = null;
 
     // 吃碰後手牌變了（同樣幾組副露）就是已經打過牌（自家牌河被動作列蓋住時看不到它變長）
     const tiles = [...s.hand, ...(s.drawn ? [s.drawn] : [])].sort().join();
@@ -131,7 +138,10 @@ export class Tracker {
       const pop = popNow?.position === p ? popNow.label : null;
       // 最後面被蓋住的格子：之前記過的牌還在那裡，新打的要接在它後面，不能寫在它的位置上
       const covered = Math.min(cut, Math.max(0, known.length - (pop && stay ? 1 : 0) - river.length));
-      const list = [...river, .../** @type {string[]} */ (Array(covered).fill(HIDDEN)), ...(pop ? [pop] : [])];
+      // 還沒記到、但主控看過的（圈剛好一直蓋住）也在那裡；剛被拿走的那張不算
+      const seen = (s.riverSeen?.[p] ?? []).slice(river.length, river.length + cut), last = this.discards[p].at(-1);
+      if (seen.length && last?.claimed && last.kind === kindOfLabel(seen[seen.length - 1])) seen.pop();
+      const list = [...river, ...(seen.length > covered ? seen : /** @type {string[]} */ (Array(covered).fill(HIDDEN))), ...(pop ? [pop] : [])];
       // 中間有一格看不出是哪張：先佔一格，後面的才對得上；最後面看不出來的先不記
       const end = list.findLastIndex((label) => label !== HIDDEN) + 1;
       for (let i = known.length; i < end; i++) {

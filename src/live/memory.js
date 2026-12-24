@@ -223,7 +223,7 @@ function seeHand(m, s, now) {
     m.waiting = null;
     // 看到摸牌但讀不全：記得的手牌從這時起就過期了，等看到打完的樣子再說
     if (!hand || !wholeHand(hand) || drawn === '?') { m.turn ??= { tiles: [], drawn }; return; }
-    if (!m.claim && !m.pending && (inferKong(m, hand) || inferClaim(m, [...hand, drawn], now))) { m.turn = { tiles: hand, drawn }; return; }
+    if (!m.claim && !m.pending && (inferKong(m, hand, drawn) || inferClaim(m, [...hand, drawn], now))) { m.turn = { tiles: hand, drawn }; return; }
     // 同一輪又讀了一次、張數變少：是牌變暗只讀到右邊一截，不是真的變少
     if (!m.claim && m.turn?.drawn === drawn && hand.length < m.turn.tiles.length) return;
     m.turn = { tiles: hand, drawn };
@@ -256,9 +256,9 @@ const alike = (ts, n) => ts?.length === n && ts.every((t) => t === ts[0]);
 /**
  * 不是自己按的槓（使用者自己按），或按了之後畫面被彈窗蓋住、沒看到結果：手牌剛好少了三張或四張一樣的，就是槓了。
  * 不記的話，舊的 16 張會一直蓋掉畫面讀到的 13 張，整局打錯牌。
- * @param {Memory} m @param {string[]} hand 讀得完整的手牌（不含補進來的那張） @returns {boolean}
+ * @param {Memory} m @param {string[]} hand 讀得完整的手牌（不含補進來的那張） @param {string} drawn 最右邊那張：還是同一種，就是碰完剩下的第三張，不是槓 @returns {boolean}
  */
-function inferKong(m, hand) {
+function inferKong(m, hand, drawn) {
   const own = m.turn?.tiles.length ? [...m.turn.tiles, m.turn.drawn] : null, base = own ?? m.tiles ?? m.asked?.tiles;
   if (!base) return false;
   // 自己的回合暗槓：手牌加摸牌少四張；別人打的明槓：打完牌後的手牌少三張
@@ -267,6 +267,7 @@ function inferKong(m, hand) {
   const used = gone(base, hand);
   if (!alike(used, n)) return false;
   const tile = /** @type {string[]} */ (used)[0];
+  if (tile === drawn) return false;
   m.own.known.push(own ? [tile, 'back', 'back', 'back'] : [tile, tile, tile, tile]);
   m.tiles = m.asked = m.doubt = null;
   return true;
