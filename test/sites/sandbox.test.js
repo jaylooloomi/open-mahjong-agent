@@ -45,6 +45,39 @@ test('找不到畫布：要讀的欄位都回「讀不到」，不能沒有這�
   for (const f of [...FIELDS.filter((x) => !x.startsWith('melds') && !four.includes(x) && x !== 'buttons'), 'drawn']) assert.deepEqual(s[f], MISSING, f);
 });
 
+/** 模擬換局轉場，上緣 7 列和手牌區變成兩旁的底色。 */
+async function transition() {
+  const good = shot('pong-kong.png'), { adapter } = await openAdapters(SITE);
+  const first = await adapter.read(good, FIELDS);
+  const { map } = /** @type {any} */ (first.site);
+  const dark = { ...good, data: new Uint8Array(good.data) };
+  const at = 4 * (good.width * (map.oy + 200) + 20), page = good.data.subarray(at, at + 3);
+  for (let y = map.oy; y < map.oy + 7; y++) {
+    for (let x = 0; x < good.width; x++) dark.data.set(page, 4 * (y * good.width + x));
+  }
+  for (let y = Math.floor(map.oy + 550 * map.sy) + 1; y < map.oy + 660 * map.sy; y++) {
+    for (let x = map.ox + 40; x < map.ox + 1110 * map.sx; x++) dark.data.set(page, 4 * (y * good.width + x));
+  }
+  return { adapter, first, map, good, dark };
+}
+
+test('換局的轉場把牌桌上緣壓得跟底色一樣：找到的畫布矮了一截，不能整局用錯的位置', async () => {
+  const { adapter, first, map, good, dark } = await transition();
+  // 連續看不到手牌觸發重找。每次要用不同的截圖物件，避免直接命中快取。
+  for (let i = 0; i < 20; i++) await adapter.read({ ...dark }, FIELDS);
+  const again = await adapter.read({ ...good }, FIELDS);
+  assert.deepEqual(/** @type {any} */ (again.site).map, map);
+  assert.deepEqual([again.wall, again.rivers, again.prompt], [first.wall, first.rivers, first.prompt]);
+});
+
+test('一開始就在轉場：先用找到的，之後看得清楚就換成對的', async () => {
+  const { good, dark, map } = await transition(), { adapter } = await openAdapters(SITE);
+  const partial = await adapter.read(dark, FIELDS);
+  assert.notDeepEqual(/** @type {any} */ (partial.site).map, map);
+  const again = await adapter.read(good, FIELDS);
+  assert.deepEqual(/** @type {any} */ (again.site).map, map);
+});
+
 test('整排手牌都看不到：剛摸的牌也是「讀不到」，不能說沒有（會被當成已經打出去）', async () => {
   const im = shot('two-kongs.png'), { map } = /** @type {any} */ ((await read(shot('two-kongs.png'))).site), top = Math.round((drawnTile().y - 12) * map.sy + map.oy), hide = im.data.subarray(4 * im.width * top);
   for (let i = 0; i < hide.length; i += 4) hide.set([20, 90, 70], i);
