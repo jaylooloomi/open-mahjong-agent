@@ -208,6 +208,11 @@ export function sampleMark(img, m, map) {
 export const PRESENT = 0.6;
 /** 一排裡容許一格低於 PRESENT 的下限（被標記壓到的那格） */
 const WEAK = 0.3;
+/** 牌河中間的格子要這麼像才算看清楚。量過 144 張有答案的沙盒畫面：最新那張上面的箭頭會蓋住前一排的一格，認錯的 30 格都在 0.63 以下，沒蓋住的 99% 在 0.85 以上 */
+const CLEAR = 0.75;
+/** 最像的兩種只差這麼一點：取樣框差半個像素就會認反（對家的二萬看成三萬），四個方向各移一個單位再比一次 */
+const CLOSE = 0.03;
+const NUDGES = /** @type {const} */ ([[0, -1], [0, 1], [-1, 0], [1, 0]]);
 /** 樣板裡「空格」的名稱 */
 export const EMPTY = '·';
 /** 被放大圈蓋住、看不清楚的牌；看不清楚的字 */
@@ -221,6 +226,7 @@ export const HIDDEN = '?';
  * @property {string[][]} flowers     每個位置的花
  * @property {string[][]} rivers      每個位置的牌河（打出順序）
  * @property {number[]} [riverCut]    每個位置的牌河最後面被倒數蓋住、沒算進去的格數（那裡可能還有牌）
+ * @property {string[][]} [riverSeen] 每個位置的牌河記得的整排（主控給的）：被蓋住的格子是什麼牌
  * @property {{position:number, label:string}|null} pop  放大圈（可吃碰的那張或剛打出的牌）
  * @property {number} minScore        所有判定為有牌的格子裡最低的相關係數（低代表可能認錯）
  * @property {Record<string, string>} marks  每個固定標記辨識出的文字（MARKS 的名稱 → 樣板名稱）
@@ -232,9 +238,15 @@ export const HIDDEN = '?';
  */
 export function recognize(img, map, T) {
   let minScore = 1;
+  const nudged = NUDGES.map(([dx, dy]) => ({ ...map, ox: map.ox + dx * map.sx, oy: map.oy + dy * map.sy }));
   const look = (/** @type {string} */ group, /** @type {Slot} */ slot) => {
     const r = T.classify(group, sampleSlot(img, slot, map));
-    return r;
+    return r.score < PRESENT || r.score - r.second >= CLOSE ? r : nudged.reduce((best, m) => { const near = T.classify(group, sampleSlot(img, slot, m)); return near.score > best.score ? near : best; }, r);
+  };
+  /** 三張一起看最像哪一組 @param {string} group @param {(j:number) => Slot} slot */
+  const lookMeld = (group, slot) => {
+    const at = (/** @type {PixelMap} */ m) => fitMeld([0, 1, 2].map((j) => T.scores(group, sampleSlot(img, slot(j), m)))), fit = at(map);
+    return !fit || fit.mean < MELD_FIT || fit.mean - fit.second >= CLOSE ? fit : nudged.reduce((best, m) => { const near = at(m); return near && near.mean > best.mean ? near : best; }, fit);
   };
   const take = (/** @type {{label:string|null, score:number}} */ r) => {
     if (r.label === HIDDEN) return HIDDEN;
@@ -253,7 +265,7 @@ export function recognize(img, map, T) {
     let rs = readMeld((j) => look(j === 3 ? 'kong0' : 'meld0', G.bottomMeldSlot(k, j)), present);
     // 不是槓：整組一起比（刻子或順子），比逐張各自挑準，借來的樣板分數較低時也撐得住
     if (!rs || rs.length === 3) {
-      const fit = fitMeld([0, 1, 2].map((j) => T.scores('meld0', sampleSlot(img, G.bottomMeldSlot(k, j), map))));
+      const fit = lookMeld('meld0', (j) => G.bottomMeldSlot(k, j));
       if (fit && fit.mean >= MELD_FIT) rs = fit.rs;
     }
     if (!rs) break;
@@ -290,7 +302,10 @@ export function recognize(img, map, T) {
     for (let k = 0; k < 5; k++) {
       let rs = readMeld((j) => look(group, G.opponentMeldSlot(position, k, j)), present, position === 1 ? 0 : position === 3 ? 2 : null);
       if (!rs || rs.length === 3) {
-        const fit = fitMeld([0, 1, 2].map((j) => T.scores(group, sampleSlot(img, G.opponentMeldSlot(position, k, j), map))));
+        const fit = lookMeld(group, (j) => G.opponentMeldSlot(position, k, j));
+        // 吃碰動畫蓋住牌面時，移動取樣框仍分不清兩組、整組又不清楚，先保留前面讀到的副露。
+        // 否則同一段動畫連續讀到兩次，主控就會把猜錯的那組記到局末。
+        if (fit && fit.mean < CLEAR && fit.mean - fit.second < CLOSE) break;
         if (fit && fit.mean >= MELD_FIT) rs = fit.rs;
       }
       if (!rs) break;
@@ -349,12 +364,27 @@ export function recognize(img, map, T) {
     if ((r.label === EMPTY || r.score < PRESENT) && underTimer(slot) && r.score < 0.9) return { label: HIDDEN, score: 1, timer: true };
     return r;
   };
+  /** 看不清楚的格子不能猜：主控、電腦打法會用之前看到的補 @param {{label:string|null, score:number}} r */
+  const takeRiver = (r) => (r.score < CLEAR ? HIDDEN : take(r));
 
   // 牌河：試每個張數，取所有格子都有牌的最大張數（被放大圈蓋住的格子當作有牌、內容不明）
-  /** @type {string[][]} */
   /** @type {number[]} */
   const riverCut = [0, 0, 0, 0];
-  const rivers = [0, 1, 2, 3].map((position) => countRun((n) => G.riverSlots(position, n, flowers[0].length), 'river', 30, lookRiver, take, (k) => { riverCut[position] = k; }));
+  const rivers = [0, 1, 2, 3].map((position) => {
+    // 同一張畫面、同一家牌河的格子大小固定。排得太滿會改間距，依實際座標共用取樣結果。
+    /** @type {Map<string, ReturnType<typeof lookRiver>>} */
+    const cells = new Map();
+    /** @param {string} group @param {Slot} slot */
+    const readCell = (group, slot) => {
+      if (slot.kind !== 'rect') return lookRiver(group, slot);
+      const key = `${slot.x},${slot.y}`, cached = cells.get(key);
+      if (cached) return cached;
+      const result = lookRiver(group, slot);
+      cells.set(key, result);
+      return result;
+    };
+    return countRun((n) => G.riverSlots(position, n, flowers[0].length), 'river', 30, readCell, takeRiver, (k) => { riverCut[position] = k; });
+  });
   return { hand, drawn, melds, flowers, rivers, riverCut, pop, minScore, marks };
 }
 
@@ -369,11 +399,21 @@ export function recognize(img, map, T) {
 function countRun(layout, group, max, look, take, onCut) {
   /** @type {Array<{label:string|null, score:number, timer?:boolean}>} */
   let best = [];
-  for (let n = 1; n <= max; n++) {
-    const rs = layout(n).map((s) => look(group, s));
-    // 容許中間一格分數偏低（宣告聽牌那張上面有紅色箭頭、或被別的標記壓到），只要它不像空位；最後一格不行（會多認一張）
-    const weak = rs.filter((r) => r.label === EMPTY || r.score < PRESENT);
-    if (weak.length === 0 || (weak.length === 1 && weak[0] !== rs[rs.length - 1] && weak[0].label !== EMPTY && weak[0].score >= WEAK)) best = rs;
+  // 從長到短試，第一個成立的就是最長的一排。遇到空格就不用再讀這個排法。
+  for (let n = max; n > 0; n--) {
+    const slots = layout(n), rs = [];
+    let weak = false;
+    for (const slot of slots) {
+      const r = look(group, slot);
+      if (r.label === EMPTY || r.score < WEAK) break;
+      // 容許中間一格被箭頭或標記壓到。最後一格不行，會多認一張。
+      if (r.score < PRESENT) {
+        if (weak || rs.length === slots.length - 1) break;
+        weak = true;
+      }
+      rs.push(r);
+    }
+    if (rs.length === slots.length) { best = rs; break; }
   }
   // 最後面被倒數蓋住、看不清的格子不算（後面沒有認得到的牌，多半是空位）
   let cut = 0;
@@ -426,6 +466,8 @@ export function discVisible(img, map, position) {
 
 /**
  * 聽牌圓章：青綠色圓面（外圈白框）佔了圓心附近大部分。
+ * 圓章會定時跳兩下、跳起時只剩一部分在這裡（85 張截圖：有的最低 0.36，沒有的最高 0.05）。
+ * 藍色的「聽」鈕滑進來時會經過你的圓章位置：鈕藍得多（藍／綠約 1.78，圓章最高 1.21），不算。
  * @param {Image} img @param {PixelMap} map @param {number} position
  */
 export function badgeVisible(img, map, position) {
@@ -438,10 +480,10 @@ export function badgeVisible(img, map, position) {
       if (i * i + j * j > 36) continue;
       const [R, Gc, B] = pixel(img, (s.cx + (i / 6) * r) * map.sx + (map.ox ?? 0), (s.cy + (j / 6) * r) * map.sy + (map.oy ?? 0));
       total++;
-      if (R < 90 && Gc > 90 && B > 100 && B >= Gc - 25) teal++;
+      if (R < 90 && Gc > 90 && B > 100 && B >= Gc - 25 && B < Gc * 1.3) teal++;
     }
   }
-  return teal / total > 0.4;
+  return teal / total > 0.25;
 }
 
 /** @param {Image} img @param {number} x @param {number} y @returns {[number, number, number]} */
@@ -543,19 +585,19 @@ const MELD_SHAPES = (() => {
 /**
  * 三格各自對每個樣板的分數 → 最像的那組刻子或順子。
  * @param {Map<string, number>[]} sc
- * @returns {{rs: {label:string, score:number}[], mean:number}|null}
+ * @returns {{rs: {label:string, score:number}[], mean:number, second:number}|null} second：第二像的那組多像
  */
 function fitMeld(sc) {
-  let best = null;
+  let best = null, second = -1;
   const empty = sc.map((m) => m.get(EMPTY) ?? -1);
   for (const shape of MELD_SHAPES) {
     const v = shape.map((l, j) => sc[j].get(l));
     // 每一格都要比「空格」更像
     if (v.some((x, j) => x === undefined || x <= empty[j])) continue;
     const mean = (/** @type {number[]} */ (v)).reduce((a, b) => a + b, 0) / 3;
-    if (!best || mean > best.mean) best = { rs: shape.map((label, j) => ({ label, score: /** @type {number} */ (v[j]) })), mean };
+    if (!best || mean > best.mean) { second = best?.mean ?? -1; best = { rs: shape.map((label, j) => ({ label, score: /** @type {number} */ (v[j]) })), mean }; } else second = Math.max(second, mean);
   }
-  return best;
+  return best && { ...best, second };
 }
 
 /**

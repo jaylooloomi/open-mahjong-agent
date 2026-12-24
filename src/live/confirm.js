@@ -144,10 +144,12 @@ export function commit(m, p, s, now) {
   const { intent, before } = p, all = sorted([...before.hand, ...(before.drawn ? [before.drawn] : [])]);
   switch (intent.type) {
     case 'discard': {
-      if (m.ready) return;
       // 畫面讀得到剩下的手牌就以它為準（真的打出去的可能不是想打的那張）
-      const hand = s.prompt?.value === 'none' ? s.hand?.value ?? null : null;
-      const rest = hand && missingOne(all, hand) ? hand : without(all, intent.tile);
+      const hand = s.prompt?.value === 'none' ? s.hand?.value ?? null : null, gone = hand && missingOne(all, hand);
+      // 看手牌少了一張時可能已經記過了
+      if (before.thrown == null || m.thrown.length === before.thrown) m.thrown.push(gone ?? intent.tile);
+      if (m.ready) return;
+      const rest = gone ? hand : without(all, intent.tile);
       if (!rest) return;
       const whole = wholeHand(rest), melds = whole ? (16 - rest.length) / 3 : m.own.known.length;
       // 打的時候沒看清楚摸到哪張：不能當成看清楚的 17 張
