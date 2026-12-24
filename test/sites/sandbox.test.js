@@ -6,9 +6,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
 import { choiceBoxes, drawnTile, handTile } from '../../sites/sandbox/layout.js';
 import { barOf, locate } from '../../sites/sandbox/index.js';
-import { COUNTER_DIGITS, EMPTY, MARKS } from '../../src/assist/recognize.js';
+import { COUNTER_DIGITS, EMPTY, MARKS, badgeVisible } from '../../src/assist/recognize.js';
 import { FIELDS, MISSING, litButton } from '../../src/live/table-state.js';
-import { ACTION_BAR } from '../../src/view/layout.js';
+import { ACTION_BAR, WIDTH } from '../../src/view/layout.js';
 
 /** @typedef {import('../../src/live/table-state.js').Intent} Intent */
 /** @typedef {import('../../src/live/table-state.js').TableState} TableState */
@@ -120,6 +120,29 @@ test('「取消」的位置是別的東西（手牌的花紋）：有一點像�
   const at = (/** @type {number} */ x, /** @type {number} */ y) => [Math.round(x * sx + ox), Math.round(y * sy + oy)], [x1, y1] = at(r.x, r.y), [x0, y0] = at(756, 616);
   for (let y = 0; y < r.h * sy; y++) { const i = 4 * ((y0 + y) * im.width + x0); im.data.set(from.subarray(i, i + 4 * Math.ceil(r.w * sx)), 4 * ((y1 + y) * im.width + x1)); }
   assert.equal(litButton(await read({ ...im }), 'pass'), null);
+});
+
+test('動作列從右邊滑進來：經過你的「聽」圓章位置的大鈕，不能當成報聽了', async () => {
+  const lit = new Set();
+  for (const file of new Set(cases.map((c) => c.file))) {
+    const im = shot(file), s = await read(im), map = /** @type {any} */ (s.site?.map), wrong = [];
+    // 整條往右移，等於圓章的位置往左看
+    for (let shift = 0; shift <= WIDTH * map.sx; shift += 2) if (badgeVisible(im, { ...map, ox: map.ox - shift }, 0)) wrong.push(shift);
+    s.buttons?.forEach((b) => { if (b.lit) lit.add(b.action); });
+    assert.deepEqual(wrong, [], `${file}：往右移這幾格時看成報聽`);
+  }
+  assert.deepEqual([...lit].sort(), ['chow', 'kong', 'pass', 'pong', 'ready', 'win'], '每一種亮著的鈕都要試過');
+});
+
+test('「聽」圓章會跳動：跳到最高（9 px）那一格也要認得出來，沒報聽的位置不能認成有', async () => {
+  const on = new Set();
+  for (const file of new Set(cases.map((c) => c.file))) {
+    const im = shot(file), map = /** @type {any} */ ((await read(im)).site?.map), real = [1, 2, 3].filter((p) => badgeVisible(im, map, p));
+    real.forEach((p) => on.add(p));
+    // 圓章往上跳，等於它的位置往下看
+    for (let lift = 0; lift <= 9; lift++) assert.deepEqual([1, 2, 3].filter((p) => badgeVisible(im, { ...map, oy: map.oy + lift * map.sy }, p)), real, `${file}：跳起 ${lift} px`);
+  }
+  assert.deepEqual([...on].sort(), [1, 3], '下家、上家都要有報聽的截圖');
 });
 
 test('圈風、剩餘張數被蓋住一截：認不清就說讀不到，不能看成別的字', async () => {

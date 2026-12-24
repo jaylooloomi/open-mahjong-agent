@@ -39,12 +39,13 @@ const allOr = (now, old) => (now?.length === 4 && now.every((x) => x?.value != n
 
 /**
  * 這張畫面的副露與牌河；被吃碰的大字、放大圈、按鈕蓋住的看起來就像沒有，不能照單全收。
- * 副露只增不減：變少就用記得的。牌河最多少掉剛被拿走的那一張：少得更多就在後面補 '?'，叫電腦留著記過的。
+ * 副露只增不減：變少就用記得的。牌河最多少掉剛被拿走的那一張：少得更多就用記得的（最後一張不一定還在，換成 '?'，叫電腦留著記過的）。
+ * 中間被鬧鐘蓋住的格子也補記得的：電腦讀到 '?' 就不往後讀，後面打過的牌會全部漏掉。
  * @param {View} view @param {Memory} memory @returns {{melds:string[][][], rivers:string[][]}}
  */
 function onScreen({ state, own }, memory) {
   const melds = allOr(state.melds, []).map((gs, i) => { const old = i ? memory.melds[i] : own; return gs.length < old.length ? old : gs.map((g) => g.tiles); });
-  return { melds, rivers: allOr(state.rivers, memory.rivers).map((r, i) => (r.length < memory.rivers[i].length - 1 ? [...r, '?'] : r)) };
+  return { melds, rivers: allOr(state.rivers, memory.rivers).map((r, i) => { const old = memory.rivers[i]; return r.length < old.length - 1 ? [...old.slice(0, -1), '?'] : r.map((t, k) => (t === '?' ? old[k] ?? '?' : t)); }) };
 }
 
 /**
@@ -65,7 +66,8 @@ export function toScreen(view, memory, { buttons = false, raw = false } = {}) {
     const streak = memory.dealer?.streak;
     if (streak != null) marks[`streak${dealer}`] = streak > 0 ? String(streak) : EMPTY;
   }
-  memory.badges.forEach((on, seat) => { if (on) marks[`badge${seat}`] = '聽'; });
+  // 自己的標記要確定報聽了才算：只認到一次可能是認錯，電腦會以為從此不能換牌
+  memory.badges.forEach((on, seat) => { if (on && (seat !== 0 || memory.ready)) marks[`badge${seat}`] = '聽'; });
   if (buttons) for (const [action, label] of /** @type {const} */ ([['ready', '聽'], ['kong', '槓'], ['win', '胡']])) if (litButton(view.state, action, SURE)) marks[`btn.${action}`] = label;
   return /** @type {ScreenState} */ (/** @type {unknown} */ ({
     hand: view.hand ?? [], drawn: view.drawn || null,

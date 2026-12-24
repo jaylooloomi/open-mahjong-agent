@@ -2,7 +2,7 @@
 /** 時序：畫面有動畫、會讀錯或讀不到、鈕會晚一點才跳出來。每一條都是錄影或實戰看過、會按錯或漏按的順序。 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createBrain } from '../../src/live/brain.js';
+import { createBrain, toScreen } from '../../src/live/brain.js';
 import { createController } from '../../src/live/controller.js';
 import { MISSING, seen } from '../../src/live/table-state.js';
 import { X, fakeTable, lit, readyMemory, runFor, table, tiles } from './helpers.js';
@@ -525,6 +525,21 @@ test('看不出聽鈕按成了沒、之後看到自己頭上的「聽」：這�
   await g.show({ hand: '7s 8s E E', wall: 40, badges: [1, 0, 0, 0] }, 600);
   assert.deepEqual(g.m.ready, { tiles: TENPAI, melds: 0 });
   assert.deepEqual(await g.show({ hand: '8s E E', drawn: 'P', wall: 37, badges: [1, 0, 0, 0] }, 600), [2000, 2000]);
+});
+
+test('自己的「聽」標記只認到一次、之後被動作列蓋住看不到：不算報聽，照電腦的打', async () => {
+  const told = /** @type {(string|undefined)[]} */ ([]);
+  let slid = false;
+  const { m, run, xs } = play((at) => {
+    if (at < 2000) return table({ hand: HAND, wall: 41, badges: [0, 0, 0, 0] });
+    // 動作列滑進來的那一張認錯了，滑到定位後看不到標記
+    if (!slid) { slid = true; return table({ hand: HAND, drawn: 'C', wall: 40, badges: [1, 0, 0, 0] }); }
+    return { ...table({ hand: HAND, drawn: 'C', wall: 40, prompt: 'turn', buttons: 'ready pass' }), ready: [MISSING, seen(false), seen(false), seen(false)] };
+  }, { brain: brainOf({ turn: (view, memory) => { told.push(toScreen(view, memory).marks.badge0); return { type: 'discard', tile: '1m', ready: false, fromDrawn: false }; } }) });
+  await run(5000);
+  assert.equal(m.ready, null);
+  assert.ok(told.length > 0 && told.every((x) => x === undefined), '電腦也不能以為自己報聽了');
+  assert.notEqual(xs()[0] ?? 2000, 2000, '沒有報聽，不能只打摸到的那張');
 });
 
 test('看不出聽鈕按成了沒、下一巡聽鈕又亮著：上次沒報成，可以再報', async () => {

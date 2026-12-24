@@ -426,6 +426,8 @@ export function discVisible(img, map, position) {
 
 /**
  * 聽牌圓章：青綠色圓面（外圈白框）佔了圓心附近大部分。
+ * 圓章會定時跳兩下、跳起時只剩一部分在這裡（85 張截圖：有的最低 0.36，沒有的最高 0.05）。
+ * 藍色的「聽」鈕滑進來時會經過你的圓章位置：鈕藍得多（藍／綠約 1.78，圓章最高 1.21），不算。
  * @param {Image} img @param {PixelMap} map @param {number} position
  */
 export function badgeVisible(img, map, position) {
@@ -438,10 +440,10 @@ export function badgeVisible(img, map, position) {
       if (i * i + j * j > 36) continue;
       const [R, Gc, B] = pixel(img, (s.cx + (i / 6) * r) * map.sx + (map.ox ?? 0), (s.cy + (j / 6) * r) * map.sy + (map.oy ?? 0));
       total++;
-      if (R < 90 && Gc > 90 && B > 100 && B >= Gc - 25) teal++;
+      if (R < 90 && Gc > 90 && B > 100 && B >= Gc - 25 && B < Gc * 1.3) teal++;
     }
   }
-  return teal / total > 0.4;
+  return teal / total > 0.25;
 }
 
 /** @param {Image} img @param {number} x @param {number} y @returns {[number, number, number]} */
