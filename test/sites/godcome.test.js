@@ -62,6 +62,16 @@ test('不在牌桌上：牌桌才有的欄位要回「讀不到」，不能是�
   for (const f of [...one, 'drawn']) assert.deepEqual(s[f], MISSING, f);
 });
 
+test('別家的副露：手牌還沒立起來（還在發牌）、整片都是桌面色時是讀不到，不能說沒有副露', async () => {
+  const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'none-start.png')), im = imageOf(SITE, c, layout.frame), want = /** @type {const} */ (['melds1', 'melds2', 'melds3']);
+  assert.deepEqual((await adapters.asTable.read({ ...im }, want)).melds?.slice(1).map((m) => m?.value), [[], [], []]);
+  for (const seat of /** @type {const} */ ([1, 2, 3])) {
+    const { back, table: [[tx, ty]] } = layout.noMelds[seat], t = 4 * (ty * im.width + tx);
+    for (const [x, y] of back) im.data.copyWithin(4 * (y * im.width + x), t, t + 4);
+  }
+  assert.deepEqual((await adapters.asTable.read({ ...im }, want)).melds?.slice(1), [MISSING, MISSING, MISSING]);
+});
+
 test('蓋住時記得的東西不會變：自己的花連續兩次被蓋住，還是記得剛才那幾張', async () => {
   const c = /** @type {import('../../scripts/site-regress.js').Case} */ (cases.find((x) => x.file === 'bar-chow-pong.png')), m = createMemory();
   m.flowers[0] = ['f1', 'f4'];
