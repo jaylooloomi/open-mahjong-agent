@@ -746,6 +746,84 @@ function ledger({ ready = false, options } = {}) {
 /** 新的一局、別的底台 */
 const NEW = { hand: '1m 4m 7m 1p 4p 7p 1s 4s 7s E S W N P F C', wall: 64, rivers: EMPTY };
 
+test('只打一桌：最後一局寄幣沒變，結算後返回、關廣告，選桌頁連讀兩次才記，不續桌', async () => {
+  const g = ledger({ options: { once: true, stakes: 'max' } });
+  Object.assign(g.m, { hand: 6, coins: 388 });
+  await g.show(seat(388), 900);
+  await g.show(away('unknown'), 900);
+  await g.show(away('matchEnd', undefined, 'again bigger back'), 4000);
+  await g.show(away('popup', 999, 'close'), 2400);
+  await g.show(away('pick', 388, 'pickTable'), 150);
+  assert.deepEqual(g.matches(), []);
+  await g.show(away('pick', 388, 'pickTable'), 3000);
+  await g.show(away('lobby', 600, 'pickTable'), 4000);
+  assert.deepEqual(g.xs(), [X.back, X.close]);
+  assert.deepEqual(g.matches(), [[6, 388, STAKES, false]]);
+  assert.deepEqual(g.ends(), []);
+  assert.ok(!g.fake.log.some(e => e.t === 'newHand'));
+  assert.ok(!g.fake.log.some(e => e.hand === 7));
+});
+
+test('只打一桌：返回後才看到變動，補記原本那局；付費彈窗上的金額不算，也不能按', async () => {
+  const g = ledger({ ready: true, options: { once: true, minCoins: 1200 } });
+  await g.run(600);
+  await g.show(away('matchEnd', undefined, 'again back'), 1500);
+  await g.show(away('popup', 9999, 'close buy'), 3000);
+  await g.show(away('pick', 700, 'pickTable'), 600);
+  assert.deepEqual(g.xs(), []);
+  assert.deepEqual(g.ends(), [[1, [1000, 700], STAKES, true, null]]);
+  assert.deepEqual(g.matches(), [[1, 700, STAKES, true]]);
+});
+
+test('只打一桌：補讀時視窗消失仍會退出', async () => {
+  const g = ledger({ options: { once: true } });
+  await g.run(600);
+  await g.show(away('matchEnd', undefined, 'again'), 600);
+  g.fake.io.capture = async () => { throw Error('沒有視窗'); };
+  await g.c.run(() => g.fake.now > 30000);
+  assert.ok(g.fake.now < 30000);
+  assert.deepEqual(g.matches(), [[1, null, STAKES, false]]);
+  assert.deepEqual(g.xs(), []);
+});
+
+test('只打一桌：兩個一閃而過的讀數中間有空白，不算確認', async () => {
+  const g = ledger({ options: { once: true } });
+  await g.run(600);
+  await g.show(away('matchEnd', undefined, 'again'), 600);
+  for (let i = 0; i < 2; i++) {
+    await g.show(away('lobby', 700), 150);
+    await g.show(away('lobby'), 150);
+  }
+  await g.show(away('lobby'), 16000);
+  assert.deepEqual(g.ends(), []);
+  assert.deepEqual(g.matches(), [[1, null, STAKES, false]]);
+});
+
+test('只打一桌：略過結算直接回大廳，補記最後一局並自行退出 run', async () => {
+  const g = play(at => at < 2200 ? seat(1000) : away('lobby', 700, 'pickTable'), { options: { once: true } });
+  await g.c.run(() => g.fake.now > 30000);
+  assert.ok(g.fake.now < 5000);
+  assert.deepEqual(g.xs(), []);
+  assert.deepEqual(g.fake.log.filter(e => e.t === 'handEnd').map(e => e.coins), [[1000, 700]]);
+  assert.deepEqual(g.fake.log.filter(e => e.t === 'matchEnd').map(e => e.coins), [700]);
+});
+
+test('只打一桌：結算讀不到或只讀到一次，不拿牌桌舊值補，限時退出且不按再玩', async () => {
+  const g = play(at => at < 2200 ? seat(1000) : away('matchEnd', at < 2350 ? 1000 : undefined, 'again bigger'), { options: { once: true } });
+  await g.c.run(() => g.fake.now > 30000);
+  assert.ok(g.fake.now < 30000);
+  assert.deepEqual(g.xs(), []);
+  assert.deepEqual(g.fake.log.filter(e => e.t === 'matchEnd').map(e => e.coins), [null]);
+});
+
+test('只打一桌：開啟時已在上一桌結算頁，不按再玩或玩大局', async () => {
+  const g = play(() => away('matchEnd', 1000, 'again bigger back'), { options: { once: true, stakes: 'max' } });
+  await g.c.run(() => g.fake.now > 6000);
+  assert.ok(g.fake.now < 3000);
+  assert.deepEqual(g.xs(), []);
+  assert.ok(!g.fake.log.some(e => e.t === 'matchEnd'));
+});
+
 test('一將的最後一局：結算頁看到寄幣就記，局次、底台、有沒有報聽都是那一局的；到了下一桌不再記一次', async () => {
   const g = ledger({ ready: true });
   await g.run(600);

@@ -94,7 +94,9 @@ function propose(view, memory, phase, brain, banned, settings) {
   const { now, pace = 1 } = settings, { state } = view, has = (/** @type {import('./table-state.js').ButtonAction} */ a) => litButton(state, a) != null;
   switch (phase) {
     // 能不能再玩一局、要不要回去換桌由 G11 決定
-    case 'matchEnd': return has('again') ? { type: 'again' } : has('back') ? { type: 'back' } : wait('找不到「再玩一局」');
+    case 'matchEnd':
+      if (settings.once) return has('back') ? { type: 'back' } : wait('只打一桌，等結算寄幣');
+      return has('again') ? { type: 'again' } : has('back') ? { type: 'back' } : wait('找不到「再玩一局」');
     case 'popup': return has('close') ? { type: 'close' } : wait('找不到關閉鈕');
     case 'lobby': return has('pickTable') ? { type: 'pickTable' } : wait('找不到選桌的鈕');
     case 'pick': return pick(view, memory, settings);
