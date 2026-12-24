@@ -125,6 +125,7 @@
   {"name":"上家的暗槓疊在一起：讀不到，不是沒有副露","file":"none-left-kong.png","at":[230,300],"as":"table","expect":{"melds":[null,null,null,"讀不到"]}},
   {"name":"對家牌河後面被倒數圈蓋住（碰到圈邊的也算）：後面四格不知道有沒有牌","file":"none-river-cut.png","at":[400,340],"as":"table","expect":{"rivers":[null,null,"N S 9m",null],"riverCut":[null,null,4,null]}},
   {"name":"上家剛打的一萬被箭頭蓋住「一」：只剩「萬」分不出是幾萬，算蓋住，不能說是七萬","file":"river-arrow-1m.png","at":[274,414],"as":"table","expect":{"rivers":[null,null,null,"P 8s C 1p"],"riverCut":[null,null,null,1]}},
+  {"name":"自己剛打的二萬被箭頭蓋住上面那一劃（只蓋到兩成）：算蓋住，不能說是五萬","file":"river-arrow-2m.png","at":[226,498],"as":"table","expect":{"rivers":["S N 9m P",null,null,null],"riverCut":[1,null,null,null]}},
   {"name":"可以吃、上家那格卻看不到牌：是哪張要說看不清，不能隨便挑一張","file":"bar-chow-pong.png","at":[0,490],"as":"table","expect":{"lit":"chow,pong","lastDiscard":[3,"?"]}},
   {"name":"按鈕列蓋住下面：自己的牌河和「聽」、下家的副露和花都讀不到","file":"bar-chow-pong.png","at":[0,490],"as":"table","expect":{"melds":[null,"讀不到",null,null],"rivers":["讀不到",null,null,null],"flowers":["讀不到","讀不到",null,null],"ready":["讀不到",null,null,null]}},
   {"name":"花：下家3 對家0","file":"s0198.png","at":[210,176],"as":"table","expect":{"flowers":[null,"? ? ?","",null]}},
