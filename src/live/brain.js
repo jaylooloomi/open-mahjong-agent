@@ -39,13 +39,45 @@ const allOr = (now, old) => (now?.length === 4 && now.every((x) => x?.value != n
 
 /**
  * 這張畫面的副露與牌河；被吃碰的大字、放大圈、按鈕蓋住的看起來就像沒有，不能照單全收。
- * 副露只增不減：變少就用記得的。牌河最多少掉剛被拿走的那一張：少得更多就用記得的（最後一張不一定還在，換成 '?'，叫電腦留著記過的）。
- * 中間被鬧鐘蓋住的格子也補記得的：電腦讀到 '?' 就不往後讀，後面打過的牌會全部漏掉。
- * @param {View} view @param {Memory} memory @returns {{melds:string[][][], rivers:string[][]}}
+ * 副露只增不減：變少就用記得的。牌河最多少掉剛被拿走的那一張：少得更多就用記得的（最後一張不一定還在，算被蓋住）。
+ * 中間被鬧鐘蓋住的格子也補記得的。
+ * @param {View} view @param {Memory} memory @returns {{melds:string[][][], rivers:string[][], riverCut:number[]}}
  */
 function onScreen({ state, own }, memory) {
   const melds = allOr(state.melds, []).map((gs, i) => { const old = i ? memory.melds[i] : own; return gs.length < old.length ? old : gs.map((g) => g.tiles); });
-  return { melds, rivers: allOr(state.rivers, memory.rivers).map((r, i) => { const old = memory.rivers[i]; return r.length < old.length - 1 ? [...old.slice(0, -1), '?'] : r.map((t, k) => (t === '?' ? old[k] ?? '?' : t)); }) };
+  const riverCut = [0, 1, 2, 3].map((i) => state.riverCut?.[i] ?? 0);
+  const rivers = allOr(state.rivers, memory.rivers).map((r, i) => {
+    const old = memory.rivers[i];
+    if (r.length >= old.length - 1) return r.map((t, k) => (t === '?' ? old[k] ?? '?' : t));
+    riverCut[i] = Math.max(1, riverCut[i]);
+    return old.slice(0, -1);
+  });
+  return { melds, rivers, riverCut };
+}
+
+/** 一格一格依序對到打過的牌裡最早的那張（看不到的格子就是下一張）；對不起來回 null @param {string[]} row @param {string[]} all @returns {number[]|null} */
+function align(row, all) {
+  let k = -1;
+  /** @type {number[]} */
+  const out = [];
+  for (const t of row) {
+    k = t === '?' ? k + 1 : all.indexOf(t, k + 1);
+    if (k < 0 || k >= all.length) return null;
+    out.push(k);
+  }
+  return out;
+}
+
+/**
+ * 自己的牌河：看不到的格子（有的網站鬧鐘固定蓋住第 9、10 格）用自己打過的補。中間有牌被拿走時，從前面、從後面對到同一張才補。
+ * @param {string[]} river @param {Memory} memory @param {number} cut 最後面還有幾格被蓋住：打了、還沒讀到的接在後面；看得清楚卻沒有的，是被拿走了
+ */
+function ownRiver(river, { thrown, melds }, cut) {
+  const from = align(river, thrown);
+  if (!from) return river;
+  const last = thrown.length - 1, back = align([...river].reverse(), [...thrown].reverse())?.reverse().map((k) => last - k);
+  const taken = new Set(melds.slice(1).flat(2)), rest = thrown.slice((from.at(-1) ?? -1) + 1).filter((t) => !taken.has(t));
+  return [...river.map((t, i) => (t === '?' && back?.[i] === from[i] ? thrown[from[i]] : t)), ...(rest.length <= cut ? rest : [])];
 }
 
 /**
@@ -66,12 +98,15 @@ export function toScreen(view, memory, { buttons = false, raw = false } = {}) {
     const streak = memory.dealer?.streak;
     if (streak != null) marks[`streak${dealer}`] = streak > 0 ? String(streak) : EMPTY;
   }
-  // 自己的標記要確定報聽了才算：只認到一次可能是認錯，電腦會以為從此不能換牌
-  memory.badges.forEach((on, seat) => { if (on && (seat !== 0 || memory.ready)) marks[`badge${seat}`] = '聽'; });
+  // 自己的標記要看到兩次才算：只認到一次可能是認錯，電腦會以為從此不能換牌
+  memory.badges.forEach((on, seat) => { if (on && (seat !== 0 || memory.ready || memory.badgeUp >= 2)) marks[`badge${seat}`] = '聽'; });
+  const table = raw ? onScreen(view, memory) : { melds: [view.own, ...memory.melds.slice(1)], rivers: [...memory.rivers] };
+  // 牌河只增不減的那份：這次沒讀到的，打過的都接上去
+  table.rivers[0] = ownRiver(table.rivers[0], memory, raw ? 0 : view.state.rivers?.[0]?.value ? view.state.riverCut?.[0] ?? 0 : Infinity);
   if (buttons) for (const [action, label] of /** @type {const} */ ([['ready', '聽'], ['kong', '槓'], ['win', '胡']])) if (litButton(view.state, action, SURE)) marks[`btn.${action}`] = label;
   return /** @type {ScreenState} */ (/** @type {unknown} */ ({
     hand: view.hand ?? [], drawn: view.drawn || null,
-    ...(raw ? { ...onScreen(view, memory), riverCut: view.state.riverCut } : { melds: [view.own, ...memory.melds.slice(1)], rivers: memory.rivers }),
+    ...table,
     // 花台看的是門風，不是誰做莊
     flowers: neutralFlowers(memory.flowers, dealerFromSeatWind(memory.seatWind) ?? dealer ?? 0),
     pop: pop && pop.floating && (raw || pop.seat !== 0) && pop.tile !== '?' ? { position: pop.seat, label: pop.tile } : null,
@@ -124,10 +159,13 @@ export function createBrain({ style = 'standard', rules = DEFAULT_RULES, watch =
   const over = { ...(readyMin == null ? {} : { readyLive: readyMin }), ...(foldDraws == null ? {} : { foldDraws }) };
   const advisor = new Advisor(/** @type {any} */ (null), { style: Object.keys(over).length ? { ...BOT_STYLES[style], ...over } : style, rules }), { tracker } = advisor;
 
-  /** 把剛吃碰的告訴它（吃碰後不能打同一張） @param {Memory} memory */
+  let told = false;
+  /** 把剛吃碰的告訴它（吃碰後不能打同一張）；打過牌了就收回：自己的牌河常常看不到變長，它自己不一定知道 @param {Memory} memory */
   const tellClaim = (memory) => {
     const c = memory.claim;
     if (c) tracker.myClaim = { kind: c.kind, claimed: kindOfLabel(c.claimed), base: Math.min(...c.tiles.map(kindOfLabel)) };
+    else if (told) tracker.myClaim = null;
+    told = c != null;
   };
 
   return {

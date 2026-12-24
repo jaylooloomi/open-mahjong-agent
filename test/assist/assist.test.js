@@ -7,7 +7,8 @@ import { decodePng, dot, normalize } from '../../src/assist/image.js';
 import { claimRequest, litButtons, turnRequest } from '../../src/assist/legal.js';
 import { EMPTY, PRESENT, Templates, readMeld } from '../../src/assist/recognize.js';
 import { Tracker } from '../../src/assist/tracker.js';
-import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
+import { unseenCounts } from '../../src/ai/bots.js';
+import { LABELS, kindFromLabel, kindOf } from '../../src/core/tiles.js';
 import * as L from '../../src/view/layout.js';
 
 /** 做一張 RGBA PNG（不壓縮的濾波 0） @param {number} w @param {number} h @param {(x:number, y:number) => number[]} px */
@@ -152,6 +153,39 @@ test('Tracker：吃碰前那張沒進過穩定畫面的牌河，用最後看到�
   const obs = t.observation();
   assert.deepEqual(obs.seats[1].discards.map((d) => [kindOf(d.tile), d.claimed]), [[kindFromLabel('E'), false], [kindFromLabel('5m'), true]]);
   assert.equal(obs.seats[2].melds[0].fromSeat, 1);
+});
+
+/** 某家的牌河：* 被拿走、! 報聽時打的、? 有牌但看不到 @param {Tracker} t @param {number} p */
+const riverOf = (t, p) => t.discards[p].map((d) => `${d.kind < 0 ? '?' : LABELS[d.kind]}${d.claimed ? '*' : ''}${d.readyDeclared ? '!' : ''}`).join(' ');
+
+test('Tracker：放大圈蓋住那家牌河最後一張：蓋住的那張還在，新打的接在後面，被碰走的是新打的', () => {
+  // 上家打過 6p；又打 5m，圈剛好蓋住第 3 格；下家碰走 5m
+  const t = new Tracker(), before = { rivers: [[], [], [], ['1m', '9m', '6p']] };
+  t.update(screen(before));
+  const pop = screen({ rivers: [[], [], [], ['1m', '9m']], riverCut: [0, 0, 0, 2], pop: { position: 3, label: '5m' } });
+  for (let i = 0; i < 3; i++) { t.seePop(pop); t.update(pop); assert.equal(riverOf(t, 3), '1m 9m 6p 5m', `第 ${i + 1} 張截圖`); }
+  t.update(screen({ ...before, melds: [[], [['5m', '5m', '5m']], [], []] }));
+  assert.equal(riverOf(t, 3), '1m 9m 6p 5m*');
+  assert.equal(t.observation().seats[1].melds[0].fromSeat, 3);
+});
+
+test('Tracker：上一張剛被拿走、圈又蓋住後面：不能以為上一張還在', () => {
+  const t = new Tracker();
+  t.update(screen({ rivers: [[], [], [], ['1m', '9m', '6p']] }));
+  t.update(screen({ rivers: [[], [], [], ['1m', '9m']], melds: [[], [['6p', '6p', '6p']], [], []] }));
+  t.update(screen({ rivers: [[], [], [], ['1m']], riverCut: [0, 0, 0, 2], melds: [[], [['6p', '6p', '6p']], [], []], pop: { position: 3, label: '5m' } }));
+  assert.equal(riverOf(t, 3), '1m 9m 6p* 5m');
+});
+
+test('Tracker：牌河中間有一格看不出是哪張：後面的照記，那一格算有牌、不算是哪種', () => {
+  const t = new Tracker(), hand = ['1m'];
+  t.update(screen({ hand, rivers: [['1s', '?', '?', '9s'], ['?', '9s'], [], []] }));
+  assert.deepEqual([riverOf(t, 0), riverOf(t, 1)], ['1s ? ? 9s', '? 9s']);
+  const obs = t.observation(), left = unseenCounts(obs), of = (/** @type {string} */ l) => left[kindFromLabel(l)];
+  assert.deepEqual(obs.seats.map((x) => x.discards.length), [4, 2, 0, 0], '張數要對：報聽之後打過哪些是照順序數的');
+  assert.deepEqual([of('9s'), of('1s'), of('1m'), left.reduce((a, b) => a + b, 0)], [2, 3, 3, 34 * 4 - 4]);
+  t.update(screen({ hand, rivers: [['1s', '?', '?', '9s'], ['5p', '9s', 'E'], [], []] }));
+  assert.equal(riverOf(t, 1), '5p 9s E', '之後看清楚了');
 });
 
 test('Tracker：吃只能吃上家打的：別家牌河剛好少一張、放大圈在別家，都不能算成被吃走', () => {
