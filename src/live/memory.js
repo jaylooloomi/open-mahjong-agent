@@ -334,7 +334,9 @@ export function syncReady(m, v, now, doubt) {
     m.ready = { tiles, melds };
     return '看到自己頭上的「聽」標記：已經報聽';
   }
-  m.badgeUp = on ? m.badgeUp + 1 : 0;
+  // 只算這張畫面真的看到的：被動作列蓋住看不到時，記得的還是上一張的，不能算又看到一次
+  const own = v.state.ready?.[0];
+  if (!own || own.value != null) m.badgeUp = on ? m.badgeUp + 1 : 0;
   if (m.badgeUp < 2) return null;
   // 報聽後手牌鎖住：用記得的（看過摸牌、還不知道打了哪張時已經過期，不能用）；不記得就看畫面，一直讀不清楚就不管手牌（只胡、摸什麼打什麼）
   // 畫面剛好少讀 3、6、9 張也像完整的：張數要跟自己副露的組數對得上，或是跟輪到自己前、輪到自己時都一樣

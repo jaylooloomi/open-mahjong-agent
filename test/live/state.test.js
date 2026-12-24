@@ -934,6 +934,19 @@ test('中途重開、手牌剛好只讀到右邊 13 張又看到「聽」標記�
   assert.equal(m.ready?.tiles, null, '一直對不上：只知道報聽了，不管手牌');
 });
 
+test('牌河中間被鬧鐘蓋住、整排被動作列蓋住：把記得的補給電腦，不能只給前半段', () => {
+  // 沙盒 cmp1-6 第 1 局實際讀到的：鬧鐘蓋住自己的第 9、10 張
+  const rivers = ['9m 5m 5m 2p 1s 7m 1m 8m 2m 6p 5p W 9m', 'C 5s 6s N', 'W E C P', 'E 8s W N'], hand = '2m 2m 3m 7m 9m 3p 4p 1s 5s 7s 8s 8s 9s';
+  const m = memoryOf({ wall: 20, rivers: rivers.map(tiles) });
+  // 電腦這邊是空的（剛接手，或中途清空過）
+  const told = (/** @type {string} */ mine) => { const brain = createBrain({ watch: true }); brain.watch(view({ hand, melds: ['C C C', '', '', ''], rivers: [mine, ...rivers.slice(1)] }, m), m); return brain.advisor.tracker.observation().seats[0].discards.map((d) => LABELS[kindOf(d.tile)]).join(' '); };
+  assert.equal(told('9m 5m 5m 2p 1s 7m 1m 8m ? ? 5p W 9m'), rivers[0], '鬧鐘蓋住中間兩格');
+  assert.equal(told(rivers[0]), rivers[0]);
+  // 最後一張可能剛被拿走，看不到就不能說有
+  assert.equal(told(''), rivers[0].slice(0, -3), '動作列蓋住整排');
+  assert.equal(told('9m 5m 5m 2p 1s 7m 1m 8m ? ? 5p W'), rivers[0].slice(0, -3), '最後一張剛被拿走');
+});
+
 test('每張截圖都看牌桌：「碰」的大字、放大圈、按鈕蓋住的副露與牌河，不能當成沒有', () => {
   // 沙盒 cmp1-1 第 2 局實際讀到的
   const rivers = ['N C C 8s 8p', 'S N C 1m', 'N 9s 1m 1m 8s', 'S 9s 3m C 7s'], melds = ['9p 9p 9p|2p 4p 3p', '', 'E E E|W W W|P P P', '6p 5p 7p|F F F'], hand = '2m 2m 3m 7m 9m 3p 4p 1s 5s 7s';
