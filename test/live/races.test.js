@@ -2,6 +2,7 @@
 /** 時序：畫面有動畫、會讀錯或讀不到、鈕會晚一點才跳出來。每一條都是錄影或實戰看過、會按錯或漏按的順序。 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createBrain } from '../../src/live/brain.js';
 import { createController } from '../../src/live/controller.js';
 import { MISSING, seen } from '../../src/live/table-state.js';
 import { X, fakeTable, lit, readyMemory, runFor, table, tiles } from './helpers.js';
@@ -15,9 +16,11 @@ const TENPAI = tiles(HAND);
 const EMPTY = ['', '', '', ''];
 /** @param {TableState['screen']} screen @param {string} [buttons] @returns {TableState} */
 const off = (screen, buttons = '') => ({ at: 0, screen, buttons: lit(buttons), prompt: MISSING });
-/** @param {(at:number) => TableState} look @param {{brain?:any, onClick?:(x:number, at:number) => void, enabled?:boolean, options?:import('../../src/live/controller.js').Options}} [o] */
-function play(look, { brain = brainOf(), onClick, enabled, options } = {}) {
-  const fake = fakeTable({ look, onClick, enabled }), c = createController({ adapter: fake.adapter, io: fake.io, brain, options });
+/** @param {(at:number) => TableState} look @param {{brain?:any, onClick?:(x:number, at:number) => void, enabled?:boolean, timing?:Partial<import('../../src/live/table-state.js').Timing>, options?:import('../../src/live/controller.js').Options}} [o] */
+function play(look, { brain = brainOf(), onClick, enabled, timing, options } = {}) {
+  const fake = fakeTable({ look, onClick, enabled });
+  Object.assign(fake.adapter.defaults.timing, timing);
+  const c = createController({ adapter: fake.adapter, io: fake.io, brain, options });
   return { fake, c, m: c.memory, xs: () => fake.clicks.map((k) => k.x), run: (/** @type {number} */ ms) => runFor(c, fake, ms) };
 }
 
@@ -795,4 +798,209 @@ test('可能報聽了、還沒看到標記就結束：有沒有報聽寫 null', 
   await g.run(600);
   await g.show(seat(700), 900);
   assert.deepEqual(g.ends(), [[1, [1000, 700], STAKES, null, null]]);
+});
+
+// 複查時用假牌桌重現的（2026-12-24）
+const NINES = '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 9s';
+
+test('這一輪先等過摸牌、接著暗槓，補進來的牌被動畫蓋住一下：重新算時間，不能馬上打掉（是能胡的牌）', async () => {
+  const hand = `${NINES} E E E`, t0 = 1500;
+  let kong = Infinity;
+  const { xs, run } = play((at) => at < t0 ? table({ hand, wall: 50 }) : at < t0 + 300 ? table({ hand, wall: 49, prompt: 'turn', buttons: 'kong pass' })
+    : at < kong + 2400 ? table({ hand, drawn: 'E', wall: 49, prompt: 'turn', buttons: at < kong + 200 ? 'kong pass' : '' })
+      : at < kong + 3600 ? table({ hand: NINES, drawn: '?', wall: 48, prompt: 'turn', buttons: 'pass' }) : table({ hand: NINES, drawn: '9s', wall: 48, prompt: 'turn', buttons: 'win^~ pass' }), {
+    onClick: (x, at) => { if (x === X.kong) kong = Math.min(kong, at); },
+    brain: brainOf({ turn: (v) => (v.drawn === 'E' ? { type: 'concealedKong', tile: 'E' } : { type: 'discard', tile: v.drawn, ready: false, fromDrawn: true }) }),
+  });
+  await run(6500);
+  assert.deepEqual([...new Set(xs())], [X.kong, X.win]);
+});
+
+test('答完一張馬上又問下一張、胡鈕慢一點才亮：重新等鈕亮，不能一出現就按「不要」', async () => {
+  const t0 = 1500;
+  let no = Infinity;
+  const { m, fake, run } = play((at) => at < t0 ? table({ hand: HAND, wall: 50 }) : at < t0 + 300 ? table({ prompt: 'claim', wall: 50 })
+    : at < no + 1500 ? table({ prompt: 'claim', buttons: at < no + 300 ? 'pong pass' : 'pong! pass', wall: 50, last: [1, 'E'] })
+      : at < no + 1800 ? table({ prompt: 'claim', buttons: 'pass', wall: 49 }) : table({ prompt: 'claim', buttons: 'win^ pass', wall: 49, last: [2, '9s'] }), { onClick: (x, at) => { if (x === X.pass) no = Math.min(no, at); } });
+  m.tiles = [...TENPAI];
+  await run(4500);
+  const later = fake.clicks.filter((k) => k.at >= no + 1500).map((k) => k.x);
+  assert.equal(later[0], X.win, `第二張：${later}`);
+});
+
+test('可能已經報聽、還沒看到標記：打法又想報一次時，不用等聽鈕亮起', async () => {
+  let at0 = Infinity;
+  const { m, fake, run, xs } = play((at) => (at < at0 ? table({ hand: HAND, wall: 60, badges: [0, 0, 0, 0] }) : table({ hand: HAND, drawn: 'P', wall: 59, badges: [0, 0, 0, 0] })), { brain: brainOf({ turn: () => ({ type: 'discard', tile: 'P', ready: true, fromDrawn: true }) }) });
+  Object.assign(m, { tiles: [...TENPAI], doubt: { tiles: [...TENPAI], melds: 0, at: fake.now } });
+  await run(600);
+  at0 = fake.now;
+  await run(1000);
+  assert.equal(xs()[0], 2000, `一秒內要打出去：${fake.log.filter((e) => e.t === 'wait').map((e) => /** @type {any} */ (e).reason)}`);
+});
+
+test('可能已經報聽、手牌變暗只讀到右邊 13 張（左邊三張剛好一樣）：不能當成自己槓了', async () => {
+  const hand = '1m 1m 1m 4m 5m 6m 1p 2p 3p 4p 5p 6p 7s 8s E E', right = hand.split(' ').slice(3).join(' '), badges = [0, 0, 0, 0];
+  let now = table({ hand, wall: 60, badges });
+  const { m, run, xs, fake } = play(() => now, { brain: brainOf({ turn: () => ({ type: 'discard', tile: '4m', ready: false, fromDrawn: false }), claim: () => ({ type: 'pong', tile: 'E' }) }) });
+  Object.assign(m, { tiles: tiles(hand), doubt: { tiles: tiles(hand), melds: 0, at: fake.now } });
+  now = table({ hand: right, drawn: 'P', wall: 57, badges });
+  await run(600);
+  assert.deepEqual([m.own.known, m.doubt != null, xs()[0]], [[], true, 2000], '摸什麼打什麼');
+  now = table({ hand: right, wall: 57, badges });
+  await run(900);
+  now = table({ prompt: 'claim', buttons: 'pong pass', wall: 56, last: [1, 'E'], badges });
+  await run(300);
+  assert.equal(xs().at(-1), X.pass, '不碰');
+  now = table({ hand: right, wall: 55, badges: [1, 0, 0, 0] });
+  await run(3000);
+  assert.deepEqual([m.ready?.tiles, m.ready?.melds], [tiles(hand), 0]);
+});
+
+test('可能已經報聽、使用者自己暗槓（自己的副露也多了一組）：照看到的記', async () => {
+  const hand = '1m 1m 1m 4m 5m 6m 1p 2p 3p 4p 5p 6p 7s 8s E E', right = hand.split(' ').slice(3).join(' '), badges = [0, 0, 0, 0];
+  const { m, run, fake } = play(() => table({ hand: right, drawn: 'P', wall: 56, badges, melds: ['1m 1m 1m 1m', '', '', ''] }));
+  Object.assign(m, { tiles: tiles(hand), turn: { tiles: tiles(hand), drawn: '1m' }, doubt: { tiles: tiles(hand), melds: 0, at: fake.now }, own: { read: [tiles('1m 1m 1m 1m')], known: [] } });
+  await run(300);
+  assert.equal(m.own.known.length, 1);
+});
+
+test('剩餘張數讀錯一次變多、之後被蓋住讀不到：胡鈕亮著照按胡，別的最多晚一秒', async () => {
+  for (const [what, o, want] of /** @type {[string, Parameters<typeof table>[0], number][]} */ ([
+    ['胡別人的', { prompt: 'claim', buttons: 'win^ pass', last: [1, '9s'] }, X.win],
+    ['自摸', { hand: HAND, drawn: '9s', prompt: 'turn', buttons: 'win^~ pass' }, X.win],
+    ['摸到沒用的牌', { hand: HAND, drawn: 'P', prompt: 'turn' }, 2000],
+  ])) {
+    const { m, run, xs } = play((at) => (at < 2000 ? table({ hand: HAND, wall: 40 }) : at < 2140 ? table({ hand: HAND, wall: 46 }) : table({ wall: null, ...o })), { brain: brainOf({ turn: () => ({ type: 'discard', tile: 'P', ready: false, fromDrawn: true }) }) });
+    m.tiles = [...TENPAI];
+    await run(want === X.win ? 1900 : 2900);
+    assert.equal(xs()[0], want, what);
+  }
+});
+
+test('換局、記得的還是上一局的手牌：胡鈕亮著也只准按胡，不能照舊的手牌按「不要」', async () => {
+  const { m, run, xs } = play((at) => (at < 2000 ? table({ hand: HAND, wall: 40 }) : at < 2140 ? table({ hand: HAND, wall: 80 }) : table({ wall: null, prompt: 'claim', buttons: 'win pass', last: [1, 'W'] })));
+  m.tiles = [...TENPAI];
+  await run(1700);
+  assert.ok(!xs().includes(X.pass), String(xs()));
+});
+
+test('輪到自己、槓鈕亮著，上家剛打的牌還在放大圈裡、自己剛好能碰那張：照樣決定，不等放大圈收掉', async () => {
+  const hand = '2m 3m 4m 5m 6m 7m 1p 2p 3p 9p 9p 9p 7s 8s E E', rivers = ['1m 2m', 'P C', '9p F', 'W N E'];
+  const { m, run, xs, fake } = play((at) => (at < 2000 ? table({ hand, wall: 60, rivers }) : table({ hand, drawn: '9p', wall: 59, rivers, prompt: 'turn', buttons: 'kong pass', last: [3, 'E'] })), { brain: createBrain() });
+  m.tiles = tiles(hand);
+  await run(2500);
+  assert.ok(xs().length > 0, `${fake.log.filter((e) => e.t === 'wait').map((e) => /** @type {any} */ (e).reason)}`);
+});
+
+test('暗槓沒按到、又被代打打掉摸到的牌，下家摸牌讓剩餘張數變少：不能記成槓成', async () => {
+  for (const [what, hand, drawn, tile, ready] of /** @type {[string, string, string, string, boolean][]} */ ([['沒報聽', '1m 2m 5m 6m 7m 2p 3p 5p 2s 2s 2s 2s 3s 7s W W', '6p', '2s', false], ['已經報聽', '1m 2m 3m 4m 5m 6m 7m 8m 9m 9p 9p 9p 7s 8s E E', '9p', '9p', true]])) {
+    const badges = [ready ? 1 : 0, 0, 0, 0];
+    let kong = Infinity;
+    const { m, run, fake } = play((at) => (at < kong + 400 ? table({ hand, drawn, wall: 58, prompt: 'turn', buttons: 'kong pass', badges }) : table({ hand, wall: at < kong + 700 ? 58 : 57, buttons: at < kong + 3000 ? 'cancelAuto' : '', badges })), { onClick: (x, at) => { if (x === X.kong) kong = Math.min(kong, at); }, brain: brainOf({ turn: () => ({ type: 'concealedKong', tile }) }) });
+    if (ready) Object.assign(m, readyMemory(hand)); else m.tiles = tiles(hand);
+    await run(6000);
+    assert.ok(kong < Infinity, what);
+    assert.deepEqual([m.own.known, fake.log.filter((e) => e.t === 'confirm' && /** @type {any} */ (e).ok).length], [[], 0], what);
+    if (ready) assert.equal(m.ready?.tiles?.length, 16, what);
+  }
+});
+
+test('摸牌每張截圖認得不一樣（特效閃爍）：自摸的字和顏色都對就直接按；手牌一直閃，看清楚的那張截圖就打', async () => {
+  let n = 0;
+  const a = play(() => table({ hand: HAND, drawn: n++ % 2 ? '9s' : '?', wall: 40, prompt: 'turn', buttons: 'win^~ pass' }));
+  await a.run(1000);
+  assert.equal(a.xs()[0], X.win);
+  const b = play(() => table({ hand: n++ % 2 ? HAND : HAND.replace('7s', '?'), drawn: 'P', wall: 40, prompt: 'turn', buttons: 'pass' }), { brain: brainOf({ turn: () => ({ type: 'discard', tile: 'P', ready: false, fromDrawn: true }) }) });
+  await b.run(5000);
+  assert.equal(b.xs()[0], 2000);
+});
+
+test('整局都讀不到剩餘張數、也沒看出換局：手上明明是完整的 16 張，卻還記得自己有副露，就是新的一局', async () => {
+  const old = ['1m 9m 4p', 'W N 3s', 'S 1s 2p', 'P F 8m'], fresh = ['1m 9m', 'W N', 'S', 'P'], own = 'W W W|2s 2s 2s 2s';
+  let now = table({ hand: '2m 3m 4m 5m 6s 7s 7s 7s F F', wall: null, rivers: old, melds: [own, 'C C C', '', ''] });
+  const { m, run } = play(() => now, { options: { syncMelds: true } });
+  await run(2500);
+  assert.deepEqual([m.own.read.length, m.melds[1].length, m.hand], [2, 1, 1]);
+  // 牌河只少了一點點：看牌河看不出換局
+  now = table({ hand: HAND, drawn: 'P', wall: 56, rivers: fresh, melds: ['', '', '', ''] });
+  await run(1500);
+  assert.deepEqual([m.own.read, m.own.known, m.melds[1], m.hand, m.wall], [[], [], [], 2, 56]);
+});
+
+test('手牌認錯一次變成 16 張：不能當成換局', async () => {
+  const own = 'W W W', hand = '2m 3m 4m 5m 6s 7s 7s 7s F F 1p 2p 3p';
+  let n = 0;
+  const { m, run } = play((at) => table({ hand: at > 3000 && n++ === 0 ? HAND : hand, wall: null, rivers: RIVERS, melds: [own, '', '', ''] }), { options: { syncMelds: true } });
+  await run(4000);
+  assert.deepEqual([m.own.read.length, m.hand], [1, 1]);
+});
+
+test('手上又是完整的 16 張、看出是新的一局：上一局的剩餘張數不能留著（會以為快流局了，該碰的不碰）；之後讀到也不是再換一局', async () => {
+  const old = { hand: '2m 3m 4m 5m 6s 7s 7s 7s F F 1p 2p 3p', wall: 9, rivers: ['1m 9m 4p', 'W N 3s', 'S 1s 2p', 'P F 8m'], melds: ['W W W', '', '', ''] };
+  const fresh = { hand: HAND, wall: /** @type {number|null} */ (null), rivers: ['1m 9m', 'W N', 'S', 'P'], melds: EMPTY };
+  let now = table(old);
+  const { m, run, fake } = play(() => now, { options: { syncMelds: true } });
+  await run(4000);
+  assert.deepEqual([m.own.read.length, m.wall], [1, 9]);
+  now = table(fresh);
+  await run(1500);
+  assert.deepEqual([m.own.read, m.hand, m.wall], [[], 2, null]);
+  now = table({ ...fresh, wall: 50 });
+  await run(1500);
+  assert.deepEqual([m.hand, m.wall, fake.log.filter((e) => e.t === 'newHand').length], [2, 50, 1]);
+});
+
+test('剛暗槓完，副露先出現、手牌晚兩秒才收掉：不是換局', async () => {
+  const before = '5m 5m 5m 1p 2p 3p 4p 5p 6p 7p 8p 9p 7s 8s E E', after = '1p 2p 3p 4p 5p 6p 7p 8p 9p 7s 8s E E', badges = [0, 0, 0, 0];
+  let kong = Infinity;
+  const { m, run } = play((at) => (at < 2000 ? table({ hand: before, wall: 41, rivers: RIVERS, melds: EMPTY, badges }) : at < kong + 400 ? table({ hand: before, drawn: '5m', wall: at < kong ? 40 : 39, prompt: 'turn', buttons: 'kong pass', rivers: RIVERS, melds: EMPTY, badges })
+    : table({ hand: at < kong + 2400 ? before : after, drawn: at < kong + 2400 ? '' : 'N', wall: 39, rivers: RIVERS, melds: ['5m back back back', '', '', ''], badges })), {
+    onClick: (x, at) => { if (x === X.kong) kong = Math.min(kong, at); },
+    brain: brainOf({ turn: (v) => (v.drawn === '5m' ? { type: 'concealedKong', tile: '5m' } : { type: 'discard', tile: v.drawn, ready: false, fromDrawn: true }) }), options: { syncMelds: true },
+  });
+  await run(5000);
+  assert.ok(kong < Infinity);
+  assert.deepEqual([m.hand, m.own.read.length, m.rivers.map((r) => r.length)], [1, 1, [2, 2, 2, 2]]);
+});
+
+test('報聽後摸牌的動畫約 3 秒，每張截圖認得不一樣：等動畫完，不能照中途認錯的打掉（是能胡的牌）', async () => {
+  let n = 0;
+  const wrong = ['8s', '?', '3p'];
+  const { m, run, xs } = play((at) => (at < 2000 ? table({ hand: HAND, wall: 40, badges: [1, 0, 0, 0] }) : at < 5000 ? table({ hand: HAND, drawn: wrong[n++ % 3], wall: 39, badges: [1, 0, 0, 0] })
+    : table({ hand: HAND, drawn: '9s', wall: 39, badges: [1, 0, 0, 0], prompt: 'turn', buttons: 'win^~ pass' })));
+  Object.assign(m, readyMemory(HAND));
+  await run(5000);
+  assert.deepEqual([...new Set(xs())], [X.win]);
+});
+
+test('想牌時間短的桌，手牌一直閃：3 秒內要打出去', async () => {
+  let n = 0;
+  const { fake, run } = play((at) => (at < 2000 ? table({ hand: HAND, wall: 41, stakes: [300, 100] }) : table({ hand: n++ % 2 ? HAND : HAND.replace('7s', '?'), drawn: 'P', wall: 40, prompt: 'turn', buttons: 'pass', stakes: [300, 100] })), { brain: brainOf({ turn: () => ({ type: 'discard', tile: 'P', ready: false, fromDrawn: true }) }), timing: { fast: { base: 300, pace: 0.6 } } });
+  await run(5000);
+  assert.ok(fake.clicks[0]?.at <= 2000 + 2800, `第一下在 ${fake.clicks[0]?.at - 2000}`);
+});
+
+test('上一局報聽、整局都讀不到剩餘張數，新的一局馬上讀到：剩餘張數加上記得的牌河比一副牌還多，就是換局了', async () => {
+  const long = Array(9).fill('E').join(' '), rivers = [long, long, long, long];
+  const { m, run } = play((at) => (at < 4000 ? table({ hand: HAND, wall: null, rivers, badges: [1, 0, 0, 0] }) : at < 7000 ? table({ wall: null }) : table({ hand: '2m 4m 6m 9m 1p 3p 5p 8p 2s 4s 6s 9s S W N F', wall: 59, rivers: EMPTY, badges: [0, 0, 0, 0] })));
+  Object.assign(m, readyMemory(HAND), { rivers: rivers.map(tiles) });
+  await run(2500);
+  assert.ok(m.ready);
+  await run(6000);
+  assert.deepEqual([m.ready, m.hand, m.wall], [null, 2, 59]);
+});
+
+test('程式中途才開始看：第一次讀到剩餘張數，不是換局', async () => {
+  const long = Array(5).fill('E').join(' ');
+  const { m, run } = play((at) => table({ hand: HAND, wall: at < 2500 ? null : 43, rivers: [long, long, long, long] }));
+  await run(3000);
+  assert.deepEqual([m.hand, m.wall], [1, 43]);
+});
+
+test('可能已經報聽、使用者自己碰了：自己的副露多了一組碰，就是沒有報聽，不用等到時間到', async () => {
+  const { m, run, fake } = play((at) => (at < 2000 ? table({ prompt: 'claim', buttons: 'pong pass', wall: 40, last: [1, 'E'], badges: [0, 0, 0, 0] })
+    : table({ hand: '1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 2p 3p 7s', drawn: at < 3000 ? '8s' : '', wall: 40, ...(at < 3000 ? { prompt: 'turn', buttons: 'pass' } : {}), badges: [0, 0, 0, 0], melds: ['E E E', '', '', ''] })), { enabled: false, options: { syncMelds: true } });
+  Object.assign(m, { tiles: [...TENPAI], doubt: { tiles: [...TENPAI], melds: 0, at: fake.now } });
+  await run(4000);
+  assert.deepEqual([m.doubt, m.ready, m.own.read.length], [null, null, 1]);
 });

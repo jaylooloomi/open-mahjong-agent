@@ -161,7 +161,7 @@ test('別家副露：連續兩次讀到才算；之後被蓋住也不會不見',
 });
 
 test('別家副露：碰變成槓就換掉；之後又只看到三張，也不會多出一組碰', () => {
-  const m = memoryOf(), left = (/** @type {string[]} */ ...reads) => { for (const r of reads) seeMelds(m, 3, groups(r)); return m.melds[3]; };
+  const m = memoryOf(), left = (/** @type {string[]} */ ...reads) => { for (const r of reads) seeMelds(m, 3, groups(r), 0); return m.melds[3]; };
   assert.deepEqual(left('C C C', 'C C C'), groups('C C C'));
   assert.deepEqual(left('C C C C'), groups('C C C'), '槓也要連續兩次');
   assert.deepEqual(left('C C C C'), groups('C C C C'));
@@ -918,7 +918,7 @@ test('輪到自己：畫面比記得的少一組，自己的副露也讀到多�
 test('中途重開、已經報聽：自己的副露才讀到一次，跟手牌張數對得上就認得出來，不用多等一次', () => {
   const m = memoryOf(), hand = '4m 5m 6m 7m 8m 9m 1p 2p 3p 7s 8s E E', v = () => viewOf(table({ hand }), m, 0);
   m.badges = [true, false, false, false];
-  seeMelds(m, 0, [tiles('C C C')]);
+  seeMelds(m, 0, [tiles('C C C')], 0);
   for (let i = 0; i < 2; i++) syncReady(m, v(), i, 12000);
   assert.deepEqual(m.ready, { tiles: tiles(hand), melds: 1 });
 });

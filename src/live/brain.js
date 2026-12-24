@@ -108,6 +108,9 @@ export function claimedTile(view) {
   return shown && shown.floating && shown.seat !== 0 && shown.tile !== '?' ? { tile: shown.tile, from: shown.seat } : null;
 }
 
+/** 輪到自己時能做的 */
+const MINE = new Set(['discard', 'concealedKong', 'addedKong', 'tsumo']);
+
 /** 這張畫面看得到整張牌桌（四家牌河、副露都讀到了） @param {View['state']} s */
 const wholeTable = (s) => [s.rivers, s.melds].every((xs) => xs?.length === 4 && [0, 1, 2, 3].every((i) => xs[i]?.value != null));
 
@@ -145,8 +148,8 @@ export function createBrain({ style = 'standard', rules = DEFAULT_RULES, watch =
       if (banned.has('concealedKong') || banned.has('addedKong')) delete s.marks['btn.kong'];
       tracker.update(s);
       tellClaim(memory);
-      // 上一家打的牌還在放大圈裡、槓鈕又亮著時，會被當成別人出牌：拿掉放大圈再問一次
-      const a = (advisor.decide(s, { loose: true }) ?? advisor.decide({ ...s, pop: null }, { loose: true }))?.action;
+      // 上一家打的牌還在放大圈裡、槓鈕又亮著時，會被當成別人出牌（答案是碰、不要）：拿掉放大圈再問一次
+      const first = advisor.decide(s, { loose: true })?.action, a = first && MINE.has(first.type) ? first : advisor.decide({ ...s, pop: null }, { loose: true })?.action;
       if (!a) return null;
       if (a.type === 'discard') { const tile = LABELS[kindOf(a.tile)]; return { type: 'discard', tile, ready: a.ready === true, fromDrawn: tile === view.drawn }; }
       if (a.type === 'concealedKong' || a.type === 'addedKong') return { type: a.type, tile: LABELS[a.kind] };
