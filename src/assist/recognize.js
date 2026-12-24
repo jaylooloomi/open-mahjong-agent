@@ -208,6 +208,11 @@ export function sampleMark(img, m, map) {
 export const PRESENT = 0.6;
 /** 一排裡容許一格低於 PRESENT 的下限（被標記壓到的那格） */
 const WEAK = 0.3;
+/** 牌河中間的格子要這麼像才算看清楚。量過 144 張有答案的沙盒畫面：最新那張上面的箭頭會蓋住前一排的一格，認錯的 30 格都在 0.63 以下，沒蓋住的 99% 在 0.85 以上 */
+const CLEAR = 0.75;
+/** 最像的兩種只差這麼一點：取樣框差半個像素就會認反（對家的二萬看成三萬），四個方向各移一個單位再比一次 */
+const CLOSE = 0.03;
+const NUDGES = /** @type {const} */ ([[0, -1], [0, 1], [-1, 0], [1, 0]]);
 /** 樣板裡「空格」的名稱 */
 export const EMPTY = '·';
 /** 被放大圈蓋住、看不清楚的牌；看不清楚的字 */
@@ -232,9 +237,15 @@ export const HIDDEN = '?';
  */
 export function recognize(img, map, T) {
   let minScore = 1;
+  const nudged = NUDGES.map(([dx, dy]) => ({ ...map, ox: map.ox + dx * map.sx, oy: map.oy + dy * map.sy }));
   const look = (/** @type {string} */ group, /** @type {Slot} */ slot) => {
     const r = T.classify(group, sampleSlot(img, slot, map));
-    return r;
+    return r.score < PRESENT || r.score - r.second >= CLOSE ? r : nudged.reduce((best, m) => { const near = T.classify(group, sampleSlot(img, slot, m)); return near.score > best.score ? near : best; }, r);
+  };
+  /** 三張一起看最像哪一組 @param {string} group @param {(j:number) => Slot} slot */
+  const lookMeld = (group, slot) => {
+    const at = (/** @type {PixelMap} */ m) => fitMeld([0, 1, 2].map((j) => T.scores(group, sampleSlot(img, slot(j), m)))), fit = at(map);
+    return !fit || fit.mean < MELD_FIT || fit.mean - fit.second >= CLOSE ? fit : nudged.reduce((best, m) => { const near = at(m); return near && near.mean > best.mean ? near : best; }, fit);
   };
   const take = (/** @type {{label:string|null, score:number}} */ r) => {
     if (r.label === HIDDEN) return HIDDEN;
@@ -253,7 +264,7 @@ export function recognize(img, map, T) {
     let rs = readMeld((j) => look(j === 3 ? 'kong0' : 'meld0', G.bottomMeldSlot(k, j)), present);
     // 不是槓：整組一起比（刻子或順子），比逐張各自挑準，借來的樣板分數較低時也撐得住
     if (!rs || rs.length === 3) {
-      const fit = fitMeld([0, 1, 2].map((j) => T.scores('meld0', sampleSlot(img, G.bottomMeldSlot(k, j), map))));
+      const fit = lookMeld('meld0', (j) => G.bottomMeldSlot(k, j));
       if (fit && fit.mean >= MELD_FIT) rs = fit.rs;
     }
     if (!rs) break;
@@ -290,7 +301,7 @@ export function recognize(img, map, T) {
     for (let k = 0; k < 5; k++) {
       let rs = readMeld((j) => look(group, G.opponentMeldSlot(position, k, j)), present, position === 1 ? 0 : position === 3 ? 2 : null);
       if (!rs || rs.length === 3) {
-        const fit = fitMeld([0, 1, 2].map((j) => T.scores(group, sampleSlot(img, G.opponentMeldSlot(position, k, j), map))));
+        const fit = lookMeld(group, (j) => G.opponentMeldSlot(position, k, j));
         if (fit && fit.mean >= MELD_FIT) rs = fit.rs;
       }
       if (!rs) break;
@@ -349,12 +360,14 @@ export function recognize(img, map, T) {
     if ((r.label === EMPTY || r.score < PRESENT) && underTimer(slot) && r.score < 0.9) return { label: HIDDEN, score: 1, timer: true };
     return r;
   };
+  /** 看不清楚的格子不能猜：主控、電腦打法會用之前看到的補 @param {{label:string|null, score:number}} r */
+  const takeRiver = (r) => (r.score < CLEAR ? HIDDEN : take(r));
 
   // 牌河：試每個張數，取所有格子都有牌的最大張數（被放大圈蓋住的格子當作有牌、內容不明）
   /** @type {string[][]} */
   /** @type {number[]} */
   const riverCut = [0, 0, 0, 0];
-  const rivers = [0, 1, 2, 3].map((position) => countRun((n) => G.riverSlots(position, n, flowers[0].length), 'river', 30, lookRiver, take, (k) => { riverCut[position] = k; }));
+  const rivers = [0, 1, 2, 3].map((position) => countRun((n) => G.riverSlots(position, n, flowers[0].length), 'river', 30, lookRiver, takeRiver, (k) => { riverCut[position] = k; }));
   return { hand, drawn, melds, flowers, rivers, riverCut, pop, minScore, marks };
 }
 
@@ -545,19 +558,19 @@ const MELD_SHAPES = (() => {
 /**
  * 三格各自對每個樣板的分數 → 最像的那組刻子或順子。
  * @param {Map<string, number>[]} sc
- * @returns {{rs: {label:string, score:number}[], mean:number}|null}
+ * @returns {{rs: {label:string, score:number}[], mean:number, second:number}|null} second：第二像的那組多像
  */
 function fitMeld(sc) {
-  let best = null;
+  let best = null, second = -1;
   const empty = sc.map((m) => m.get(EMPTY) ?? -1);
   for (const shape of MELD_SHAPES) {
     const v = shape.map((l, j) => sc[j].get(l));
     // 每一格都要比「空格」更像
     if (v.some((x, j) => x === undefined || x <= empty[j])) continue;
     const mean = (/** @type {number[]} */ (v)).reduce((a, b) => a + b, 0) / 3;
-    if (!best || mean > best.mean) best = { rs: shape.map((label, j) => ({ label, score: /** @type {number} */ (v[j]) })), mean };
+    if (!best || mean > best.mean) { second = best?.mean ?? -1; best = { rs: shape.map((label, j) => ({ label, score: /** @type {number} */ (v[j]) })), mean }; } else second = Math.max(second, mean);
   }
-  return best;
+  return best && { ...best, second };
 }
 
 /**
