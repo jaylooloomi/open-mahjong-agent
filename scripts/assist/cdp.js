@@ -12,10 +12,10 @@ const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)
 
 export class Browser {
   /**
-   * @param {{url: string, port?: number, profile: string, x?: number, y?: number, w?: number, h?: number, exe?: string, headless?: boolean}} o
+   * @param {{url: string, port?: number, profile: string, x?: number, y?: number, w?: number, h?: number, exe?: string, headless?: boolean, tries?: number}} o
    *   headless：不開視窗（不會蓋到別的程式），用 screenshot()、click() 看畫面與點擊
    */
-  static async launch({ url, port = 9333, profile, x = 40, y = 40, w = 1280, h = 860, exe, headless = false }) {
+  static async launch({ url, port = 9333, profile, x = 40, y = 40, w = 1280, h = 860, exe, headless = false, tries = 100 }) {
     const path = exe ?? findBrowser();
     if (!path) throw new Error('找不到 Edge 或 Chrome');
     mkdirSync(profile, { recursive: true });
@@ -24,7 +24,10 @@ export class Browser {
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
       '--force-device-scale-factor=1', `--window-position=${x},${y}`, `--window-size=${w},${h}`, ...(headless ? ['--headless=new', '--mute-audio', url] : [`--app=${url}`]),
     ], { stdio: 'ignore' });
-    for (let i = 0; i < 100; i++) {
+    // 沒開起來時說得出原因：自己退出了（同一個設定檔已經有瀏覽器在用）、連不上、還是頁面不對
+    let gone = '還開著', saw = '';
+    proc.once('exit', (code) => { gone = `自己退出了（${code}）`; }).once('error', (e) => { gone = e.message; });
+    for (let i = 0; i < tries; i++) {
       await sleep(200);
       try {
         const list = /** @type {any[]} */ (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json());
@@ -34,10 +37,11 @@ export class Browser {
           await b.opened;
           return b;
         }
-      } catch {}
+        saw = `看到的頁面：${list.map((t) => `${t.type} ${t.url}`).join('、') || '沒有'}`;
+      } catch (e) { saw = `連不上（${/** @type {any} */ (e).cause?.code ?? /** @type {Error} */ (e).message}）`; }
     }
     proc.kill();
-    throw new Error('瀏覽器沒有開起來');
+    throw new Error(`瀏覽器沒有開起來：${gone}，${saw}`);
   }
 
   /** @param {import('node:child_process').ChildProcess} proc @param {string} ws */
