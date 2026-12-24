@@ -14,10 +14,12 @@ import { DEFAULT_RULES } from '../core/rules.js';
 /** @typedef {import('../core/contracts.js').Observation} Observation */
 
 const kindOfLabel = (/** @type {string} */ l) => LABELS.indexOf(l);
+/** 看不出是哪張的捨牌在 Observation 裡的 id：不是 34 種牌裡的任何一種（算張數、找安全牌都不會算到） */
+const NO_KIND = 136;
 
 /**
  * @typedef {Object} SeenDiscard
- * @property {number} kind
+ * @property {number} kind        -1：有牌、但看不出是哪張
  * @property {boolean} claimed
  * @property {boolean} readyDeclared
  */
@@ -71,6 +73,8 @@ export class Tracker {
     this.myClaimTiles = '';
     /** 最後看到別家打出、在放大圈裡的那張（每張畫面都看） @type {{position:number, kind:number}|null} */
     this.lastPop = null;
+    /** 上一張畫面的放大圈（已經記進牌河了，還留在畫面上時不能再記一次） @type {{position:number, label:string, count:number}|null} */
+    this.popped = null;
   }
 
   /**
@@ -116,22 +120,28 @@ export class Tracker {
     }
 
     // 牌河：畫面上（沒被拿走的）比記錄的多，就把多的補上
+    const popNow = s.pop && s.pop.label !== HIDDEN ? s.pop : null, old = this.popped;
+    // 同一個人同一種牌的圈還在：是同一張。隔了一輪（剩餘張數少了好幾張）才是又打了一張
+    const stay = popNow != null && old != null && old.position === popNow.position && old.label === popNow.label && !(old.count - count >= 3);
+    this.popped = popNow && { ...popNow, count };
     for (let p = 0; p < 4; p++) {
-      const river = s.rivers[p];
+      const river = s.rivers[p], cut = s.riverCut?.[p] ?? 0;
       const known = this.discards[p].filter((x) => !x.claimed);
       // 放大圈裡是這家剛打的牌（還沒落進牌河）
-      const list = s.pop && s.pop.position === p && s.pop.label !== HIDDEN ? [...river, s.pop.label] : river;
-      for (let i = known.length; i < list.length; i++) {
-        const label = list[i];
-        if (label === HIDDEN) break;
-        this.discards[p].push({ kind: kindOfLabel(label), claimed: false, readyDeclared: false });
+      const pop = popNow?.position === p ? popNow.label : null;
+      // 最後面被蓋住的格子：之前記過的牌還在那裡，新打的要接在它後面，不能寫在它的位置上
+      const covered = Math.min(cut, Math.max(0, known.length - (pop && stay ? 1 : 0) - river.length));
+      const list = [...river, .../** @type {string[]} */ (Array(covered).fill(HIDDEN)), ...(pop ? [pop] : [])];
+      // 中間有一格看不出是哪張：先佔一格，後面的才對得上；最後面看不出來的先不記
+      const end = list.findLastIndex((label) => label !== HIDDEN) + 1;
+      for (let i = known.length; i < end; i++) {
+        this.discards[p].push({ kind: kindOfLabel(list[i]), claimed: false, readyDeclared: false });
         if (p === 0) this.myClaim = null;
       }
       // 記錄的比畫面多（認錯或漏看）：照畫面修正
       const unclaimed = this.discards[p].filter((x) => !x.claimed);
-      // 最後面被倒數蓋住的格子可能有牌：記錄多出來的在那範圍內就先不刪
-      const cut = s.riverCut?.[p] ?? 0;
-      if (unclaimed.length > list.length + cut && !list.includes(HIDDEN)) {
+      // 最後面被蓋住的格子可能有牌：記錄多出來的在那範圍內就先不刪
+      if (unclaimed.length > list.length && !river.includes(HIDDEN)) {
         let extra = unclaimed.length - list.length;
         for (let i = this.discards[p].length - 1; i >= 0 && extra > 0; i--) {
           if (!this.discards[p][i].claimed) {
@@ -209,21 +219,26 @@ export class Tracker {
   claimSource(meld, s, p) {
     // 三張不一樣是吃：只能吃上家打的
     const chow = new Set(meld).size === 3, prev = (p + 3) % 4;
-    for (let d = 1; d <= (chow ? 1 : 3); d++) {
-      const from = (p + 4 - d) % 4;
-      const own = this.discards[from];
-      const lastIdx = own.length - 1;
-      if (lastIdx < 0 || own[lastIdx].claimed) continue;
-      const k = own[lastIdx].kind;
-      if (!meld.map(kindOfLabel).includes(k)) continue;
-      // 畫面上那家牌河少了最後一張才算
-      const shownNow = s.rivers[from].length;
-      const known = own.filter((x) => !x.claimed).length;
-      if (shownNow < known) {
-        own[lastIdx].claimed = true;
-        return { claimed: k, from };
+    const gone = (/** @type {boolean} */ loose) => {
+      for (let d = 1; d <= (chow ? 1 : 3); d++) {
+        const from = (p + 4 - d) % 4;
+        const own = this.discards[from];
+        const lastIdx = own.length - 1;
+        if (lastIdx < 0 || own[lastIdx].claimed) continue;
+        const k = own[lastIdx].kind;
+        if (!meld.map(kindOfLabel).includes(k)) continue;
+        // 畫面上那家牌河少了最後一張才算
+        const shownNow = s.rivers[from].length + (loose ? 0 : s.riverCut?.[from] ?? 0);
+        const known = own.filter((x) => !x.claimed).length;
+        if (shownNow < known) {
+          own[lastIdx].claimed = true;
+          return { claimed: k, from };
+        }
       }
-    }
+      return null;
+    };
+    const sure = gone(false);
+    if (sure) return sure;
     // 牌河裡找不到：用最後看到的放大圈那張（打出到被拿走之間沒有穩定畫面），補進那家牌河、標成被拿走
     const lp = this.lastPop;
     if (lp && lp.position !== p && (!chow || lp.position === prev) && meld.map(kindOfLabel).includes(lp.kind)) {
@@ -234,7 +249,8 @@ export class Tracker {
       this.lastPop = null;
       return { claimed: lp.kind, from: lp.position };
     }
-    return null;
+    // 沒看到放大圈：最後一張剛好被蓋住，也可能就是它
+    return gone(true);
   }
 
   /**
@@ -253,7 +269,8 @@ export class Tracker {
     const dealer = this.dealer;
     /** @type {any[]} */
     const seats = [0, 1, 2, 3].map((p) => {
-      const discards = this.discards[p].map((d) => ({ tile: idOf(d.kind), claimed: d.claimed, readyDeclared: d.readyDeclared, fromDrawn: false }));
+      // 看不出是哪張的：留著位置（張數、順序要對），不算是哪一種牌
+      const discards = this.discards[p].map((d) => ({ tile: d.kind < 0 ? NO_KIND : idOf(d.kind), claimed: d.claimed || d.kind < 0, readyDeclared: d.readyDeclared, fromDrawn: false }));
       const melds = this.melds[p].map((m, k) => {
         // 暗槓蓋著的牌：看得到的那張就是這組的牌（你自己的暗槓在畫面上也蓋著）
         const face = m.find((l) => l !== 'back');

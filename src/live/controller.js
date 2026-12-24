@@ -170,10 +170,10 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     const { hand } = memory;
     riverBusy = true;
     try {
-      const { screen, rivers } = await adapter.read(im, ['rivers']);
+      const { screen, rivers, riverCut } = await adapter.read(im, ['rivers']);
       if (hand !== memory.hand || (o.late && count((rivers ?? []).map((r) => r?.value ?? [])) < count(memory.rivers))) return null;
       for (const e of observe(memory, { at, screen, rivers }, at)) io.record(e);
-      return rivers ?? null;
+      return rivers ? { rivers, riverCut } : null;
     } finally { riverBusy = false; }
   }
 
@@ -191,7 +191,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
       for (const e of observe(memory, { at, screen: got.screen, flowers: got.flowers, roundWind: got.roundWind, seatWind: got.seatWind, dealer: got.dealer, stakes: got.stakes }, at)) io.record(e);
     }
     const rivers = river && await soon('牌河', river, riverWait - (io.now() - from));
-    if (rivers) raw.rivers = rivers; else o.late = true;
+    if (rivers) Object.assign(raw, rivers); else o.late = true;
     return !job || got != null;
   }
 
@@ -367,7 +367,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     memory.pending = {
       intent, step: ready ? 'ready' : 'main', tries: 0, at: pressedAt, since: pressedAt, seen: 0, key: askKey(view.state), shot, asks: asksOf(view.state, memory.ready != null), ...(down ? { pressed: button?.pressed ?? 'maybe' } : {}),
       // 剩餘張數這張截圖讀不到就不拿來比；自己的副露可能還沒讀到，用手牌張數推的
-      before: { hand: view.hand ?? [], drawn: view.drawn, wall: view.state.wall?.value == null ? null : memory.wall, own: Math.max(memory.own.read.length, view.melds ?? 0) },
+      before: { hand: view.hand ?? [], drawn: view.drawn, wall: view.state.wall?.value == null ? null : memory.wall, own: Math.max(memory.own.read.length, view.melds ?? 0), thrown: memory.thrown.length },
     };
   }
 

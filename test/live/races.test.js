@@ -542,6 +542,15 @@ test('自己的「聽」標記只認到一次、之後被動作列蓋住看不�
   assert.notEqual(xs()[0] ?? 2000, 2000, '沒有報聽，不能只打摸到的那張');
 });
 
+test('報聽後中途重開、馬上輪到自己：看到自己的「聽」標記就只打摸到的，不去按鎖住的手牌', async () => {
+  // 輪到自己時不讀自己的副露，13 張手牌對不上組數，還不能確定聽哪幾張；但標記已經看到兩次
+  let out = Infinity;
+  const base = { hand: '8m 9m 3p 4p 5p 5p 6p 7p 4s 4s 6s 6s 6s', wall: 30, badges: [1, 0, 0, 0], rivers: ['5m C 2p 8m 5s C 4p 2s 4s', '4p W 1p 8p 8s 1m F 8s 7p', 'S 3m E 5p 2m E 6s 7s N', 'C 9p S 1m 7s 3s 9p 3s 9s'] };
+  const { xs, run } = play((at) => table(at >= out ? base : { ...base, drawn: '9m', prompt: 'turn' }), { brain: createBrain(), onClick: (x, at) => { if (x === 2000) out = Math.min(out, at + 1400); } });
+  await run(3000);
+  assert.deepEqual([...new Set(xs())], [2000]);
+});
+
 test('看不出聽鈕按成了沒、下一巡聽鈕又亮著：上次沒報成，可以再報', async () => {
   const g = declared({ turn: () => ({ type: 'discard', tile: '1m', ready: true, fromDrawn: false }) });
   await g.run(1800);
