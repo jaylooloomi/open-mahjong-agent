@@ -7,3 +7,13 @@ Thumbs.db
 
 # 參考影片與規則 PDF：第三方內容，只在本機量測用
 doc/
+
+# 登入資料、帳號清單、實戰紀錄：一律不進 repo（本來就存在 repo 外面，這是保險；test/repo/private.test.js 也會檢查）
+accounts.json
+browser-[0-9]*/
+*.ndjson
+.env
+.env.*
+Cookies
+Login Data*
+Local State
