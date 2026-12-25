@@ -19,9 +19,9 @@ Pick a game, pick an account, press Start. It finds a table, reads the tiles and
 
 [中文](README.md) ｜ **English**
 
-<img src="docs/media/agent-plays.gif" width="860" alt="The agent playing by itself: a red frame marks each tile or button it chooses, from discards to a pong, a ready call and the winning hand">
+<img src="docs/media/jade-plays.gif" width="860" alt="Concept animation: Jade, the thousand-hand mahjong master, playing tiles in a seamless loop">
 
-<sub>A real recording in the practice sandbox. The agent sees only the screen. The red frame marks what it decided to press, from the opening discards to the win.</sub>
+<sub>Concept animation: Jade, the thousand-hand mahjong master, plays tiles in a seamless loop.</sub>
 
 </div>
 
