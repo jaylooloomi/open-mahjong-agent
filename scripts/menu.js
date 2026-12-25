@@ -38,6 +38,11 @@ const ART = Object.freeze(['hero', 'big', 'small', 'icon-tw', 'icon-jp']);
 const PAGE = new URL('./menu.html', import.meta.url);
 const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; img-src 'self' https://is1-ssl.mzstatic.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'" };
 
+/** 選單那一頁這麼多分鐘沒有來問，就當作關掉了 */
+const QUIET = 30;
+/** 今天沒錢了的帳號（換日之後那一頁要跟著變） @param {readonly SiteEntry[]} sites @param {Accounts} [accounts] */
+const outOf = (sites, accounts) => (accounts ? sites.flatMap((s) => accounts.of(s.id).all().filter((a) => accounts.of(s.id).isOut(a.id)).map((a) => `${s.id}/${a.id}`)) : []);
+
 /** 選單頁 @param {readonly SiteEntry[]} sites @param {(id:string) => boolean} [plays] @param {Accounts} [accounts] */
 export function pageOf(sites, plays = canPlay, accounts) {
   const json = (/** @type {unknown} */ x) => JSON.stringify(x).replace(/</g, '\\u003c');
@@ -46,10 +51,10 @@ export function pageOf(sites, plays = canPlay, accounts) {
 }
 
 /**
- * 開選單。chosen 等到使用者按開始；準備好之後用 reply 告訴那一頁接著去哪，選單就關掉。
- * @param {{sites:readonly SiteEntry[], extra?:string[], accounts?:Accounts}} o @returns {Promise<{url:string, chosen:Promise<{plan:Plan, reply:(r:Reply) => Promise<void>}>, close:() => void}|{error:string}>}
+ * 開選單。chosen 等到使用者按開始；準備好之後用 reply 告訴那一頁接著去哪，選單就關掉。left：選單那一頁關掉很久了（開著的時候每分鐘會來問一次）。
+ * @param {{sites:readonly SiteEntry[], extra?:string[], accounts?:Accounts, minute?:number}} o @returns {Promise<{url:string, left:Promise<null>, chosen:Promise<{plan:Plan, reply:(r:Reply) => Promise<void>}>, close:() => void}|{error:string}>}
  */
-export async function openMenu({ sites, extra = [], accounts }) {
+export async function openMenu({ sites, extra = [], accounts, minute = 60000 }) {
   // 選項寫錯要先說，不要等選完才說
   const checked = parseArgs(['--site', 'x', ...extra]);
   if ('error' in checked) return checked;
@@ -58,9 +63,18 @@ export async function openMenu({ sites, extra = [], accounts }) {
   let choose = () => {};
   /** @type {Promise<{plan:Plan, reply:(r:Reply) => Promise<void>}>} */
   const chosen = new Promise((r) => { choose = r; });
-  let taken = false;
+  let taken = false, quiet = 0;
+  /** @type {(v:null) => void} */
+  let leave = () => {};
+  /** @type {Promise<null>} */
+  const left = new Promise((r) => { leave = r; });
+  // 數次數、不看時間：電腦睡著的時候不算
+  const ticking = setInterval(() => { if (++quiet >= QUIET) leave(null); }, minute);
+  ticking.unref();
   const server = http.createServer(async (req, res) => {
     const send = (/** @type {number} */ code, /** @type {unknown} */ body) => new Promise((done) => { res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8', Connection: 'close' }); res.end(JSON.stringify(body), () => done(undefined)); });
+    if (req.url?.startsWith(key)) quiet = 0;
+    if (req.method === 'GET' && req.url === `${key}out`) { await send(200, outOf(sites, accounts)); return; }
     if (req.method === 'GET' && req.url === key) { res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' }); res.end(pageOf(sites, canPlay, accounts)); return; }
     const art = req.method === 'GET' ? ART.find((name) => req.url === `${key}art/${name}.webp`) : null;
     if (art) { res.writeHead(200, { ...HEADERS, 'Content-Type': 'image/webp' }); res.end(readFileSync(new URL(`./menu-art/${art}.webp`, import.meta.url))); return; }
@@ -88,9 +102,9 @@ export async function openMenu({ sites, extra = [], accounts }) {
     }
     if (taken) { await send(409, { error: '已經開始了' }); return; }
     taken = true;
-    choose({ plan, reply: async (r) => { await send(200, r); server.close(); } });
+    choose({ plan, reply: async (r) => { await send(200, r); clearInterval(ticking); server.close(); } });
   });
   await new Promise((r) => { server.listen(0, '127.0.0.1', () => r(undefined)); });
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
-  return { url: `http://127.0.0.1:${port}${key}`, chosen, close: () => { server.close(); server.closeAllConnections(); } };
+  return { url: `http://127.0.0.1:${port}${key}`, chosen, left, close: () => { clearInterval(ticking); server.close(); server.closeAllConnections(); } };
 }

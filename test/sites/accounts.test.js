@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { USUAL, createAccounts, profileFor } from '../../scripts/accounts.js';
+import { USUAL, createAccounts, dayOf, profileFor } from '../../scripts/accounts.js';
 import { closeAll, isMenu, sameProfile, signedIn, windowGone, windowsOf } from '../../scripts/enter.js';
 import { SITES } from '../../sites/list.js';
 
@@ -146,4 +146,10 @@ test('使用者關掉遊戲視窗才算關了；切分頁、縮小、關了又�
   assert.deepEqual([await gone(), await gone()], [false, false]);
   found = 8; assert.equal(await gone(), false, '重開了新視窗'); found = 0;
   assert.deepEqual(await look(), [false, false, true, true]);
+});
+
+test('早上 5 點才換日：半夜還沒補幣，不能把新的一天也記成沒錢', () => {
+  const at = (/** @type {number[]} */ ...a) => dayOf(new Date(2026, 11, ...a));
+  assert.deepEqual([at(25, 22, 30), at(26, 0, 10), at(26, 4, 59), at(26, 5, 0), at(26, 23, 59)], ['2026-12-25', '2026-12-25', '2026-12-25', '2026-12-26', '2026-12-26']);
+  assert.equal(dayOf(new Date(2027, 0, 1, 3)), '2026-12-31');
 });
