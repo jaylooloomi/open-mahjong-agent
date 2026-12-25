@@ -89,7 +89,7 @@ function findBuys(im) {
 }
 
 /** 不看鈕的顏色、直接找字的關閉鈕：字形樣板與說明 */
-const CLOSE_WORDS = /** @type {const} */ ([['confirm-close', '確認框按「確定關閉」'], ['got-it', '活動通知按「知道了」'], ['confirm', '領獎通知按「確認」']]);
+const CLOSE_WORDS = /** @type {const} */ ([['confirm-close', '確認框按「確定關閉」'], ['got-it', '活動通知按「知道了」'], ['confirm', '領獎通知按「確認」'], ['shut', '免費補幣按「關閉」'], ['confirm-close-big', '確認框按「確定關閉」']]);
 /** 「確認」也可能是「確認購買」：另一顆真的是「馬上去」（領獎通知）才能按 */
 const BESIDE = /** @type {Record<string, 'go-now'|undefined>} */ ({ confirm: 'go-now' });
 /**
@@ -106,19 +106,19 @@ const CLOSE_INKS = [white, (/** @type {number} */ r, /** @type {number} */ g, /*
  * @param {Image} im @returns {Popup|null}
  */
 export function findCloseWord(im) {
-  const { xs, y: [y0, y1], dx } = layout.close.words, P = layout.close.pair;
+  const { dx } = layout.close.words, P = layout.close.pair;
   const wordOf = (/** @type {(typeof CLOSE_WORDS)[number][0]|'go-now'} */ name) => {
     let tpl = closeWords.get(name);
     if (!tpl) { const { at: [x, y], w, h } = layout.close.words[name]; closeWords.set(name, (tpl = maskOf(glyph(name), x, y, w, h, white))); }
     return tpl;
   };
-  const find = (/** @type {Mask} */ t, /** @type {number} */ x, /** @type {import('../../../src/vision/color.js').Test} */ ink) => { const left = x - (t.w >> 1); return findMask(im, t, ink, [left - dx, left + dx], [y0, y1 - t.h]); };
+  const find = (/** @type {Mask} */ t, /** @type {number} */ x, /** @type {import('../../../src/vision/color.js').Test} */ ink, /** @type {readonly number[]} */ [y0, y1]) => { const left = x - (t.w >> 1); return findMask(im, t, ink, [left - dx, left + dx], [y0, y1 - t.h]); };
   for (const ink of CLOSE_INKS) for (const [name, what] of CLOSE_WORDS) {
-    const t = wordOf(name), found = xs.map((x) => find(t, x, ink));
+    const { xs, y: ys } = { ...layout.close.words, ...layout.close.words[name] }, t = wordOf(name), found = xs.map((x) => find(t, x, ink, ys));
     const k = found[0].j >= found[1].j ? 0 : 1;
-    if (found[k].j < (name === 'confirm-close' ? WORD.strict : WORD.min) || found[k].j - found[1 - k].j < WORD.gap) continue;
+    if (found[k].j < (name.startsWith('confirm-close') ? WORD.strict : WORD.min) || found[k].j - found[1 - k].j < WORD.gap) continue;
     const beside = BESIDE[name];
-    if (beside && find(wordOf(beside), xs[1 - k], ink).j < WORD.min) continue;
+    if (beside && find(wordOf(beside), xs[1 - k], ink, ys).j < WORD.min) continue;
     const y = found[k].y + (t.h >> 1);
     return { close: { x: xs[k], y, what }, buys: [{ x: xs[1 - k], y, what: PAY, size: { w: P.width[1], h: 2 * P.h } }] };
   }

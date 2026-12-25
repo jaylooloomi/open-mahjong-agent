@@ -399,7 +399,7 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
 - 用 `scripts/open.js` 開的視窗整個蓋住也照常打（關掉了 Chrome「看不到就停止更新」的功能，`platform/windows/browser.js`），蓋住時提示框會收起來。縮到最小還是不行，截不到畫面。
 - 平常的 Chrome 視窗被整個蓋住時會停止更新：程式會先不點並提醒，露出一部分就繼續。
 - 想讓平常的 Chrome 蓋住也能打：用系統管理員執行 `reg add HKLM\SOFTWARE\Policies\Google\Chrome /v WindowOcclusionEnabled /t REG_DWORD /d 0 /f`，再把 Chrome 完全關掉重開（實測開著的 Chrome 不會馬上讀到）。所有 Chrome 視窗蓋住時都不再省電，Chrome 可能會顯示「由貴機構管理」。改回來：`reg delete HKLM\SOFTWARE\Policies\Google\Chrome /v WindowOcclusionEnabled /f`，一樣要重開。程式只看有沒有這個設定，不會自己改。
-- 彈窗：有 X 就按 X；並排兩顆鈕的只按寫著「確定關閉」「知道了」的那顆，或領獎通知的「確認」（另一顆要是「馬上去」才按，免得按到確認購買）；另一顆（把握機會、馬上前往、馬上去）一律不按；字認不出來就兩顆都不按，停下來等。
+- 彈窗：有 X 就按 X；並排兩顆鈕的只按寫著「確定關閉」「知道了」的那顆，或領獎通知的「確認」（另一顆要是「馬上去」才按，免得按到確認購買）；另一顆（把握機會、馬上前往、馬上去）一律不按；字認不出來就兩顆都不按，停下來等。免費補幣的「關閉」也會按。寄幣輸光（0）又停在認不得的畫面 30 秒，就當作沒錢了、換帳號。
 - 打多大的桌有三種選法（`--stakes`）：
 
 | 選項 | 選桌 | 一將打完 |

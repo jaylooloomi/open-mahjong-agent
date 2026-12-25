@@ -42,6 +42,8 @@
   "confirm-close": {"file":"glyphs/confirm-close.png","at":[344,552]},
   "got-it": {"file":"glyphs/got-it.png","at":[364,598]},
   "confirm": {"file":"glyphs/confirm.png","at":[378,645]},
+  "shut": {"file":"glyphs/shut.png","at":[508,602]},
+  "confirm-close-big": {"file":"glyphs/confirm-close-big.png","at":[334,666]},
   "go-now": {"file":"glyphs/go-now.png","at":[602,645]},
   "coin-gold": {"file":"glyphs/coin-gold.png","at":[498,259]},
   "coin-mark": {"file":"glyphs/coin-mark.png","at":[72,539]},
