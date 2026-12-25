@@ -13,7 +13,7 @@ const built = readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirect
 test('照使用者說的話找網站：整句話、簡稱、數字寫法、代號都認得', () => {
   for (const [said, id] of Object.entries({
     開啟神來也: 'godcome', '幫我開 神來也麻將': 'godcome', godcome: 'godcome', Gamesofa: 'godcome',
-    開啟明星三缺一: 'mingxing', 明星3缺1: 'mingxing', 三缺一: 'mingxing', 打開沙盒: 'sandbox',
+    開啟明星三缺一: 'mingxing', 明星3缺1: 'mingxing', 三缺一: 'mingxing', 打開沙盒: 'sandbox', 開啟雀魂: 'majsoul', 開啟天鳳: 'tenhou', 麻雀一番街: 'riichicity', 麻雀格闘倶楽部: 'konamimfc',
   })) assert.equal(findSite(said)?.id, id, said);
   for (const said of ['開啟記事本', '', '麻將']) assert.equal(findSite(said), null, said);
   assert.equal(findSite('開啟神來也跟明星三缺一'), null, '說到兩個網站：不猜');
@@ -36,7 +36,7 @@ test('每個做好的網站都在清單裡，視窗標題跟轉接層找的一�
 });
 
 test('登入頁一律走 https，只有本機的沙盒例外', () => {
-  for (const s of SITES) assert.match(s.url, s.id === 'sandbox' ? /^http:\/\/127\.0\.0\.1:\d+\/$/ : /^https:\/\/www\./, s.id);
+  for (const s of SITES) assert.match(s.url, s.id === 'sandbox' ? /^http:\/\/127\.0\.0\.1:\d+\/$/ : /^https:\/\//, s.id);
 });
 
 test('開啟之後怎麼打：預設自動點、照清單的選項；自己寫的優先', () => {
