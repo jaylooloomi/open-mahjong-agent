@@ -6,6 +6,17 @@
 
 選遊戲、選帳號、按開始。它自己進桌、看牌、出牌，沒錢了自己換下一個帳號。
 
+<img alt="用途: 僅供學術研究" src="https://img.shields.io/badge/%E7%94%A8%E9%80%94-%E5%83%85%E4%BE%9B%E5%AD%B8%E8%A1%93%E7%A0%94%E7%A9%B6-c0392b">
+<img alt="版本: 0.1.0" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.0-1f6feb">
+<img alt="測試: 1500+ 通過" src="https://img.shields.io/badge/%E6%B8%AC%E8%A9%A6-1500%2B%20%E9%80%9A%E9%81%8E-2ea043">
+<img alt="相依套件: 0" src="https://img.shields.io/badge/%E7%9B%B8%E4%BE%9D%E5%A5%97%E4%BB%B6-0-2ea043">
+<img alt="Node.js: 22+" src="https://img.shields.io/badge/Node.js-22%2B-5fa04e?logo=nodedotjs&logoColor=white">
+<img alt="JavaScript: ES Modules" src="https://img.shields.io/badge/JavaScript-ES%20Modules-b8960c?logo=javascript&logoColor=white">
+<img alt="平台: Windows" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows-0078d4">
+<img alt="台灣麻將: 16 張" src="https://img.shields.io/badge/%E5%8F%B0%E7%81%A3%E9%BA%BB%E5%B0%87-16%20%E5%BC%B5-b8433a">
+<img alt="日本麻將: 規劃中" src="https://img.shields.io/badge/%E6%97%A5%E6%9C%AC%E9%BA%BB%E5%B0%87-%E8%A6%8F%E5%8A%83%E4%B8%AD-6e7781">
+<img alt="選單: 中文 · English · 日本語" src="https://img.shields.io/badge/%E9%81%B8%E5%96%AE-%E4%B8%AD%E6%96%87%20%C2%B7%20English%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-8250df">
+
 **中文** ｜ [English](README.en.md)
 
 <img src="docs/media/agent-plays.gif" width="860" alt="程式看著牌桌自己打牌：紅框標出它要按的牌，依序打中、打白、碰東風、宣告聽牌，最後胡牌">

@@ -6,6 +6,17 @@
 
 Pick a game, pick an account, press Start. It finds a table, reads the tiles and plays. When an account runs out of coins, it moves on to the next one.
 
+<img alt="use: academic research only" src="https://img.shields.io/badge/use-academic%20research%20only-c0392b">
+<img alt="version: 0.1.0" src="https://img.shields.io/badge/version-0.1.0-1f6feb">
+<img alt="tests: 1500+ passing" src="https://img.shields.io/badge/tests-1500%2B%20passing-2ea043">
+<img alt="dependencies: 0" src="https://img.shields.io/badge/dependencies-0-2ea043">
+<img alt="Node.js: 22+" src="https://img.shields.io/badge/Node.js-22%2B-5fa04e?logo=nodedotjs&logoColor=white">
+<img alt="JavaScript: ES Modules" src="https://img.shields.io/badge/JavaScript-ES%20Modules-b8960c?logo=javascript&logoColor=white">
+<img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078d4">
+<img alt="Taiwanese mahjong: 16 tiles" src="https://img.shields.io/badge/Taiwanese%20mahjong-16%20tiles-b8433a">
+<img alt="Japanese mahjong: planned" src="https://img.shields.io/badge/Japanese%20mahjong-planned-6e7781">
+<img alt="menu: 中文 · English · 日本語" src="https://img.shields.io/badge/menu-%E4%B8%AD%E6%96%87%20%C2%B7%20English%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-8250df">
+
 [中文](README.md) ｜ **English**
 
 <img src="docs/media/agent-plays.gif" width="860" alt="The agent playing by itself: a red frame marks each tile or button it chooses, from discards to a pong, a ready call and the winning hand">
