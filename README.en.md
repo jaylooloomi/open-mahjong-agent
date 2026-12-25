@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🀄 open-mahjong-agent
+# 🀄 taiwan-mahjong-agent
 
 **An autopilot for mahjong. It plays by looking at the screen.**
 
@@ -61,8 +61,8 @@ Pick a game, pick an account, press Start. It finds a table, reads the tiles and
 You need Windows, Chrome and [Node.js](https://nodejs.org/) 22 or later. There are no other dependencies, so no `npm install`.
 
 ```powershell
-git clone https://github.com/jaylooloomi/open-mahjong-agent.git
-cd open-mahjong-agent
+git clone https://github.com/jaylooloomi/taiwan-mahjong-agent.git
+cd taiwan-mahjong-agent
 node scripts/open.js
 ```
 
@@ -88,7 +88,7 @@ We ran five public Taiwanese mahjong bots in the sandbox on the same deals. **No
 
 | Strategy | Points per hand | Win rate | Deal-in rate |
 | --- | --- | --- | --- |
-| **open-mahjong-agent (standard)** | **+4.3 ± 1.1** | 23.82% | 13.06% |
+| **taiwan-mahjong-agent (standard)** | **+4.3 ± 1.1** | 23.82% | 13.06% |
 | mAIjong, rule-based | +1.7 ± 2.0 | 22.70% | 14.61% |
 | taiwan-mahjong-ai, neural network with guard rails | −0.4 ± 1.9 | 23.35% | 12.65% |
 | mahjong-ai, rules and neural network | −0.5 ± 1.8 | 23.79% | 18.84% |
