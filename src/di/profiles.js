@@ -9,7 +9,7 @@
  * Session 只拿到 modeProvider(mode)，切換模式時才向容器要該模式的 view / scheduler。
  * 想換掉任何一層（例如自己的 Agent、文字畫面、假時鐘），在 resolve session 之前重新 register 該 token 即可。
  */
-import { DEFAULT_NAMES } from '../core/taiwan/match.js';
+import { DEFAULT_NAMES } from '../core/names.js';
 import { InvariantAuditor } from '../runtime/auditor.js';
 import { MemoryEventLog } from '../runtime/event-log.js';
 import { HumanController, HumanSeatAgent } from '../runtime/human.js';
@@ -161,7 +161,7 @@ export function registerCore(c, config = {}) {
       config: {
         mode: cfg.mode, seed: cfg.seed, humanSeat: cfg.humanSeat, viewer: cfg.viewer, matchLimit: cfg.matchLimit,
         settlementSeconds: cfg.settlementSeconds, matchEndSeconds: cfg.matchEndSeconds, autoPlay: cfg.autoPlay,
-        speed: cfg.speed, rules: cfg.rules,
+        speed: cfg.speed, rules: cfg.rules, stakes: packOf(cfg.game).stakes, diceIntro: packOf(cfg.game).diceIntro,
       },
     });
   });

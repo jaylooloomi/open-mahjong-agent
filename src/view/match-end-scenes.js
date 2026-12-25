@@ -9,7 +9,7 @@
  */
 import * as L from './layout.js';
 import { lookOf } from './theme.js';
-import { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/taiwan/stakes.js';
+import { LOBBY_FADE_SECONDS, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/lobby.js';
 
 /** @typedef {import('./win-scenes.js').Builder} Builder */
 
@@ -44,7 +44,6 @@ export const MATCH_END_LAYOUT = Object.freeze({
     banner: Object.freeze({ x: 312, y: 86, w: 821, h: 96, button: Object.freeze({ x: 921, y: 102, w: 186, h: 63 }) }),
     filterY: 217, boxes: Object.freeze([552, 742, 888, 1035]), choices: Object.freeze([null, 3, 5, 8]),
     rows: Object.freeze({ x: 310, y: 255, h: 112, visible: STAKE_ROWS_VISIBLE, baseX: 442, taiX: 632, roundX: 760, arrowX: 1120 }),
-    stakes: STAKES,
     fadeAt: 1.37, fade: LOBBY_FADE_SECONDS,
   }),
   /** 等待配桌：桌面變暗，正中金幣堆與兩行字（影片 756 秒） */
@@ -94,7 +93,7 @@ export function matchEndOverlay(b) {
 function lobby(b, me) {
   const Y = MATCH_END_LAYOUT.lobby;
   const lb = /** @type {Record<string, any>} */ (me.lobby ?? {});
-  const coins = Number(lb.coins ?? 0);
+  const coins = Number(lb.coins ?? 0), stakes = /** @type {{base:number, perTai:number}[]} */ (lb.stakes ?? []);
   b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: L.HEIGHT, fill: { kind: 'linear', x0: 0, y0: 0, x1: 0, y1: L.HEIGHT, stops: [[0, '#7a0a0c'], [0.5, '#a3141a'], [1, '#5a0406']] }, gt: { type: 'lobby', label: Y.title, area: 'lobby', seat: null, index: 0 } });
   // 頂列
   b.push({ type: 'rect', x: 0, y: 0, w: L.WIDTH, h: Y.bar, fill: { kind: 'linear', x0: 0, y0: 0, x1: 0, y1: Y.bar, stops: [[0, '#3a0204'], [1, '#1c0002']] } });
@@ -138,10 +137,10 @@ function lobby(b, me) {
   });
   // 底台列表
   const R = Y.rows;
-  const scroll = Math.max(0, Math.min(Y.stakes.length - R.visible, Number(lb.scroll ?? 0)));
+  const scroll = Math.max(0, Math.min(stakes.length - R.visible, Number(lb.scroll ?? 0)));
   for (let k = 0; k < R.visible; k++) {
     const index = scroll + k;
-    const stake = Y.stakes[index];
+    const stake = stakes[index];
     if (!stake) break;
     const y = R.y + k * R.h;
     const current = lb.current === index;
@@ -169,7 +168,7 @@ function lobby(b, me) {
     b.push({ type: 'polygon', points: [[340, Y.filterY + 10], [356, Y.filterY - 12], [372, Y.filterY + 10]], fill: '#ffd24a', gt: { type: 'lobbyScroll', label: '上', area: 'lobby', seat: null, index: 0 } });
     b.hit({ shape: 'rect', x: 330, y: Y.filterY - 20, w: 52, h: 40 }, { kind: 'lobbyScroll', delta: -1 });
   }
-  if (scroll < Y.stakes.length - R.visible) {
+  if (scroll < stakes.length - R.visible) {
     b.push({ type: 'polygon', points: [[390, Y.filterY - 12], [406, Y.filterY + 10], [422, Y.filterY - 12]], fill: '#ffd24a', gt: { type: 'lobbyScroll', label: '下', area: 'lobby', seat: null, index: 1 } });
     b.hit({ shape: 'rect', x: 382, y: Y.filterY - 20, w: 52, h: 40 }, { kind: 'lobbyScroll', delta: 1 });
   }

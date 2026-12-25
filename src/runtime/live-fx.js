@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * 一般牌局的影片特效：把重播（runtime/replay.js）照影片做的打牌特效搬到真的牌局裡。
+ * 一般牌局的影片特效：把重播（runtime/taiwan/replay.js）照影片做的打牌特效搬到真的牌局裡。
  * 重播是影片時間的純函式；這裡改用牌局進行中的時間（秒，跟著速度走、暫停時不動）：
  *   - 出牌放大圈：打出那一刻在出牌那家旁邊放大，停 0.335 秒再飛回牌河；輪到你決定吃碰時一直停著
  *   - 最新那張捨牌的指標：落進牌河後一上一下地跳
@@ -14,7 +14,7 @@
  *   - 你打出之後手牌合攏、摸到的那張從另放的位置滑進去；你吃碰（明槓）之後手牌逐格滑到新的位置
  * 時間常數全部沿用 REPLAY_TIMING，畫法在 view/scene.js（跟重播同一套）。
  */
-import { REPLAY_TIMING, arrowBobAt, bandInOffset, flyInAt, flyOutAt } from './replay.js';
+import { REPLAY_TIMING, arrowBobAt, bandInOffset, flyInAt, flyOutAt } from './timing.js';
 
 /** @typedef {import('../core/contracts.js').GameEvent} GameEvent */
 /** @typedef {import('../core/contracts.js').UiState} UiState */

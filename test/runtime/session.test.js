@@ -341,3 +341,26 @@ for (const [label, config, expected] of [
   assert.ok(visible.length > 0 && visible.every((n) => n === expected), `每次決定看得到 ${expected} 家的暗手`);
   assert.ok(onlyNext, '翻開的是下家');
 });
+
+test('回大廳選底台：底台表有交給畫面，點一列就用那個底台；沒有底台的麻將直接略過', async () => {
+  const stakes = [{ base: 500, perTai: 200 }, { base: 100, perTai: 20 }];
+  const { session, human } = build({ config: { mode: 'rendered', humanSeat: 0, viewer: 0, stakes }, withHuman: true });
+  session.setVideoFx(true);
+  const done = session.start();
+  await waitFor(() => human.waiting);
+
+  session.matchEndFx = { stage: 'summary', at: 0, players: [{ coins: 1e6 }] };
+  const scene = session.lobbyScene(new AbortController().signal);
+  await waitFor(() => session.waitingFor === 'lobby');
+  assert.deepEqual(session.frame().ui.matchEnd.lobby.stakes, stakes);
+  session.lobbyHit({ kind: 'lobbyTable', index: 0 });
+  await scene;
+  assert.equal(session.config.rules.base, 500);
+
+  session.config.stakes = undefined;
+  await session.lobbyScene(new AbortController().signal);
+  assert.equal(session.config.rules.base, 500, '沒有底台可選就不動規則');
+  session.matchEndFx = null;
+  session.stop();
+  await done;
+});
