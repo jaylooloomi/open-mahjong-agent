@@ -87,6 +87,11 @@ export class Screen {
     return Number(await this.send(`vis ${hwnd} ${Math.round(r.x)} ${Math.round(r.y)} ${Math.round(r.w)} ${Math.round(r.h)}`));
   }
 
+  /** 開那個視窗的程式的完整指令列；查不到回空字串 @param {number} hwnd */
+  async argsOf(hwnd) {
+    return this.send(`args ${hwnd}`);
+  }
+
   /** 讀暫存檔的 BGRA，轉成 RGBA。 @param {number} w @param {number} h */
   read(w, h) {
     const data = readFileSync(this.file);
