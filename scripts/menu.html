@@ -99,7 +99,7 @@
     <h1>選擇牌局</h1>
     <div id="who" hidden><span>帳號</span><div id="list" role="radiogroup" aria-label="帳號" style="display:contents"></div>
       <button id="rename" type="button">改名</button><button id="add" type="button">＋ 新增</button>
-      <form id="name" hidden><input id="text" maxlength="12" autocomplete="off" aria-label="帳號名稱"><button>好</button></form></div>
+      <form id="name" hidden><input id="text" maxlength="12" autocomplete="off" aria-label="帳號名稱"><button>好</button><button id="cancel" type="button">取消</button></form></div>
   </header>
   <div class="hero" aria-live="polite"><p id="title"></p><p id="about"></p></div>
   <div id="dock">
@@ -155,12 +155,15 @@ function accounts(pick) {
   $('rename').hidden = pick === 'usual';
 }
 let editing = null;
-function edit(a) { editing = a; $('name').hidden = false; $('add').hidden = $('rename').hidden = true; $('text').value = a?.name ?? ''; $('text').placeholder = '帳號名稱'; $('text').focus(); $('text').select(); }
+/** 新帳號先填一個沒用過的名稱，可以直接按好，也可以改掉 */
+function unused() { let n = game().list.filter((a) => a.id !== 'usual').length + 1; while (game().list.some((a) => a.name === `帳號 ${n}`)) n++; return `帳號 ${n}`; }
+function edit(a) { editing = a; $('name').hidden = false; $('add').hidden = $('rename').hidden = true; $('text').value = a?.name ?? unused(); $('text').placeholder = '帳號名稱'; $('text').focus(); $('text').select(); }
 function edited(pick) { $('name').hidden = true; $('add').hidden = false; accounts(pick); }
 if (ACCOUNTS) {
   $('list').onchange = () => { game().picked = value('account'); refresh(); $('rename').hidden = value('account') === 'usual'; $('say').textContent = account().out ? `「${account().name}」今天已經打到沒錢了，還是可以開始。` : value('account') === game().last ? '' : `會開「${account().name}」自己的視窗，第一次要登入，之後會記得。`; };
   $('add').onclick = () => edit(null); $('rename').onclick = () => edit(account());
-  $('text').onkeydown = (e) => { if (e.key === 'Escape') { edited(value('account')); $('say').textContent = ''; } };
+  const cancel = () => { edited(value('account')); $('say').textContent = ''; };
+  $('cancel').onclick = cancel; $('text').onkeydown = (e) => { if (e.key === 'Escape') cancel(); };
   $('name').onsubmit = async (e) => {
     e.preventDefault();
     try {
