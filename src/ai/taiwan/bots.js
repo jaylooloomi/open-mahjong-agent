@@ -9,6 +9,7 @@
 import { effectiveTiles, shanten, waitingKinds } from '../../core/analysis.js';
 import { Rng } from '../../core/rng.js';
 import { countsOfIds, isDragonKind, isHonorKind, isTerminalKind, kindOf } from '../../core/tiles.js';
+import { unseenCounts } from '../../core/unseen.js';
 
 /** @typedef {import('../../core/contracts.js').Action} Action */
 /** @typedef {import('../../core/contracts.js').Observation} Observation */
@@ -21,28 +22,6 @@ import { countsOfIds, isDragonKind, isHonorKind, isTerminalKind, kindOf } from '
  * @property {(obs: Observation, req: DecisionRequest) => Action|Promise<Action>} decide
  * @property {() => void} [cancel]  放棄等待中的決定（例如切換成代打時）
  */
-
-/** 依 Observation 算出每種牌還看不到幾張 @param {Observation} obs @param {number} seat */
-export function unseenCounts(obs, seat) {
-  const seen = new Uint8Array(34);
-  const mark = (/** @type {number|null} */ id) => {
-    if (id === null) return;
-    const k = kindOf(id);
-    if (k < 34) seen[k]++;
-  };
-  // 自己的暗手，以及看得到的別家暗手（看四家手牌時）
-  for (const s of obs.seats) {
-    for (const id of s.hand ?? []) mark(id);
-    mark(s.drawn);
-  }
-  for (const s of obs.seats) {
-    for (const m of s.melds) for (const id of m.tiles) if (id !== null) mark(id);
-    for (const d of s.discards) if (!d.claimed) mark(d.tile);
-  }
-  const unseen = new Uint8Array(34);
-  for (let k = 0; k < 34; k++) unseen[k] = Math.max(0, 4 - seen[k]);
-  return unseen;
-}
 
 /**
  * 看得到暗手的別家（看四家手牌時）現在聽哪些牌：打出這些就會讓那家胡。看不到暗手時回傳 null。

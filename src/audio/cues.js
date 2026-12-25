@@ -9,7 +9,7 @@
  * 報牌與喊聲用瀏覽器內建的語音合成念（audio/engine.js）。
  */
 import { kindOf, NAMES } from '../core/tiles.js';
-import { REPLAY_TIMING, introTimingOf, winStageStart } from '../runtime/replay.js';
+import { REPLAY_TIMING, introTimingOf, winStageStart } from '../runtime/timing.js';
 import { fullSecondsOf } from './music.js';
 import { INTRO } from '../view/intro-scenes.js';
 import { RON_RING } from '../view/win-scenes.js';
@@ -216,7 +216,7 @@ const POSITION_PAN = /** @type {Record<string, number>} */ ({ bottom: 0, right: 
 
 /**
  * 劇本重播整局的聲音時間表（影片秒數，依時間排序）。
- * @param {import('../runtime/replay.js').ReplayModel} model
+ * @param {import('../runtime/taiwan/replay.js').ReplayModel} model
  * @returns {Cue[]}
  */
 export function replayCues(model) {
@@ -303,7 +303,7 @@ export function replayCues(model) {
 /**
  * 劇本重播的配樂安排：最後一輪配牌落下後 0.2 秒配樂從頭開始（影片 20.17 秒），完整編制 114 拍後退成輕柔段
  * （影片 74.45 秒）；開場動畫時配樂位置是負的，播的是循環尾段的旋律層（含刮奏），正好接進第 0 秒。
- * @param {import('../runtime/replay.js').ReplayModel} model
+ * @param {import('../runtime/taiwan/replay.js').ReplayModel} model
  * @returns {MusicPlan}
  */
 export function replayMusic(model) {

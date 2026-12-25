@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HandEngine } from '../../src/core/taiwan/engine.js';
 import { createRules } from '../../src/core/taiwan/rules.js';
-import { STACKS_PER_SIDE, WALL_STACKS, buildWall, rollDice, wallBreak, wallStacks } from '../../src/core/taiwan/wall.js';
+import { STACKS_PER_SIDE, WALL_STACKS, buildWall, rollDice } from '../../src/core/taiwan/wall.js';
+import { wallBreak, wallStacks } from '../../src/core/wall-view.js';
 import { TILE_COUNT, formatKinds, kindFromLabel, kindOf } from '../../src/core/tiles.js';
 
 test('buildWall 產生 0..143 的排列，同種子結果相同', () => {
@@ -80,4 +81,10 @@ test('牌局狀態帶出骰子與開門位置，畫面據此畫牌牆；骰子�
   assert.deepEqual(wallBreak(0, w.dice), { sum: w.dice[0] + w.dice[1] + w.dice[2], breakSeat: w.breakSeat, breakStack: w.breakStack });
   const stacks = wallStacks(w);
   assert.equal(stacks.flat().flatMap((st) => st.tiles).length, w.tail - w.head);
+});
+
+test('牌牆的畫法不綁台灣：136 張就是每面 17 墩，每張牌都在', () => {
+  const sides = wallStacks({ total: 136, head: 0, tail: 136, reserve: 14, ...wallBreak(1, [3, 4]) });
+  assert.deepEqual(sides.map((s) => s.length), [17, 17, 17, 17]);
+  assert.equal(new Set(sides.flat().flatMap((s) => s.tiles.map((t) => t.wallIndex))).size, 136);
 });

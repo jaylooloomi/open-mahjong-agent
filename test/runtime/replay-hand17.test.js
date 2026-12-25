@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ReplayModel } from '../../src/runtime/replay.js';
+import { ReplayModel } from '../../src/runtime/taiwan/replay.js';
 import { VIDEO_HAND17 } from '../../src/core/taiwan/scripts/video-hand17.js';
 
 const FPS = 59.711;

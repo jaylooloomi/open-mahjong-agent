@@ -9,7 +9,7 @@ import { MemoryEventLog } from '../../src/runtime/event-log.js';
 import { HumanController } from '../../src/runtime/human.js';
 import { ImmediateScheduler } from '../../src/runtime/scheduler.js';
 import { Session } from '../../src/runtime/session.js';
-import { ReplayModel } from '../../src/runtime/replay.js';
+import { ReplayModel } from '../../src/runtime/taiwan/replay.js';
 import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { buildScene, POPUP } from '../../src/view/scene.js';
 import { newHand } from '../core/helpers.js';

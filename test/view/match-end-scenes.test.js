@@ -1,7 +1,8 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ReplayModel } from '../../src/runtime/replay.js';
+import { STAKES } from '../../src/core/taiwan/stakes.js';
+import { ReplayModel } from '../../src/runtime/taiwan/replay.js';
 import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { buildScene } from '../../src/view/scene.js';
 import { MATCH_END_LAYOUT } from '../../src/view/match-end-scenes.js';
@@ -30,7 +31,7 @@ test('一將結束的總結算：四張卡片、最終贏家、「再玩一局�
 
 test('回大廳選底台（影片 874.6–876 秒的位置）：四列底台、玩得起的才能點、目前的那列框起來、秒數勾選框、捲動', () => {
   const Y = MATCH_END_LAYOUT.lobby;
-  const { items, hits } = sceneWith({ stage: 'lobby', lobby: { coins: 30000, current: 3, seconds: 5, scroll: 0 } });
+  const { items, hits } = sceneWith({ stage: 'lobby', lobby: { stakes: STAKES, coins: 30000, current: 3, seconds: 5, scroll: 0 } });
   assert.ok(items.some((i) => i.gt?.type === 'lobby'));
   assert.ok(items.some((i) => i.type === 'text' && i.text === '自選底台' && i.x === 575));
   const rows = items.filter((i) => i.gt?.type === 'lobbyTable');
@@ -44,7 +45,7 @@ test('回大廳選底台（影片 874.6–876 秒的位置）：四列底台、�
   assert.deepEqual(hits.filter((h) => h.target.kind === 'lobbySeconds').map((h) => h.target.value), Y.choices.slice());
   assert.deepEqual(hits.filter((h) => h.target.kind === 'lobbyScroll').map((h) => h.target.delta), [1]);
   assert.equal(hits.filter((h) => h.target.kind === 'lobbyBack').length, 1);
-  const down = sceneWith({ stage: 'lobby', lobby: { coins: 30000, current: 5, seconds: null, scroll: 3 } });
+  const down = sceneWith({ stage: 'lobby', lobby: { stakes: STAKES, coins: 30000, current: 5, seconds: null, scroll: 3 } });
   assert.deepEqual(down.items.filter((i) => i.gt?.type === 'lobbyTable').map((r) => r.gt.index), [3, 4, 5, 6]);
   assert.deepEqual(down.hits.filter((h) => h.target.kind === 'lobbyScroll').map((h) => h.target.delta), [-1]);
 });

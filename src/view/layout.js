@@ -777,7 +777,7 @@ export const TIMER = Object.freeze({
  * 箭頭（arrow，沿那家方向量的距離）：圓角三角形平塗同一種金，深橘細邊 1.5 px；推到最外時填色從 53.5 到 81、
  * 底寬約 40，兩邊斜率 0.73（逐欄用亮度量上下緣，跟影片差不到 0.3 px）。畫的路徑（描邊中線）：底邊 52.9、尖角 85.7、
  * 底邊半寬 23.6，底邊兩角圓角 2.5、尖端 4.6；
- * 每秒往內收 bob（4.3 px）再推出去（節奏見 runtime/replay.js 的 REPLAY_TIMING.arrowBob）。
+ * 每秒往內收 bob（4.3 px）再推出去（節奏見 runtime/taiwan/replay.js 的 REPLAY_TIMING.arrowBob）。
  */
 export const TURN_TIMER = Object.freeze({
   r: 39.7,
