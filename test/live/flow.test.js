@@ -272,7 +272,8 @@ test('真的電腦：報聽 → 之後摸什麼打什麼 → 自摸', async () =
   assert.deepEqual(s.changes, ['打完'], '打出去了才算報聽，之後手牌鎖住');
   assert.deepEqual(s.memory.ready, { tiles: tiles(TENPAI), melds: 0 });
   const end = s.fake.log.find((e) => e.t === 'handEnd');
-  assert.deepEqual([end?.coins, end?.ready, end?.winner], [[2000, 2600], true, 0]);
+  assert.deepEqual([end?.coins, end?.ready, end?.tenpai, end?.winner], [[2000, 2600], true, true, 0]);
+  assert.equal(s.fake.log.filter((e) => e.t === 'tenpai').length, 1, '一局只記一次聽牌');
 });
 
 test('聽鈕怎麼按都沒反應：牌照打，但不算報聽', async () => {
