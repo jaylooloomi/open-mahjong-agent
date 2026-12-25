@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * 產生單檔版 index.html：把瀏覽器入口（src/browser/main.js）與它 import 到的所有模組，
- * 包成一段行內 script，放進 dev.html 的版面裡。
+ * 產生單檔版網頁：台麻沙盒 index.html、日麻沙盒 riichi.html。把瀏覽器入口與它 import 到的所有模組，
+ * 包成一段行內 script，放進開發版網頁（dev.html、riichi.dev.html）的版面裡。
  *
  * 為什麼要單檔：直接雙擊 HTML（file://）或在 App 裡點開（靜態快照，網址是 data:）時，
  * 瀏覽器不會載入相對路徑的 ES 模組，畫面就只剩工具列。單檔版不需要伺服器也能玩。
@@ -9,8 +9,8 @@
  * 每個模組包成一個函式，import／export 改成同一份模組表上的取用，分層與 DI 結構原封不動。
  * 只支援本專案用到的寫法：具名／命名空間／純副作用 import，以及 export function/class/const/let 與 export { }。
  *
- *   node scripts/build.js            產生 index.html
- *   node scripts/build.js --check    只檢查 index.html 是否為最新（不寫檔），過期時結束碼 1
+ *   node scripts/build.js            產生每一頁
+ *   node scripts/build.js --check    只檢查每一頁是否為最新（不寫檔），過期時結束碼 1
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -21,9 +21,10 @@ export const TEMPLATE = 'dev.html';
 export const OUTPUT = 'index.html';
 export const ENTRY = 'src/browser/main.js';
 
-const MODULE_TAG = '<script type="module" src="./src/browser/main.js"></script>';
+/** 每一頁：從哪個版面、哪個入口，產生哪個檔案。各頁互不相干 */
+export const PAGES = Object.freeze([{ template: TEMPLATE, output: OUTPUT, entry: ENTRY }, { template: 'riichi.dev.html', output: 'riichi.html', entry: 'src/browser/riichi/main.js' }]);
 const DEV_ONLY = /[ \t]*<!-- dev-only -->[\s\S]*?<!-- \/dev-only -->\n?/g;
-const BANNER = '<!-- 這個檔案由 scripts/build.js 從 dev.html 與 src/ 產生，請勿直接修改；改完程式執行 npm run build。 -->';
+const banner = (/** @type {string} */ template) => `<!-- 這個檔案由 scripts/build.js 從 ${template} 與 src/ 產生，請勿直接修改；改完程式執行 npm run build。 -->`;
 
 // import 子句不會含引號或分號，用 [^;'"] 避免跨到下一行的 import
 const IMPORT_RE = /^import\s+(?:([^;'"]*?)\s+from\s+)?['"]([^'"]+)['"][ \t]*;?[ \t]*(?:\/\/.*)?$/gm;
@@ -41,13 +42,15 @@ function resolveSpecifier(id, spec) {
  * 把一個 ES 模組改寫成函式主體。
  * @param {string} id   以專案根目錄為基準的路徑，例如 src/core/tiles.js
  * @param {string} code
- * @returns {{body: string, deps: string[]}}
+ * @returns {{body: string, deps: string[], names: string[], wants: [string, string][]}} names：匯出了什麼；wants：從哪個模組拿了什麼
  */
 export function transformModule(id, code) {
   /** @type {string[]} */
   const deps = [];
   /** @type {Array<[string, string]>} 匯出名稱 → 取值運算式 */
   const exported = [];
+  /** @type {[string, string][]} */
+  const wants = [];
   const req = (/** @type {string} */ dep) => `__require(${JSON.stringify(dep)})`;
 
   let body = code.replace(IMPORT_RE, (_, clause, spec) => {
@@ -62,6 +65,7 @@ export function transformModule(id, code) {
     const parts = named[1].split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
       const m = s.match(NAME_RE);
       if (!m) throw new Error(`${id}：看不懂的 import 名稱「${s}」`);
+      wants.push([dep, m[1]]);
       return m[2] ? `${m[1]}: ${m[2]}` : m[1];
     });
     return `const { ${parts.join(', ')} } = ${req(dep)};`;
@@ -91,7 +95,7 @@ export function transformModule(id, code) {
 
   // 匯出用 getter：與 ES 模組一樣是即時綁定，函式宣告會提升，宣告順序不影響
   const getters = exported.map(([name, expr]) => `  ${JSON.stringify(name)}: { enumerable: true, get: () => ${expr} },`).join('\n');
-  return { body: `Object.defineProperties(exports, {\n${getters}\n});\n${body}`, deps };
+  return { body: `Object.defineProperties(exports, {\n${getters}\n});\n${body}`, deps, names: exported.map(([name]) => name), wants };
 }
 
 /**
@@ -100,7 +104,7 @@ export function transformModule(id, code) {
  * @returns {{code: string, modules: string[]}}
  */
 export function buildBundle(entry = ENTRY) {
-  /** @type {Map<string, {body: string, deps: string[]}>} */
+  /** @type {Map<string, ReturnType<typeof transformModule>>} */
   const modules = new Map();
   const pending = [entry];
   while (pending.length) {
@@ -111,6 +115,8 @@ export function buildBundle(entry = ENTRY) {
     pending.push(...mod.deps);
   }
   assertAcyclic(modules);
+  // 拿了對方沒有匯出的名字（例如 export const A = 1, B = 2 只認得 A）：瀏覽器裡會默默變成 undefined，這裡就擋下
+  for (const [id, m] of modules) for (const [dep, name] of m.wants) if (!modules.get(dep)?.names.includes(name)) throw new Error(`${id}：${dep} 沒有匯出 ${name}（一個 export const 只能宣告一個名字）`);
 
   const ids = [...modules.keys()].sort();
   // 模組主體不縮排：多行樣板字串的內容才會與原始碼完全相同
@@ -155,32 +161,31 @@ function assertAcyclic(modules) {
   for (const id of modules.keys()) visit(id, []);
 }
 
-/** 產生 index.html 的完整內容 */
-export function buildHtml() {
-  const template = readFileSync(join(ROOT, TEMPLATE), 'utf8').replace(/\r\n/g, '\n');
-  if (!template.includes(MODULE_TAG)) throw new Error(`${TEMPLATE} 裡找不到 ${MODULE_TAG}`);
-  const { code } = buildBundle();
+/** 產生一頁的完整內容 @param {{template:string, entry:string}} [page] */
+export function buildHtml({ template: name, entry } = PAGES[0]) {
+  const template = readFileSync(join(ROOT, name), 'utf8').replace(/\r\n/g, '\n'), tag = `<script type="module" src="./${entry}"></script>`;
+  if (!template.includes(tag)) throw new Error(`${name} 裡找不到 ${tag}`);
+  const { code } = buildBundle(entry);
   const inline = `<script>\n${code.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--')}\n</script>`;
   return template
     .replace(DEV_ONLY, '')
-    .replace('<!DOCTYPE html>\n', `<!DOCTYPE html>\n${BANNER}\n`)
-    .replace(MODULE_TAG, () => inline);
+    .replace('<!DOCTYPE html>\n', `<!DOCTYPE html>\n${banner(name)}\n`)
+    .replace(tag, () => inline);
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const html = buildHtml();
-  const target = join(ROOT, OUTPUT);
-  if (process.argv.includes('--check')) {
-    let current = '';
-    try { current = readFileSync(target, 'utf8').replace(/\r\n/g, '\n'); } catch { /* 沒有檔案就是過期 */ }
-    if (current !== html) {
-      console.error(`${OUTPUT} 不是最新的，請執行 npm run build`);
-      process.exit(1);
+  for (const page of PAGES) {
+    const html = buildHtml(page), target = join(ROOT, page.output);
+    if (process.argv.includes('--check')) {
+      let current = '';
+      try { current = readFileSync(target, 'utf8').replace(/\r\n/g, '\n'); } catch { /* 沒有檔案就是過期 */ }
+      if (current === html) { console.log(`${page.output} 是最新的`); continue; }
+      console.error(`${page.output} 不是最新的，請執行 npm run build`);
+      process.exitCode = 1;
+    } else {
+      writeFileSync(target, html);
+      console.log(`已產生 ${page.output}（${Math.round(Buffer.byteLength(html) / 1024)} KB）`);
     }
-    console.log(`${OUTPUT} 是最新的`);
-  } else {
-    writeFileSync(target, html);
-    console.log(`已產生 ${OUTPUT}（${Math.round(Buffer.byteLength(html) / 1024)} KB）`);
   }
 }
