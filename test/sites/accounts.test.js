@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { USUAL, createAccounts, profileFor } from '../../scripts/accounts.js';
-import { closeAll, sameProfile, signedIn, windowsOf } from '../../scripts/enter.js';
+import { closeAll, isMenu, sameProfile, signedIn, windowsOf } from '../../scripts/enter.js';
 import { SITES } from '../../sites/list.js';
 
 const base = mkdtempSync(path.join(tmpdir(), 'accounts-')), file = path.join(base, 'open-mahjong', 'accounts.json');
@@ -113,6 +113,13 @@ function fake(list) {
     o: { sleep: async () => {}, kill: (/** @type {number} */ pid) => { killed.push(pid); open = open.filter((w) => w.pid !== pid); } },
   };
 }
+
+test('只認得選單自己的視窗', () => {
+  const page = readFileSync(new URL('../../scripts/menu.html', import.meta.url), 'utf8'), titles = [...page.matchAll(/^    title: '([^']+)'/gm)].map((m) => m[1]);
+  assert.equal(titles.length, 3);
+  for (const t of titles) assert.ok(isMenu(`${t} - Google Chrome`), t);
+  for (const t of ['神來也麻將 - Google Chrome', '選擇牌局 - 搜尋 - Google Chrome', '127.0.0.1 - Google Chrome']) assert.ok(!isMenu(t), t);
+});
 
 test('換帳號時只關那個帳號的視窗；關不掉才結束程序；平常的瀏覽器一律不關', async () => {
   const one = 'C:\\x\\browser', line = (/** @type {string} */ dir) => `"chrome.exe" --user-data-dir=${dir} --no-first-run`;

@@ -18,7 +18,7 @@ import { openWindow, profileOf } from '../platform/windows/browser.js';
 import { Screen } from '../platform/windows/screen.js';
 import { SITES } from '../sites/list.js';
 import { createAccounts, profileFor } from './accounts.js';
-import { closeAll, sameProfile, signedIn, windowsOf } from './enter.js';
+import { closeAll, isMenu, sameProfile, signedIn, windowsOf } from './enter.js';
 import { BROKE, openArgs, running, sharedDir } from './live-options.js';
 import { openMenu, wantsMenu } from './menu.js';
 
@@ -122,6 +122,8 @@ for (let first = true; ; first = false) {
   const found = await arrive(now ? profileFor(site.id, now) : open.at, first ? PATIENCE : NEXT);
   if (halted) process.exit(0);
   if (found) {
+    // 選單已經沒用了（伺服器關了，重新整理會連不上）：順手關掉。使用者換到別的分頁就不會是這個標題
+    if (first && 'reply' in plan) { const eyes = new Screen(); try { for (const w of await windowsOf(eyes, home)) if (isMenu(w.title)) await eyes.closeWindow(w.hwnd).catch(() => {}); } finally { eyes.close(); } }
     console.log(`看到遊戲視窗，開始${now && !local ? `（${nameOf(now)}）` : ''}`);
     const code = await play(rotate ? ['--until-broke'] : []);
     if (code !== BROKE || !now) process.exit(code);
