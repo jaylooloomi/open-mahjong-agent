@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>taiwan-mahjong-agent: it plays mahjong by looking at the screen</title>
+<meta name="description" content="An open-source agent for Taiwanese 16-tile mahjong. It reads the screen, decides and plays, without modifying the game or intercepting traffic. Includes Taiwanese and Japanese practice tables you can play in the browser. For academic research only.">
+<link rel="canonical" href="https://jaylooloomi.github.io/taiwan-mahjong-agent/en/">
+<link rel="alternate" hreflang="zh-TW" href="https://jaylooloomi.github.io/taiwan-mahjong-agent/">
+<link rel="alternate" hreflang="en" href="https://jaylooloomi.github.io/taiwan-mahjong-agent/en/">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+<meta property="og:type" content="website">
+<meta property="og:title" content="taiwan-mahjong-agent: it plays mahjong by looking at the screen">
+<meta property="og:description" content="An open-source agent for Taiwanese 16-tile mahjong. For academic research only.">
+<meta property="og:url" content="https://jaylooloomi.github.io/taiwan-mahjong-agent/en/">
+<meta property="og:image" content="https://jaylooloomi.github.io/taiwan-mahjong-agent/assets/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><span class="tile" aria-hidden="true">中</span>taiwan-mahjong-agent</a>
+    <nav aria-label="Main">
+      <a href="#play">Play</a>
+      <a href="#strength">Results</a>
+      <a href="#install">Install</a>
+      <a href="../" lang="zh-TW">中文</a>
+      <a href="https://github.com/jaylooloomi/taiwan-mahjong-agent">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <div class="hero">
+    <div>
+      <p class="eyebrow">Taiwanese 16-tile · Windows · MIT licensed</p>
+      <h1>You watch the table.<br><em>So does it.</em></h1>
+      <p class="lead">It reads the screen as a person does, works out which tile to play, and clicks. It does not modify the game or intercept traffic, and it cannot see other players’ tiles.</p>
+      <div class="links">
+        <a href="#demo"><span aria-hidden="true">▶</span>Watch it play</a>
+        <a href="../play/">Play in the browser</a>
+        <a href="#install">Install it</a>
+      </div>
+    </div>
+    <div class="start">
+      <h2>One prompt to set it up</h2>
+      <p>Paste into Claude Code or Codex.</p>
+      <p class="prompt" id="prompt">Install and open https://github.com/jaylooloomi/taiwan-mahjong-agent by following README.en.md. Stop once the menu is open, and let me choose the game and sign in myself.</p>
+      <button type="button" data-copy data-done="Copied" data-fail="Could not copy. Select the text above instead." hidden>Copy prompt</button>
+      <small>Needs Windows, Chrome and <a href="https://nodejs.org/">Node.js</a> 22 or later.</small>
+    </div>
+  </div>
+
+  <div class="hand" aria-hidden="true">
+    <span class="tile k">東</span><span class="tile k">東</span><span class="tile k">東</span><span class="tile k">南</span><span class="tile k">南</span><span class="tile k">南</span><span class="tile k">西</span><span class="tile k">西</span><span class="tile k">北</span><span class="tile k">北</span><span class="tile k">北</span><span class="tile">中</span><span class="tile">中</span><span class="tile">中</span><span class="tile g">發</span><span class="tile g">發</span><span class="tile g">發</span>
+  </div>
+
+  <p class="notice"><strong>For academic research only. Never use it for real-money gambling.</strong> This project studies computer vision, decision making and mahjong strategy. Many online games forbid automated play, so check the terms of service and your local laws first. You are responsible for any consequences, including account suspension.</p>
+
+  <section class="plain" id="demo">
+    <h2>From reading tiles to playing them</h2>
+    <video class="frame" controls muted loop playsinline preload="none" poster="../assets/demo.jpg" width="880" height="520">
+      <source src="../assets/demo.mp4" type="video/mp4">
+    </video>
+    <p class="note mid">An illustration of the process, with Chinese labels and no sound. Star31 (明星三缺一) is not supported yet.</p>
+  </section>
+
+  <section id="play">
+    <h2>Play a hand now, nothing to install</h2>
+    <p class="intro">Both practice tables run inside your browser against three computer players. The tiles and characters are original, and the tables are in Chinese.</p>
+    <div class="cards two">
+      <a class="play" href="../play/"><img src="../assets/table.webp" alt="The Taiwanese 16-tile table with three computer players" width="1180" height="738" loading="lazy"><div><h3>Taiwanese 16-tile</h3><p>Play it yourself, or tick 代打 (auto-play) and watch the agent.</p><b>Open a table →</b></div></a>
+      <a class="play" href="../play/riichi.html"><img src="../assets/riichi-table.webp" alt="The Japanese mahjong table with scores and remaining tiles in the centre" width="1280" height="720" loading="lazy"><div><h3>Four-player Japanese riichi</h3><p>East-only or half games, with riichi, red fives and full scoring.</p><b>Open a table →</b></div></a>
+    </div>
+    <p class="note">Best on a computer. Phone screens are too small.</p>
+  </section>
+
+  <section id="strength">
+    <h2>None of five public bots beat it</h2>
+    <p class="intro">Every bot played the same deals. Win rates are close. Against most of them the difference is dealing in, which means discarding the tile someone else wins on. The agent estimates when to push and when to fold.</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">Strategy</th><th scope="col" class="num">Points per hand</th><th scope="col" class="num">Win rate</th><th scope="col" class="num">Deal-in rate</th></tr></thead>
+        <tbody>
+          <tr class="us"><th scope="row">taiwan-mahjong-agent</th><td class="num">+4.3 ± 1.1</td><td class="num">23.82%</td><td class="num">13.06%</td></tr>
+          <tr><th scope="row">mAIjong, rule-based</th><td class="num">+1.7 ± 2.0</td><td class="num">22.70%</td><td class="num">14.61%</td></tr>
+          <tr><th scope="row">taiwan-mahjong-ai, neural network with guard rails</th><td class="num">−0.4 ± 1.9</td><td class="num">23.35%</td><td class="num">12.65%</td></tr>
+          <tr><th scope="row">mahjong-ai, rules and neural network</th><td class="num">−0.5 ± 1.8</td><td class="num">23.79%</td><td class="num">18.84%</td></tr>
+          <tr><th scope="row">MeowCaTS, tree search (one-tenth sampling)</th><td class="num">−3.3 ± 2.1</td><td class="num">22.96%</td><td class="num">19.16%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">20,000 hands per table, one player against three speed-only bots, base 100 and 50 per tai. ± is one standard error. The fifth bot was clearly behind after a 1,200-hand first round and is not listed. The others were tuned for their own rules, so this result holds only for this sandbox. <a href="https://github.com/jaylooloomi/taiwan-mahjong-agent/blob/main/docs/strength.md">Full results</a> and <a href="https://github.com/jaylooloomi/taiwan-mahjong-agent/blob/main/docs/bot-research.md">every experiment, including the failures</a> (both in Chinese).</p>
+  </section>
+
+  <section id="how">
+    <h2>It looks before every move, and again after</h2>
+    <ol class="steps">
+      <li><span class="tile k" aria-hidden="true">東</span><strong>Capture</strong>Works behind other windows. Your mouse stays yours.</li>
+      <li><span class="tile k" aria-hidden="true">南</span><strong>Read</strong>Hands, discards, melds and buttons. If the picture is unclear, it waits.</li>
+      <li><span class="tile k" aria-hidden="true">西</span><strong>Decide</strong>Weighs what each discard gains against the risk of dealing in.</li>
+      <li><span class="tile k" aria-hidden="true">北</span><strong>Click</strong>Only tiles and game buttons. Purchase buttons are always left alone.</li>
+      <li><span class="tile" aria-hidden="true">中</span><strong>Check</strong>Looks again to make sure the move went through.</li>
+    </ol>
+    <video class="frame" data-loop muted loop playsinline preload="none" poster="../assets/jade.jpg" width="1100" height="618" aria-label="Concept animation: Jade, the mascot, playing mahjong"><source src="../assets/jade.mp4" type="video/mp4"></video>
+    <p class="note mid">Jade, the thousand-hand mahjong master (concept animation).</p>
+  </section>
+
+  <section id="games">
+    <h2>Choose a game and an account, then press Start</h2>
+    <img class="frame" src="../assets/menu-en.webp" alt="The menu, with accounts at the top, games in the middle, and stakes and Start at the bottom" width="1800" height="1110" loading="lazy">
+    <p class="note mid">You sign in yourself the first time. The agent never touches or stores your password. These icons are our own drawings, not the official ones.</p>
+    <br>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">Game</th><th scope="col">What works today</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Gamesofa 神來也</th><td class="ok">Auto-play</td></tr>
+          <tr><th scope="row">Taiwanese practice table</th><td class="ok">Auto-play, or play it yourself</td></tr>
+          <tr><th scope="row">Japanese practice table</th><td>Play it yourself</td></tr>
+          <tr><th scope="row">Star31 明星三缺一</th><td>Up next</td></tr>
+          <tr><th scope="row">Mahjong Soul, Tenhou, Riichi City, SEGA MJ, Mahjong Fight Club</th><td>In the menu, no auto-play yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install with three commands</h2>
+    <p class="intro">There are no other dependencies, so no <code>npm install</code>.</p>
+<pre><code>git clone https://github.com/jaylooloomi/taiwan-mahjong-agent.git
+cd taiwan-mahjong-agent
+node scripts/open.js</code></pre>
+    <p class="note">To see its advice without letting it click: <code>node scripts/open.js godcome --watch</code>. <a href="https://github.com/jaylooloomi/taiwan-mahjong-agent/blob/main/docs/screen-assist.md">Full guide</a> (in Chinese)</p>
+  </section>
+
+  <section id="faq">
+    <h2>Questions</h2>
+    <details><summary>Can it see other players’ tiles?</summary><p>No. It only has what is on your screen, so it knows as much as you do.</p></details>
+    <details><summary>Will it spend my money?</summary><p>No. It never presses top-up or purchase buttons. When an account runs out of coins, it moves to the next one or returns to the menu.</p></details>
+    <details><summary>Could my account be suspended?</summary><p>Yes. Many online games forbid automated play, so read the terms of service first. To study it safely, use the practice table, which runs entirely on your own computer.</p></details>
+    <details><summary>Can I add another game?</summary><p>Yes. Add a folder that turns a screenshot into a table and turns “discard this tile” into a position to click. The strategy and the control flow stay the same.</p></details>
+    <details><summary>Does this website track me?</summary><p>No. There are no analytics or tracking scripts here.</p></details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Released under the MIT License, for academic research only. Not affiliated with any game or company mentioned here. Names and trademarks belong to their owners.</p>
+    <nav aria-label="Footer"><a href="https://github.com/jaylooloomi/taiwan-mahjong-agent">GitHub</a><a href="https://github.com/jaylooloomi/taiwan-mahjong-agent/issues">Issues</a></nav>
+  </div>
+</footer>
+<script src="../assets/page.js"></script>
+</body>
+</html>
