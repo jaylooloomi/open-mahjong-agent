@@ -51,7 +51,7 @@ test('今天打到沒錢的不再自動選；隔天恢復；全部都沒錢就�
   a.runOut(USUAL);
 });
 
-test('刪掉帳號：登入資料下次開程式才清，編號不再用；刪到不剩就補一個全新的', () => {
+test('刪掉帳號：登入資料下次開程式才清，編號不再用；可以刪到一個都不剩', () => {
   rmSync(file, { force: true });
   const open = () => createAccounts({ base, usual: false }).of('godcome'), a = open(), dir = (/** @type {string} */ id) => profileFor('godcome', id, base) ?? '';
   a.add('二'); a.use('2');
@@ -63,7 +63,9 @@ test('刪掉帳號：登入資料下次開程式才清，編號不再用；刪�
   assert.deepEqual([existsSync(dir('2')), existsSync(dir('1'))], [false, true], '只清刪掉的那個');
   assert.equal(/** @type {any} */ (b.add('新')).id, '3', '不會拿到舊帳號的登入狀態');
   b.remove('3');
-  assert.deepEqual(b.remove('1'), { id: '1', added: { id: '4', name: '帳號 1' } });
+  assert.deepEqual(b.remove('1'), { id: '1' });
+  assert.deepEqual([open().all(), open().last()], [[], '4'], '真的空了');
+  open().use('4');
   assert.deepEqual([open().all(), open().last(), existsSync(dir('1'))], [[{ id: '4', name: '帳號 1' }], '4', false]);
   mkdirSync(dir('1'));
   writeFileSync(file, JSON.stringify({ games: {}, gone: [{ site: '../x', id: '1' }, { site: 'godcome', id: '../..' }, null] }));
