@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>選擇牌局</title>
+<!-- 三種語言的字都在下面的 TEXT；直接寫在頁面裡的是中文 -->
 <style>
   :root { --ink: #080504; --gold: #e0b265; --pale: #f9e9c4; --bone: #eee4d3; --dim: #b5a48c; --line: #d9ab5b40; --pad: clamp(20px, 4.4vw, 72px); --icon: clamp(80px, min(8vw, 12.4vh), 112px); }
   * { box-sizing: border-box; margin: 0; }
@@ -19,6 +20,11 @@
   @keyframes drift { to { transform: scale(1.045); } }
 
   main { position: relative; min-height: 100vh; width: min(1500px, 100%); margin: auto; padding: 24px var(--pad) 22px; display: flex; flex-direction: column; gap: 18px; }
+  :lang(ja) { font-family: "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif; } :lang(en) { font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei UI", sans-serif; }
+  :lang(en) .name, :lang(ja) .name { white-space: normal; min-height: 2.7em; } :lang(en) h1 { letter-spacing: .02em; } :lang(en) button, :lang(ja) button { letter-spacing: 0; text-indent: 0; }
+  #left { display: flex; align-items: center; gap: 20px; } #langs { display: flex; gap: 2px; border-radius: 17px; background: #120a07b3; box-shadow: 0 0 0 1px #d9ab5b40; }
+  #langs label { position: relative; padding: 0 11px; height: 28px; border-radius: 14px; font-size: 13px; line-height: 28px; color: var(--bone); cursor: pointer; }
+  #langs label:hover { color: #fff; } #langs label:has(:checked) { color: #2f1703; background: var(--gold); font-weight: 700; } #langs label:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; }
   h1 { font-size: 17px; font-weight: 700; letter-spacing: .12em; color: var(--gold); }
   /* 帳號 */
   header { display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; }
@@ -29,6 +35,7 @@
   .chip small { margin-left: 8px; font-size: 12px; font-weight: 400; opacity: .85; }
   .chip:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
   #who button { height: 34px; padding: 0 12px; border-radius: 17px; font-size: 14px; font-weight: 700; letter-spacing: 0; text-indent: 0; color: var(--pale); background: #120a07d9; box-shadow: 0 0 0 1px #d9ab5b40; } #who button::after { display: none; }
+  #sure { display: flex; gap: 8px; } #sure[hidden] { display: none; } #who #yes { color: #fff; background: #a3281a; box-shadow: 0 0 0 1px #ff9c86; }
   #name { display: flex; gap: 8px; } #name[hidden] { display: none; }
   #name input { position: static; opacity: 1; width: 10.5em; height: 34px; padding: 0 12px; border: 0; border-radius: 17px; font: inherit; font-size: 14px; color: var(--pale); background: #120a07f2; box-shadow: 0 0 0 1px var(--gold); cursor: text; } #name input:focus { outline: 2px solid #fff; }
   .hero { flex: 1; min-height: 160px; display: flex; flex-direction: column; justify-content: center; }
@@ -43,7 +50,7 @@
   legend { padding: 0; margin-bottom: 12px; font-size: 15px; font-weight: 700; color: var(--gold); text-shadow: 0 1px 6px #000, 0 0 12px #000; }
   .row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   #tw { flex: 3; } #jp { flex: 6; padding-left: clamp(14px, 2vw, 34px); border-left: 1px solid var(--line); }
-  .game { position: relative; display: grid; justify-items: center; cursor: pointer; text-align: center; }
+  .game { position: relative; display: grid; align-content: start; justify-items: center; cursor: pointer; text-align: center; }
   .icon { position: relative; display: block; width: var(--icon); height: var(--icon); border-radius: 23%; transition: transform .25s cubic-bezier(.2, .8, .3, 1.2), box-shadow .25s; box-shadow: 0 0 0 1px #ffffff26, 0 14px 24px -10px #000; }
   .icon img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; transition: filter .25s; }
   .icon::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(165deg, #ffffff38, transparent 38%); box-shadow: inset 0 1px 0 #ffffff59, inset 0 -10px 18px -10px #000a; }
@@ -96,21 +103,23 @@
 <canvas id="embers" aria-hidden="true"></canvas>
 <main>
   <header>
-    <h1>選擇牌局</h1>
-    <div id="who" hidden><span>帳號</span><div id="list" role="radiogroup" aria-label="帳號" style="display:contents"></div>
-      <button id="rename" type="button">改名</button><button id="add" type="button">＋ 新增</button>
-      <form id="name" hidden><input id="text" maxlength="12" autocomplete="off" aria-label="帳號名稱"><button>好</button><button id="cancel" type="button">取消</button></form></div>
+    <div id="left"><h1 data-t="title">選擇牌局</h1>
+      <div id="langs" role="radiogroup" aria-label="語言 Language 言語"><label lang="zh-Hant"><input type="radio" name="lang" value="zh">中文</label><label lang="en"><input type="radio" name="lang" value="en">English</label><label lang="ja"><input type="radio" name="lang" value="ja">日本語</label></div></div>
+    <div id="who" hidden><span data-t="account">帳號</span><div id="list" role="radiogroup" aria-label="帳號" style="display:contents"></div>
+      <button id="rename" type="button" data-t="rename">改名</button><button id="remove" type="button" data-t="remove">刪除</button><button id="add" type="button" data-t="add">＋ 新增</button>
+      <form id="name" hidden><input id="text" maxlength="12" autocomplete="off" aria-label="帳號名稱"><button data-t="ok">好</button><button id="cancel" type="button" data-t="cancel">取消</button></form>
+      <span id="sure" hidden><button id="yes" type="button" data-t="yes">確定刪除</button><button id="no" type="button" data-t="cancel">取消</button></span></div>
   </header>
   <div class="hero" aria-live="polite"><p id="title"></p><p id="about"></p></div>
   <div id="dock">
-    <fieldset id="tw"><legend>台灣麻將</legend><div class="row"></div></fieldset>
-    <fieldset id="jp"><legend>日本麻將</legend><div class="row"></div></fieldset>
+    <fieldset id="tw"><legend data-t="tw">台灣麻將</legend><div class="row"></div></fieldset>
+    <fieldset id="jp"><legend data-t="jp">日本麻將</legend><div class="row"></div></fieldset>
   </div>
   <div id="bar">
     <div>
       <div id="modes" role="radiogroup" aria-label="打多大">
-        <label class="mode"><input type="radio" name="mode" value="max" checked><span class="card"><img src="art/big.webp" alt=""><b>越大越大</b><span>進打得起的最大桌</span></span></label>
-        <label class="mode"><input type="radio" name="mode" value="min"><span class="card"><img src="art/small.webp" alt=""><b>只打最小</b><span>寄幣再多也不換大桌</span></span></label>
+        <label class="mode"><input type="radio" name="mode" value="max" checked><span class="card"><img src="art/big.webp" alt=""><b data-t="big">越大越大</b><span data-t="bigNote">進打得起的最大桌</span></span></label>
+        <label class="mode"><input type="radio" name="mode" value="min"><span class="card"><img src="art/small.webp" alt=""><b data-t="small">只打最小</b><span data-t="smallNote">寄幣再多也不換大桌</span></span></label>
       </div>
       <p id="off"></p>
     </div>
@@ -120,30 +129,75 @@
 </main>
 
 <script>
-const SITES = /*SITES*/[], ACCOUNTS = /*ACCOUNTS*/null;
+const SITES = /*SITES*/[], ACCOUNTS = /*ACCOUNTS*/null, LANG = /*LANG*/null;
+const TEXT = {
+  zh: {
+    title: '選擇牌局', account: '帳號', accountName: '帳號名稱', rename: '改名', remove: '刪除', yes: '確定刪除', only: '至少要留一個帳號', ask: (a) => `要刪除「${a}」嗎？它的登入狀態也會清掉。`, removed: (a) => `已刪除「${a}」。`, add: '＋ 新增', ok: '好', cancel: '取消', tw: '台灣麻將', jp: '日本麻將', bets: '打多大',
+    big: '越大越大', bigNote: '進打得起的最大桌', small: '只打最小', smallNote: '寄幣再多也不換大桌', start: '開始', openPage: '打開遊戲頁', soon: '即將推出', plays: '自動打牌', next: '下一個支援', none: '尚未支援', out: '今天沒錢了',
+    about: (next, last) => `自動進遊戲，照你選的桌打。${next ? `沒錢進桌就換「${next}」接著打。` : last ? '沒錢進桌就關掉遊戲。' : ''}`,
+    aboutSoon: '練習用的牌桌還在準備。', aboutLocal: '在自己電腦上練習，不用登入。', aboutNext: '會優先支援自動打牌。', aboutNone: '還不能自動打牌。',
+    offSoon: '日本麻將的規則做好之後開放。', offPlays: '不分底台，直接開始就好。', offNone: '現在只會打開遊戲頁，要自己打。',
+    isOut: (a) => `「${a}」今天已經打到沒錢了，還是可以開始。`, own: (a) => `會開「${a}」自己的視窗，第一次要登入，之後會記得。`,
+    preparing: '準備中…', going: '正在前往遊戲…', gone: '選單已經結束，請重新執行 node scripts/open.js。', failed: (why) => `沒有開始：${why}`,
+    badName: '名稱要 1 到 12 個字', taken: '已經有這個名稱了', full: '一個遊戲最多 8 個帳號',
+    opened: (a) => `已經在「${a}」的視窗開啟遊戲。這個視窗可以關掉。`, ready: () => '遊戲已經開著，直接接手。這個視窗可以關掉。', busy: () => '已經有一支在打了，會照原本的方式繼續。要換帳號或模式，先停掉再重開。', other: () => '另一個帳號的遊戲還開著，請先關掉那個視窗，關掉後會自動打開你選的帳號。',
+  },
+  en: {
+    title: 'Choose a table', account: 'Account', accountName: 'Account name', rename: 'Rename', remove: 'Delete', yes: 'Delete account', only: 'Keep at least one account', ask: (a) => `Delete “${a}”? Its saved sign-in is removed too.`, removed: (a) => `“${a}” deleted.`, add: '+ Add', ok: 'OK', cancel: 'Cancel', tw: 'Taiwanese mahjong', jp: 'Japanese mahjong', bets: 'Stakes',
+    big: 'Go big', bigNote: 'Biggest you can afford', small: 'Stay small', smallNote: 'Always the smallest table', start: 'Start', openPage: 'Open game page', soon: 'Coming soon', plays: 'Auto-play', next: 'Up next', none: 'Not yet', out: 'No coins today',
+    about: (next, last) => `Enters the game and plays the table you choose.${next ? ` Out of coins? “${next}” takes over.` : last ? ' Out of coins? The game closes.' : ''}`,
+    aboutSoon: 'The practice table is still being built.', aboutLocal: 'Practice on your own computer. No sign-in needed.', aboutNext: 'Auto-play is coming here first.', aboutNone: 'Auto-play is not available yet.',
+    offSoon: 'Opens once the Japanese rules are ready.', offPlays: 'No stakes to choose. Just start.', offNone: 'This only opens the game page. You play yourself.',
+    isOut: (a) => `“${a}” ran out of coins today. You can still start.`, own: (a) => `“${a}” opens in its own window. Sign in once and it will be remembered.`,
+    preparing: 'Getting ready…', going: 'Opening the game…', gone: 'This menu has ended. Run node scripts/open.js again.', failed: (why) => `Could not start: ${why}`,
+    badName: 'Use 1 to 12 characters', taken: 'That name is already used', full: 'Up to 8 accounts per game',
+    opened: (a) => `The game is open in the “${a}” window. You can close this one.`, ready: () => 'The game is already open, so play continues there. You can close this window.', busy: () => 'Already playing. To change the account or stakes, stop it first and open this again.', other: () => 'Another account still has the game open. Close that window and yours will open.',
+  },
+  ja: {
+    title: '対局を選ぶ', account: 'アカウント', accountName: 'アカウント名', rename: '名前変更', remove: '削除', yes: '削除する', only: 'アカウントは1つ以上必要です', ask: (a) => `「${a}」を削除しますか？保存したログイン情報も消えます。`, removed: (a) => `「${a}」を削除しました。`, add: '＋ 追加', ok: 'OK', cancel: 'キャンセル', tw: '台湾麻雀', jp: '日本の麻雀', bets: 'レート',
+    big: '大きく勝負', bigNote: '入れる一番大きい卓で打つ', small: '最小で打つ', smallNote: 'いつも一番小さい卓で打つ', start: '開始', openPage: 'ゲームを開く', soon: '近日公開', plays: '自動対局', next: '次に対応', none: '未対応', out: '今日はコイン切れ',
+    about: (next, last) => `自動でゲームに入り、選んだ卓で打ちます。${next ? `コインが切れたら「${next}」に交代します。` : last ? 'コインが切れたらゲームを閉じます。' : ''}`,
+    aboutSoon: '練習用の卓を準備中です。', aboutLocal: '自分のパソコンで練習。ログイン不要です。', aboutNext: '自動対局に優先して対応します。', aboutNone: '自動対局にはまだ対応していません。',
+    offSoon: '日本麻雀のルールができたら公開します。', offPlays: 'レートの選択はありません。そのまま始められます。', offNone: 'ゲームのページを開くだけです。対局は自分で行います。',
+    isOut: (a) => `「${a}」は今日コインが切れました。それでも開始できます。`, own: (a) => `「${a}」専用の画面で開きます。ログインは最初の一回だけです。`,
+    preparing: '準備中…', going: 'ゲームを開いています…', gone: 'メニューは終了しました。node scripts/open.js をもう一度実行してください。', failed: (why) => `開始できませんでした：${why}`,
+    badName: '名前は1〜12文字にしてください', taken: 'その名前はもう使われています', full: 'アカウントは1ゲーム8個までです',
+    opened: (a) => `「${a}」の画面でゲームを開きました。この画面は閉じてかまいません。`, ready: () => 'ゲームはもう開いているので、そのまま引き継ぎます。この画面は閉じてかまいません。', busy: () => 'すでに対局中です。アカウントやレートを変えるには、止めてから開き直してください。', other: () => '別のアカウントのゲームが開いています。その画面を閉じると、選んだアカウントで開きます。',
+  },
+};
+/** 遊戲在別的語言裡怎麼叫；沒寫就用中文的 */
+const NAMES = {
+  godcome: { en: 'Gamesofa' }, mingxing: { en: 'Star31' }, sandbox: { en: 'Sandbox', ja: 'サンドボックス' }, majsoul: { en: 'Mahjong Soul', ja: '雀魂' }, tenhou: { en: 'Tenhou', ja: '天鳳' },
+  riichicity: { en: 'Riichi City', ja: '麻雀一番街' }, segamj: { en: 'SEGA MJ', ja: 'セガNET麻雀 MJ' }, konamimfc: { en: 'Mahjong Fight Club', ja: '麻雀格闘倶楽部' }, 'riichi-sandbox': { en: 'Riichi Sandbox', ja: 'リーチ練習卓' },
+};
+const guess = (navigator.language || '').slice(0, 2).toLowerCase();
+let lang = LANG ?? (TEXT[guess] ? guess : 'en'), T = TEXT[lang];
+const nameOf = (s) => NAMES[s.id]?.[lang] ?? s.name;
+/** 沒改過的「帳號 2」跟著語言換 */
+const label = (a) => (a.id === 'usual' ? { zh: a.name, en: 'Everyday Chrome', ja: 'いつもの Chrome' }[lang] : /^帳號 \d+$/.test(a.name) ? a.name.replace('帳號', T.account) : a.name);
 const $ = (id) => document.getElementById(id), make = (tag, cls, text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 
 for (const [i, s] of SITES.entries()) {
-  const own = `art/${s.riichi ? 'icon-jp' : 'icon-tw'}.webp`, label = make('label', 'game'), icon = make('span', 'icon'), img = new Image();
+  const own = `art/${s.riichi ? 'icon-jp' : 'icon-tw'}.webp`, item = make('label', 'game'), icon = make('span', 'icon'), img = new Image();
   img.alt = ''; img.referrerPolicy = 'no-referrer';
   // 官方圖示載不到（沒有網路）就用自己的牌
   img.onerror = () => { img.onerror = null; img.src = own; };
   img.src = s.icon ?? own; icon.append(img);
-  label.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'site', value: s.id, checked: i === 0 }), icon, make('span', 'name', s.name),
-    make('span', s.plays ? 'note on' : 'note', s.plays ? '自動打牌' : s.soon ? '即將推出' : s.next ? '下一個支援' : '尚未支援'));
-  document.querySelector(`${s.riichi ? '#jp' : '#tw'} .row`).append(label);
+  item.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'site', value: s.id, checked: i === 0 }), icon, make('span', 'name'),
+    make('span', s.plays ? 'note on' : 'note'));
+  document.querySelector(`${s.riichi ? '#jp' : '#tw'} .row`).append(item);
 }
 
 const value = (name) => document.querySelector(`input[name=${name}]:checked`)?.value, picked = () => SITES.find((s) => s.id === value('site'));
 function refresh() {
   const s = picked();
-  $('title').textContent = s.name; $('title').className = s.name.length > 5 ? 'long' : '';
+  $('title').textContent = nameOf(s); $('title').className = nameOf(s).length > (lang === 'en' ? 12 : 5) ? 'long' : '';
   const own = (ACCOUNTS?.[s.id]?.list ?? []).filter((a) => a.id !== 'usual'), at = own.findIndex((a) => a.id === value('account')), next = at < 0 ? null : [...own.slice(at + 1), ...own.slice(0, at)].find((a) => !a.out);
-  $('about').textContent = s.soon ? '練習用的牌桌還在準備。' : s.modes ? `自動進遊戲，照你選的桌打。${next ? `沒錢進桌就換「${next.name}」接著打。` : at < 0 ? '' : '沒錢進桌就關掉遊戲。'}` : s.plays ? '在自己電腦上練習，不用登入。' : s.next ? '會優先支援自動打牌。' : '還不能自動打牌。';
-  $('off').textContent = s.soon ? '日本麻將的規則做好之後開放。' : s.plays ? '不分底台，直接開始就好。' : '現在只會打開遊戲頁，要自己打。';
+  $('about').textContent = s.soon ? T.aboutSoon : s.modes ? T.about(next && label(next), at >= 0) : s.plays ? T.aboutLocal : s.next ? T.aboutNext : T.aboutNone;
+  $('off').textContent = s.soon ? T.offSoon : s.plays ? T.offPlays : T.offNone;
   $('bar').classList.toggle('plain', !s.modes);
   for (const m of document.querySelectorAll('input[name=mode]')) m.disabled = !s.modes;
-  const go = $('go'); go.disabled = Boolean(s.soon); go.className = s.plays || s.soon ? '' : 'link'; go.textContent = s.soon ? '即將推出' : s.plays ? '開始' : '打開遊戲頁';
+  const go = $('go'); go.disabled = Boolean(s.soon); go.className = s.plays || s.soon ? '' : 'link'; go.textContent = s.soon ? T.soon : s.plays ? T.start : T.openPage;
   $('who').hidden = !ACCOUNTS?.[s.id];
   $('say').textContent = '';
 }
@@ -151,42 +205,67 @@ function refresh() {
 // 帳號：每個遊戲各有一份，每個用自己的瀏覽器設定檔；這裡只有使用者取的名稱
 const game = () => ACCOUNTS?.[value('site')], account = () => game()?.list.find((a) => a.id === value('account'));
 function accounts(pick) {
-  $('list').replaceChildren(...game().list.map((a) => { const l = make('label', 'chip', a.name); l.prepend(Object.assign(document.createElement('input'), { type: 'radio', name: 'account', value: a.id, checked: a.id === pick })); if (a.out) l.append(make('small', '', '今天沒錢了')); return l; }));
-  $('rename').hidden = pick === 'usual';
+  $('list').replaceChildren(...game().list.map((a) => { const l = make('label', 'chip', label(a)); l.prepend(Object.assign(document.createElement('input'), { type: 'radio', name: 'account', value: a.id, checked: a.id === pick })); if (a.out) l.append(make('small', '', T.out)); return l; }));
+  tools();
 }
+/** 平常的 Chrome 不能改名、刪除；只剩一個也不能刪 */
+function tools() { const usual = value('account') === 'usual'; $('rename').hidden = usual; $('remove').hidden = usual || game().list.filter((a) => a.id !== 'usual').length < 2; }
 let editing = null;
 /** 新帳號先填一個沒用過的名稱，可以直接按好，也可以改掉 */
-function unused() { let n = game().list.filter((a) => a.id !== 'usual').length + 1; while (game().list.some((a) => a.name === `帳號 ${n}`)) n++; return `帳號 ${n}`; }
-function edit(a) { editing = a; $('name').hidden = false; $('add').hidden = $('rename').hidden = true; $('text').value = a?.name ?? unused(); $('text').placeholder = '帳號名稱'; $('text').focus(); $('text').select(); }
-function edited(pick) { $('name').hidden = true; $('add').hidden = false; accounts(pick); }
+function unused() { let n = game().list.filter((a) => a.id !== 'usual').length + 1; while (game().list.some((a) => a.name === `帳號 ${n}` || a.name === `${T.account} ${n}`)) n++; return `${T.account} ${n}`; }
+function edit(a) { editing = a; $('name').hidden = false; $('add').hidden = $('rename').hidden = $('remove').hidden = true; $('text').value = a ? label(a) : unused(); $('text').placeholder = T.accountName; $('text').focus(); $('text').select(); }
+function edited(pick) { $('name').hidden = $('sure').hidden = true; $('add').hidden = false; accounts(pick); }
 if (ACCOUNTS) {
-  $('list').onchange = () => { game().picked = value('account'); refresh(); $('rename').hidden = value('account') === 'usual'; $('say').textContent = account().out ? `「${account().name}」今天已經打到沒錢了，還是可以開始。` : value('account') === game().last ? '' : `會開「${account().name}」自己的視窗，第一次要登入，之後會記得。`; };
+  $('list').onchange = () => { game().picked = value('account'); $('name').hidden = $('sure').hidden = true; $('add').hidden = false; tools(); refresh(); $('say').textContent = account().out ? T.isOut(label(account())) : value('account') === game().last ? '' : T.own(label(account())); };
   $('add').onclick = () => edit(null); $('rename').onclick = () => edit(account());
   const cancel = () => { edited(value('account')); $('say').textContent = ''; };
   $('cancel').onclick = cancel; $('text').onkeydown = (e) => { if (e.key === 'Escape') cancel(); };
+  $('no').onclick = cancel;
+  $('remove').onclick = () => { $('sure').hidden = false; $('add').hidden = $('rename').hidden = $('remove').hidden = true; $('say').textContent = T.ask(label(account())); $('no').focus(); };
+  $('yes').onclick = async () => {
+    const a = account(), g = game();
+    try {
+      const r = await fetch('account', { method: 'POST', body: JSON.stringify({ site: value('site'), id: a.id, remove: true }) }), b = await r.json();
+      if (!r.ok) throw new Error(TEXT.zh[b.code] ? T[b.code] : b.error);
+      g.list = g.list.filter((x) => x !== a); g.picked = (g.list.find((x) => x.id !== 'usual' && !x.out) ?? g.list[0]).id;
+      edited(g.picked); refresh(); $('say').textContent = T.removed(label(a));
+    } catch (err) { $('say').textContent = err instanceof TypeError ? T.gone : err.message; }
+  };
   $('name').onsubmit = async (e) => {
     e.preventDefault();
     try {
       const r = await fetch('account', { method: 'POST', body: JSON.stringify({ site: value('site'), id: editing?.id, name: $('text').value }) }), a = await r.json();
-      if (!r.ok) throw new Error(a.error);
+      if (!r.ok) throw new Error(TEXT.zh[a.code] ? T[a.code] : a.error);
       if (editing) editing.name = a.name; else game().list.push(a);
       edited(a.id); $('list').onchange();
-    } catch (err) { $('say').textContent = err instanceof TypeError ? '選單已經結束，請重新執行 node scripts/open.js。' : err.message; }
+    } catch (err) { $('say').textContent = err instanceof TypeError ? T.gone : err.message; }
   };
 }
 
 // 換遊戲：換成那個遊戲的帳號，記得剛才選的是誰
 function change() { const g = game(); if (g) edited(g.picked ?? g.last); refresh(); }
-$('dock').addEventListener('change', change); change();
+$('dock').addEventListener('change', change);
+
+/** 整頁換語言 */
+function speak(to) {
+  lang = to; T = TEXT[to]; document.documentElement.lang = to === 'zh' ? 'zh-Hant' : to; document.title = T.title;
+  document.querySelector(`input[name=lang][value=${to}]`).checked = true;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
+  $('modes').ariaLabel = T.bets; $('list').ariaLabel = T.account; $('text').ariaLabel = T.accountName;
+  for (const [i, el] of document.querySelectorAll('.game').entries()) { const s = SITES[i]; el.querySelector('.name').textContent = nameOf(s); el.querySelector('.note').textContent = s.plays ? T.plays : s.soon ? T.soon : s.next ? T.next : T.none; }
+  change();
+}
+$('langs').onchange = () => { speak(value('lang')); fetch('lang', { method: 'POST', body: JSON.stringify({ lang }) }).catch(() => {}); };
+speak(lang);
 
 $('go').onclick = async () => {
-  $('go').disabled = true; $('say').textContent = '準備中…';
+  $('go').disabled = true; $('say').textContent = T.preparing;
   try {
     const r = await fetch('start', { method: 'POST', body: JSON.stringify({ site: value('site'), mode: value('mode'), account: value('account') }) }), a = await r.json();
-    if (!r.ok) throw new Error(a.error);
-    if (a.go) { $('say').textContent = '正在前往遊戲…'; location.href = a.go; } else $('say').textContent = `${a.text}。這個視窗可以關掉。`;
+    if (!r.ok) throw new Error(TEXT.zh[a.code] ? T[a.code] : a.error);
+    if (a.go) { $('say').textContent = T.going; location.href = a.go; } else $('say').textContent = T[a.code]?.(label({ name: a.who ?? '' })) ?? a.text;
   } catch (e) {
-    $('say').textContent = e instanceof TypeError ? '選單已經結束，請重新執行 node scripts/open.js。' : `沒有開始：${e.message}`;
+    $('say').textContent = e instanceof TypeError ? T.gone : T.failed(e.message);
     $('go').disabled = false;
   }
 };
