@@ -256,7 +256,7 @@ export class HandEngine {
       /** @type {Action[]} */
       const options = [];
       if (this.canRon(p, tile, 'ron')) options.push({ type: 'ron' });
-      if (!p.ready.declared && this.drawable > 0) {
+      if (!p.ready.declared && this.drawable > 0 && !this.fourKongs()) { // 四槓散了：只能胡，不能再吃碰
         /** 吃碰完手上要有能打的牌 @param {number[]} used @param {Set<number>} banned */
         const left = (used, banned) => { const c = counts.slice(); for (const x of used) c[x]--; return c.some((n, x) => n > 0 && !banned.has(x)); };
         if (counts[k] >= 2 && left([k, k], swap ? new Set([k]) : new Set())) options.push({ type: 'pong' });
@@ -395,13 +395,16 @@ export class HandEngine {
     this.emit('deposit', seat);
   }
 
+  /** 四次槓不是同一家開的：這張打出去沒人胡就流局 @private */
+  fourKongs() { return this.rules.abortiveDraws && this.kongTotal === 4 && !this.kongs.includes(4); }
+
   /** 打牌之後的途中流局 @private @param {number} from @returns {boolean} */
   checkAborts(from) {
     if (!this.rules.abortiveDraws) return false;
     const first = this.players.map((p) => p.discards[0] && kindOf(p.discards[0].tile));
     if (this.untouched && this.players.every((p) => p.discards.length === 1) && isWindKind(/** @type {number} */ (first[0])) && first.every((k) => k === first[0])) return this.endAbort('四風連打', []);
     if (this.players.every((p) => p.ready.declared)) return this.endAbort('四家立直', [0, 1, 2, 3]);
-    if (this.kongTotal === 4 && !this.kongs.includes(4)) return this.endAbort('四槓散了', []);
+    if (this.fourKongs()) return this.endAbort('四槓散了', []);
     void from;
     return false;
   }
