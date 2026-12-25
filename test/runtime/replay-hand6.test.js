@@ -7,11 +7,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ReplayModel, REPLAY_TIMING, arrowBobAt, putBackAt } from '../../src/runtime/replay.js';
-import { VIDEO_HAND1 } from '../../src/core/scripts/video-hand1.js';
-import { VIDEO_HAND2 } from '../../src/core/scripts/video-hand2.js';
-import { VIDEO_HAND6 } from '../../src/core/scripts/video-hand6.js';
+import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
+import { VIDEO_HAND2 } from '../../src/core/taiwan/scripts/video-hand2.js';
+import { VIDEO_HAND6 } from '../../src/core/taiwan/scripts/video-hand6.js';
 import * as L from '../../src/view/layout.js';
-import { scriptSteps } from '../../src/core/script.js';
+import { scriptSteps } from '../../src/core/taiwan/script.js';
 import { kindOf, labelOf } from '../../src/core/tiles.js';
 import { buildScene, groundTruth } from '../../src/view/scene.js';
 import { settlementRows } from '../../src/view/win-scenes.js';

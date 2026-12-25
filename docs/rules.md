@@ -1,6 +1,6 @@
 # 規則說明
 
-沙盒採台灣十六張麻將，預設值依神來也麻將公開的規則說明整理（台數、行牌禁制、流局與連莊）。說明沒寫清楚的細節，以下列出這裡的取捨。所有數值都在 `src/core/rules.js`，可用 `createRules({...})` 覆寫，例如 `createRules({ rounds: 1, tai: { pureSuit: 10 } })`。
+沙盒採台灣十六張麻將，預設值依神來也麻將公開的規則說明整理（台數、行牌禁制、流局與連莊）。說明沒寫清楚的細節，以下列出這裡的取捨。所有數值都在 `src/core/taiwan/rules.js`，可用 `createRules({...})` 覆寫，例如 `createRules({ rounds: 1, tai: { pureSuit: 10 } })`。
 
 ## 牌與發牌
 

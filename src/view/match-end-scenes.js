@@ -9,7 +9,7 @@
  */
 import * as L from './layout.js';
 import { lookOf } from './theme.js';
-import { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/stakes.js';
+import { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/taiwan/stakes.js';
 
 /** @typedef {import('./win-scenes.js').Builder} Builder */
 

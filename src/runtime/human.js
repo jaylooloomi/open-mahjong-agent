@@ -3,7 +3,7 @@
  * 人類玩家的操作狀態機。只處理「畫面點到什麼」→「送出哪個合法動作」，不碰畫布。
  * 畫面層把點擊轉成 HitTarget，runtime 交給這裡；這裡更新 UiState 的人類部分並通知重畫。
  */
-import { unseenCounts } from '../ai/bots.js';
+import { unseenCounts } from '../ai/taiwan/bots.js';
 import { waitingKinds } from '../core/analysis.js';
 import { countsOfIds, kindOf, nameOf } from '../core/tiles.js';
 import { systemClock } from './scheduler.js';
@@ -424,7 +424,7 @@ export class HumanSeatAgent {
   /**
    * @param {Object} options
    * @param {HumanController} options.controller
-   * @param {import('../ai/bots.js').Agent} options.fallback
+   * @param {import('../ai/taiwan/bots.js').Agent} options.fallback
    * @param {() => boolean} options.isManual
    */
   constructor({ controller, fallback, isManual }) {

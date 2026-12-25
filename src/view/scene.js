@@ -10,7 +10,7 @@
  */
 import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { LABELS, NAMES, WIND_NAMES, kindOf } from '../core/tiles.js';
-import { wallStacks } from '../core/wall.js';
+import { wallStacks } from '../core/taiwan/wall.js';
 import * as L from './layout.js';
 import { THEME, lookOf } from './theme.js';
 import { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, statusPanel, wallStacksShown } from './intro-scenes.js';

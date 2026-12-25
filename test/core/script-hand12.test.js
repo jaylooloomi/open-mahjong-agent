@@ -6,13 +6,13 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Match } from '../../src/core/match.js';
-import { createRules } from '../../src/core/rules.js';
-import { ScriptCursor, scriptMatchOptions, scriptSteps } from '../../src/core/script.js';
-import { VIDEO_HAND12 } from '../../src/core/scripts/video-hand12.js';
+import { Match } from '../../src/core/taiwan/match.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
+import { ScriptCursor, scriptMatchOptions, scriptSteps } from '../../src/core/taiwan/script.js';
+import { VIDEO_HAND12 } from '../../src/core/taiwan/scripts/video-hand12.js';
 import { settlementRows } from '../../src/view/win-scenes.js';
 import { OPPONENT_TABLES } from '../../src/core/opponents.js';
-import { SCRIPTS } from '../../src/core/scripts/index.js';
+import { SCRIPTS } from '../../src/core/taiwan/scripts/index.js';
 import { TILE_COUNT, kindOf, labelOf, parseKinds } from '../../src/core/tiles.js';
 
 const FPS = 59.711;

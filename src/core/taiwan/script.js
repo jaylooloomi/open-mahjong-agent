@@ -2,7 +2,7 @@
 /**
  * 劇本：把一局牌（例如從參考影片逐格抄下來的）寫成資料，讓引擎照著走、讓重播照時間走。
  *
- * 劇本內容（見 src/core/scripts/）：
+ * 劇本內容（見 src/core/taiwan/scripts/）：
  *   - 座位資料、固定門風、莊家、圈風、開門骰子
  *   - 配牌（依發牌順序）、從牌頭依序摸到的牌、從牌尾依序補到的牌 → buildWall 排出整副牌牆
  *   - 時間軸 steps：[秒, 座位, 動作, 參數, 動畫]
@@ -18,10 +18,10 @@
  * 這裡只有純函式與資料，不等時間；照時間走由 runtime 的重播負責。
  */
 import { buildWall } from './wall.js';
-import { kindFromLabel, kindOf, nameOf, parseKinds } from './tiles.js';
+import { kindFromLabel, kindOf, nameOf, parseKinds } from '../tiles.js';
 
-/** @typedef {import('./contracts.js').Action} Action */
-/** @typedef {import('./contracts.js').DecisionRequest} DecisionRequest */
+/** @typedef {import('../contracts.js').Action} Action */
+/** @typedef {import('../contracts.js').DecisionRequest} DecisionRequest */
 
 /** 引擎動作（cancel 只影響畫面，不送進引擎） */
 export const ENGINE_VERBS = Object.freeze(['draw', 'discard', 'discardReady', 'pong', 'chow', 'kong', 'ron', 'pass', 'tsumo', 'concealedKong', 'addedKong']);

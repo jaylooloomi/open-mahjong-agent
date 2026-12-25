@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ReplayModel } from '../../src/runtime/replay.js';
-import { VIDEO_HAND11 } from '../../src/core/scripts/video-hand11.js';
+import { VIDEO_HAND11 } from '../../src/core/taiwan/scripts/video-hand11.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
 
 const FPS = 59.711;

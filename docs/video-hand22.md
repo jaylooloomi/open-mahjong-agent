@@ -1,6 +1,6 @@
 # 參考影片第二十二局抄錄紀錄
 
-劇本：[`src/core/scripts/video-hand22.js`](../src/core/scripts/video-hand22.js)。
+劇本：[`src/core/taiwan/scripts/video-hand22.js`](../src/core/taiwan/scripts/video-hand22.js)。
 影片放在本機 `doc/`，屬於第三方內容，不進版本庫。抄錄方法同前幾局（見 [video-hand12.md](video-hand12.md)、[video-hand20.md](video-hand20.md)、[video-hand21.md](video-hand21.md)），這份只記第二十二局不同的地方。
 
 ## 範圍與座位

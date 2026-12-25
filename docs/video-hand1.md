@@ -1,6 +1,6 @@
 # 參考影片第一局抄錄紀錄
 
-劇本：[`src/core/scripts/video-hand1.js`](../src/core/scripts/video-hand1.js)。
+劇本：[`src/core/taiwan/scripts/video-hand1.js`](../src/core/taiwan/scripts/video-hand1.js)。
 影片放在本機 `doc/`，屬於第三方內容，不進版本庫。這份文件記下劇本裡每一類數字從哪裡讀來，以及讀不到、只能推定的部分。
 
 影片解析度是 1150×720，跟我們的邏輯座標一樣，所以下面的位置可以直接拿來對照畫面。

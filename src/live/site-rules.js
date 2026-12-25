@@ -1,6 +1,6 @@
 // @ts-check
 /** 網站的規則（sites/<網站>/rules.js）換成牌局規則。還不確定的項目寫 null：先用預設值給建議，但不准自動點擊。 */
-import { createRules } from '../core/rules.js';
+import { createRules } from '../core/taiwan/rules.js';
 
 /** @typedef {import('./table-state.js').SiteAdapter} SiteAdapter */
 

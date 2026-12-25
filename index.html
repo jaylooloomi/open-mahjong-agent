@@ -189,8 +189,8 @@
     factory(exports, __require);
     return exports;
   }
-// ── src/ai/bots.js
-define("src/ai/bots.js", function (exports, __require) {
+// ── src/ai/taiwan/bots.js
+define("src/ai/taiwan/bots.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "unseenCounts": { enumerable: true, get: () => unseenCounts },
@@ -224,10 +224,10 @@ const { effectiveTiles, shanten, waitingKinds } = __require("src/core/analysis.j
 const { Rng } = __require("src/core/rng.js");
 const { countsOfIds, isDragonKind, isHonorKind, isTerminalKind, kindOf } = __require("src/core/tiles.js");
 
-/** @typedef {import('../core/contracts.js').Action} Action */
-/** @typedef {import('../core/contracts.js').Observation} Observation */
-/** @typedef {import('../core/contracts.js').DecisionRequest} DecisionRequest */
-/** @typedef {import('../core/contracts.js').SeatView} SeatView */
+/** @typedef {import('../../core/contracts.js').Action} Action */
+/** @typedef {import('../../core/contracts.js').Observation} Observation */
+/** @typedef {import('../../core/contracts.js').DecisionRequest} DecisionRequest */
+/** @typedef {import('../../core/contracts.js').SeatView} SeatView */
 
 /**
  * @typedef {Object} Agent
@@ -3175,10 +3175,10 @@ Object.defineProperties(exports, {
 const { replayCues, replayMusic } = __require("src/audio/cues.js");
 const { LiveSound, ReplaySound } = __require("src/audio/director.js");
 const { AudioEngine, DEFAULT_SOUND_SETTINGS } = __require("src/audio/engine.js");
-const { ScriptGuide, scriptMatchOptions, scriptSteps } = __require("src/core/script.js");
-const { SCRIPTS, scriptById } = __require("src/core/scripts/index.js");
-const { BOT_STYLES, BOT_STYLE_NAMES } = __require("src/ai/bots.js");
-const { buildWall } = __require("src/core/wall.js");
+const { ScriptGuide, scriptMatchOptions, scriptSteps } = __require("src/core/taiwan/script.js");
+const { SCRIPTS, scriptById } = __require("src/core/taiwan/scripts/index.js");
+const { BOT_STYLES, BOT_STYLE_NAMES } = __require("src/ai/taiwan/bots.js");
+const { buildWall } = __require("src/core/taiwan/wall.js");
 const { Container } = __require("src/di/container.js");
 const { registerCore, registerHeadless, registerRendered } = __require("src/di/profiles.js");
 const { TOKENS, viewToken } = __require("src/di/tokens.js");
@@ -3757,7 +3757,7 @@ for (const script of Object.values(SCRIPTS)) {
 
 /**
  * 照劇本自己打：用劇本同一副牌、同樣的骰子與門風開一將，第一局別家照劇本打，你坐下方自己打。
- * 你每一步跟劇本一樣就一直照劇本走；不一樣之後三家改由電腦判斷（見 core/script.js 的 ScriptGuide）。
+ * 你每一步跟劇本一樣就一直照劇本走；不一樣之後三家改由電腦判斷（見 core/taiwan/script.js 的 ScriptGuide）。
  * @param {string} id
  */
 function startPlay(id) {
@@ -3887,7 +3887,7 @@ const api = {
   /**
    * 重開一將。scenario 可固定第一局的莊家、配牌與摸牌順序，例如
    * {dealer: 0, hands: ['123m 456m 789m 123p 456p 9s'], draws: '9s'}（莊家第一張就自摸）。
-   * @param {{seed?: string, rounds?: number, scenario?: import('../core/wall.js').WallScript}} [options]
+   * @param {{seed?: string, rounds?: number, scenario?: import('../core/taiwan/wall.js').WallScript}} [options]
    */
   newMatch: ({ seed, rounds, scenario } = {}) => {
     const matchSeed = seed ?? session.config.seed;
@@ -5672,7 +5672,7 @@ const CHAT_STICKERS = Object.freeze([
 
 /**
  * 牌牆。牌牆第 i 張（0 最先被摸）放在開門後第 ⌊i/2⌋ 墩；head ≤ i < tail 的牌還在桌上，
- * i ≥ tail − reserve 的是留牌。畫面用 core/wall.js 的 wallStacks() 換算成四面牌牆的每一墩。
+ * i ≥ tail − reserve 的是留牌。畫面用 core/taiwan/wall.js 的 wallStacks() 換算成四面牌牆的每一墩。
  * @typedef {Object} WallView
  * @property {number} remaining   還在牌牆上的張數（含留牌）
  * @property {number} drawable    還能摸的張數（畫面上的剩餘牌數）= remaining − reserve
@@ -5841,8 +5841,145 @@ const CHAT_STICKERS = Object.freeze([
 
 
 });
-// ── src/core/engine.js
-define("src/core/engine.js", function (exports, __require) {
+// ── src/core/opponents.js
+define("src/core/opponents.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "OPPONENT_TABLES": { enumerable: true, get: () => OPPONENT_TABLES },
+  "opponentsOf": { enumerable: true, get: () => opponentsOf },
+});
+// @ts-check
+/**
+ * 配桌後換的對手（本沙盒自己取的名字、稱號、地區；頭像用牌桌上的動物、換衣服顏色）。
+ * 參考影片一將結束、配桌之後多半換一批對手，新桌開場前有一張新對手的出場字卡（影片 760.1–762.35 秒）。
+ * 每桌三家，依你的下家、對家、上家排。
+ */
+const OPPONENT_TABLES = Object.freeze([
+  Object.freeze([
+    Object.freeze({ name: '阿哲', title: '牌桌常客', location: '桃園市', avatar: 'rabbit', outfit: '#b0473c' }),
+    Object.freeze({ name: '小葵', title: '清一色獵人', location: '台南市新營區', avatar: 'tiger', outfit: '#5c7a2e' }),
+    Object.freeze({ name: '大衛', title: '連莊達人', location: '新竹市', avatar: 'panda', outfit: '#6a4c9c' }),
+  ]),
+  Object.freeze([
+    Object.freeze({ name: '米亞', title: '聽牌高手', location: '嘉義市', avatar: 'panda', outfit: '#c07a2a' }),
+    Object.freeze({ name: '老周', title: '自摸王', location: '宜蘭縣', avatar: 'rabbit', outfit: '#2e6f8b' }),
+    Object.freeze({ name: '琪琪', title: '花牌收藏家', location: '屏東縣', avatar: 'tiger', outfit: '#8b2e5a' }),
+  ]),
+  Object.freeze([
+    Object.freeze({ name: '阿杰', title: '槓上開花', location: '基隆市', avatar: 'tiger', outfit: '#3c5a8b' }),
+    Object.freeze({ name: '小雨', title: '門清派', location: '花蓮縣', avatar: 'panda', outfit: '#9c6a2e' }),
+    Object.freeze({ name: '浩浩', title: '新手上路', location: '苗栗縣', avatar: 'rabbit', outfit: '#2e8b4c' }),
+  ]),
+  Object.freeze([
+    Object.freeze({ name: '小晴', title: '摸牌達人', location: '澎湖縣', avatar: 'cat', outfit: '#7a8b2e' }),
+    Object.freeze({ name: '阿宏', title: '一炮雙響', location: '台東縣', avatar: 'tiger', outfit: '#2e7a8b' }),
+    Object.freeze({ name: '小蓮', title: '牌運亨通', location: '彰化縣', avatar: 'rabbit', outfit: '#c0607a' }),
+  ]),
+  Object.freeze([
+    Object.freeze({ name: '阿凱', title: '聽牌快手', location: '雲林縣', avatar: 'panda', outfit: '#8b5a2e' }),
+    Object.freeze({ name: '小美', title: '牌桌女王', location: '南投縣', avatar: 'cat', outfit: '#b03c6e' }),
+    Object.freeze({ name: '阿德', title: '單吊專家', location: '金門縣', avatar: 'tiger', outfit: '#2e5a8b' }),
+  ]),
+  Object.freeze([
+    Object.freeze({ name: '小翔', title: '槓牌高手', location: '高雄市', avatar: 'rabbit', outfit: '#d0742e' }),
+    Object.freeze({ name: '阿偉', title: '對對胡迷', location: '台北市', avatar: 'panda', outfit: '#4a7ab0' }),
+    Object.freeze({ name: '小萱', title: '花牌公主', location: '新北市', avatar: 'cat', outfit: '#d0a82e' }),
+  ]),
+  Object.freeze([
+    Object.freeze({ name: '小晨', title: '海底撈月', location: '台南市', avatar: 'cat', outfit: '#3a8fc0' }),
+    Object.freeze({ name: '阿琳', title: '胡牌高手', location: '桃園市', avatar: 'rabbit', outfit: '#c0393b' }),
+    Object.freeze({ name: '阿峰', title: '見習牌友', location: '新竹縣', avatar: 'panda', outfit: '#e08a2e' }),
+  ]),
+]);
+
+/** 第 n 次配桌（1 起）的對手；0 是一開始的那桌（用預設的名字與頭像，回傳 null） @param {number} n */
+function opponentsOf(n) {
+  if (n <= 0) return null;
+  return OPPONENT_TABLES[(n - 1) % OPPONENT_TABLES.length];
+}
+
+});
+// ── src/core/rng.js
+define("src/core/rng.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "Rng": { enumerable: true, get: () => Rng },
+});
+// @ts-check
+/**
+ * 可重現的亂數產生器（cyrb128 雜湊 + sfc32）。同一個種子在 Node 與瀏覽器得到相同序列。
+ */
+
+/** @param {string} str */
+function cyrb128(str) {
+  let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
+  for (let i = 0; i < str.length; i++) {
+    const k = str.charCodeAt(i);
+    h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
+    h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+    h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
+    h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+  }
+  h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
+  h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+  h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
+  h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+  h1 ^= h2 ^ h3 ^ h4;
+  h2 ^= h1;
+  h3 ^= h1;
+  h4 ^= h1;
+  return [h1 >>> 0, h2 >>> 0, h3 >>> 0, h4 >>> 0];
+}
+
+class Rng {
+  /** @param {string|number} seed */
+  constructor(seed) {
+    this.seed = String(seed);
+    let [a, b, c, d] = cyrb128(this.seed);
+    this.next = () => {
+      a >>>= 0; b >>>= 0; c >>>= 0; d >>>= 0;
+      let t = (a + b) | 0;
+      a = b ^ (b >>> 9);
+      b = (c + (c << 3)) | 0;
+      c = (c << 21) | (c >>> 11);
+      d = (d + 1) | 0;
+      t = (t + d) | 0;
+      c = (c + t) | 0;
+      return (t >>> 0) / 4294967296;
+    };
+    for (let i = 0; i < 12; i++) this.next();
+  }
+
+  /** 0 <= n < max 的整數 */
+  int(/** @type {number} */ max) {
+    return Math.floor(this.next() * max);
+  }
+
+  /** 原地洗牌（Fisher–Yates）並回傳同一陣列 */
+  shuffle(/** @type {any[]} */ items) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = this.int(i + 1);
+      const tmp = items[i];
+      items[i] = items[j];
+      items[j] = tmp;
+    }
+    return items;
+  }
+
+  /** @template T @param {T[]} items @returns {T} */
+  pick(items) {
+    return items[this.int(items.length)];
+  }
+
+  /** 由目前種子衍生獨立子序列 */
+  fork(/** @type {string|number} */ label) {
+    return new Rng(`${this.seed}/${label}`);
+  }
+}
+
+});
+// ── src/core/taiwan/engine.js
+define("src/core/taiwan/engine.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "sameAction": { enumerable: true, get: () => sameAction },
@@ -5864,14 +6001,14 @@ Object.defineProperties(exports, {
  */
 const { isComplete, waitingKinds } = __require("src/core/analysis.js");
 const { Rng } = __require("src/core/rng.js");
-const { computePayments, dealerTaiFor, scoreFlowerWin, scoreWin } = __require("src/core/scoring.js");
+const { computePayments, dealerTaiFor, scoreFlowerWin, scoreWin } = __require("src/core/taiwan/scoring.js");
 const { TILE_COUNT, compareTiles, countsOfIds, kindOf, rankOf } = __require("src/core/tiles.js");
-const { rollDice, wallBreak } = __require("src/core/wall.js");
+const { rollDice, wallBreak } = __require("src/core/taiwan/wall.js");
 
-/** @typedef {import('./contracts.js').Action} Action */
-/** @typedef {import('./contracts.js').DecisionRequest} DecisionRequest */
-/** @typedef {import('./contracts.js').GameEvent} GameEvent */
-/** @typedef {import('./contracts.js').HandResult} HandResult */
+/** @typedef {import('../contracts.js').Action} Action */
+/** @typedef {import('../contracts.js').DecisionRequest} DecisionRequest */
+/** @typedef {import('../contracts.js').GameEvent} GameEvent */
+/** @typedef {import('../contracts.js').HandResult} HandResult */
 /** @typedef {import('./rules.js').Rules} Rules */
 
 /**
@@ -6724,7 +6861,7 @@ class HandEngine {
   /**
    * @private @param {number} winner @param {number|null} loser
    * @param {'tsumo'|'ron'|'robKong'|'eightFlowers'|'robFlower'} winType @param {number} tile
-   * @param {{items: import('./contracts.js').TaiItem[], tai: number}} score
+   * @param {{items: import('../contracts.js').TaiItem[], tai: number}} score
    */
   finishWin(winner, loser, winType, tile, score) {
     const dealerTai = dealerTaiFor(this.rules, this.dealerStreak);
@@ -6792,7 +6929,7 @@ class HandEngine {
    * 給某座位看的狀態（其他人的暗手會隱藏）。viewer = -1 為旁觀，全部公開。
    * match 欄位由 Match 補上。
    * @param {number} [viewer]
-   * @returns {Omit<import('./contracts.js').Observation, 'match'>}
+   * @returns {Omit<import('../contracts.js').Observation, 'match'>}
    */
   observe(viewer = -1) {
     const reveal = this.phase === 'end';
@@ -6857,8 +6994,8 @@ class HandEngine {
 }
 
 });
-// ── src/core/match.js
-define("src/core/match.js", function (exports, __require) {
+// ── src/core/taiwan/match.js
+define("src/core/taiwan/match.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "DEFAULT_NAMES": { enumerable: true, get: () => DEFAULT_NAMES },
@@ -6868,12 +7005,12 @@ Object.defineProperties(exports, {
 /**
  * 一將（多局）管理：圈風、莊家輪替、連莊、累計輸贏與歷史。
  */
-const { HandEngine } = __require("src/core/engine.js");
+const { HandEngine } = __require("src/core/taiwan/engine.js");
 const { Rng } = __require("src/core/rng.js");
-const { createRules } = __require("src/core/rules.js");
+const { createRules } = __require("src/core/taiwan/rules.js");
 
-/** @typedef {import('./contracts.js').MatchView} MatchView */
-/** @typedef {import('./contracts.js').Observation} Observation */
+/** @typedef {import('../contracts.js').MatchView} MatchView */
+/** @typedef {import('../contracts.js').Observation} Observation */
 
 const DEFAULT_NAMES = Object.freeze(['你', '下家', '對家', '上家']);
 
@@ -6915,7 +7052,7 @@ class Match {
     this.scores = resume?.scores ? resume.scores.slice(0, 4) : [0, 0, 0, 0];
     /** 扣掉抽成後的累計（畫面上的「幣」用這個） */
     this.netScores = resume?.netScores ? resume.netScores.slice(0, 4) : [0, 0, 0, 0];
-    /** @type {import('./contracts.js').HistoryEntry[]} */
+    /** @type {import('../contracts.js').HistoryEntry[]} */
     this.history = [];
     this.over = false;
     /** @type {HandEngine|null} */
@@ -7035,145 +7172,8 @@ class Match {
 }
 
 });
-// ── src/core/opponents.js
-define("src/core/opponents.js", function (exports, __require) {
-'use strict';
-Object.defineProperties(exports, {
-  "OPPONENT_TABLES": { enumerable: true, get: () => OPPONENT_TABLES },
-  "opponentsOf": { enumerable: true, get: () => opponentsOf },
-});
-// @ts-check
-/**
- * 配桌後換的對手（本沙盒自己取的名字、稱號、地區；頭像用牌桌上的動物、換衣服顏色）。
- * 參考影片一將結束、配桌之後多半換一批對手，新桌開場前有一張新對手的出場字卡（影片 760.1–762.35 秒）。
- * 每桌三家，依你的下家、對家、上家排。
- */
-const OPPONENT_TABLES = Object.freeze([
-  Object.freeze([
-    Object.freeze({ name: '阿哲', title: '牌桌常客', location: '桃園市', avatar: 'rabbit', outfit: '#b0473c' }),
-    Object.freeze({ name: '小葵', title: '清一色獵人', location: '台南市新營區', avatar: 'tiger', outfit: '#5c7a2e' }),
-    Object.freeze({ name: '大衛', title: '連莊達人', location: '新竹市', avatar: 'panda', outfit: '#6a4c9c' }),
-  ]),
-  Object.freeze([
-    Object.freeze({ name: '米亞', title: '聽牌高手', location: '嘉義市', avatar: 'panda', outfit: '#c07a2a' }),
-    Object.freeze({ name: '老周', title: '自摸王', location: '宜蘭縣', avatar: 'rabbit', outfit: '#2e6f8b' }),
-    Object.freeze({ name: '琪琪', title: '花牌收藏家', location: '屏東縣', avatar: 'tiger', outfit: '#8b2e5a' }),
-  ]),
-  Object.freeze([
-    Object.freeze({ name: '阿杰', title: '槓上開花', location: '基隆市', avatar: 'tiger', outfit: '#3c5a8b' }),
-    Object.freeze({ name: '小雨', title: '門清派', location: '花蓮縣', avatar: 'panda', outfit: '#9c6a2e' }),
-    Object.freeze({ name: '浩浩', title: '新手上路', location: '苗栗縣', avatar: 'rabbit', outfit: '#2e8b4c' }),
-  ]),
-  Object.freeze([
-    Object.freeze({ name: '小晴', title: '摸牌達人', location: '澎湖縣', avatar: 'cat', outfit: '#7a8b2e' }),
-    Object.freeze({ name: '阿宏', title: '一炮雙響', location: '台東縣', avatar: 'tiger', outfit: '#2e7a8b' }),
-    Object.freeze({ name: '小蓮', title: '牌運亨通', location: '彰化縣', avatar: 'rabbit', outfit: '#c0607a' }),
-  ]),
-  Object.freeze([
-    Object.freeze({ name: '阿凱', title: '聽牌快手', location: '雲林縣', avatar: 'panda', outfit: '#8b5a2e' }),
-    Object.freeze({ name: '小美', title: '牌桌女王', location: '南投縣', avatar: 'cat', outfit: '#b03c6e' }),
-    Object.freeze({ name: '阿德', title: '單吊專家', location: '金門縣', avatar: 'tiger', outfit: '#2e5a8b' }),
-  ]),
-  Object.freeze([
-    Object.freeze({ name: '小翔', title: '槓牌高手', location: '高雄市', avatar: 'rabbit', outfit: '#d0742e' }),
-    Object.freeze({ name: '阿偉', title: '對對胡迷', location: '台北市', avatar: 'panda', outfit: '#4a7ab0' }),
-    Object.freeze({ name: '小萱', title: '花牌公主', location: '新北市', avatar: 'cat', outfit: '#d0a82e' }),
-  ]),
-  Object.freeze([
-    Object.freeze({ name: '小晨', title: '海底撈月', location: '台南市', avatar: 'cat', outfit: '#3a8fc0' }),
-    Object.freeze({ name: '阿琳', title: '胡牌高手', location: '桃園市', avatar: 'rabbit', outfit: '#c0393b' }),
-    Object.freeze({ name: '阿峰', title: '見習牌友', location: '新竹縣', avatar: 'panda', outfit: '#e08a2e' }),
-  ]),
-]);
-
-/** 第 n 次配桌（1 起）的對手；0 是一開始的那桌（用預設的名字與頭像，回傳 null） @param {number} n */
-function opponentsOf(n) {
-  if (n <= 0) return null;
-  return OPPONENT_TABLES[(n - 1) % OPPONENT_TABLES.length];
-}
-
-});
-// ── src/core/rng.js
-define("src/core/rng.js", function (exports, __require) {
-'use strict';
-Object.defineProperties(exports, {
-  "Rng": { enumerable: true, get: () => Rng },
-});
-// @ts-check
-/**
- * 可重現的亂數產生器（cyrb128 雜湊 + sfc32）。同一個種子在 Node 與瀏覽器得到相同序列。
- */
-
-/** @param {string} str */
-function cyrb128(str) {
-  let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
-  for (let i = 0; i < str.length; i++) {
-    const k = str.charCodeAt(i);
-    h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
-    h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
-    h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
-    h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
-  }
-  h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
-  h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
-  h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
-  h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
-  h1 ^= h2 ^ h3 ^ h4;
-  h2 ^= h1;
-  h3 ^= h1;
-  h4 ^= h1;
-  return [h1 >>> 0, h2 >>> 0, h3 >>> 0, h4 >>> 0];
-}
-
-class Rng {
-  /** @param {string|number} seed */
-  constructor(seed) {
-    this.seed = String(seed);
-    let [a, b, c, d] = cyrb128(this.seed);
-    this.next = () => {
-      a >>>= 0; b >>>= 0; c >>>= 0; d >>>= 0;
-      let t = (a + b) | 0;
-      a = b ^ (b >>> 9);
-      b = (c + (c << 3)) | 0;
-      c = (c << 21) | (c >>> 11);
-      d = (d + 1) | 0;
-      t = (t + d) | 0;
-      c = (c + t) | 0;
-      return (t >>> 0) / 4294967296;
-    };
-    for (let i = 0; i < 12; i++) this.next();
-  }
-
-  /** 0 <= n < max 的整數 */
-  int(/** @type {number} */ max) {
-    return Math.floor(this.next() * max);
-  }
-
-  /** 原地洗牌（Fisher–Yates）並回傳同一陣列 */
-  shuffle(/** @type {any[]} */ items) {
-    for (let i = items.length - 1; i > 0; i--) {
-      const j = this.int(i + 1);
-      const tmp = items[i];
-      items[i] = items[j];
-      items[j] = tmp;
-    }
-    return items;
-  }
-
-  /** @template T @param {T[]} items @returns {T} */
-  pick(items) {
-    return items[this.int(items.length)];
-  }
-
-  /** 由目前種子衍生獨立子序列 */
-  fork(/** @type {string|number} */ label) {
-    return new Rng(`${this.seed}/${label}`);
-  }
-}
-
-});
-// ── src/core/rules.js
-define("src/core/rules.js", function (exports, __require) {
+// ── src/core/taiwan/rules.js
+define("src/core/taiwan/rules.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "DEFAULT_TAI": { enumerable: true, get: () => DEFAULT_TAI },
@@ -7282,8 +7282,8 @@ function createRules(overrides = {}) {
 }
 
 });
-// ── src/core/scoring.js
-define("src/core/scoring.js", function (exports, __require) {
+// ── src/core/taiwan/scoring.js
+define("src/core/taiwan/scoring.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "scoreWin": { enumerable: true, get: () => scoreWin },
@@ -7329,29 +7329,29 @@ const DRAGON_ITEM_NAMES = Object.freeze(['紅中', '青發', '白板']);
 
 /**
  * @param {WinContext} ctx
- * @returns {{items: import('./contracts.js').TaiItem[], tai: number}}
+ * @returns {{items: import('../contracts.js').TaiItem[], tai: number}}
  */
 function scoreWin(ctx) {
   const need = 5 - ctx.melds.length;
   const decs = decompositions(ctx.concealed, need);
   if (!decs.length) throw new Error('這手牌不是胡牌型，無法計台');
-  /** @type {{items: import('./contracts.js').TaiItem[], tai: number}|null} */
+  /** @type {{items: import('../contracts.js').TaiItem[], tai: number}|null} */
   let best = null;
   for (const dec of decs) {
     const items = scoreDecomposition(ctx, dec);
     const tai = items.reduce((sum, item) => sum + item.tai, 0);
     if (!best || tai > best.tai) best = { items, tai };
   }
-  return /** @type {{items: import('./contracts.js').TaiItem[], tai: number}} */ (best);
+  return /** @type {{items: import('../contracts.js').TaiItem[], tai: number}} */ (best);
 }
 
 /**
  * @param {WinContext} ctx
- * @param {import('./analysis.js').Decomposition} dec
+ * @param {import('../analysis.js').Decomposition} dec
  */
 function scoreDecomposition(ctx, dec) {
   const T = ctx.rules.tai;
-  /** @type {import('./contracts.js').TaiItem[]} */
+  /** @type {import('../contracts.js').TaiItem[]} */
   const items = [];
   const add = (/** @type {string} */ name, /** @type {number} */ tai) => {
     if (tai) items.push({ name, tai });
@@ -7496,7 +7496,7 @@ function scoreDecomposition(ctx, dec) {
  */
 function scoreFlowerWin(rules, kind, opening) {
   const T = rules.tai;
-  /** @type {import('./contracts.js').TaiItem[]} */
+  /** @type {import('../contracts.js').TaiItem[]} */
   const items = [kind === 'eightFlowers' ? { name: '八仙過海', tai: T.eightFlowers } : { name: '七搶一', tai: T.robFlower }];
   if (opening && T.openingFlowers) items.push({ name: '配牌花胡', tai: T.openingFlowers });
   return { items, tai: items.reduce((sum, item) => sum + item.tai, 0) };
@@ -7505,7 +7505,7 @@ function scoreFlowerWin(rules, kind, opening) {
 /**
  * 每一筆付款：底 + (牌型台 + 莊家有參與時的莊家台) × 每台。
  * @param {{winner:number, loser:number|null, tai:number, dealer:number, dealerTai:number, base:number, perTai:number}} p
- * @returns {import('./contracts.js').Payment[]}
+ * @returns {import('../contracts.js').Payment[]}
  */
 function computePayments({ winner, loser, tai, dealer, dealerTai, base, perTai }) {
   const payers = loser === null ? [0, 1, 2, 3].filter((s) => s !== winner) : [loser];
@@ -7522,8 +7522,8 @@ function dealerTaiFor(rules, streak) {
 }
 
 });
-// ── src/core/script.js
-define("src/core/script.js", function (exports, __require) {
+// ── src/core/taiwan/script.js
+define("src/core/taiwan/script.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "ENGINE_VERBS": { enumerable: true, get: () => ENGINE_VERBS },
@@ -7541,7 +7541,7 @@ Object.defineProperties(exports, {
 /**
  * 劇本：把一局牌（例如從參考影片逐格抄下來的）寫成資料，讓引擎照著走、讓重播照時間走。
  *
- * 劇本內容（見 src/core/scripts/）：
+ * 劇本內容（見 src/core/taiwan/scripts/）：
  *   - 座位資料、固定門風、莊家、圈風、開門骰子
  *   - 配牌（依發牌順序）、從牌頭依序摸到的牌、從牌尾依序補到的牌 → buildWall 排出整副牌牆
  *   - 時間軸 steps：[秒, 座位, 動作, 參數, 動畫]
@@ -7556,11 +7556,11 @@ Object.defineProperties(exports, {
  *
  * 這裡只有純函式與資料，不等時間；照時間走由 runtime 的重播負責。
  */
-const { buildWall } = __require("src/core/wall.js");
+const { buildWall } = __require("src/core/taiwan/wall.js");
 const { kindFromLabel, kindOf, nameOf, parseKinds } = __require("src/core/tiles.js");
 
-/** @typedef {import('./contracts.js').Action} Action */
-/** @typedef {import('./contracts.js').DecisionRequest} DecisionRequest */
+/** @typedef {import('../contracts.js').Action} Action */
+/** @typedef {import('../contracts.js').DecisionRequest} DecisionRequest */
 
 /** 引擎動作（cancel 只影響畫面，不送進引擎） */
 const ENGINE_VERBS = Object.freeze(['draw', 'discard', 'discardReady', 'pong', 'chow', 'kong', 'ron', 'pass', 'tsumo', 'concealedKong', 'addedKong']);
@@ -8019,8 +8019,8 @@ function passTimes(script, seat) {
 }
 
 });
-// ── src/core/scripts/index.js
-define("src/core/scripts/index.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/index.js
+define("src/core/taiwan/scripts/index.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "SCRIPTS": { enumerable: true, get: () => SCRIPTS },
@@ -8030,37 +8030,37 @@ Object.defineProperties(exports, {
 /**
  * 可以重播的劇本清單（依 id 查）。
  */
-const { VIDEO_HAND1 } = __require("src/core/scripts/video-hand1.js");
-const { VIDEO_HAND2 } = __require("src/core/scripts/video-hand2.js");
-const { VIDEO_HAND3 } = __require("src/core/scripts/video-hand3.js");
-const { VIDEO_HAND4 } = __require("src/core/scripts/video-hand4.js");
-const { VIDEO_HAND5 } = __require("src/core/scripts/video-hand5.js");
-const { VIDEO_HAND6 } = __require("src/core/scripts/video-hand6.js");
-const { VIDEO_HAND7 } = __require("src/core/scripts/video-hand7.js");
-const { VIDEO_HAND8 } = __require("src/core/scripts/video-hand8.js");
-const { VIDEO_HAND9 } = __require("src/core/scripts/video-hand9.js");
-const { VIDEO_HAND10 } = __require("src/core/scripts/video-hand10.js");
-const { VIDEO_HAND11 } = __require("src/core/scripts/video-hand11.js");
-const { VIDEO_HAND12 } = __require("src/core/scripts/video-hand12.js");
-const { VIDEO_HAND13 } = __require("src/core/scripts/video-hand13.js");
-const { VIDEO_HAND14 } = __require("src/core/scripts/video-hand14.js");
-const { VIDEO_HAND15 } = __require("src/core/scripts/video-hand15.js");
-const { VIDEO_HAND16 } = __require("src/core/scripts/video-hand16.js");
-const { VIDEO_HAND17 } = __require("src/core/scripts/video-hand17.js");
-const { VIDEO_HAND18 } = __require("src/core/scripts/video-hand18.js");
-const { VIDEO_HAND19 } = __require("src/core/scripts/video-hand19.js");
-const { VIDEO_HAND20 } = __require("src/core/scripts/video-hand20.js");
-const { VIDEO_HAND21 } = __require("src/core/scripts/video-hand21.js");
-const { VIDEO_HAND22 } = __require("src/core/scripts/video-hand22.js");
-const { VIDEO_HAND23 } = __require("src/core/scripts/video-hand23.js");
-const { VIDEO_HAND24 } = __require("src/core/scripts/video-hand24.js");
-const { VIDEO_HAND25 } = __require("src/core/scripts/video-hand25.js");
-const { VIDEO_HAND26 } = __require("src/core/scripts/video-hand26.js");
-const { VIDEO_HAND27 } = __require("src/core/scripts/video-hand27.js");
-const { VIDEO_HAND28 } = __require("src/core/scripts/video-hand28.js");
-const { VIDEO_HAND29 } = __require("src/core/scripts/video-hand29.js");
-const { VIDEO_HAND30 } = __require("src/core/scripts/video-hand30.js");
-const { VIDEO_HAND31 } = __require("src/core/scripts/video-hand31.js");
+const { VIDEO_HAND1 } = __require("src/core/taiwan/scripts/video-hand1.js");
+const { VIDEO_HAND2 } = __require("src/core/taiwan/scripts/video-hand2.js");
+const { VIDEO_HAND3 } = __require("src/core/taiwan/scripts/video-hand3.js");
+const { VIDEO_HAND4 } = __require("src/core/taiwan/scripts/video-hand4.js");
+const { VIDEO_HAND5 } = __require("src/core/taiwan/scripts/video-hand5.js");
+const { VIDEO_HAND6 } = __require("src/core/taiwan/scripts/video-hand6.js");
+const { VIDEO_HAND7 } = __require("src/core/taiwan/scripts/video-hand7.js");
+const { VIDEO_HAND8 } = __require("src/core/taiwan/scripts/video-hand8.js");
+const { VIDEO_HAND9 } = __require("src/core/taiwan/scripts/video-hand9.js");
+const { VIDEO_HAND10 } = __require("src/core/taiwan/scripts/video-hand10.js");
+const { VIDEO_HAND11 } = __require("src/core/taiwan/scripts/video-hand11.js");
+const { VIDEO_HAND12 } = __require("src/core/taiwan/scripts/video-hand12.js");
+const { VIDEO_HAND13 } = __require("src/core/taiwan/scripts/video-hand13.js");
+const { VIDEO_HAND14 } = __require("src/core/taiwan/scripts/video-hand14.js");
+const { VIDEO_HAND15 } = __require("src/core/taiwan/scripts/video-hand15.js");
+const { VIDEO_HAND16 } = __require("src/core/taiwan/scripts/video-hand16.js");
+const { VIDEO_HAND17 } = __require("src/core/taiwan/scripts/video-hand17.js");
+const { VIDEO_HAND18 } = __require("src/core/taiwan/scripts/video-hand18.js");
+const { VIDEO_HAND19 } = __require("src/core/taiwan/scripts/video-hand19.js");
+const { VIDEO_HAND20 } = __require("src/core/taiwan/scripts/video-hand20.js");
+const { VIDEO_HAND21 } = __require("src/core/taiwan/scripts/video-hand21.js");
+const { VIDEO_HAND22 } = __require("src/core/taiwan/scripts/video-hand22.js");
+const { VIDEO_HAND23 } = __require("src/core/taiwan/scripts/video-hand23.js");
+const { VIDEO_HAND24 } = __require("src/core/taiwan/scripts/video-hand24.js");
+const { VIDEO_HAND25 } = __require("src/core/taiwan/scripts/video-hand25.js");
+const { VIDEO_HAND26 } = __require("src/core/taiwan/scripts/video-hand26.js");
+const { VIDEO_HAND27 } = __require("src/core/taiwan/scripts/video-hand27.js");
+const { VIDEO_HAND28 } = __require("src/core/taiwan/scripts/video-hand28.js");
+const { VIDEO_HAND29 } = __require("src/core/taiwan/scripts/video-hand29.js");
+const { VIDEO_HAND30 } = __require("src/core/taiwan/scripts/video-hand30.js");
+const { VIDEO_HAND31 } = __require("src/core/taiwan/scripts/video-hand31.js");
 
 /** @typedef {import('../script.js').HandScript & Record<string, any>} AnyScript */
 
@@ -8099,8 +8099,8 @@ function scriptById(id) {
 }
 
 });
-// ── src/core/scripts/video-hand1.js
-define("src/core/scripts/video-hand1.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand1.js
+define("src/core/taiwan/scripts/video-hand1.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND1": { enumerable: true, get: () => VIDEO_HAND1 },
@@ -8331,8 +8331,8 @@ const VIDEO_HAND1 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand10.js
-define("src/core/scripts/video-hand10.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand10.js
+define("src/core/taiwan/scripts/video-hand10.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND10": { enumerable: true, get: () => VIDEO_HAND10 },
@@ -8613,8 +8613,8 @@ const VIDEO_HAND10 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand11.js
-define("src/core/scripts/video-hand11.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand11.js
+define("src/core/taiwan/scripts/video-hand11.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND11": { enumerable: true, get: () => VIDEO_HAND11 },
@@ -8864,8 +8864,8 @@ const VIDEO_HAND11 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand12.js
-define("src/core/scripts/video-hand12.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand12.js
+define("src/core/taiwan/scripts/video-hand12.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND12": { enumerable: true, get: () => VIDEO_HAND12 },
@@ -9125,8 +9125,8 @@ const VIDEO_HAND12 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand13.js
-define("src/core/scripts/video-hand13.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand13.js
+define("src/core/taiwan/scripts/video-hand13.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND13": { enumerable: true, get: () => VIDEO_HAND13 },
@@ -9428,8 +9428,8 @@ const VIDEO_HAND13 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand14.js
-define("src/core/scripts/video-hand14.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand14.js
+define("src/core/taiwan/scripts/video-hand14.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND14": { enumerable: true, get: () => VIDEO_HAND14 },
@@ -9692,8 +9692,8 @@ const VIDEO_HAND14 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand15.js
-define("src/core/scripts/video-hand15.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand15.js
+define("src/core/taiwan/scripts/video-hand15.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND15": { enumerable: true, get: () => VIDEO_HAND15 },
@@ -9942,8 +9942,8 @@ const VIDEO_HAND15 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand16.js
-define("src/core/scripts/video-hand16.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand16.js
+define("src/core/taiwan/scripts/video-hand16.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND16": { enumerable: true, get: () => VIDEO_HAND16 },
@@ -10251,8 +10251,8 @@ const VIDEO_HAND16 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand17.js
-define("src/core/scripts/video-hand17.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand17.js
+define("src/core/taiwan/scripts/video-hand17.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND17": { enumerable: true, get: () => VIDEO_HAND17 },
@@ -10602,8 +10602,8 @@ const VIDEO_HAND17 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand18.js
-define("src/core/scripts/video-hand18.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand18.js
+define("src/core/taiwan/scripts/video-hand18.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND18": { enumerable: true, get: () => VIDEO_HAND18 },
@@ -10834,8 +10834,8 @@ const VIDEO_HAND18 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand19.js
-define("src/core/scripts/video-hand19.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand19.js
+define("src/core/taiwan/scripts/video-hand19.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND19": { enumerable: true, get: () => VIDEO_HAND19 },
@@ -11153,8 +11153,8 @@ const VIDEO_HAND19 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand2.js
-define("src/core/scripts/video-hand2.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand2.js
+define("src/core/taiwan/scripts/video-hand2.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND2": { enumerable: true, get: () => VIDEO_HAND2 },
@@ -11426,8 +11426,8 @@ const VIDEO_HAND2 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand20.js
-define("src/core/scripts/video-hand20.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand20.js
+define("src/core/taiwan/scripts/video-hand20.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND20": { enumerable: true, get: () => VIDEO_HAND20 },
@@ -11729,8 +11729,8 @@ const VIDEO_HAND20 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand21.js
-define("src/core/scripts/video-hand21.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand21.js
+define("src/core/taiwan/scripts/video-hand21.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND21": { enumerable: true, get: () => VIDEO_HAND21 },
@@ -11992,8 +11992,8 @@ const VIDEO_HAND21 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand22.js
-define("src/core/scripts/video-hand22.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand22.js
+define("src/core/taiwan/scripts/video-hand22.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND22": { enumerable: true, get: () => VIDEO_HAND22 },
@@ -12321,8 +12321,8 @@ const VIDEO_HAND22 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand23.js
-define("src/core/scripts/video-hand23.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand23.js
+define("src/core/taiwan/scripts/video-hand23.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND23": { enumerable: true, get: () => VIDEO_HAND23 },
@@ -12593,8 +12593,8 @@ const VIDEO_HAND23 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand24.js
-define("src/core/scripts/video-hand24.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand24.js
+define("src/core/taiwan/scripts/video-hand24.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND24": { enumerable: true, get: () => VIDEO_HAND24 },
@@ -12906,8 +12906,8 @@ const VIDEO_HAND24 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand25.js
-define("src/core/scripts/video-hand25.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand25.js
+define("src/core/taiwan/scripts/video-hand25.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND25": { enumerable: true, get: () => VIDEO_HAND25 },
@@ -13153,8 +13153,8 @@ const VIDEO_HAND25 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand26.js
-define("src/core/scripts/video-hand26.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand26.js
+define("src/core/taiwan/scripts/video-hand26.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND26": { enumerable: true, get: () => VIDEO_HAND26 },
@@ -13426,8 +13426,8 @@ const VIDEO_HAND26 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand27.js
-define("src/core/scripts/video-hand27.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand27.js
+define("src/core/taiwan/scripts/video-hand27.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND27": { enumerable: true, get: () => VIDEO_HAND27 },
@@ -13672,8 +13672,8 @@ const VIDEO_HAND27 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand28.js
-define("src/core/scripts/video-hand28.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand28.js
+define("src/core/taiwan/scripts/video-hand28.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND28": { enumerable: true, get: () => VIDEO_HAND28 },
@@ -13923,8 +13923,8 @@ const VIDEO_HAND28 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand29.js
-define("src/core/scripts/video-hand29.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand29.js
+define("src/core/taiwan/scripts/video-hand29.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND29": { enumerable: true, get: () => VIDEO_HAND29 },
@@ -14217,8 +14217,8 @@ const VIDEO_HAND29 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand3.js
-define("src/core/scripts/video-hand3.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand3.js
+define("src/core/taiwan/scripts/video-hand3.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND3": { enumerable: true, get: () => VIDEO_HAND3 },
@@ -14490,8 +14490,8 @@ const VIDEO_HAND3 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand30.js
-define("src/core/scripts/video-hand30.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand30.js
+define("src/core/taiwan/scripts/video-hand30.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND30": { enumerable: true, get: () => VIDEO_HAND30 },
@@ -14753,8 +14753,8 @@ const VIDEO_HAND30 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand31.js
-define("src/core/scripts/video-hand31.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand31.js
+define("src/core/taiwan/scripts/video-hand31.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND31": { enumerable: true, get: () => VIDEO_HAND31 },
@@ -15042,8 +15042,8 @@ const VIDEO_HAND31 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand4.js
-define("src/core/scripts/video-hand4.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand4.js
+define("src/core/taiwan/scripts/video-hand4.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND4": { enumerable: true, get: () => VIDEO_HAND4 },
@@ -15364,8 +15364,8 @@ const VIDEO_HAND4 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand5.js
-define("src/core/scripts/video-hand5.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand5.js
+define("src/core/taiwan/scripts/video-hand5.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND5": { enumerable: true, get: () => VIDEO_HAND5 },
@@ -15719,8 +15719,8 @@ const VIDEO_HAND5 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand6.js
-define("src/core/scripts/video-hand6.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand6.js
+define("src/core/taiwan/scripts/video-hand6.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND6": { enumerable: true, get: () => VIDEO_HAND6 },
@@ -16079,8 +16079,8 @@ const VIDEO_HAND6 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand7.js
-define("src/core/scripts/video-hand7.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand7.js
+define("src/core/taiwan/scripts/video-hand7.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND7": { enumerable: true, get: () => VIDEO_HAND7 },
@@ -16409,8 +16409,8 @@ const VIDEO_HAND7 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand8.js
-define("src/core/scripts/video-hand8.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand8.js
+define("src/core/taiwan/scripts/video-hand8.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND8": { enumerable: true, get: () => VIDEO_HAND8 },
@@ -16667,8 +16667,8 @@ const VIDEO_HAND8 = Object.freeze({
 });
 
 });
-// ── src/core/scripts/video-hand9.js
-define("src/core/scripts/video-hand9.js", function (exports, __require) {
+// ── src/core/taiwan/scripts/video-hand9.js
+define("src/core/taiwan/scripts/video-hand9.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "VIDEO_HAND9": { enumerable: true, get: () => VIDEO_HAND9 },
@@ -16905,8 +16905,8 @@ const VIDEO_HAND9 = Object.freeze({
 });
 
 });
-// ── src/core/stakes.js
-define("src/core/stakes.js", function (exports, __require) {
+// ── src/core/taiwan/stakes.js
+define("src/core/taiwan/stakes.js", function (exports, __require) {
 'use strict';
 Object.defineProperties(exports, {
   "STAKES": { enumerable: true, get: () => STAKES },
@@ -16930,6 +16930,125 @@ const LOBBY_FADE_SECONDS = 0.25;
 
 /** @param {{base:number}} stake @param {number} coins */
 const stakeAffordable = (stake, coins) => coins >= stake.base * 4;
+
+});
+// ── src/core/taiwan/wall.js
+define("src/core/taiwan/wall.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "STACKS_PER_SIDE": { enumerable: true, get: () => STACKS_PER_SIDE },
+  "WALL_STACKS": { enumerable: true, get: () => WALL_STACKS },
+  "rollDice": { enumerable: true, get: () => rollDice },
+  "wallBreak": { enumerable: true, get: () => wallBreak },
+  "wallStacks": { enumerable: true, get: () => wallStacks },
+  "buildWall": { enumerable: true, get: () => buildWall },
+});
+// @ts-check
+/**
+ * 牌牆：
+ *   - buildWall 依劇本排牌牆：指定各家配牌、開局後依序摸到的牌、從牌尾補到的牌，其餘位置以種子洗亂補滿。
+ *     產生的順序可直接交給 HandEngine 的 wallOrder（索引 0 先摸，補牌從尾端取）。
+ *   - rollDice / wallBreak / wallStacks 把牌牆順序放回桌上的四面牌牆（每家 18 墩、每墩上下兩張），
+ *     讓畫面能畫出每一墩還剩幾張、哪些是留牌。
+ */
+const { Rng } = __require("src/core/rng.js");
+const { TILE_COUNT, allocateIds, parseKinds } = __require("src/core/tiles.js");
+
+/** 每家面前一面牌牆的墩數（四家共 72 墩 = 144 張）。 */
+const STACKS_PER_SIDE = 18;
+const WALL_STACKS = 4 * STACKS_PER_SIDE;
+
+/**
+ * 莊家擲三顆骰子（同一個種子結果相同）。
+ * @param {string|number} seed
+ * @returns {number[]}
+ */
+function rollDice(seed) {
+  const rng = new Rng(`${seed}/dice`);
+  return [0, 1, 2].map(() => 1 + rng.int(6));
+}
+
+/**
+ * 開門位置：從莊家起逆時針數（莊家算 1），點數落在哪家就開那家的牌牆；
+ * 從那面牌牆的右手端數過「點數」墩，牌頭從下一墩開始，順時針往前摸，補牌從開門處往回取。
+ * @param {number} dealer
+ * @param {number[]} dice
+ * @returns {{sum:number, breakSeat:number, breakStack:number}} breakStack = 牌頭第一墩在開門那面牌牆的序號（18 = 下一面牌牆的第 0 墩）
+ */
+function wallBreak(dealer, dice) {
+  const sum = dice.reduce((a, b) => a + b, 0);
+  return { sum, breakSeat: (((dealer + sum - 1) % 4) + 4) % 4, breakStack: sum };
+}
+
+/**
+ * @typedef {Object} WallStack
+ * @property {number} seat        這面牌牆在誰面前
+ * @property {number} index       墩序 0..17，從牆主人的右手端往左手端（從上往下看是順時針）
+ * @property {Array<{wallIndex:number, reserved:boolean}>} tiles  還在的牌，上層在前；只剩一張時就是下層那張
+ */
+
+/**
+ * 四面牌牆每一墩目前的狀態（純函式）。牌牆第 i 張（索引 0 最先被摸）在開門後第 ⌊i/2⌋ 墩，偶數在上層。
+ * 牌頭 head ≤ i < 牌尾 tail 的牌還在；i ≥ tail − reserve 的是留牌（不能再摸）。
+ * @param {{head:number, tail:number, reserve:number, breakSeat:number, breakStack:number}} wall
+ * @returns {WallStack[][]} 依座位 0..3，每家 18 墩
+ */
+function wallStacks({ head, tail, reserve, breakSeat, breakStack }) {
+  const reserveFrom = tail - reserve;
+  return [0, 1, 2, 3].map((seat) => {
+    const offset = ((breakSeat - seat) % 4 + 4) % 4; // 從開門那面牌牆順時針數過去第幾面
+    return Array.from({ length: STACKS_PER_SIDE }, (_, index) => {
+      const ring = offset * STACKS_PER_SIDE + index;
+      const s = (((ring - breakStack) % WALL_STACKS) + WALL_STACKS) % WALL_STACKS;
+      /** @type {WallStack['tiles']} */
+      const tiles = [];
+      for (const wallIndex of [2 * s, 2 * s + 1]) {
+        if (wallIndex >= head && wallIndex < tail) tiles.push({ wallIndex, reserved: wallIndex >= reserveFrom });
+      }
+      return { seat, index, tiles };
+    });
+  });
+}
+
+/**
+ * @typedef {Object} WallScript
+ * @property {number} [dealer]            莊家座位（決定配牌順序），預設 0
+ * @property {string[]} [hands]           hands[s] = 座位 s 的配牌（最多 16 張），例如 '123m 456p EE f1'
+ * @property {string} [draws]             開局後依序從牌頭摸到的牌（含莊家第一張）
+ * @property {string} [back]              依序從牌尾補到的牌（補花、槓）
+ * @property {string|number} [seed]       其餘位置洗牌用的種子
+ */
+
+/**
+ * @param {WallScript} script
+ * @returns {number[]} 144 個不重複的牌 id
+ */
+function buildWall({ dealer = 0, hands = [], draws = '', back = '', seed = 'wall' } = {}) {
+  if (!Number.isInteger(dealer) || dealer < 0 || dealer > 3) throw new RangeError('dealer 必須是 0..3');
+  const used = new Set();
+  /** @type {number[]} */
+  const order = new Array(TILE_COUNT).fill(-1);
+  for (let seat = 0; seat < 4; seat++) {
+    const ids = allocateIds(parseKinds(hands[seat] ?? ''), used);
+    if (ids.length > 16) throw new RangeError(`座位 ${seat} 配牌超過 16 張`);
+    const offset = (seat - dealer + 4) % 4;
+    /** @type {number[]} */
+    const positions = [];
+    for (let round = 0; round < 4; round++) for (let j = 0; j < 4; j++) positions.push(round * 16 + offset * 4 + j);
+    ids.forEach((id, n) => { order[positions[n]] = id; });
+  }
+  const front = allocateIds(parseKinds(draws), used);
+  const tail = allocateIds(parseKinds(back), used);
+  if (64 + front.length > TILE_COUNT - tail.length) throw new RangeError('摸牌與補牌張數太多');
+  front.forEach((id, n) => { order[64 + n] = id; });
+  tail.forEach((id, n) => { order[TILE_COUNT - 1 - n] = id; });
+  /** @type {number[]} */
+  const free = [];
+  for (let id = 0; id < TILE_COUNT; id++) if (!used.has(id)) free.push(id);
+  const rest = new Rng(`${seed}/fill`).shuffle(free);
+  for (let i = 0; i < TILE_COUNT; i++) if (order[i] === -1) order[i] = /** @type {number} */ (rest.pop());
+  return order;
+}
 
 });
 // ── src/core/tiles.js
@@ -17155,125 +17274,6 @@ function formatKinds(/** @type {Iterable<number>} */ kinds) {
 }
 
 });
-// ── src/core/wall.js
-define("src/core/wall.js", function (exports, __require) {
-'use strict';
-Object.defineProperties(exports, {
-  "STACKS_PER_SIDE": { enumerable: true, get: () => STACKS_PER_SIDE },
-  "WALL_STACKS": { enumerable: true, get: () => WALL_STACKS },
-  "rollDice": { enumerable: true, get: () => rollDice },
-  "wallBreak": { enumerable: true, get: () => wallBreak },
-  "wallStacks": { enumerable: true, get: () => wallStacks },
-  "buildWall": { enumerable: true, get: () => buildWall },
-});
-// @ts-check
-/**
- * 牌牆：
- *   - buildWall 依劇本排牌牆：指定各家配牌、開局後依序摸到的牌、從牌尾補到的牌，其餘位置以種子洗亂補滿。
- *     產生的順序可直接交給 HandEngine 的 wallOrder（索引 0 先摸，補牌從尾端取）。
- *   - rollDice / wallBreak / wallStacks 把牌牆順序放回桌上的四面牌牆（每家 18 墩、每墩上下兩張），
- *     讓畫面能畫出每一墩還剩幾張、哪些是留牌。
- */
-const { Rng } = __require("src/core/rng.js");
-const { TILE_COUNT, allocateIds, parseKinds } = __require("src/core/tiles.js");
-
-/** 每家面前一面牌牆的墩數（四家共 72 墩 = 144 張）。 */
-const STACKS_PER_SIDE = 18;
-const WALL_STACKS = 4 * STACKS_PER_SIDE;
-
-/**
- * 莊家擲三顆骰子（同一個種子結果相同）。
- * @param {string|number} seed
- * @returns {number[]}
- */
-function rollDice(seed) {
-  const rng = new Rng(`${seed}/dice`);
-  return [0, 1, 2].map(() => 1 + rng.int(6));
-}
-
-/**
- * 開門位置：從莊家起逆時針數（莊家算 1），點數落在哪家就開那家的牌牆；
- * 從那面牌牆的右手端數過「點數」墩，牌頭從下一墩開始，順時針往前摸，補牌從開門處往回取。
- * @param {number} dealer
- * @param {number[]} dice
- * @returns {{sum:number, breakSeat:number, breakStack:number}} breakStack = 牌頭第一墩在開門那面牌牆的序號（18 = 下一面牌牆的第 0 墩）
- */
-function wallBreak(dealer, dice) {
-  const sum = dice.reduce((a, b) => a + b, 0);
-  return { sum, breakSeat: (((dealer + sum - 1) % 4) + 4) % 4, breakStack: sum };
-}
-
-/**
- * @typedef {Object} WallStack
- * @property {number} seat        這面牌牆在誰面前
- * @property {number} index       墩序 0..17，從牆主人的右手端往左手端（從上往下看是順時針）
- * @property {Array<{wallIndex:number, reserved:boolean}>} tiles  還在的牌，上層在前；只剩一張時就是下層那張
- */
-
-/**
- * 四面牌牆每一墩目前的狀態（純函式）。牌牆第 i 張（索引 0 最先被摸）在開門後第 ⌊i/2⌋ 墩，偶數在上層。
- * 牌頭 head ≤ i < 牌尾 tail 的牌還在；i ≥ tail − reserve 的是留牌（不能再摸）。
- * @param {{head:number, tail:number, reserve:number, breakSeat:number, breakStack:number}} wall
- * @returns {WallStack[][]} 依座位 0..3，每家 18 墩
- */
-function wallStacks({ head, tail, reserve, breakSeat, breakStack }) {
-  const reserveFrom = tail - reserve;
-  return [0, 1, 2, 3].map((seat) => {
-    const offset = ((breakSeat - seat) % 4 + 4) % 4; // 從開門那面牌牆順時針數過去第幾面
-    return Array.from({ length: STACKS_PER_SIDE }, (_, index) => {
-      const ring = offset * STACKS_PER_SIDE + index;
-      const s = (((ring - breakStack) % WALL_STACKS) + WALL_STACKS) % WALL_STACKS;
-      /** @type {WallStack['tiles']} */
-      const tiles = [];
-      for (const wallIndex of [2 * s, 2 * s + 1]) {
-        if (wallIndex >= head && wallIndex < tail) tiles.push({ wallIndex, reserved: wallIndex >= reserveFrom });
-      }
-      return { seat, index, tiles };
-    });
-  });
-}
-
-/**
- * @typedef {Object} WallScript
- * @property {number} [dealer]            莊家座位（決定配牌順序），預設 0
- * @property {string[]} [hands]           hands[s] = 座位 s 的配牌（最多 16 張），例如 '123m 456p EE f1'
- * @property {string} [draws]             開局後依序從牌頭摸到的牌（含莊家第一張）
- * @property {string} [back]              依序從牌尾補到的牌（補花、槓）
- * @property {string|number} [seed]       其餘位置洗牌用的種子
- */
-
-/**
- * @param {WallScript} script
- * @returns {number[]} 144 個不重複的牌 id
- */
-function buildWall({ dealer = 0, hands = [], draws = '', back = '', seed = 'wall' } = {}) {
-  if (!Number.isInteger(dealer) || dealer < 0 || dealer > 3) throw new RangeError('dealer 必須是 0..3');
-  const used = new Set();
-  /** @type {number[]} */
-  const order = new Array(TILE_COUNT).fill(-1);
-  for (let seat = 0; seat < 4; seat++) {
-    const ids = allocateIds(parseKinds(hands[seat] ?? ''), used);
-    if (ids.length > 16) throw new RangeError(`座位 ${seat} 配牌超過 16 張`);
-    const offset = (seat - dealer + 4) % 4;
-    /** @type {number[]} */
-    const positions = [];
-    for (let round = 0; round < 4; round++) for (let j = 0; j < 4; j++) positions.push(round * 16 + offset * 4 + j);
-    ids.forEach((id, n) => { order[positions[n]] = id; });
-  }
-  const front = allocateIds(parseKinds(draws), used);
-  const tail = allocateIds(parseKinds(back), used);
-  if (64 + front.length > TILE_COUNT - tail.length) throw new RangeError('摸牌與補牌張數太多');
-  front.forEach((id, n) => { order[64 + n] = id; });
-  tail.forEach((id, n) => { order[TILE_COUNT - 1 - n] = id; });
-  /** @type {number[]} */
-  const free = [];
-  for (let id = 0; id < TILE_COUNT; id++) if (!used.has(id)) free.push(id);
-  const rest = new Rng(`${seed}/fill`).shuffle(free);
-  for (let i = 0; i < TILE_COUNT; i++) if (order[i] === -1) order[i] = /** @type {number} */ (rest.pop());
-  return order;
-}
-
-});
 // ── src/di/container.js
 define("src/di/container.js", function (exports, __require) {
 'use strict';
@@ -17418,6 +17418,55 @@ function createContainer() {
 }
 
 });
+// ── src/di/packs.js
+define("src/di/packs.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "PACKS": { enumerable: true, get: () => PACKS },
+  "DEFAULT_GAME": { enumerable: true, get: () => DEFAULT_GAME },
+  "packOf": { enumerable: true, get: () => packOf },
+});
+// @ts-check
+/**
+ * 規則包：每一種麻將一包，各自有規則、牌局、電腦打法。
+ *
+ *   src/core/、src/ai/ 直接放的檔案    每一種麻將都能用（牌、亂數、向聽、介面）
+ *   src/core/<包>/、src/ai/<包>/       只屬於那一種麻將
+ *
+ * 包跟包之間不互相引用（test/architecture.test.js 會檢查），所以改日本麻將不會動到台灣麻將。
+ * 加一種麻將：寫好那兩個資料夾，在這裡登記一筆；其餘程式只照介面用，不必知道是哪一種。
+ */
+const { BOT_STYLES, createBot } = __require("src/ai/taiwan/bots.js");
+const { Match } = __require("src/core/taiwan/match.js");
+const { createRules } = __require("src/core/taiwan/rules.js");
+
+/**
+ * @typedef {Object} GamePack
+ * @property {string} id
+ * @property {string} name
+ * @property {(overrides?: any) => any} createRules       合併並檢查規則
+ * @property {(options: any) => any} createMatch          一將（一場）；介面見 core/taiwan/match.js 的 Match
+ * @property {(kind: string, options: any) => any} createBot
+ * @property {readonly string[]} botKinds                 有哪幾種電腦打法
+ */
+
+/** @type {Readonly<Record<string, Readonly<GamePack>>>} */
+const PACKS = Object.freeze({
+  taiwan: Object.freeze({
+    id: 'taiwan', name: '台灣麻將', createRules, createMatch: (/** @type {any} */ options) => new Match(options),
+    createBot, botKinds: Object.freeze(['standard', 'basic', 'random', ...Object.keys(BOT_STYLES)]),
+  }),
+});
+
+const DEFAULT_GAME = 'taiwan';
+
+/** @param {string} id */
+function packOf(id) {
+  if (!Object.hasOwn(PACKS, id)) throw new RangeError(`沒有這種麻將：${id}（有 ${Object.keys(PACKS).join('、')}）`);
+  return PACKS[id];
+}
+
+});
 // ── src/di/profiles.js
 define("src/di/profiles.js", function (exports, __require) {
 'use strict';
@@ -17440,9 +17489,7 @@ Object.defineProperties(exports, {
  * Session 只拿到 modeProvider(mode)，切換模式時才向容器要該模式的 view / scheduler。
  * 想換掉任何一層（例如自己的 Agent、文字畫面、假時鐘），在 resolve session 之前重新 register 該 token 即可。
  */
-const { BOT_STYLES, createBot } = __require("src/ai/bots.js");
-const { DEFAULT_NAMES, Match } = __require("src/core/match.js");
-const { createRules } = __require("src/core/rules.js");
+const { DEFAULT_NAMES } = __require("src/core/taiwan/match.js");
 const { InvariantAuditor } = __require("src/runtime/auditor.js");
 const { MemoryEventLog } = __require("src/runtime/event-log.js");
 const { HumanController, HumanSeatAgent } = __require("src/runtime/human.js");
@@ -17450,10 +17497,12 @@ const { ImmediateScheduler, RealtimeScheduler, systemClock } = __require("src/ru
 const { Session } = __require("src/runtime/session.js");
 const { NullView } = __require("src/view/null-view.js");
 const { Container } = __require("src/di/container.js");
+const { DEFAULT_GAME, packOf } = __require("src/di/packs.js");
 const { TOKENS, schedulerToken, viewToken } = __require("src/di/tokens.js");
 
 /**
  * @typedef {Object} SandboxConfig
+ * @property {string} game                哪一種麻將（packs.js 登記的規則包）
  * @property {'rendered'|'headless'} mode
  * @property {string} seed
  * @property {number|null} humanSeat
@@ -17474,6 +17523,7 @@ const { TOKENS, schedulerToken, viewToken } = __require("src/di/tokens.js");
 
 /** @type {Readonly<SandboxConfig>} */
 const DEFAULT_CONFIG = Object.freeze({
+  game: DEFAULT_GAME,
   mode: 'rendered',
   seed: 'sandbox',
   humanSeat: 0,
@@ -17492,8 +17542,6 @@ const DEFAULT_CONFIG = Object.freeze({
   names: [...DEFAULT_NAMES],
 });
 
-const BOT_KINDS = new Set(['standard', 'basic', 'random', ...Object.keys(BOT_STYLES)]);
-
 /**
  * 合併並檢查設定。
  * @param {Partial<SandboxConfig>} [overrides]
@@ -17502,13 +17550,14 @@ const BOT_KINDS = new Set(['standard', 'basic', 'random', ...Object.keys(BOT_STY
 function createConfig(overrides = {}) {
   /** @type {SandboxConfig} */
   const config = { ...DEFAULT_CONFIG, ...overrides, rules: { ...(overrides.rules ?? {}) }, bots: [...(overrides.bots ?? DEFAULT_CONFIG.bots)], names: [...(overrides.names ?? DEFAULT_CONFIG.names)] };
+  const pack = packOf(config.game);
   if (config.mode !== 'rendered' && config.mode !== 'headless') throw new RangeError(`mode 必須是 rendered 或 headless：${config.mode}`);
   if (config.humanSeat !== null && !(Number.isInteger(config.humanSeat) && config.humanSeat >= 0 && config.humanSeat < 4)) throw new RangeError('humanSeat 必須是 0..3 或 null');
   if (!(Number.isInteger(config.viewer) && config.viewer >= -1 && config.viewer < 4)) throw new RangeError('viewer 必須是 -1..3');
-  if (config.bots.length !== 4 || config.bots.some((b) => !BOT_KINDS.has(b))) throw new RangeError(`bots 必須是四個 ${[...BOT_KINDS].join('/')}`);
+  if (config.bots.length !== 4 || config.bots.some((b) => !pack.botKinds.includes(b))) throw new RangeError(`bots 必須是四個 ${pack.botKinds.join('/')}`);
   if (config.matchLimit !== null && !(Number.isInteger(config.matchLimit) && config.matchLimit > 0)) throw new RangeError('matchLimit 必須是正整數或 null');
   if (!(config.speed > 0)) throw new RangeError('speed 必須大於 0');
-  createRules(config.rules); // 提早檢查規則覆寫
+  pack.createRules(config.rules); // 提早檢查規則覆寫
   return config;
 }
 
@@ -17522,15 +17571,15 @@ function registerCore(c, config = {}) {
 
   c.register(TOKENS.matchFactory, (c) => {
     /** @type {SandboxConfig} */
-    const cfg = c.resolve(TOKENS.config);
+    const cfg = c.resolve(TOKENS.config), pack = packOf(cfg.game);
     return (/** @type {import('../runtime/session.js').MatchOptions} */ { seed, rules, startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false, names = null, resume = undefined }) =>
-      new Match({ rules: createRules({ ...cfg.rules, ...(rules ?? {}) }), seed, names: names ?? cfg.names, startingDealer, wallOrders, diceOrders, seatWinds, drawStep, resume });
+      pack.createMatch({ rules: pack.createRules({ ...cfg.rules, ...(rules ?? {}) }), seed, names: names ?? cfg.names, startingDealer, wallOrders, diceOrders, seatWinds, drawStep, resume });
   });
 
   c.register(TOKENS.botFactory, (c) => {
     /** @type {SandboxConfig} */
-    const cfg = c.resolve(TOKENS.config);
-    return (/** @type {number} */ seat) => createBot(cfg.bots[seat], { name: `電腦（${cfg.names[seat] ?? seat}）`, seed: `${cfg.seed}/bot-${seat}`, humanSeats: cfg.humanSeat === null ? [] : [cfg.humanSeat] });
+    const cfg = c.resolve(TOKENS.config), pack = packOf(cfg.game);
+    return (/** @type {number} */ seat) => pack.createBot(cfg.bots[seat], { name: `電腦（${cfg.names[seat] ?? seat}）`, seed: `${cfg.seed}/bot-${seat}`, humanSeats: cfg.humanSeat === null ? [] : [cfg.humanSeat] });
   });
 
   c.register(TOKENS.human, (c) => {
@@ -17549,7 +17598,7 @@ function registerCore(c, config = {}) {
     /** @type {HumanController|null} */
     const human = c.resolve(TOKENS.human);
     if (!human || cfg.humanSeat === null) return null;
-    /** @type {(seat: number) => import('../ai/bots.js').Agent} */
+    /** @type {(seat: number) => import('../ai/taiwan/bots.js').Agent} */
     const botFactory = c.resolve(TOKENS.botFactory);
     return new HumanSeatAgent({
       controller: human,
@@ -17562,7 +17611,7 @@ function registerCore(c, config = {}) {
   c.register(TOKENS.agents, (c) => {
     /** @type {SandboxConfig} */
     const cfg = c.resolve(TOKENS.config);
-    /** @type {(seat: number) => import('../ai/bots.js').Agent} */
+    /** @type {(seat: number) => import('../ai/taiwan/bots.js').Agent} */
     const botFactory = c.resolve(TOKENS.botFactory);
     return [0, 1, 2, 3].map((seat) => (seat === cfg.humanSeat ? c.resolve(TOKENS.humanAgent) : botFactory(seat)));
   });
@@ -17691,7 +17740,7 @@ class InvariantAuditor {
     this.hands = 0;
   }
 
-  /** @param {import('../core/engine.js').HandEngine} hand */
+  /** @param {import('../core/taiwan/engine.js').HandEngine} hand */
   afterStep(hand) {
     this.steps++;
     const ledger = hand.tileLedger();
@@ -17707,7 +17756,7 @@ class InvariantAuditor {
   }
 
   /**
-   * @param {import('../core/match.js').Match} _match
+   * @param {import('../core/taiwan/match.js').Match} _match
    * @param {import('../core/contracts.js').HandResult} result
    */
   afterHand(_match, result) {
@@ -17806,7 +17855,7 @@ Object.defineProperties(exports, {
  * 人類玩家的操作狀態機。只處理「畫面點到什麼」→「送出哪個合法動作」，不碰畫布。
  * 畫面層把點擊轉成 HitTarget，runtime 交給這裡；這裡更新 UiState 的人類部分並通知重畫。
  */
-const { unseenCounts } = __require("src/ai/bots.js");
+const { unseenCounts } = __require("src/ai/taiwan/bots.js");
 const { waitingKinds } = __require("src/core/analysis.js");
 const { countsOfIds, kindOf, nameOf } = __require("src/core/tiles.js");
 const { systemClock } = __require("src/runtime/scheduler.js");
@@ -18227,7 +18276,7 @@ class HumanSeatAgent {
   /**
    * @param {Object} options
    * @param {HumanController} options.controller
-   * @param {import('../ai/bots.js').Agent} options.fallback
+   * @param {import('../ai/taiwan/bots.js').Agent} options.fallback
    * @param {() => boolean} options.isManual
    */
   constructor({ controller, fallback, isManual }) {
@@ -18656,7 +18705,7 @@ Object.defineProperties(exports, {
  * 劇本重播：畫面是時間的純函式。frameAt(t) 回傳劇本（影片）第 t 秒的牌局與介面狀態，
  * 可以任意跳轉、暫停、逐格截圖比對。
  *
- * 牌局部分：引擎照劇本走（core/script.js），每一批動作後記下觀察狀態（以你的座位觀看）。
+ * 牌局部分：引擎照劇本走（core/taiwan/script.js），每一批動作後記下觀察狀態（以你的座位觀看）。
  * 介面部分由劇本的時間算出：
  *   - 出牌倒數：每一回合從摸牌（或吃碰槓）那一刻起算，四家都有；你有提示列時改成正中的鬧鐘
  *   - 出牌放大圈：從出牌處飛到出牌那家旁邊、停一下、再飛回牌河；輪到你決定要不要吃碰時一直留著
@@ -18664,20 +18713,20 @@ Object.defineProperties(exports, {
  *   - 你的提示列：用 HumanController 算按鈕（跟真的打牌同一套），從右邊滑進來，打牌、放棄或取消後往右滑出
  *   - 吃碰槓聽的金字、自摸動畫、結算面板、全開看牌：依時間分段
  */
-const { HandEngine } = __require("src/core/engine.js");
-const { Match } = __require("src/core/match.js");
+const { HandEngine } = __require("src/core/taiwan/engine.js");
+const { Match } = __require("src/core/taiwan/match.js");
 const { opponentsOf } = __require("src/core/opponents.js");
-const { createRules } = __require("src/core/rules.js");
-const { ScriptCursor, cancelTimes, passTimes, scriptMatchOptions, scriptSteps, snapToFrame } = __require("src/core/script.js");
+const { createRules } = __require("src/core/taiwan/rules.js");
+const { ScriptCursor, cancelTimes, passTimes, scriptMatchOptions, scriptSteps, snapToFrame } = __require("src/core/taiwan/script.js");
 const { kindFromLabel, kindOf } = __require("src/core/tiles.js");
-const { wallStacks } = __require("src/core/wall.js");
+const { wallStacks } = __require("src/core/taiwan/wall.js");
 const { HumanController, idleHumanUi } = __require("src/runtime/human.js");
 
 /** @typedef {import('../core/contracts.js').Frame} Frame */
 /** @typedef {import('../core/contracts.js').Observation} Observation */
 /** @typedef {import('../core/contracts.js').GameEvent} GameEvent */
 /** @typedef {import('../core/contracts.js').UiState} UiState */
-/** @typedef {import('../core/script.js').HandScript} HandScript */
+/** @typedef {import('../core/taiwan/script.js').HandScript} HandScript */
 
 /** 影片量到的節奏（秒） */
 const REPLAY_TIMING = Object.freeze({
@@ -18930,7 +18979,7 @@ function winPhase(age, stages = WIN_STAGES.tsumo) {
  * @property {number} at
  * @property {Observation} obs
  * @property {GameEvent[]} events
- * @property {import('../core/script.js').ScriptStep[]} [steps]  造成這一批事件的劇本步驟
+ * @property {import('../core/taiwan/script.js').ScriptStep[]} [steps]  造成這一批事件的劇本步驟
  */
 
 /**
@@ -18949,7 +18998,7 @@ function winPhase(age, stages = WIN_STAGES.tsumo) {
  * @property {number|null} liftX  拖起後停住時牌中心的 x（null = 原位中心）
  * @property {number} move  移到放開位置的秒數
  * @property {Array<[number, number, number]>|null} dragPath  逐格拖著那張牌的中心 [時間, x, y]（劇本有寫的才有）
- * @property {import('../core/script.js').PutBack|null} putBack  打這張之前先拿起又放回的那張（劇本有寫的才有）
+ * @property {import('../core/taiwan/script.js').PutBack|null} putBack  打這張之前先拿起又放回的那張（劇本有寫的才有）
  */
 
 /**
@@ -19028,7 +19077,7 @@ function dragPointAt(path, t) {
  *   held = 還拿著（放開之前；牌河裡同種牌染淺青色），spread = 手牌的空位讓開幾成
  *   （拿起後 gapSpread 秒讓開；放開之後到牌回到手牌那一格等速合攏：影片第 34838 格只剩 2 px）。
  * 牌照 path 走，最後一點的下一格回到手牌裡。
- * @param {import('../core/script.js').PutBack} back @param {number} t
+ * @param {import('../core/taiwan/script.js').PutBack} back @param {number} t
  * @returns {{x:number, y:number, held:boolean, spread:number}|null}
  */
 function putBackAt(back, t) {
@@ -20468,11 +20517,11 @@ Object.defineProperties(exports, {
 const { CHAT_PHRASES, CHAT_STICKERS } = __require("src/core/contracts.js");
 const { idleHumanUi } = __require("src/runtime/human.js");
 const { LiveEffects } = __require("src/runtime/live-fx.js");
-const { VIDEO_HAND2 } = __require("src/core/scripts/video-hand2.js");
+const { VIDEO_HAND2 } = __require("src/core/taiwan/scripts/video-hand2.js");
 const { opponentsOf } = __require("src/core/opponents.js");
 const { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } = __require("src/runtime/replay.js");
 const { Gate, sleep } = __require("src/runtime/scheduler.js");
-const { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } = __require("src/core/stakes.js");
+const { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } = __require("src/core/taiwan/stakes.js");
 
 
 /** 一般牌局開始時每家的戰力 */
@@ -20523,8 +20572,8 @@ const CLEAR_SECONDS = 0.8;
 /** @typedef {import('../core/contracts.js').HitTarget} HitTarget */
 /** @typedef {import('../core/contracts.js').UiState} UiState */
 /** @typedef {import('../core/contracts.js').ViewPort} ViewPort */
-/** @typedef {import('../core/match.js').Match} Match */
-/** @typedef {import('../ai/bots.js').Agent} Agent */
+/** @typedef {import('../core/taiwan/match.js').Match} Match */
+/** @typedef {import('../ai/taiwan/bots.js').Agent} Agent */
 /** @typedef {import('./scheduler.js').Scheduler} Scheduler */
 /** @typedef {import('./scheduler.js').Clock} Clock */
 /** @typedef {import('./event-log.js').EventLog} EventLog */
@@ -20534,7 +20583,7 @@ const CLEAR_SECONDS = 0.8;
 
 /**
  * @typedef {Object} Auditor
- * @property {(hand: import('../core/engine.js').HandEngine) => void} afterStep
+ * @property {(hand: import('../core/taiwan/engine.js').HandEngine) => void} afterStep
  * @property {(match: Match, result: HandResult) => void} afterHand
  */
 
@@ -20571,7 +20620,7 @@ const CLEAR_SECONDS = 0.8;
 
 /**
  * 照影片播的一段：播完才 resolve；signal 中止時（停下牌局）要自己收掉。
- * @typedef {(script: import('../core/script.js').HandScript, signal: AbortSignal) => Promise<void>} GuideScene
+ * @typedef {(script: import('../core/taiwan/script.js').HandScript, signal: AbortSignal) => Promise<void>} GuideScene
  */
 
 class Aborted extends Error {
@@ -20707,14 +20756,14 @@ class Session {
     /** 下一將使用的固定牌序與起始莊家（只套用一次） @type {{startingDealer?: number|null, wallOrders?: number[][]}|null} */
     this.pendingScenario = null;
     /**
-     * 照劇本「自己打」：這一將的第一局別家照劇本打、你自己打（見 core/script.js 的 ScriptGuide）；
+     * 照劇本「自己打」：這一將的第一局別家照劇本打、你自己打（見 core/taiwan/script.js 的 ScriptGuide）；
      * 畫面照影片顯示劇本的場次、四家資料與別家的倒數圓盤。第一局打完就收起來。
-     * @type {import('../core/script.js').ScriptGuide|null}
+     * @type {import('../core/taiwan/script.js').ScriptGuide|null}
      */
     this.guide = null;
-    /** @type {import('../core/script.js').ScriptGuide|null} 下一將要用的（newMatch 設定，開局時套用） */
+    /** @type {import('../core/taiwan/script.js').ScriptGuide|null} 下一將要用的（newMatch 設定，開局時套用） */
     this.pendingGuide = null;
-    /** @type {import('../core/engine.js').HandEngine|null} 劇本綁在哪一局 */
+    /** @type {import('../core/taiwan/engine.js').HandEngine|null} 劇本綁在哪一局 */
     this.guideHand = null;
     /** @type {{turn:number, claim:number}|null} 照劇本打時把你的出牌限時換成劇本的，打完換回來 */
     this.savedTimers = null;
@@ -20810,7 +20859,7 @@ class Session {
   /**
    * 重新開一將（可換種子、規則，或用固定牌序重現局面）。
    * guide：照劇本「自己打」（這一將第一局別家照劇本打，你打得跟劇本一樣就一直照劇本走）。
-   * @param {{seed?: string, rules?: Record<string, unknown>, scenario?: {startingDealer?: number|null, wallOrders?: number[][], diceOrders?: number[][], seatWinds?: number[]|null, drawStep?: boolean, names?: string[]|null, resume?: Record<string, unknown>}, guide?: import('../core/script.js').ScriptGuide|null}} [options]
+   * @param {{seed?: string, rules?: Record<string, unknown>, scenario?: {startingDealer?: number|null, wallOrders?: number[][], diceOrders?: number[][], seatWinds?: number[]|null, drawStep?: boolean, names?: string[]|null, resume?: Record<string, unknown>}, guide?: import('../core/taiwan/script.js').ScriptGuide|null}} [options]
    */
   async newMatch({ seed, rules, scenario, guide = null } = {}) {
     await this.stop();
@@ -21198,7 +21247,7 @@ class Session {
 
   /**
    * 補花理牌的計畫：你配到的順序（含花牌）與理好之後每張從哪裡滑過來（配牌的槽位；補到的牌 16 起）。
-   * @private @param {GameEvent[]} events 開局的事件 @param {import('../core/engine.js').HandEngine} hand
+   * @private @param {GameEvent[]} events 開局的事件 @param {import('../core/taiwan/engine.js').HandEngine} hand
    * @returns {{order:number[]|null, from:Record<number, number>}}
    */
   sortPlanOf(events, hand) {
@@ -21663,7 +21712,7 @@ class Session {
     return Number(/** @type {any} */ (this.guide?.script)?.turnSeconds ?? 5);
   }
 
-  /** @private @param {import('../core/script.js').ScriptGuide} guide */
+  /** @private @param {import('../core/taiwan/script.js').ScriptGuide} guide */
   beginGuide(guide) {
     this.guide = guide;
     this.guideHand = null;
@@ -21775,7 +21824,7 @@ class Session {
 
   /** @private @param {Match} match @param {AbortSignal} signal */
   async flush(match, signal) {
-    const hand = /** @type {import('../core/engine.js').HandEngine} */ (match.hand);
+    const hand = /** @type {import('../core/taiwan/engine.js').HandEngine} */ (match.hand);
     const events = hand.drainEvents();
     for (const event of events) {
       this.eventLog.write({ t: 'event', match: this.matchSerial, hand: match.handNumber, ...event });
@@ -25927,7 +25976,7 @@ Object.defineProperties(exports, {
  */
 const L = __require("src/view/layout.js");
 const { lookOf } = __require("src/view/theme.js");
-const { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } = __require("src/core/stakes.js");
+const { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } = __require("src/core/taiwan/stakes.js");
 
 /** @typedef {import('./win-scenes.js').Builder} Builder */
 
@@ -26382,7 +26431,7 @@ Object.defineProperties(exports, {
  */
 const { CHAT_PHRASES, CHAT_STICKERS } = __require("src/core/contracts.js");
 const { LABELS, NAMES, WIND_NAMES, kindOf } = __require("src/core/tiles.js");
-const { wallStacks } = __require("src/core/wall.js");
+const { wallStacks } = __require("src/core/taiwan/wall.js");
 const L = __require("src/view/layout.js");
 const { THEME, lookOf } = __require("src/view/theme.js");
 const { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, statusPanel, wallStacksShown } = __require("src/view/intro-scenes.js");

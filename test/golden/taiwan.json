@@ -1,0 +1,156 @@
+{
+ "standard 第 1 將": {
+  "hands": 4,
+  "decisions": 164,
+  "totals": [
+   -100,
+   250,
+   100,
+   -250
+  ],
+  "sha256": "a692a555fda67d3b34372df33503f5108a63e384f0e889fec235604e6bfcfb8e"
+ },
+ "standard 第 2 將": {
+  "hands": 4,
+  "decisions": 185,
+  "totals": [
+   -200,
+   400,
+   -200,
+   0
+  ],
+  "sha256": "19077ead18fc8adb94ce960a17a25fcde73e971e2b63e5f7155ef7d3895f3370"
+ },
+ "fast 第 1 將": {
+  "hands": 9,
+  "decisions": 420,
+  "totals": [
+   950,
+   -1300,
+   350,
+   0
+  ],
+  "sha256": "9b8b9eb12344dee33bf43f3c057c45985d7cb3f0550d818a67f2dfa171b6ed7a"
+ },
+ "fast 第 2 將": {
+  "hands": 7,
+  "decisions": 410,
+  "totals": [
+   100,
+   -300,
+   -450,
+   650
+  ],
+  "sha256": "dc419ce937a6557211f52a354d014cb963925de791d09733901e94a3c408c597"
+ },
+ "aggressive 第 1 將": {
+  "hands": 4,
+  "decisions": 208,
+  "totals": [
+   200,
+   250,
+   -200,
+   -250
+  ],
+  "sha256": "63d066e14544f2455e9a6e5c673bc0a7af65f3eda00d2033334fb4cea3a0d618"
+ },
+ "aggressive 第 2 將": {
+  "hands": 4,
+  "decisions": 206,
+  "totals": [
+   -350,
+   -800,
+   500,
+   650
+  ],
+  "sha256": "21f1e49146e2525d1545950134bdce9c7185290b351f1118f2ce72e737e6f455"
+ },
+ "cautious 第 1 將": {
+  "hands": 4,
+  "decisions": 209,
+  "totals": [
+   -350,
+   550,
+   100,
+   -300
+  ],
+  "sha256": "e2cea6be5d7d671dec95140e901381c9d507b2efab36461e9fb8d1c29711188d"
+ },
+ "cautious 第 2 將": {
+  "hands": 5,
+  "decisions": 278,
+  "totals": [
+   -450,
+   50,
+   250,
+   150
+  ],
+  "sha256": "b81f39a2bcd1fa7ec445538aade4a343abc32f59038fd56389f89ff92387d456"
+ },
+ "basic 第 1 將": {
+  "hands": 6,
+  "decisions": 356,
+  "totals": [
+   750,
+   -400,
+   -500,
+   150
+  ],
+  "sha256": "e6226280fd10715c13d1e886d8cd2ec66955a885459b9fa9bbe175875a1fc782"
+ },
+ "basic 第 2 將": {
+  "hands": 6,
+  "decisions": 294,
+  "totals": [
+   -1150,
+   1200,
+   -450,
+   400
+  ],
+  "sha256": "bf46481474414804d47d33b2e2bdd0ef12a3dcbb9e575b4829fb5312e0b9fae9"
+ },
+ "random 第 1 將": {
+  "hands": 40,
+  "decisions": 3033,
+  "totals": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "sha256": "4e1133ef707683d8e5452cdf4d9afc07b7e2da4eee5a12e4556f7805dc9b7d07"
+ },
+ "random 第 2 將": {
+  "hands": 40,
+  "decisions": 3008,
+  "totals": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "sha256": "83b69d72ce0b7aaf65ffa56119bbd5dec70f298b13dd8612168f0b76c5e40c00"
+ },
+ "四種打法同桌、打滿一將": {
+  "hands": 21,
+  "decisions": 1155,
+  "totals": [
+   1450,
+   -1150,
+   0,
+   -300
+  ],
+  "sha256": "72bf035a7426da9dc8095e3e9b4cdd5ff102e054bcfc7f5a3ba2003d5143011f"
+ },
+ "抽成、河底、不能聽牌": {
+  "hands": 6,
+  "decisions": 347,
+  "totals": [
+   1600,
+   -700,
+   -350,
+   -550
+  ],
+  "sha256": "8f1248afcf34c2c2d23f519e09af14f1ab3edca8827b43f22cc21a363eeee2f3"
+ }
+}

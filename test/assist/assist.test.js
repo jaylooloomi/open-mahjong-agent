@@ -7,7 +7,7 @@ import { decodePng, dot, normalize } from '../../src/assist/image.js';
 import { claimRequest, litButtons, turnRequest } from '../../src/assist/legal.js';
 import { EMPTY, PRESENT, Templates, readMeld, recognize } from '../../src/assist/recognize.js';
 import { Tracker } from '../../src/assist/tracker.js';
-import { unseenCounts } from '../../src/ai/bots.js';
+import { unseenCounts } from '../../src/ai/taiwan/bots.js';
 import { LABELS, kindFromLabel, kindOf } from '../../src/core/tiles.js';
 import * as L from '../../src/view/layout.js';
 

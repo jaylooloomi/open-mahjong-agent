@@ -6,8 +6,8 @@
  *   - rollDice / wallBreak / wallStacks 把牌牆順序放回桌上的四面牌牆（每家 18 墩、每墩上下兩張），
  *     讓畫面能畫出每一墩還剩幾張、哪些是留牌。
  */
-import { Rng } from './rng.js';
-import { TILE_COUNT, allocateIds, parseKinds } from './tiles.js';
+import { Rng } from '../rng.js';
+import { TILE_COUNT, allocateIds, parseKinds } from '../tiles.js';
 
 /** 每家面前一面牌牆的墩數（四家共 72 墩 = 144 張）。 */
 export const STACKS_PER_SIDE = 18;

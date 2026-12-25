@@ -1,6 +1,6 @@
 # 參考影片第二局抄錄紀錄
 
-劇本：[`src/core/scripts/video-hand2.js`](../src/core/scripts/video-hand2.js)。
+劇本：[`src/core/taiwan/scripts/video-hand2.js`](../src/core/taiwan/scripts/video-hand2.js)。
 影片放在本機 `doc/`，屬於第三方內容，不進版本庫。抄錄方法跟第一局一樣（見 [video-hand1.md](video-hand1.md)），這份只記第二局不同的地方、第二局才量到的畫面細節，以及比對結果。
 
 ## 範圍與座位

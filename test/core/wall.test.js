@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HandEngine } from '../../src/core/engine.js';
-import { createRules } from '../../src/core/rules.js';
-import { STACKS_PER_SIDE, WALL_STACKS, buildWall, rollDice, wallBreak, wallStacks } from '../../src/core/wall.js';
+import { HandEngine } from '../../src/core/taiwan/engine.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
+import { STACKS_PER_SIDE, WALL_STACKS, buildWall, rollDice, wallBreak, wallStacks } from '../../src/core/taiwan/wall.js';
 import { TILE_COUNT, formatKinds, kindFromLabel, kindOf } from '../../src/core/tiles.js';
 
 test('buildWall 產生 0..143 的排列，同種子結果相同', () => {

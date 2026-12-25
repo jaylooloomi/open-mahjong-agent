@@ -12,16 +12,16 @@
  *
  * 引擎不知道畫面、計時器或玩家種類；誰來決定動作由 runtime 層注入。
  */
-import { isComplete, waitingKinds } from './analysis.js';
-import { Rng } from './rng.js';
+import { isComplete, waitingKinds } from '../analysis.js';
+import { Rng } from '../rng.js';
 import { computePayments, dealerTaiFor, scoreFlowerWin, scoreWin } from './scoring.js';
-import { TILE_COUNT, compareTiles, countsOfIds, kindOf, rankOf } from './tiles.js';
+import { TILE_COUNT, compareTiles, countsOfIds, kindOf, rankOf } from '../tiles.js';
 import { rollDice, wallBreak } from './wall.js';
 
-/** @typedef {import('./contracts.js').Action} Action */
-/** @typedef {import('./contracts.js').DecisionRequest} DecisionRequest */
-/** @typedef {import('./contracts.js').GameEvent} GameEvent */
-/** @typedef {import('./contracts.js').HandResult} HandResult */
+/** @typedef {import('../contracts.js').Action} Action */
+/** @typedef {import('../contracts.js').DecisionRequest} DecisionRequest */
+/** @typedef {import('../contracts.js').GameEvent} GameEvent */
+/** @typedef {import('../contracts.js').HandResult} HandResult */
 /** @typedef {import('./rules.js').Rules} Rules */
 
 /**
@@ -874,7 +874,7 @@ export class HandEngine {
   /**
    * @private @param {number} winner @param {number|null} loser
    * @param {'tsumo'|'ron'|'robKong'|'eightFlowers'|'robFlower'} winType @param {number} tile
-   * @param {{items: import('./contracts.js').TaiItem[], tai: number}} score
+   * @param {{items: import('../contracts.js').TaiItem[], tai: number}} score
    */
   finishWin(winner, loser, winType, tile, score) {
     const dealerTai = dealerTaiFor(this.rules, this.dealerStreak);
@@ -942,7 +942,7 @@ export class HandEngine {
    * 給某座位看的狀態（其他人的暗手會隱藏）。viewer = -1 為旁觀，全部公開。
    * match 欄位由 Match 補上。
    * @param {number} [viewer]
-   * @returns {Omit<import('./contracts.js').Observation, 'match'>}
+   * @returns {Omit<import('../contracts.js').Observation, 'match'>}
    */
   observe(viewer = -1) {
     const reveal = this.phase === 'end';
