@@ -26,6 +26,7 @@ import { staysAwake } from '../platform/windows/browser.js';
 import { Screen } from '../platform/windows/screen.js';
 import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
+import { liveGame } from '../src/live/games.js';
 import { stakesText } from '../src/live/policies/g11-stakes.js';
 import { clickBan, rulesOf } from '../src/live/site-rules.js';
 import { BROKE, USAGE, dataDir, lastStakes, lock, mayClick, parseArgs, pointer, reloader, running, saveStakes, sharedDir, startEntry, unlock } from './live-options.js';
@@ -108,7 +109,7 @@ let full = false;
 function checkRoom() { full = !room(); if (full) note(`磁碟剩不到 ${ROOM / 1e9} GB：先不存截圖`); }
 checkRoom();
 /** 不准自動點的原因：規則還有不確定的（null）就只顯示建議 */
-const ban = clickBan(adapter), rules = rulesOf(adapter.rules);
+const ban = clickBan(adapter), rules = rulesOf(adapter.rules, adapter.game), flat = liveGame(adapter.game).stakes === false;
 
 /** 視窗被整個蓋住時瀏覽器會停止更新，截到的一直是同一張舊畫面：先不點，並提醒使用者 */
 async function lookAround() {
@@ -166,10 +167,10 @@ const io = {
 };
 
 const controller = createController({ adapter, io, rules, options: { once: opt.once, untilBroke: opt.untilBroke, ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }), ...(opt.readyMin == null ? {} : { readyMin: opt.readyMin }) } });
-controller.memory.stakes = lastStakes(DATA, Date.now());
-record(startEntry({ site, rules, stakes: opt.stakes }, Date.now()));
+if (!flat) controller.memory.stakes = lastStakes(DATA, Date.now());
+record(startEntry({ site, rules, stakes: flat ? null : opt.stakes }, Date.now()));
 if (opt.once) note('只打一桌，整桌結算後停止');
-note(`開始：${title}（${ban ? `只顯示建議：${ban}` : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${opt.stakes === 'max' ? '能打多大就打多大' : opt.stakes === 'min' ? '只打最小的桌' : `固定 ${stakesText(opt.stakes ?? rules)}`}）`);
+note(`開始：${title}（${ban ? `只顯示建議：${ban}` : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${flat ? '這種麻將不分底台' : opt.stakes === 'max' ? '能打多大就打多大' : opt.stakes === 'min' ? '只打最小的桌' : `固定 ${stakesText(opt.stakes ?? rules)}`}）`);
 let ending = false;
 process.on('SIGINT', () => { if (ending) process.exit(1); ending = true; note('收到中斷：等不是輪到自己時結束（再按一次馬上結束）'); });
 await controller.run(() => ending || existsSync(STOP));

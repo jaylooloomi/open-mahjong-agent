@@ -1,6 +1,6 @@
 // @ts-check
 /** G10：吃碰後牌還在移動、手牌讀不全，用吃碰前的手牌扣掉用掉的兩張（只讀到 6 條、紅中就卡住，紅中被系統代打）。 */
-import { sorted, without } from '../table-state.js';
+import { sorted, takeOne, without } from '../table-state.js';
 
 export const id = 'G10', title = '吃碰後手牌讀不全，用吃碰前的推算', stage = 'view';
 /** 過了這麼久就不再推算 */
@@ -10,7 +10,7 @@ const LIMIT = 15000;
 export function restAfterClaim(hand, tiles, claimed) {
   /** @type {string[]|null} */
   let rest = [...hand];
-  for (const t of without(tiles, claimed) ?? []) rest = rest && without(rest, t);
+  for (const t of without(tiles, claimed) ?? []) rest = rest && takeOne(rest, t);
   return rest && sorted(rest);
 }
 

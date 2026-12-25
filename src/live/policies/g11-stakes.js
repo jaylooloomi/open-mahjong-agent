@@ -12,6 +12,8 @@ export const stakesText = (s) => (s === 'max' ? '打得起的最大桌' : s === 
 
 /** @type {import('./index.js').IntentPolicy} */
 export function apply(intent, view, memory, { stakes, now }) {
+  // 這種麻將的桌子不分底台
+  if (!stakes) return intent;
   if (intent.type === 'again') {
     // 能打多大就打多大：寄幣變了，打得起的桌也會變。有「玩大局」就直接換大桌，沒有就回去重新挑，不直接再玩一局
     if (stakes === 'max' && litButton(view.state, 'bigger') && now - (memory.waits.bigger ?? now) < NO_BIGGER) return { type: 'bigger' };

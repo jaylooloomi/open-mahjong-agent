@@ -35,12 +35,12 @@ export function ownMelds({ read, known }, n, once = []) {
 
 /** 記得的手牌還能用：看過摸牌、還不知道打了哪張時就過期了 @param {Memory} memory */
 export const fresh = (memory) => memory.tiles != null && !memory.turn;
-/** 由張數推自己有幾組副露 @param {string[]} tiles */
-const meldsBy = (tiles) => (16 - tiles.length) / 3;
 
 /** @param {TableState} state @param {Memory} memory @param {number} now @returns {View} */
 export function viewOf(state, memory, now) {
   const prompt = promptOf(state), read = state.hand?.value ?? null;
+  /** 由張數推自己有幾組副露 */
+  const { size } = memory, meldsBy = (/** @type {string[]} */ tiles) => (size - tiles.length) / 3;
   let hand = read, drawn = state.drawn?.value ?? '';
   /** @type {View['source']} */
   let source = 'screen';
@@ -59,12 +59,12 @@ export function viewOf(state, memory, now) {
       if (kept && (!read || !wholeHand(read) || less(read, kept))) { hand = kept; source = 'memory'; }
     }
   }
-  const n = hand?.length ?? 0, melds = memory.ready ? memory.ready.melds : !hand ? null : (16 - n) % 3 === 0 ? (16 - n) / 3 : !drawn && (17 - n) % 3 === 0 ? (17 - n) / 3 : null;
+  const n = hand?.length ?? 0, melds = memory.ready ? memory.ready.melds : !hand ? null : (size - n) % 3 === 0 ? (size - n) / 3 : !drawn && (size + 1 - n) % 3 === 0 ? (size + 1 - n) / 3 : null;
   // 等吃碰時牌會變暗，剛好少讀 3、6、9 張也像完整的：組數要跟自己的副露對得上
   const fits = source !== 'screen' || prompt !== 'claim' || memory.ready != null || [memory.own.read, memory.own.known, memory.meldsOnce[0]].some((gs) => gs.length === melds);
   return {
     state: { ...state, hand: hand ? seen(hand) : MISSING, drawn: seen(drawn) },
-    hand, drawn, melds, whole: hand != null && melds != null && fits && !hand.includes('?') && (n === 16 - 3 * melds || (!drawn && prompt !== 'claim' && n === 17 - 3 * melds)), own: ownMelds(memory.own, melds ?? 0, memory.meldsOnce[0]), prompt, source,
+    hand, drawn, melds, whole: hand != null && melds != null && fits && !hand.includes('?') && (n === size - 3 * melds || (!drawn && prompt !== 'claim' && n === size + 1 - 3 * melds)), own: ownMelds(memory.own, melds ?? 0, memory.meldsOnce[0]), prompt, source,
   };
 }
 

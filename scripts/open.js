@@ -69,7 +69,7 @@ if (site.url.startsWith('http://127.0.0.1') && !await answers()) {
   if (!await answers()) { console.error(`打不開 ${site.url}：可能有舊版的沙盒伺服器還佔著，先把它關掉再試一次`); process.exit(1); }
 }
 
-if (!existsSync(here(`../sites/${site.id}/index.js`))) {
+if (site.solo || !existsSync(here(`../sites/${site.id}/index.js`))) {
   if (site.url.startsWith('http://127.0.0.1')) {
     await show(site.url, `已開啟 ${name}，自己玩就好`, 'opened');
     // 伺服器是自己開的就留著，網頁才能重新整理；結束這支程式就一起關掉

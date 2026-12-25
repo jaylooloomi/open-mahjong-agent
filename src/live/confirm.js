@@ -7,7 +7,7 @@
 import { missingOne, settle, wholeHand } from './memory.js';
 import { isReady } from './policies/g07-ready-confirmed.js';
 import { restAfterClaim } from './policies/g10-after-claim.js';
-import { isHeld, litButton, sorted, SURE, without } from './table-state.js';
+import { alike, isHeld, litButton, plain, sorted, SURE, takeOne, without } from './table-state.js';
 
 /** @typedef {import('./memory.js').Memory} Memory */
 /** @typedef {import('./memory.js').Pending} Pending */
@@ -40,7 +40,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
   if (s.screen !== 'table') {
     if (idle < retry) return 'wait';
     const over = s.screen !== 'popup' && s.screen !== 'unknown';
-    return (over && intent.type === 'pass') || (intent.type === 'win' && s.screen !== 'popup') ? 'ok' : 'lost';
+    return (over && (intent.type === 'pass' || intent.type === 'abort')) || (intent.type === 'win' && s.screen !== 'popup') ? 'ok' : 'lost';
   }
   // 剩餘張數讀錯一次不算數：用記憶過濾過的
   const prompt = s.prompt?.value ?? 'none', hand = s.hand?.value ?? null, drawn = s.drawn?.value ?? null, wall = s.wall?.value == null ? null : m.wall;
@@ -76,7 +76,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
     }
     case 'chow': case 'pong': case 'kong': {
       const need = intent.type === 'kong' ? 3 : 2, used = intent.type === 'chow' ? intent.tiles.find((t) => t !== intent.claimed) : intent.tile;
-      const count = (/** @type {string[]} */ ts) => ts.filter((t) => t === used).length, clear = hand != null && total != null && !hand.includes('?');
+      const count = (/** @type {string[]} */ ts) => ts.filter((t) => used != null && alike(t, used)).length, clear = hand != null && total != null && !hand.includes('?');
       // 詢問消失過、現在又在問：是下一張牌了（剩餘張數讀不到時只能這樣看），再按就是沒想過就吃
       if (prompt === 'none' && !asksOf(s).length) p.gone = true;
       if (prompt === 'claim') {
@@ -115,7 +115,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
     case 'concealedKong': case 'addedKong': {
       // 槓完會補一張：自己的回合裡剩餘張數只會因為這樣變少。沒看到補進來的牌、或暗槓後手牌一張沒少：是被代打打掉、下家摸牌了
       const mine = drawn || prompt === 'turn', kept = intent.type === 'concealedKong' && hand != null && !hand.includes('?') && hand.length >= before.hand.length;
-      if ((drew && mine && !kept) || m.own.read.some((g) => g.length === 4 && g.includes(intent.tile ?? '')) || m.own.read.length > before.own) return 'ok';
+      if ((drew && mine && !kept) || m.own.read.some((g) => g.length === 4 && g.includes(plain(intent.tile ?? ''))) || m.own.read.length > before.own) return 'ok';
       // 剩餘張數讀不到時看手牌：剛好少了槓掉的那幾張、又補進一張別的牌
       if (hand && drawn && drawn !== intent.tile && left([...before.hand, ...(before.drawn ? [before.drawn] : [])], intent.tile, intent.type === 'addedKong' ? 1 : 4)?.join() === sorted(hand).join()) return 'ok';
       if (newAsk(p, s, m)) return 'lost';
@@ -126,7 +126,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
     }
     // 有人摸了牌、或亮的鈕變了：已經是下一次詢問，再按就會把新的機會（甚至胡）按掉
     case 'pass': return prompt !== 'claim' || drew || (key != null && key !== p.key) ? 'ok' : slow;
-    case 'win': return litButton(s, 'win') ? slow : 'ok';
+    case 'win': case 'abort': return litButton(s, intent.type) ? slow : 'ok';
     default: return 'ok';
   }
 }
@@ -135,7 +135,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
 function left(hand, tile, n) {
   /** @type {string[]|null} */
   let rest = tile ? [...hand] : null;
-  for (let i = 0; i < n; i++) rest = rest && without(rest, /** @type {string} */ (tile));
+  for (let i = 0; i < n; i++) rest = rest && takeOne(rest, /** @type {string} */ (tile));
   return rest && wholeHand(rest) ? sorted(rest) : null;
 }
 
@@ -151,7 +151,7 @@ export function commit(m, p, s, now) {
       if (m.ready) return;
       const rest = gone ? hand : without(all, intent.tile);
       if (!rest) return;
-      const whole = wholeHand(rest), melds = whole ? (16 - rest.length) / 3 : m.own.known.length;
+      const whole = wholeHand(rest), melds = whole ? (m.size - rest.length) / 3 : m.own.known.length;
       // 打的時候沒看清楚摸到哪張：不能當成看清楚的 17 張
       settle(m, rest, all.includes('?') ? null : all);
       // 手牌本來就沒讀全：不記殘缺的，下次重讀
@@ -165,24 +165,24 @@ export function commit(m, p, s, now) {
     case 'chow': case 'pong': {
       const tiles = intent.type === 'chow' ? intent.tiles : [intent.tile, intent.tile, intent.tile], claimed = intent.type === 'chow' ? intent.claimed : intent.tile;
       m.claim = { kind: intent.type, claimed, tiles, rest: restAfterClaim(before.hand, tiles, claimed), at: now, confirmed: true };
-      m.own.known.push([...tiles]);
+      m.own.known.push(tiles.map(plain));
       m.tiles = m.turn = m.asked = m.doubt = null;
       return;
     }
     case 'kong':
-      m.own.known.push(Array(4).fill(intent.tile));
+      m.own.known.push(Array(4).fill(plain(intent.tile)));
       m.tiles = left(before.hand, intent.tile, 3);
       m.turn = m.asked = m.doubt = null;
       return;
     case 'concealedKong':
       if (!intent.tile) return;
-      m.own.known.push([intent.tile, 'back', 'back', 'back']);
-      if (m.ready) m.ready = { ...m.ready, tiles: m.ready.tiles && m.ready.tiles.filter((t) => t !== intent.tile), melds: m.ready.melds + 1 };
+      m.own.known.push([plain(intent.tile), 'back', 'back', 'back']);
+      if (m.ready) m.ready = { ...m.ready, tiles: m.ready.tiles && m.ready.tiles.filter((t) => !alike(t, intent.tile ?? '')), melds: m.ready.melds + 1 };
       else { m.tiles = left(all, intent.tile, 4); m.turn = m.claim = null; }
       return;
     case 'addedKong': {
-      const g = m.own.known.find((x) => x.length === 3 && x.every((t) => t === intent.tile));
-      if (g) g.push(/** @type {string} */ (intent.tile));
+      const g = m.own.known.find((x) => x.length === 3 && x.every((t) => alike(t, intent.tile ?? '')));
+      if (g) g.push(plain(intent.tile ?? ''));
       if (!m.ready) { m.tiles = left(all, intent.tile, 1); m.turn = m.claim = null; }
       return;
     }

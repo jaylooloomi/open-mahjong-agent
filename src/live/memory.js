@@ -8,7 +8,7 @@ import { LABELS } from '../core/tiles.js';
 import { stick, stickOwn } from './policies/g09-melds-twice.js';
 import { isReady } from './policies/g07-ready-confirmed.js';
 import { isNewHand, wallGrew } from './policies/g08-new-hand.js';
-import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
+import { alike, countsOf, litButton, plain, sorted, SURE, without } from './table-state.js';
 
 /** @typedef {import('./table-state.js').TableState} TableState */
 /** @typedef {import('./table-state.js').Meld} Meld */
@@ -23,6 +23,7 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
 
 /**
  * @typedef {Object} Memory
+ * @property {number} size                       手牌滿的時候幾張（不含摸牌）：哪一種麻將決定的
  * @property {number} hand                       第幾局（從啟動開始數）
  * @property {string[]|null} tiles               打完牌後手上剩的（不含摸牌）
  * @property {string[]|null} seen17              上一次輪到自己時看清楚的 17 張（牌是亮的）：等別人時的手牌一定是這裡面少一張
@@ -66,16 +67,16 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
  * @property {boolean} listTop                   選桌頁是自己從大廳按進來的：清單停在最上面
  * @property {number|null} closedAt                   最近一次關掉牌桌上的提示面板
  * @property {{tile:string|null, tiles:string[]}|null} asked  最近一次問要不要吃碰的那張（看不出來是 null），與當時的手牌
- * @property {number} fulls                      連續幾次讀到完整的 16 張、卻記得自己有副露（不可能，是換局了）
+ * @property {number} fulls                      連續幾次讀到完整的手牌、卻記得自己有副露（不可能，是換局了）
  * @property {number} ownAt                      自己的副露最近一次變多的時間
  * @property {string[]|null} waiting             等別人時上一次讀到的手牌（連續兩次一樣才採用）
  * @property {number} waitingAt                  從什麼時候開始都讀成這樣
  */
 
-/** @returns {Memory} */
-export function createMemory() {
+/** @param {number} [size] 手牌滿的時候幾張 @returns {Memory} */
+export function createMemory(size = 16) {
   return {
-    hand: 1, tiles: null, seen17: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
+    size, hand: 1, tiles: null, seen17: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
     rivers: [[], [], [], []], thrown: [], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, doubt: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, wallOld: null, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null, purse: null, purseOnce: null, away: false, heard: false,
     last: null, tenpai: false, paid: false, calmAt: null, winAt: null, closedAt: null, scroll: null, listTop: false, lowest: null, waits: {}, asked: null, fulls: 0, ownAt: -Infinity, waiting: null, waitingAt: 0,
@@ -100,7 +101,7 @@ const ended = (m) => m.last && { hand: m.last.hand, ready: m.last.ready, tenpai:
 /** 換局：這一局的都清掉（輸贏還沒記的先存起來）；底台、寄幣、圈風、莊家沿用到讀到新的 @param {Memory} m */
 export function newHand(m) {
   const { hand, roundWind, seatWind, dealer, stakes, coins, coinsOnce, purse, purseOnce, away, lowest } = m, last = lastPlayed(m);
-  Object.assign(m, createMemory(), { hand: hand + 1, roundWind, seatWind, dealer: dealer && { ...dealer, streak: null }, stakes, coins, coinsOnce, purse, purseOnce, away, lowest, last });
+  Object.assign(m, createMemory(m.size), { hand: hand + 1, roundWind, seatWind, dealer: dealer && { ...dealer, streak: null }, stakes, coins, coinsOnce, purse, purseOnce, away, lowest, last });
 }
 
 /** 新的一局開始這麼久、寄幣都沒變：上一局沒有輸贏（流局），之後再變就是這一局的 */
@@ -178,7 +179,7 @@ export function observe(m, s, now, most = Infinity) {
 
   // 牌河只會變長：動作列、放大圈會蓋住，某家變短就沿用上次的
   // 被放大圈蓋住、認不出的格子用之前看到的補
-  s.rivers?.forEach((r, i) => { const old = m.rivers[i]; if (r?.value && r.value.length >= old.length) m.rivers[i] = r.value.map((t, k) => (t === '?' ? old[k] ?? '?' : t)); });
+  s.rivers?.forEach((r, i) => { const old = m.rivers[i]; if (r?.value && r.value.length >= old.length) m.rivers[i] = r.value.map((t, k) => (t === '?' ? old[k] ?? '?' : plain(t))); });
   // 花也只會變多：變少多半是被蓋住，連續兩次都比較少才信（之前多認了一張）
   s.flowers?.forEach((f, i) => { if (!f?.value) return; const n = f.value.length; if (n >= m.flowers[i].length || m.fewer[i] === n) m.flowers[i] = f.value; m.fewer[i] = n; });
   s.ready?.forEach((r, i) => { if (r.value != null) m.badges[i] = r.value; });
@@ -189,10 +190,10 @@ export function observe(m, s, now, most = Infinity) {
   // 同一家、這次看不清楚連幾：留著記得的
   if (d?.value && (d.score >= 0.8 || !m.dealer?.sure)) m.dealer = { ...d.value, streak: d.value.streak ?? (d.value.seat === m.dealer?.seat ? m.dealer.streak : null), sure: d.score >= 0.8 };
 
-  s.melds?.forEach((r, seat) => { if (r?.value) seeMelds(m, seat, r.value.map((g) => g.tiles), now); });
+  s.melds?.forEach((r, seat) => { if (r?.value) seeMelds(m, seat, r.value.map((g) => g.tiles.map(plain)), now); });
   // 手上是完整的 16 張、卻記得自己有副露：剩餘張數讀不到、沒看出換局。剛多一組副露時，手牌可能晚一點才收掉
   const full = s.hand?.value;
-  if (full) m.fulls = full.length === 16 && wholeHand(full) && m.own.read.length && !m.ready && !m.pending ? m.fulls + 1 : 0;
+  if (full) m.fulls = full.length === m.size && wholeHand(full) && m.own.read.length && !m.ready && !m.pending ? m.fulls + 1 : 0;
   if (m.fulls >= 2 && now - m.ownAt >= SETTLED) {
     newHand(m);
     log('newHand', { wall, last: ended(m) });
@@ -263,7 +264,7 @@ function seeHand(m, s, now) {
 /** 從 before 拿掉 after 的每一張，剩下的；after 有 before 沒有的牌回 null @param {string[]} before @param {string[]} after @returns {string[]|null} */
 const gone = (before, after) => after.reduce((/** @type {string[]|null} */ rest, t) => rest && without(rest, t), before);
 /** 幾張都一樣 @param {string[]|null} ts @param {number} n */
-const alike = (ts, n) => ts?.length === n && ts.every((t) => t === ts[0]);
+const allSame = (ts, n) => ts?.length === n && ts.every((t) => alike(t, ts[0]));
 
 /**
  * 不是自己按的槓（使用者自己按），或按了之後畫面被彈窗蓋住、沒看到結果：手牌剛好少了三張或四張一樣的，就是槓了。
@@ -277,9 +278,9 @@ function inferKong(m, hand, drawn) {
   const n = own ? 4 : 3;
   if (hand.length !== base.length - n) return false;
   const used = gone(base, hand);
-  if (!alike(used, n)) return false;
-  const tile = /** @type {string[]} */ (used)[0];
-  if (tile === drawn) return false;
+  if (!allSame(used, n)) return false;
+  const tile = plain(/** @type {string[]} */ (used)[0]);
+  if (alike(tile, drawn)) return false;
   m.own.known.push(own ? [tile, 'back', 'back', 'back'] : [tile, tile, tile, tile]);
   m.tiles = m.asked = m.doubt = null;
   return true;
@@ -295,11 +296,11 @@ function inferClaim(m, now, at) {
   const used = gone(a.tiles, now);
   if (!used) return false;
   // 當時看不出問的是哪張：少了一對就是碰；少了兩張不同的是吃，不知道吃哪張，至少別再用舊的手牌
-  if (a.tile == null && !alike(used, 2)) { m.tiles = null; return false; }
-  const tile = a.tile ?? used[0], group = sorted([...used, tile]), pong = used.every((t) => t === tile), k = group.map((t) => (countsOf([t]) ?? []).indexOf(1));
+  if (a.tile == null && !allSame(used, 2)) { m.tiles = null; return false; }
+  const tile = a.tile ?? used[0], group = sorted([...used, tile]), pong = used.every((t) => alike(t, tile)), k = group.map((t) => (countsOf([t]) ?? []).indexOf(1));
   if (!pong && !(k[0] < 27 && k[1] === k[0] + 1 && k[2] === k[0] + 2 && Math.floor(k[0] / 9) === Math.floor(k[2] / 9))) return false;
   m.claim = { kind: pong ? 'pong' : 'chow', claimed: tile, tiles: group, rest: sorted(now), at, confirmed: true };
-  m.own.known.push(group);
+  m.own.known.push(group.map(plain));
   m.tiles = m.doubt = null;
   return true;
 }
@@ -314,7 +315,7 @@ function lateKong(m) {
   for (const g of m.own.read) {
     const tile = g.find((t) => t !== 'back');
     if (g.length !== 4 || !tile || !g.every((t) => t === tile || t === 'back') || countIn(hand, tile) !== 3) continue;
-    m.ready = { ...ready, tiles: hand.filter((t) => t !== tile), melds: ready.melds + 1 };
+    m.ready = { ...ready, tiles: hand.filter((t) => !alike(t, tile)), melds: ready.melds + 1 };
     m.own.known.push([...g]);
     return true;
   }
@@ -355,19 +356,19 @@ export function syncReady(m, v, now, doubt) {
   // 報聽後手牌鎖住：用記得的（看過摸牌、還不知道打了哪張時已經過期，不能用）；不記得就看畫面，一直讀不清楚就不管手牌（只胡、摸什麼打什麼）
   // 畫面剛好少讀 3、6、9 張也像完整的：張數要跟自己副露的組數對得上，或是跟輪到自己前、輪到自己時都一樣
   // 副露只讀到一次也拿來對：張數和組數是分開讀的，兩個對得上就夠了
-  const fits = (/** @type {string[]} */ t) => (16 - t.length) / 3 === Math.max(m.own.known.length, m.own.read.length, m.meldsOnce[0].length) || (t.length === m.turn?.tiles.length && t.length === m.tiles?.length);
+  const fits = (/** @type {string[]} */ t) => (m.size - t.length) / 3 === Math.max(m.own.known.length, m.own.read.length, m.meldsOnce[0].length) || (t.length === m.turn?.tiles.length && t.length === m.tiles?.length);
   const tiles = m.tiles && wholeHand(m.tiles) && !m.turn && fits(m.tiles) ? m.tiles : v.source === 'screen' && v.hand && wholeHand(v.hand) && fits(v.hand) ? v.hand : null;
   if (!tiles && m.badgeUp < 10) return null;
-  m.ready = { tiles: tiles && sorted(tiles), melds: tiles ? (16 - tiles.length) / 3 : v.melds ?? m.own.known.length };
+  m.ready = { tiles: tiles && sorted(tiles), melds: tiles ? (m.size - tiles.length) / 3 : v.melds ?? m.own.known.length };
   m.badgeUp = 0;
   return '看到自己頭上的「聽」標記：已經報聽';
 }
 
 /**
  * 這一局第一次聽牌：回要記的內容，之後不再記。看的是打完牌之後確定的手牌；報聽了、但不知道手牌，聽什麼就是 null。
- * @param {Memory} m @returns {{waits:string[]|null, ready:boolean, melds:number, wall:number|null}|null}
+ * @param {Memory} m @param {(counts:number[], need:number, used:number[]) => number[]} [waitsOf] 聽哪些牌（規則包給） @returns {{waits:string[]|null, ready:boolean, melds:number, wall:number|null}|null}
  */
-export function newTenpai(m) {
+export function newTenpai(m, waitsOf = waitingKinds) {
   if (m.tenpai || m.wallOld != null) return null;
   const sure = m.ready != null && m.ready.doubt == null, tiles = m.ready ? m.ready.tiles : m.tiles, counts = tiles && wholeHand(tiles) ? countsOf(tiles) : null;
   /** @type {string[]} */
@@ -376,11 +377,11 @@ export function newTenpai(m) {
     // 手上和副露已經用掉四張的，不可能再來。暗槓只看得到一張，也是四張
     const used = [...counts], groups = m.own.known.length > m.own.read.length ? m.own.known : m.own.read;
     for (const g of groups) for (const t of g.includes('back') ? new Array(4).fill(g.find((x) => x !== 'back')) : g) { const k = LABELS.indexOf(t); if (k >= 0 && k < 34) used[k]++; }
-    waits = waitingKinds(counts, (tiles.length - 1) / 3, used).map((k) => LABELS[k]);
+    waits = waitsOf(counts, (tiles.length - 1) / 3, used).map((k) => LABELS[k]);
   }
   if (!waits.length && !sure) return null;
   m.tenpai = true;
-  return { waits: waits.length ? waits : null, ready: sure, melds: m.ready?.melds ?? (16 - (tiles?.length ?? 16)) / 3, wall: m.wall };
+  return { waits: waits.length ? waits : null, ready: sure, melds: m.ready?.melds ?? (m.size - (tiles?.length ?? m.size)) / 3, wall: m.wall };
 }
 
 /** 手牌確定了 @param {Memory} m @param {string[]} tiles @param {string[]|null} [seen17] 打牌前看清楚的 17 張（不知道就不給） */
@@ -398,12 +399,10 @@ export function settle(m, tiles, seen17 = null) {
 export function missingOne(before, after) {
   const a = countsOf(before), b = countsOf(after);
   if (!a || !b || after.length !== before.length - 1) return null;
-  const k = a.findIndex((n, i) => n === b[i] + 1);
-  const tile = before.find((t) => (countsOf([t]) ?? [])[k] === 1);
-  return tile && sorted(without(before, tile) ?? []).join() === sorted(after).join() ? tile : null;
+  return gone(before, after)?.[0] ?? null;
 }
 
 /** 手上某張的張數 @param {string[]|null|undefined} tiles @param {string} tile */
-export const countIn = (tiles, tile) => (tiles ?? []).filter((t) => t === tile).length;
+export const countIn = (tiles, tile) => (tiles ?? []).filter((t) => alike(t, tile)).length;
 /** 手上有沒有三張一樣的 @param {string[]} tiles */
 export const hasTriplet = (tiles) => tiles.some((t) => countIn(tiles, t) >= 3);

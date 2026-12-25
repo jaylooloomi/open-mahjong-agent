@@ -27,7 +27,7 @@ import { SURE, litButton, tableFor, tablesOf } from '../src/live/table-state.js'
 const NEAR = 15;
 const wind = (/** @type {number|null|undefined} */ w) => (w == null ? null : '東南西北'[w]);
 const row = (/** @type {{value:string[]|null}|undefined} */ r) => r?.value?.join(' ') ?? null;
-const ACTIONS = /** @type {const} */ (['chow', 'pong', 'kong', 'ready', 'win']);
+const ACTIONS = /** @type {const} */ (['chow', 'pong', 'kong', 'ready', 'win', 'abort']);
 
 /** 欄位：要讀什麼、把狀態寫成好比對的樣子 @type {Record<string, [Field[], (s:TableState) => any]>} */
 const SHOW = {
@@ -65,8 +65,18 @@ const SHOW = {
   rounds: [['buttons'], (s) => tablesOf(s).map((t) => t.rounds ?? '?').join(' ')],
   biggest: [['buttons'], (s) => { const t = tableFor(tablesOf(s), 'max'); return t && [`${t.stakes.base}/${t.stakes.perTai}`, t.x, t.y]; }],
   choices: [['choices'], (s) => s.choices?.value?.map((c) => c.x) ?? null],
+  /** 日麻：寶牌指示牌、四家點數、[本場, 立直棒]、第幾局、四家第幾張是橫放的、手牌裡不能打的、副露 [拿來的排第幾, 跟誰拿的] */
+  dora: [['dora'], (s) => row(s.dora)],
+  points: [['points'], (s) => s.points?.value ?? null],
+  sticks: [['honba', 'deposits'], (s) => [s.honba?.value ?? null, s.deposits?.value ?? null]],
+  roundHand: [['roundWind'], (s) => s.roundHand?.value ?? null],
+  riverSide: [['rivers'], (s) => s.riverSide?.map((n) => n ?? -1) ?? null],
+  banned: [['hand', 'buttons'], (s) => row(s.banned)],
+  called: [['melds0', 'melds1', 'melds2', 'melds3'], (s) => [0, 1, 2, 3].map((i) => s.melds?.[i]?.value?.map((m) => `${m.called ?? '-'}${m.from ?? '-'}`).join(' ') ?? null)],
   litTiles: [['litTiles'], (s) => s.litTiles?.value?.map(Number).join('') ?? null],
 };
+/** 照案例的寫法把狀態寫出來（做新案例用） @param {TableState} s @param {string[]} keys */
+export const show = (s, keys) => Object.fromEntries(keys.map((k) => [k, SHOW[k][1](s)]));
 /** click：{動作: [x,y] 或 null}——該按的地方（差 NEAR 像素以內）；avoid：[[x,y], …]——一定要在付費鈕的範圍裡 */
 const CLICK = 'click', AVOID = 'avoid';
 /** 付費鈕的範圍有沒有蓋到這一點（跟主控的「付費鈕一律不按」同一種算法） @param {import('../src/live/table-state.js').Button} b @param {number} x @param {number} y */
@@ -148,7 +158,7 @@ export async function openAdapters(site, cacheDir = null) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const site = process.argv[process.argv.indexOf('--site') + 1];
-  if (!process.argv.includes('--site') || !site) { console.error('用法：node scripts/site-regress.js --site godcome|sandbox'); process.exit(1); }
+  if (!process.argv.includes('--site') || !site) { console.error('用法：node scripts/site-regress.js --site godcome|sandbox|riichisandbox'); process.exit(1); }
   const adapters = await openAdapters(site, process.env.MAJ_DATA ? `${process.env.MAJ_DATA}/cache` : null), cases = casesOf(site);
   let bad = 0;
   for (const c of cases) {
