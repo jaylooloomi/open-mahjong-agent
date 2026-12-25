@@ -34,7 +34,7 @@ const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
 
 /** 選單頁 @param {readonly SiteEntry[]} sites @param {(id:string) => boolean} plays */
 export function pageOf(sites, plays = canPlay) {
-  const data = sites.map((s) => ({ id: s.id, name: s.names[0], icon: s.icon ?? null, modes: s.modes ?? false, plays: plays(s.id) }));
+  const data = sites.map((s) => ({ id: s.id, name: s.names[0], icon: s.icon ?? null, modes: s.modes ?? false, next: s.next ?? false, riichi: s.riichi ?? false, plays: plays(s.id) }));
   return readFileSync(PAGE, 'utf8').replace('/*SITES*/[]', () => JSON.stringify(data).replace(/</g, '\\u003c'));
 }
 
