@@ -40,7 +40,9 @@ const GRAB = `new Promise((done) => requestAnimationFrame(() => {
 const FUZZ = `(() => {
   const real = riichi.table.frame.bind(riichi.table), int = (n) => Math.floor(Math.random() * n);
   riichi.table.frame = () => window.F ?? real();
-  window.shuffle = () => {
+  window.shuffle = (n) => {
+    // 每十張有一張是整場結束的面板：真的牌局要打很久才看得到一次
+    if (n % 10 === 9) { const pts = [int(500), int(400), int(300)].map((x) => x * 100); pts.push(100000 - pts[0] - pts[1] - pts[2]); window.F = { ...real(), now: performance.now(), over: true, screen: { type: 'final', at: performance.now() - 5000, placement: pts.map((points, i) => ({ seat: i, rank: i + 1, points, total: (points - 25000) / 1000 })) } }; document.getElementById('table').dispatchEvent(new PointerEvent('pointermove')); return; }
     const f = real(), deck = Array.from({ length: 136 }, (_, i) => i).sort(() => Math.random() - .5), take = (n) => deck.splice(0, n).sort((a, b) => a - b);
     const pull = (ids) => { for (const id of ids) deck.splice(deck.indexOf(id), 1); return ids; }, kinds = [...Array(34).keys()].sort(() => Math.random() - .5);
     const meld = (seat) => {
@@ -78,7 +80,7 @@ async function collect() {
     await b.eval(`window.greedy = { decide: (o, r) => { const c = r.options.filter((x) => /kong|pong|chow/i.test(x.type)); return (Math.random() < .5 && c[c.length - 1]) || (r.kind === 'turn' ? r.options.find((x) => x.type === 'discard' && Math.random() < .3) || r.options.find((x) => x.type === 'discard') : { type: 'pass' }); } }; window.real = riichi.table.bots; riichi.table.set({ speed: 5, timer: false }); 0`);
     let n = 0, game = 0;
     const save = async () => { const got = await b.eval(GRAB), base = path.join(DIR, `${seed}-${width}-${String(n++).padStart(3, '0')}`); writeFileSync(`${base}.png`, Buffer.from(got.png.split(',')[1], 'base64')); writeFileSync(`${base}.json`, JSON.stringify({ scene: got.scene, truth: got.truth })); };
-    if (argv.includes('--fuzz')) { await b.eval(`${FUZZ}, 0`); while (n < shots) { await b.eval('shuffle(), 0'); await save(); } console.log(`${seed}：${n} 張`); return; }
+    if (argv.includes('--fuzz')) { await b.eval(`${FUZZ}, 0`); while (n < shots) { await b.eval(`shuffle(${n}), 0`); await save(); } console.log(`${seed}：${n} 張`); return; }
     const next = () => b.eval(`riichi.table.bots = ${game % 2 ? 'real' : '[real[0], greedy, greedy, greedy]'}; riichi.start({ seed: ${JSON.stringify(`${seed}-`)} + ${game++}, rounds: ${1 + (game % 2)}, scores: [${[-3100, 7900, -12400, 7600].map((x) => x * (game % 3))}] }); 0`);
     await next();
     for (let step = 0; n < shots; step++) {

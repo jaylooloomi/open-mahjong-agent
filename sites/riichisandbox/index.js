@@ -30,6 +30,8 @@ const SEATS = [0, 1, 2, 3], WINDS = '東南西北';
 const SURE_OFF = 0.17, SURE_GAP = 0.012, NOT_TILE = 0.3;
 /** 白板沒有圖案，跨過兩張中間的縫也很像：副露裡的白板要幾乎全空才算（真的在 0.003 以內，跨縫的 0.066 以上） */
 const BLANK_OFF = 0.04;
+/** 對家加槓疊上去的那張常被牌山蓋住，只露出上緣：上緣跟牌面一樣亮（1.00）是疊著一張，暗一階（0.88）是底下那張的側面，中間的看不清 */
+const TOP_LIT = 0.97, TOP_DARK = 0.95;
 /** 字要多像才算 */
 const TEXT = 0.72, LABEL = 0.8;
 /** 每種按鈕：什麼動作、什麼底色 @type {Record<string, [ButtonAction, [number, number, number]]>} */
@@ -83,6 +85,12 @@ class Look {
     return { hand, drawn, dim: bright.length ? dim : [], extra };
   }
 
+  /** 橫放的那張上面有沒有疊著一張：只看疊著的那張的上緣，看不清回 null @param {Quad} on 疊著的那張 @param {number[]} base 橫放那張的牌底 */
+  topped([a, b, c, d], base) {
+    const lit = [0.12, 0.3, 0.5, 0.7, 0.88].map((t) => this.color([0, 1].map((k) => (a[k] * (1 - t) + d[k] * t) * 0.92 + (b[k] * (1 - t) + c[k] * t) * 0.08))).map((v) => (v ? v[1] / base[1] : 0)).sort((x, y) => x - y)[2];
+    return lit >= TOP_LIT ? true : lit < TOP_DARK ? false : null;
+  }
+
   /** 某家的副露；有一組看不清楚就整家回 null @param {number} seat @returns {Meld[]|null} */
   melds(seat) {
     /** @type {Meld[]} */
@@ -105,6 +113,17 @@ class Look {
         best = { shape, n: labels.length, off, meld: { type: shape.back ? 'concealedKong' : labels.length === 4 ? 'kong' : run ? 'chow' : 'pong', tiles, ...called } };
       }
       if (!best) return some ? null : out;
+      const { shape, meld } = best;
+      if (seat === 2 && meld.type === 'pong') {
+        const added = SHAPES.find((s) => s.added && s.called === shape.called), quads = added ? meldQuads(seat, [...known, added]) : [];
+        const on = added ? this.topped(quads[3].quad, this.tile(quads[/** @type {number} */ (shape.called)].quad).base) : false;
+        if (on == null) return null;
+        // 第四張一定是同一種；五的話赤五只有一張，前三張沒有就是它
+        if (on && added) {
+          const { tiles } = meld, five = tiles.find((t) => t[0] === '5'), all = sorted([...tiles, five && tiles.every((t) => t === five) ? `0${five[1]}` : five ?? tiles[0]]);
+          best = { ...best, shape: added, meld: { ...meld, type: 'kong', tiles: all, called: all.indexOf(tiles[/** @type {number} */ (meld.called)]) } };
+        }
+      }
       out.push(best.meld);
       known.push(best.shape);
     }
@@ -154,11 +173,11 @@ class Look {
     return out;
   }
 
-  /** 結算面板的確認鈕上寫什麼；沒有面板回空字串 */
+  /** 結算面板的確認鈕上寫什麼；沒有面板回空字串，有面板但認不出字回 '?' */
   get next() {
     if (!fillSpots(NEXT).every((s) => close(this.color(s), NEXT_FILL))) return '';
     const { label, score } = this.T.glyph('next', sampleLabel(this.im, this.p, labelOf(NEXT, 100)));
-    return score >= LABEL ? label : '';
+    return score >= LABEL ? label : '?';
   }
 
   /** 選吃法（每框 2 張）、選槓哪一種（每框 4 張） @returns {{tiles:number, list:Choice[]}|null} */
@@ -225,6 +244,7 @@ export async function createAdapter({ templates } = {}) {
       const L = look(im), ask = new Set(want), none = { ...missing(want), ...(ask.has('buttons') ? { buttons: [], prompt: seen(/** @type {const} */ ('none')) } : {}) };
       if (!L) return { at: 0, screen: 'unknown', ...none };
       const { p } = L, at = (/** @type {{x:number, y:number}} */ c) => ({ x: Math.round(c.x * p.s + p.ox), y: Math.round(c.y * p.s + p.oy) }), next = L.next;
+      if (next === '?') return { at: 0, screen: 'unknown', ...none };
       if (next) return { at: 0, ...none, screen: next === '確認' ? 'result' : 'matchEnd', buttons: [{ action: next === '確認' ? 'close' : 'again', lit: true, ...at(center(NEXT)), score: 1 }], site: { place: p } };
       const names = L.buttons, back = names.some((b) => b.name === '取消'), choices = back ? L.choices : null, hand = L.hand;
       /** @type {TableState} */
