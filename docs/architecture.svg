@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 892" width="1100" height="892" role="img" aria-labelledby="t d">
-<title id="t">open-mahjong-god 重構後的架構</title>
+<title id="t">open-mahjong-agent 重構後的架構</title>
 <desc id="d">五層由上到下：應用（自己打牌、模擬對局、看畫面打牌、沙盒驗證）使用主控（牌局 Session、看畫面主控 Controller）；主控只透過介面（ViewPort、Agent 與 Brain、SiteAdapter、Io）做事；實作（畫面、電腦打法、神來也麻將、沙盒、作業系統，之後加明星三缺一）各自實作一個介面；底層是規則引擎與影像工具。</desc>
 <style>text{font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}.m{font-family:Consolas,Menlo,"Noto Sans TC","Microsoft JhengHei",monospace}</style>
 <defs>

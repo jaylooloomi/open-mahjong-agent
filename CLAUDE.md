@@ -6,13 +6,18 @@
 - 一律用**繁體中文**回覆。
 - 檔案用 **LF** 換行、**UTF-8** 編碼。
 
+## 定位
+- 核心價值是**麻將自動駕駛**：只看畫面替使用者打牌；打法有數據、容易加遊戲。沙盒是練習和驗證的工具。
+- 純供學術研究，切勿用於真實賭博；README 的聲明不能拿掉。
+- `README.md`（中文）和 `README.en.md`（英文）內容要一起改。
+
 ## 開發與驗證
 - 改完程式跑 `npm test`；動到 `src/` 之後再跑 `npm run build`。
 - 電腦打法只改**不看牌（blind）模式**的程式；看牌（peek）路徑不要動。
 - 只在自己的 worktree 裡工作，不要寫入其他 worktree，也不要讀其他本機專案。
 
 ## Git 與 PR
-- 暫存用：`git add -A -- src test docs index.html dev.html scripts sites platform README.md .gitignore CLAUDE.md`
+- 暫存用：`git add -A -- src test docs index.html dev.html scripts sites platform README.md README.en.md .gitignore CLAUDE.md`
 - **不要 commit `doc/` 資料夾**（`docs/` 要 commit）。
 - 不要 force-push；不要印出 token。
 - main 有新進度時，把 main merge 進來，兩邊內容都保留。

@@ -21,7 +21,7 @@ test('照使用者說的話找網站：整句話、簡稱、數字寫法、代�
 
 test('文件裡的 open.js 指令照打就能用', () => {
   let n = 0;
-  for (const f of ['CLAUDE.md', 'README.md', 'docs/screen-assist.md']) {
+  for (const f of ['CLAUDE.md', 'README.md', 'README.en.md', 'docs/sandbox.md', 'docs/screen-assist.md']) {
     for (const m of readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').matchAll(/node scripts\/open\.js((?: [^\s`<#]+)+)/g)) { n++; const o = openArgs(m[1].trim().split(' '), SITES); assert.ok(!('error' in o), `${f}　${m[0]}：${/** @type {any} */ (o).error}`); }
   }
   assert.ok(n >= 3, '有掃到指令');
