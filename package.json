@@ -1,7 +1,8 @@
 {
-  "name": "open-mahjong-agent",
+  "name": "taiwan-mahjong-agent",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "麻將自動駕駛：只看畫面就能替你打麻將，附台灣十六張練習沙盒",
   "scripts": {

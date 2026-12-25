@@ -17,17 +17,18 @@
 - 只在自己的 worktree 裡工作，不要寫入其他 worktree，也不要讀其他本機專案。
 
 ## Git 與 PR
-- 暫存用：`git add -A -- src test docs index.html dev.html scripts sites platform README.md README.en.md .gitignore CLAUDE.md`
+- 暫存用：`git add -A -- src test docs index.html dev.html riichi.html riichi.dev.html scripts sites platform README.md README.en.md .gitignore CLAUDE.md`
 - **不要 commit `doc/` 資料夾**（`docs/` 要 commit）。
 - 不要 force-push；不要印出 token。
 - main 有新進度時，把 main merge 進來，兩邊內容都保留。
 - commit 訊息結尾：`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 - PR 內文結尾：`🤖 Generated with [Claude Code](https://claude.com/claude-code)`
-- PR 開在 `jaylooloomi/open-mahjong-agent`，base 是 `main`。
+- PR 開在 `jaylooloomi/taiwan-mahjong-agent`，base 是 `main`。
 
 ## 開啟遊戲
-- 使用者說「開始玩」「開啟遊戲」，沒說是哪個遊戲或打多大：在背景跑 `node scripts/open.js`，會開選單讓使用者選遊戲（神來也、明星三缺一、沙盒，幾款還沒支援的日本麻將，和還沒做的日麻沙盒）和模式（越大越大、只打最小）。
+- 使用者說「開始玩」「開啟遊戲」，沒說是哪個遊戲或打多大：在背景跑 `node scripts/open.js`，會開選單讓使用者選遊戲（神來也、明星三缺一、沙盒、日麻沙盒，和幾款還沒支援的日本麻將）和模式（越大越大、只打最小）。
 - 使用者說「開啟神來也」「開啟明星三缺一」「開啟沙盒」：在背景跑 `node scripts/open.js <名稱>`。它會開遊戲專用的瀏覽器視窗（整個蓋住也能打，但不能縮到最小）讓使用者自己登入，看到遊戲畫面就自動接手打；跑起來後繼續看紀錄（`output/live/<網站>/live.log`）。
+- 使用者說「開啟日麻沙盒」：在背景跑 `node scripts/open.js 日麻沙盒`。這是練習用的，使用者自己玩，不會自動接手；程式開著當伺服器，關掉它網頁就連不上。
 - 選單可以存多組帳號，每個遊戲各有一份；只存名稱和瀏覽器的登入狀態。沒錢進桌會自動換同一個遊戲的下一個帳號。
 - 帳號、密碼只由使用者自己輸入，不要代填、不要問、不要記。
 - 明星三缺一還沒有轉接層，現在只會開視窗。

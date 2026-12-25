@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🀄 open-mahjong-agent
+# 🀄 taiwan-mahjong-agent
 
 **An autopilot for mahjong. It plays by looking at the screen.**
 
@@ -14,14 +14,14 @@ Pick a game, pick an account, press Start. It finds a table, reads the tiles and
 <img alt="JavaScript: ES Modules" src="https://img.shields.io/badge/JavaScript-ES%20Modules-b8960c?logo=javascript&logoColor=white">
 <img alt="platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078d4">
 <img alt="Taiwanese mahjong: 16 tiles" src="https://img.shields.io/badge/Taiwanese%20mahjong-16%20tiles-b8433a">
-<img alt="Japanese mahjong: planned" src="https://img.shields.io/badge/Japanese%20mahjong-planned-6e7781">
+<img alt="Japanese mahjong: practice table" src="https://img.shields.io/badge/Japanese%20mahjong-practice%20table-2f7fd0">
 <img alt="menu: 中文 · English · 日本語" src="https://img.shields.io/badge/menu-%E4%B8%AD%E6%96%87%20%C2%B7%20English%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-8250df">
 
 [中文](README.md) ｜ **English**
 
-<img src="docs/media/agent-plays.gif" width="860" alt="The agent playing by itself: a red frame marks each tile or button it chooses, from discards to a pong, a ready call and the winning hand">
+<img src="docs/media/jade-plays.gif" width="860" alt="Concept animation: Jade, the thousand-hand mahjong master, playing tiles in a seamless loop">
 
-<sub>A real recording in the practice sandbox. The agent sees only the screen. The red frame marks what it decided to press, from the opening discards to the win.</sub>
+<sub>Concept animation: Jade, the thousand-hand mahjong master, plays tiles in a seamless loop.</sub>
 
 </div>
 
@@ -61,8 +61,8 @@ Pick a game, pick an account, press Start. It finds a table, reads the tiles and
 You need Windows, Chrome and [Node.js](https://nodejs.org/) 22 or later. There are no other dependencies, so no `npm install`.
 
 ```powershell
-git clone https://github.com/jaylooloomi/open-mahjong-agent.git
-cd open-mahjong-agent
+git clone https://github.com/jaylooloomi/taiwan-mahjong-agent.git
+cd taiwan-mahjong-agent
 node scripts/open.js
 ```
 
@@ -88,7 +88,7 @@ We ran five public Taiwanese mahjong bots in the sandbox on the same deals. **No
 
 | Strategy | Points per hand | Win rate | Deal-in rate |
 | --- | --- | --- | --- |
-| **open-mahjong-agent (standard)** | **+4.3 ± 1.1** | 23.82% | 13.06% |
+| **taiwan-mahjong-agent (standard)** | **+4.3 ± 1.1** | 23.82% | 13.06% |
 | mAIjong, rule-based | +1.7 ± 2.0 | 22.70% | 14.61% |
 | taiwan-mahjong-ai, neural network with guard rails | −0.4 ± 1.9 | 23.35% | 12.65% |
 | mahjong-ai, rules and neural network | −0.5 ± 1.8 | 23.79% | 18.84% |
@@ -100,7 +100,7 @@ Win rates are close. Against most of these bots the main difference is **dealing
 
 ## Play it yourself
 
-Double-click `index.html` to play Taiwanese 16-tile mahjong. No installation and no internet connection needed.
+Double-click `index.html` to play Taiwanese 16-tile mahjong, or `riichi.html` for four-player Japanese riichi mahjong. No installation and no internet connection needed.
 
 | | |
 |---|---|
@@ -114,7 +114,7 @@ It is also a research tool. The same seed always gives the same deal, and you ca
 screenshot ──▶ read tiles (sites/) ──▶ controller (src/live) ──▶ strategy (src/ai) ──▶ click ──▶ check that it worked
 ```
 
-To support another Taiwanese mahjong game, add a folder under `sites/` that does two things: turn a screenshot into a table state, and turn "discard this tile" into a position to click. Japanese mahjong also needs its own rules and strategy, which are not finished.
+To support another Taiwanese mahjong game, add a folder under `sites/` that does two things: turn a screenshot into a table state, and turn "discard this tile" into a position to click. For Japanese mahjong, the rules and a practice table are done. The strategy is still in progress, so the agent cannot play online riichi games yet.
 
 For development, `npm test` runs every test. Run `npm run build` after changing `src/`.
 
@@ -123,3 +123,4 @@ For development, `npm test` runs every test. Run `npm run build` after changing 
 - This project is for academic research and learning only. **Never use it for real-money gambling.** It does not encourage gambling of any kind.
 - It is not affiliated with any game or company mentioned here. Names and trademarks belong to their owners.
 - The sandbox graphics, tiles and characters are original.
+- The code is released under the [MIT License](LICENSE).
