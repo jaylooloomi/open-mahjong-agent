@@ -9,7 +9,3 @@ if (navigator.clipboard) {
     setTimeout(() => { button.textContent = label; }, 2500);
   });
 }
-// 捲到才播、離開就停；系統設定減少動態時只給播放鈕
-const loop = document.querySelector('[data-loop]');
-if (matchMedia('(prefers-reduced-motion: reduce)').matches) loop.controls = true;
-else new IntersectionObserver(([e]) => { if (e.isIntersecting) loop.play().catch(() => { loop.controls = true; }); else loop.pause(); }, { threshold: 0.3 }).observe(loop);

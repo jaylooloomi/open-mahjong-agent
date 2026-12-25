@@ -19,47 +19,42 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="./"><span class="tile" aria-hidden="true">中</span>taiwan-mahjong-agent</a>
+<div class="scene" aria-hidden="true"><img src="../assets/hero.webp" alt="" width="1440" height="720"></div>
+<div class="wrap first">
+  <header class="top">
+    <a class="brand" href="./">taiwan-mahjong-agent</a>
     <nav aria-label="Main">
       <a href="#play">Play</a>
       <a href="#strength">Results</a>
       <a href="#install">Install</a>
-      <a href="../" lang="zh-TW">中文</a>
       <a href="https://github.com/jaylooloomi/taiwan-mahjong-agent">GitHub</a>
+      <span class="langs"><a href="../" lang="zh-TW">中文</a><b>English</b></span>
     </nav>
+  </header>
+  <div class="hero">
+    <p class="eyebrow">Taiwanese 16-tile · Windows · MIT licensed</p>
+    <h1>You watch the table.<br><em>So does it.</em></h1>
+    <p class="lead">It reads the screen as a person does, works out which tile to play, and clicks. It does not modify the game or intercept traffic, and it cannot see other players’ tiles.</p>
+    <div class="links">
+      <a href="#demo">Watch it play</a>
+      <a href="../play/">Play in the browser</a>
+      <a href="#install">Install it</a>
+    </div>
   </div>
-</header>
+  <div class="start">
+    <div>
+      <h2>One prompt to set it up</h2>
+      <p id="prompt">Install and open https://github.com/jaylooloomi/taiwan-mahjong-agent by following README.en.md. Stop once the menu is open, and let me choose the game and sign in myself.</p>
+      <small>Paste into Claude Code or Codex. Needs Windows, Chrome and <a href="https://nodejs.org/">Node.js</a> 22 or later.</small>
+    </div>
+    <button type="button" data-copy data-done="Copied" data-fail="Could not copy. Select the text above instead." hidden>Copy prompt</button>
+  </div>
+</div>
 
 <main id="main" class="wrap">
-  <div class="hero">
-    <div>
-      <p class="eyebrow">Taiwanese 16-tile · Windows · MIT licensed</p>
-      <h1>You watch the table.<br><em>So does it.</em></h1>
-      <p class="lead">It reads the screen as a person does, works out which tile to play, and clicks. It does not modify the game or intercept traffic, and it cannot see other players’ tiles.</p>
-      <div class="links">
-        <a href="#demo"><span aria-hidden="true">▶</span>Watch it play</a>
-        <a href="../play/">Play in the browser</a>
-        <a href="#install">Install it</a>
-      </div>
-    </div>
-    <div class="start">
-      <h2>One prompt to set it up</h2>
-      <p>Paste into Claude Code or Codex.</p>
-      <p class="prompt" id="prompt">Install and open https://github.com/jaylooloomi/taiwan-mahjong-agent by following README.en.md. Stop once the menu is open, and let me choose the game and sign in myself.</p>
-      <button type="button" data-copy data-done="Copied" data-fail="Could not copy. Select the text above instead." hidden>Copy prompt</button>
-      <small>Needs Windows, Chrome and <a href="https://nodejs.org/">Node.js</a> 22 or later.</small>
-    </div>
-  </div>
-
-  <div class="hand" aria-hidden="true">
-    <span class="tile k">東</span><span class="tile k">東</span><span class="tile k">東</span><span class="tile k">南</span><span class="tile k">南</span><span class="tile k">南</span><span class="tile k">西</span><span class="tile k">西</span><span class="tile k">北</span><span class="tile k">北</span><span class="tile k">北</span><span class="tile">中</span><span class="tile">中</span><span class="tile">中</span><span class="tile g">發</span><span class="tile g">發</span><span class="tile g">發</span>
-  </div>
-
   <p class="notice"><strong>For academic research only. Never use it for real-money gambling.</strong> This project studies computer vision, decision making and mahjong strategy. Many online games forbid automated play, so check the terms of service and your local laws first. You are responsible for any consequences, including account suspension.</p>
 
-  <section class="plain" id="demo">
+  <section id="demo">
     <h2>From reading tiles to playing them</h2>
     <video class="frame" controls muted loop playsinline preload="none" poster="../assets/demo.jpg" width="880" height="520">
       <source src="../assets/demo.mp4" type="video/mp4">
@@ -70,7 +65,7 @@
   <section id="play">
     <h2>Play a hand now, nothing to install</h2>
     <p class="intro">Both practice tables run inside your browser against three computer players. The tiles and characters are original, and the tables are in Chinese.</p>
-    <div class="cards two">
+    <div class="cards">
       <a class="play" href="../play/"><img src="../assets/table.webp" alt="The Taiwanese 16-tile table with three computer players" width="1180" height="738" loading="lazy"><div><h3>Taiwanese 16-tile</h3><p>Play it yourself, or tick 代打 (auto-play) and watch the agent.</p><b>Open a table →</b></div></a>
       <a class="play" href="../play/riichi.html"><img src="../assets/riichi-table.webp" alt="The Japanese mahjong table with scores and remaining tiles in the centre" width="1280" height="720" loading="lazy"><div><h3>Four-player Japanese riichi</h3><p>East-only or half games, with riichi, red fives and full scoring.</p><b>Open a table →</b></div></a>
     </div>
@@ -98,22 +93,19 @@
   <section id="how">
     <h2>It looks before every move, and again after</h2>
     <ol class="steps">
-      <li><span class="tile k" aria-hidden="true">東</span><strong>Capture</strong>Works behind other windows. Your mouse stays yours.</li>
-      <li><span class="tile k" aria-hidden="true">南</span><strong>Read</strong>Hands, discards, melds and buttons. If the picture is unclear, it waits.</li>
-      <li><span class="tile k" aria-hidden="true">西</span><strong>Decide</strong>Weighs what each discard gains against the risk of dealing in.</li>
-      <li><span class="tile k" aria-hidden="true">北</span><strong>Click</strong>Only tiles and game buttons. Purchase buttons are always left alone.</li>
-      <li><span class="tile" aria-hidden="true">中</span><strong>Check</strong>Looks again to make sure the move went through.</li>
+      <li><strong>Capture</strong>Works behind other windows. Your mouse stays yours.</li>
+      <li><strong>Read</strong>Hands, discards, melds and buttons. If the picture is unclear, it waits.</li>
+      <li><strong>Decide</strong>Weighs what each discard gains against the risk of dealing in.</li>
+      <li><strong>Click</strong>Only tiles and game buttons. Purchase buttons are always left alone.</li>
+      <li><strong>Check</strong>Looks again to make sure the move went through.</li>
     </ol>
-    <video class="frame" data-loop muted loop playsinline preload="none" poster="../assets/jade.jpg" width="1100" height="618" aria-label="Concept animation: Jade, the mascot, playing mahjong"><source src="../assets/jade.mp4" type="video/mp4"></video>
-    <p class="note mid">Jade, the thousand-hand mahjong master (concept animation).</p>
   </section>
 
   <section id="games">
     <h2>Choose a game and an account, then press Start</h2>
     <img class="frame" src="../assets/menu-en.webp" alt="The menu, with accounts at the top, games in the middle, and stakes and Start at the bottom" width="1800" height="1110" loading="lazy">
     <p class="note mid">You sign in yourself the first time. The agent never touches or stores your password. These icons are our own drawings, not the official ones.</p>
-    <br>
-    <div class="table">
+    <div class="table" style="margin-top:24px">
       <table>
         <thead><tr><th scope="col">Game</th><th scope="col">What works today</th></tr></thead>
         <tbody>
