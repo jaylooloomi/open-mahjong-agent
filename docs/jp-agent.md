@@ -18,7 +18,7 @@
 | [Akagi](https://github.com/shinkuan/Akagi) | 1198 | Apache-2.0 | 雀魂、天鳳即時建議與自動打 | mjai 機器人怎麼接；內建 AI 多強、能不能單獨拿出來用 |
 | [MahjongCopilot](https://github.com/latorc/MahjongCopilot) | 1114 | GPL-3.0 | 雀魂逐步指導與自動打 | 自動打和進下一場的流程（只看做法，不複製程式） |
 | [電脳麻将 Majiang](https://github.com/kobalab/Majiang) | 748 | MIT | 完整的網頁日麻 | 畫面要顯示哪些東西；規則開關有哪些 |
-| [mahjong](https://github.com/MahjongRepository/mahjong) | 503 | MIT | Python 算分 | 已經用來核對算分，見「已經寫了一部分」 |
+| [mahjong](https://github.com/MahjongRepository/mahjong) | 503 | MIT | Python 算分 | 已經用來核對算分，見「已經寫好的」 |
 | [majsoul_wrapper](https://github.com/747929791/majsoul_wrapper) | 469 | MIT | 雀魂自動化工具包 | 看圖找按鈕的做法，2023 年後沒更新，現在還能不能用 |
 | [AlphaJong](https://github.com/Jimboom7/AlphaJong) | 448 | GPL-3.0 | 雀魂瀏覽器腳本 | 不用模型的打法怎麼評估攻守（只看想法，不複製程式） |
 | [RiichiEnv](https://github.com/smly/RiichiEnv) | 123 | Apache-2.0 | 大量模擬對局 | Windows 裝不裝得起來、一秒能跑幾局；能不能核對我們的規則 |
@@ -109,12 +109,9 @@
 - **只看畫面**：上面的工具多半抓連線封包或改遊戲網頁，跟本專案「只看螢幕」的原則不同，只借用規則、打法和找按鈕的想法。
 - **授權**：MIT、Apache-2.0 保留聲明就能用；GPL、AGPL 的程式不要複製進來，要用就當獨立程序；沒標示授權的不能用。
 
-## 已經寫了一部分
+## 已經寫好的
 
-分支 `feat/riichi-rules`（未合併、已暫停）有自己寫的日麻規則：
-
-- 算分：跟 Python 的 `mahjong` 比對 100,000 手隨機牌，役、符、點數全部一致
-- 牌局引擎（立直、振聽、寶牌、流局）：寫完但**沒有測試，也還沒確認能完整打完**
+規則、算分、牌局在 `src/core/riichi/`，設定與驗證方式見 [riichi-rules.md](riichi-rules.md)。
 
 ## 研究完要決定的事
 

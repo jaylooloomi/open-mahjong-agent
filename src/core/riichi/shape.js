@@ -48,16 +48,16 @@ export function shanten(c, need) {
 }
 
 /**
- * 聽哪些牌（暗手 3 × need + 1 張）。四張都在自己手上的牌不算聽張。
- * @param {Counts} counts @param {number} need @param {Counts|null} [ownVisible] 自己手上加副露的張數
+ * 聽哪些牌（暗手 3 × need + 1 張）。四張都在暗手裡的牌不算聽張；副露裡的不管（雀魂：只有手上四張的單騎不算聽牌）。
+ * @param {Counts} counts @param {number} need
  */
-export function waits(counts, need, ownVisible = null) {
-  const own = ownVisible ?? counts, out = new Set(waitingKinds(counts, need, own));
+export function waits(counts, need) {
+  const out = new Set(waitingKinds(counts, need, counts));
   if (need === 4 && total(counts) === 13) {
     const c = Uint8Array.from(counts);
     if (sevenPairsShanten(c) === 0 || orphansShanten(c) === 0) {
       for (let k = 0; k < 34; k++) {
-        if (own[k] >= 4) continue;
+        if (counts[k] >= 4) continue;
         c[k]++;
         if (isSevenPairs(c) || isThirteenOrphans(c)) out.add(k);
         c[k]--;
