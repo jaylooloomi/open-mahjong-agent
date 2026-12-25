@@ -72,7 +72,7 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
  *  | {type:'pickTable', stakes?:Stakes}
  *  | {type:'scroll', down:boolean, fast?:boolean}
  *  | {type:'pass', reason?:string}
- *  | {type:'wait', reason:string, key?:string}} Intent  pickTable 在大廳沒有 stakes；scroll：選桌清單往下／往上捲一格（fast：一次多捲幾格）；key：從什麼時候開始等，記在 memory.waits
+ *  | {type:'wait', reason:string, key?:string, broke?:boolean}} Intent  pickTable 在大廳沒有 stakes；scroll：選桌清單往下／往上捲一格（fast：一次多捲幾格）；key：從什麼時候開始等，記在 memory.waits；broke：寄幣不夠，沒有能進的桌
  */
 /** 一次點擊：after 是跟前一下隔幾毫秒；wheel 是在這裡轉滾輪、不是點（負的往下）；box 是提示框 @typedef {{x:number, y:number, after?:number, wheel?:number, box?:{x:number, y:number, w:number, h:number}}} Click */
 

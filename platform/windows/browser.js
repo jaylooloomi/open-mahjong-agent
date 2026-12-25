@@ -23,7 +23,7 @@ const POLICY = ['HKLM\\SOFTWARE\\Policies\\Google\\Chrome', '/v', 'WindowOcclusi
 /** reg query 印出來的是不是「關掉」 @param {string} text */
 export const policyOff = (text) => /WindowOcclusionEnabled\s+REG_DWORD\s+0x0\s*$/m.test(text);
 /** 平常用的 Chrome 蓋住也會更新嗎；沒加設定、查不到都當成不會 */
-function chromeAwake() {
+export function chromeAwake() {
   try { return policyOff(execFileSync('reg', ['query', ...POLICY], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })); } catch { return false; }
 }
 /** 遊戲專用的瀏覽器設定檔：裡面有登入狀態，放在使用者自己的資料夾，不放進 repo */
@@ -33,13 +33,16 @@ export const windowArgs = (url, profile = profileDir()) => profile == null ? ['-
 /** 這個視窗整個蓋住也會更新嗎 @param {string} commandLine 開視窗的程式的指令列 @param {() => boolean} [set] 平常用的 Chrome 有沒有加設定 */
 export const staysAwake = (commandLine, set = chromeAwake) => commandLine.split(' ').includes(AWAKE) || (/[\\/]chrome\.exe/i.test(commandLine) && set());
 
+/** 這個視窗用的是哪個設定檔；平常用的瀏覽器沒有寫，回 null @param {string} commandLine */
+export const profileOf = (commandLine) => /--user-data-dir=(.+?)(?="|\s--|$)/.exec(commandLine)?.[1] ?? null;
+
 /**
  * 開遊戲的視窗：平常用的 Chrome 蓋住也會更新就直接用它；不會的話開一個遊戲專用的，第一次要登入，之後會記得。帳號、密碼由使用者自己輸入，程式不碰。
- * @param {string} url
+ * @param {string} url @param {string|null} [profile] 指定設定檔（null 是平常用的瀏覽器）
  */
-export function openWindow(url) {
+export function openWindow(url, profile) {
   const exe = findBrowser();
   if (!exe) throw new Error('找不到 Chrome 或 Edge');
-  const usual = /[\\/]chrome\.exe$/i.test(exe) && chromeAwake();
-  spawn(exe, usual ? windowArgs(url, null) : windowArgs(url), { detached: true, stdio: 'ignore' }).unref();
+  const at = profile !== undefined ? profile : /[\\/]chrome\.exe$/i.test(exe) && chromeAwake() ? null : profileDir();
+  spawn(exe, windowArgs(url, at), { detached: true, stdio: 'ignore' }).unref();
 }

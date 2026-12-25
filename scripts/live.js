@@ -28,7 +28,7 @@ import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
 import { stakesText } from '../src/live/policies/g11-stakes.js';
 import { clickBan, rulesOf } from '../src/live/site-rules.js';
-import { USAGE, dataDir, lastStakes, lock, mayClick, parseArgs, pointer, running, saveStakes, sharedDir, startEntry, unlock } from './live-options.js';
+import { BROKE, USAGE, dataDir, lastStakes, lock, mayClick, parseArgs, pointer, running, saveStakes, sharedDir, startEntry, unlock } from './live-options.js';
 
 const quit = (/** @type {string} */ text) => { console.error(text); process.exit(1); };
 const parsed = parseArgs(process.argv.slice(2)), opt = 'error' in parsed ? quit(`${parsed.error}\n${USAGE}`) : parsed, { site, mode } = opt;
@@ -163,7 +163,7 @@ const io = {
   },
 };
 
-const controller = createController({ adapter, io, rules, options: { once: opt.once, ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }), ...(opt.readyMin == null ? {} : { readyMin: opt.readyMin }) } });
+const controller = createController({ adapter, io, rules, options: { once: opt.once, untilBroke: opt.untilBroke, ...(opt.minCoins == null ? {} : { minCoins: opt.minCoins }), ...(opt.stakes == null ? {} : { stakes: opt.stakes }), ...(opt.readyMin == null ? {} : { readyMin: opt.readyMin }) } });
 controller.memory.stakes = lastStakes(DATA, Date.now());
 record(startEntry({ site, rules, stakes: opt.stakes }, Date.now()));
 if (opt.once) note('只打一桌，整桌結算後停止');
@@ -176,4 +176,4 @@ note('結束');
 overlay?.close();
 screen.close();
 await adapter.close();
-process.exit(0);
+process.exit(controller.broke ? BROKE : 0);

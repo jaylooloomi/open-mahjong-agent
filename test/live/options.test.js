@@ -27,6 +27,12 @@ test('--once 可以配固定底台，啟動時交給主控', () => {
   assert.match(script('live.js'), /once: opt\.once/);
 });
 
+test('--until-broke：沒有打得起的桌就用代碼 3 結束', () => {
+  assert.equal(/** @type {any} */ (args('--site godcome --until-broke')).untilBroke, true);
+  assert.match(script('live.js'), /process\.exit\(controller\.broke \? BROKE : 0\)/);
+  assert.match(script('open.js'), /if \(code !== BROKE \|\| halted\) process\.exit\(code\)/, '打完、停止、出錯都不會換帳號');
+});
+
 test('--ready-min：聽牌剩幾張以上才按聽', () => {
   assert.equal(/** @type {any} */ (args('--site godcome --ready-min 6')).readyMin, 6);
   assert.equal(/** @type {any} */ (args('--site godcome')).readyMin, undefined);
