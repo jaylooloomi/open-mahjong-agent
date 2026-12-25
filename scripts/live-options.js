@@ -10,6 +10,7 @@ export const USAGE = `用法：node scripts/live.js --site godcome [選項]
   --click          直接點（都不寫：資料夾裡有 GO 這個檔才點）
   --stop           叫正在跑的那支停下來，等它結束
   --once           只打一桌，整桌結算後補讀寄幣就停，不再選桌
+  --until-broke    沒有打得起的桌就結束，結束代碼是 3（scripts/open.js 用它換下一個帳號）
   --stakes 100/50  只打這種底台（沒寫就照網站的設定）；打完按「再玩一局」
   --stakes max     能打多大就打多大：選桌時挑打得起的最大桌，打完有「玩大局」就按，沒有就回去重新挑
   --stakes min     只打最小的桌（不到一圈的不算）；打完回去重新挑，不按「玩大局」
@@ -17,7 +18,7 @@ export const USAGE = `用法：node scripts/live.js --site godcome [選項]
   --ready-min N    聽的牌剩 N 張以上才按聽（沒寫就照網站的設定；神來也是 5）
   --no-overlay     不顯示提示框`;
 
-/** @typedef {{site:string, mode:'watch'|'click'|'go'|'stop', once?:boolean, minCoins:number|undefined, readyMin?:number, stakes?:import('../src/live/table-state.js').StakesRule, overlay:boolean}} LiveOptions */
+/** @typedef {{site:string, mode:'watch'|'click'|'go'|'stop', once?:boolean, untilBroke?:boolean, minCoins:number|undefined, readyMin?:number, stakes?:import('../src/live/table-state.js').StakesRule, overlay:boolean}} LiveOptions */
 
 /** 打錯的參數要直接說，不能當作沒看到就開始打 @param {string[]} argv @returns {LiveOptions|{error:string}} */
 export function parseArgs(argv) {
@@ -27,6 +28,7 @@ export function parseArgs(argv) {
     const k = argv[i];
     if (k === '--site') o.site = argv[++i] ?? '';
     else if (k === '--once') o.once = true;
+    else if (k === '--until-broke') o.untilBroke = true;
     else if (k === '--watch' || k === '--click' || k === '--stop') {
       if (o.mode !== 'go') return { error: '--watch、--click、--stop 只能選一個' };
       o.mode = /** @type {LiveOptions['mode']} */ (k.slice(2));
@@ -63,6 +65,9 @@ export function openArgs(argv, sites) {
   const checked = parseArgs(args);
   return 'error' in checked ? checked : { site, args };
 }
+
+/** 沒有打得起的桌、換下一個帳號：live.js 的結束代碼 */
+export const BROKE = 3;
 
 /** 整台電腦共用：哪一支正在點這個網站（可能從別的 worktree 開的） @param {string} site */
 export const sharedDir = (site) => path.join(os.tmpdir(), `open-mahjong-live-${site}`);

@@ -34,6 +34,14 @@ function openHidden() {
   };
 }
 
+test('列視窗：只有瀏覽器的，標題原樣拿回來', { skip: process.platform !== 'win32' && '只有 Windows 有' }, async () => {
+  const screen = new Screen(), closed = once(screen.proc, 'exit');
+  try {
+    for (const w of await screen.windows()) assert.ok(w.hwnd > 0 && w.pid > 0 && typeof w.title === 'string');
+    await assert.rejects(screen.closeWindow(0), /err gone/);
+  } finally { screen.close(); await closed; }
+});
+
 test('點擊送到指定的視窗：座標對、標題（有空白）對得上才點、不符就丟錯', { skip: process.platform !== 'win32' && '只有 Windows 有' }, async () => {
   const screen = new Screen(), closed = once(screen.proc, 'exit'), win = openHidden();
   try {

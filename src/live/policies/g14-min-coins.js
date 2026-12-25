@@ -11,5 +11,5 @@ export function apply(intent, view, memory, { minCoins }) {
   // 結算頁、大廳的數字比牌桌先更新：用最近讀到的
   const coins = memory.purse ?? memory.coins;
   if (minCoins <= 0 || (coins != null && coins >= minCoins)) return intent;
-  return { type: 'wait', reason: coins == null ? `還沒讀到寄幣，不知道有沒有低於下限 ${minCoins}` : `寄幣 ${coins} 低於下限 ${minCoins}，停在這裡` };
+  return coins == null ? { type: 'wait', reason: `還沒讀到寄幣，不知道有沒有低於下限 ${minCoins}` } : { type: 'wait', reason: `寄幣 ${coins} 低於下限 ${minCoins}，停在這裡`, broke: true };
 }

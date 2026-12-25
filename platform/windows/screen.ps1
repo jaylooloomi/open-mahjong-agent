@@ -9,6 +9,8 @@
 #                             有寫標題時，視窗標題不是以它開頭（分頁被切走）就不點，印 err title
 #   wheel hwnd x y 格數 [標題] → 在視窗內容區的 (x,y) 轉滾輪（負的往下），送訊息進視窗、不動到你的滑鼠，印出「ok」
 #   args hwnd               → 開那個視窗的程式的完整指令列（看它是用什麼設定開的），查不到印空的一行
+#   list                    → 看得見的瀏覽器視窗，每個印「hwnd pid 標題的base64」，用 ; 隔開
+#   close hwnd              → 請那個視窗關掉（跟按 X 一樣），印出「ok」
 #   quit                    → 結束
 # 行程設成 DPI aware：座標一律是實體像素，不受 Windows 顯示縮放影響。
 $ErrorActionPreference = 'Stop'
@@ -75,6 +77,25 @@ public static class OmgCap {
       return true;
     }, IntPtr.Zero);
     return found.ToInt64();
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  public static string List() {
+    var all = new StringBuilder();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var c = new StringBuilder(64); GetClassName(h, c, 64);
+      if (!c.ToString().StartsWith("Chrome_WidgetWin")) return true;
+      if (all.Length > 0) all.Append(';');
+      all.Append(h.ToInt64()).Append(' ').Append(Pid(h.ToInt64())).Append(' ').Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(TitleOf(h))));
+      return true;
+    }, IntPtr.Zero);
+    return all.ToString();
+  }
+  public static string Close(long hwnd) {
+    var h = new IntPtr(hwnd);
+    if (!IsWindow(h)) return "err gone";
+    PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+    return "ok";
   }
   static string TitleOf(IntPtr h) { var sb = new StringBuilder(512); GetWindowText(h, sb, 512); return sb.ToString(); }
   static bool IsGame(string text, string title) { return text.StartsWith(title, StringComparison.Ordinal) && !text.Contains("搜尋") && !text.Contains("Search"); }
@@ -179,6 +200,10 @@ while ($true) {
     } elseif ($p[0] -eq 'args') {
       $id = [OmgCap]::Pid([long]$p[1])
       [Console]::Out.WriteLine("$((Get-CimInstance Win32_Process -Filter "ProcessId=$id").CommandLine -replace '\s+', ' ')")
+    } elseif ($p[0] -eq 'list') {
+      [Console]::Out.WriteLine([OmgCap]::List())
+    } elseif ($p[0] -eq 'close') {
+      [Console]::Out.WriteLine([OmgCap]::Close([long]$p[1]))
     } elseif ($p[0] -eq 'wcap') {
       [Console]::Out.WriteLine([OmgCap]::WinCap([long]$p[1], $line.Substring($p[0].Length + $p[1].Length + 2)))
     } else { [Console]::Out.WriteLine("err unknown") }
