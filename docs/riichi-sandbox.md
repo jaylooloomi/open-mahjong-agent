@@ -35,9 +35,9 @@
 node src/cli/sim.js --game riichi --matches 20 --rounds 2 --audit
 ```
 
-`--rounds 1` 是東風戰、`2` 是半莊；`--bots simple,random,simple,random` 指定四家電腦；`--audit` 每一步檢查牌數和點數。表上的「累計輸贏」是跟開始點數的差，不含順位點。
+`--rounds 1` 是東風戰、`2` 是半莊；`--bots standard,aggressive,cautious,simple` 指定四家電腦（還有 `basic`、`random`）；`--audit` 每一步檢查牌數和點數。表上的「累計輸贏」是跟開始點數的差，不含順位點。
 
-電腦打法目前是很簡單的一種：能立直就立直、照進張選牌、有人立直而自己還遠就打安全牌。更強的打法另外在做。
+電腦打法預設是 `standard`：估每一種打法之後平均能贏幾點，扣掉放槍的損失，選最高的；只看自己的牌和公開資訊。怎麼算、有多強見 [riichi-bot.md](riichi-bot.md)。
 
 ## 看畫面自動打
 
@@ -72,7 +72,7 @@ node scripts/riichisandbox-train.js test --dir <截圖資料夾>          大量
 | 檔案 | 內容 |
 | --- | --- |
 | `src/core/riichi/` | 規則、牌局、計分（已和 majiang-core、RiichiEnv 逐步對照） |
-| `src/ai/riichi/simple.js` | 簡單的電腦打法 |
+| `src/ai/riichi/bots.js` | 電腦打法（`simple.js` 是最簡單的一種，留作對照） |
 | `src/runtime/riichi/table.js` | 有畫面的牌局流程：節奏、倒數、輪到你、自動選項、結算 |
 | `src/view/riichi/` | `camera.js` 投影、`scene.js` 版面（純計算）、`painter.js` 畫到畫布 |
 | `sites/riichisandbox/`、`src/live/riichi/`、`src/assist/riichi/` | 看畫面自動打：認牌與點擊位置、決定、記牌 |

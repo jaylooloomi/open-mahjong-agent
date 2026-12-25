@@ -11,23 +11,23 @@ import { Rng } from '../../src/core/rng.js';
 import { kindOf } from '../../src/core/tiles.js';
 
 // 兩邊都設成一樣的規則。majiang-core 沒有的先關掉（另外寫測試）：國士搶暗槓、天和挑最高分、延長時一炮多響莊家優先。
-const OURS = createRules({ robConcealedKong: false, heavenlyBest: false, multipleRonKeepsDealer: false, returnPoints: 30000 });
-const THEIRS = Majiang.rule({
+export const OURS = createRules({ robConcealedKong: false, heavenlyBest: false, multipleRonKeepsDealer: false, returnPoints: 30000 });
+export const THEIRS = Majiang.rule({
   '順位点': ['15.0', '5.0', '-5.0', '-15.0'], '最大同時和了数': 3, 'リーチ後暗槓許可レベル': 2,
 });
 
 // 牌的寫法：他們 z5 z6 z7 = 白發中、0 = 赤五；我們 31 32 33 = 中發白、第 0 張 = 赤五
-const kindOfPai = (p) => (p[0] === 'z' ? (+p[1] < 5 ? 26 + +p[1] : 38 - +p[1]) : 'mps'.indexOf(p[0]) * 9 + (+p[1] || 5) - 1);
+export const kindOfPai = (p) => (p[0] === 'z' ? (+p[1] < 5 ? 26 + +p[1] : 38 - +p[1]) : 'mps'.indexOf(p[0]) * 9 + (+p[1] || 5) - 1);
 const isFive = (k) => k < 27 && k % 9 === 4;
 /** 我們的牌 id → 他們的寫法 */
-const paiOf = (id) => {
+export const paiOf = (id) => {
   const k = kindOf(id);
   if (k >= 27) return `z${k < 31 ? k - 26 : 38 - k}`;
   return 'mps'[(k / 9) | 0] + (isFive(k) && id % 4 === 0 ? 0 : (k % 9) + 1);
 };
 
 /** 136 張的順序。rich：讓某一家配到很多對子、刻子，提高槓、役滿、包牌的機會 */
-function makeWall(rng, rich) {
+export function makeWall(rng, rich) {
   const ids = rng.shuffle(Array.from({ length: 136 }, (_, i) => i));
   if (!rich) return ids;
   const kinds = rng.shuffle(rich === 'honor' ? [27, 28, 29, 30, 31, 32, 33] : rich === 'yao' ? [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33] : Array.from({ length: 34 }, (_, k) => k));
@@ -42,7 +42,7 @@ function makeWall(rng, rich) {
 }
 
 /** 他們的牌山 → 我們的牌牆順序 */
-function wallOrderOf(w) {
+export function wallOrderOf(w) {
   const dealt = [0, 1, 2, 3].map((l) => Array.from({ length: 13 }, (_, i) => w[135 - l * 13 - i])), out = [];
   for (let r = 0; r < 4; r++) for (let l = 0; l < 4; l++) out.push(...dealt[l].slice(r * 4, r * 4 + 4));
   for (let i = 83; i >= 14; i--) out.push(w[i]);
