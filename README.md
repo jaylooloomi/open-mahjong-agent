@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🀄 open-mahjong-agent
+# 🀄 taiwan-mahjong-agent
 
 **麻將自動駕駛：只看畫面，就能替你打麻將。**
 
@@ -63,8 +63,8 @@
 需要 Windows、Chrome 和 [Node.js](https://nodejs.org/) 22 以上。沒有其他相依套件，不用 `npm install`。
 
 ```powershell
-git clone https://github.com/jaylooloomi/open-mahjong-agent.git
-cd open-mahjong-agent
+git clone https://github.com/jaylooloomi/taiwan-mahjong-agent.git
+cd taiwan-mahjong-agent
 node scripts/open.js
 ```
 
@@ -90,7 +90,7 @@ node scripts/live.js --site godcome --stop
 
 | 打法 | 每局輸贏（分） | 胡牌 | 放槍 |
 | --- | --- | --- | --- |
-| **open-mahjong-agent（標準）** | **+4.3 ± 1.1** | 23.82% | 13.06% |
+| **taiwan-mahjong-agent（標準）** | **+4.3 ± 1.1** | 23.82% | 13.06% |
 | mAIjong 規則式 | +1.7 ± 2.0 | 22.70% | 14.61% |
 | taiwan-mahjong-ai 神經網路＋護欄 | −0.4 ± 1.9 | 23.35% | 12.65% |
 | mahjong-ai 規則＋神經網路 | −0.5 ± 1.8 | 23.79% | 18.84% |
