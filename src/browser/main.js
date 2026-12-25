@@ -6,10 +6,10 @@
 import { replayCues, replayMusic } from '../audio/cues.js';
 import { LiveSound, ReplaySound } from '../audio/director.js';
 import { AudioEngine, DEFAULT_SOUND_SETTINGS } from '../audio/engine.js';
-import { ScriptGuide, scriptMatchOptions, scriptSteps } from '../core/script.js';
-import { SCRIPTS, scriptById } from '../core/scripts/index.js';
-import { BOT_STYLES, BOT_STYLE_NAMES } from '../ai/bots.js';
-import { buildWall } from '../core/wall.js';
+import { ScriptGuide, scriptMatchOptions, scriptSteps } from '../core/taiwan/script.js';
+import { SCRIPTS, scriptById } from '../core/taiwan/scripts/index.js';
+import { BOT_STYLES, BOT_STYLE_NAMES } from '../ai/taiwan/bots.js';
+import { buildWall } from '../core/taiwan/wall.js';
 import { Container } from '../di/container.js';
 import { registerCore, registerHeadless, registerRendered } from '../di/profiles.js';
 import { TOKENS, viewToken } from '../di/tokens.js';
@@ -588,7 +588,7 @@ for (const script of Object.values(SCRIPTS)) {
 
 /**
  * 照劇本自己打：用劇本同一副牌、同樣的骰子與門風開一將，第一局別家照劇本打，你坐下方自己打。
- * 你每一步跟劇本一樣就一直照劇本走；不一樣之後三家改由電腦判斷（見 core/script.js 的 ScriptGuide）。
+ * 你每一步跟劇本一樣就一直照劇本走；不一樣之後三家改由電腦判斷（見 core/taiwan/script.js 的 ScriptGuide）。
  * @param {string} id
  */
 function startPlay(id) {
@@ -718,7 +718,7 @@ const api = {
   /**
    * 重開一將。scenario 可固定第一局的莊家、配牌與摸牌順序，例如
    * {dealer: 0, hands: ['123m 456m 789m 123p 456p 9s'], draws: '9s'}（莊家第一張就自摸）。
-   * @param {{seed?: string, rounds?: number, scenario?: import('../core/wall.js').WallScript}} [options]
+   * @param {{seed?: string, rounds?: number, scenario?: import('../core/taiwan/wall.js').WallScript}} [options]
    */
   newMatch: ({ seed, rounds, scenario } = {}) => {
     const matchSeed = seed ?? session.config.seed;

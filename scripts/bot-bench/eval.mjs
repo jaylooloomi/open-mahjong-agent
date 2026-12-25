@@ -25,7 +25,7 @@ import { cpus, loadavg, setPriority } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createBot } from '../../src/ai/bots.js';
+import { createBot } from '../../src/ai/taiwan/bots.js';
 import { startExternal } from './bots.mjs';
 import { externalAgent, newStats } from './external-agent.mjs';
 import { loadDeals, playDealAsync } from './play.mjs';

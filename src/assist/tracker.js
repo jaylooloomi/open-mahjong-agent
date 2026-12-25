@@ -8,7 +8,7 @@
  */
 import { EMPTY, HIDDEN } from './recognize.js';
 import { LABELS } from '../core/tiles.js';
-import { DEFAULT_RULES } from '../core/rules.js';
+import { DEFAULT_RULES } from '../core/taiwan/rules.js';
 
 /** @typedef {import('./recognize.js').ScreenState} ScreenState */
 /** @typedef {import('../core/contracts.js').Observation} Observation */
@@ -25,7 +25,7 @@ const NO_KIND = 136;
  */
 
 export class Tracker {
-  /** @param {{rules?: import('../core/rules.js').Rules}} [o] */
+  /** @param {{rules?: import('../core/taiwan/rules.js').Rules}} [o] */
   constructor({ rules = DEFAULT_RULES } = {}) {
     this.rules = rules;
     this.handNumber = 0;

@@ -22,7 +22,7 @@ import { inflateSync } from 'node:zlib';
 import { encodePng } from '../platform/png.js';
 import { Screen } from '../platform/windows/screen.js';
 import { createAdapter } from '../sites/sandbox/index.js';
-import { createBot } from '../src/ai/bots.js';
+import { createBot } from '../src/ai/taiwan/bots.js';
 import { describe } from '../src/assist/advisor.js';
 import { decodePng } from '../src/assist/image.js';
 import { kindOf } from '../src/core/tiles.js';

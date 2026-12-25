@@ -1,16 +1,16 @@
 // 實戰模式：讓沙盒在行為上跟實戰一致（點兩下出牌有最短間隔、吃碰牌抬高、開局彈窗）
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot } from '../../src/ai/bots.js';
-import { Match } from '../../src/core/match.js';
-import { createRules } from '../../src/core/rules.js';
+import { HeuristicBot } from '../../src/ai/taiwan/bots.js';
+import { Match } from '../../src/core/taiwan/match.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
 import { MemoryEventLog } from '../../src/runtime/event-log.js';
 import { HumanController } from '../../src/runtime/human.js';
 import { ImmediateScheduler } from '../../src/runtime/scheduler.js';
 import { Session } from '../../src/runtime/session.js';
 import { ReplayModel } from '../../src/runtime/replay.js';
-import { VIDEO_HAND1 } from '../../src/core/scripts/video-hand1.js';
+import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { buildScene, POPUP } from '../../src/view/scene.js';
 import { newHand } from '../core/helpers.js';
 import { FakeClock } from './fake-clock.js';

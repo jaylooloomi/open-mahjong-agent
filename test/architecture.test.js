@@ -100,6 +100,22 @@ test('相依只往允許的方向走：core 只用 core；ai、runtime 不碰畫
   assert.deepEqual(violations, []);
 });
 
+/** 規則包：core/<包>/ 與 ai/<包>/。回傳這個檔案屬於哪一包，共用的回傳 null @param {string} rel */
+const packOf = (rel) => rel.match(/^(?:core|ai)\/([^/]+)\//)?.[1] ?? null;
+
+test('規則包互相隔開：一包不引用另一包，共用的 core、ai 不引用任何一包', () => {
+  const packs = new Set(modules.map((m) => packOf(m.rel)).filter(Boolean));
+  assert.ok(packs.has('taiwan'));
+  const violations = [];
+  for (const m of modules.filter((m) => m.layer === 'core' || m.layer === 'ai')) {
+    for (const spec of m.imports) {
+      const target = relative(SRC, resolve(dirname(m.file), spec)).split(sep).join('/'), to = packOf(target);
+      if (to && to !== packOf(m.rel)) violations.push(`${m.rel} → ${target}`);
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
 test('邏輯層與純畫面模組不使用瀏覽器全域物件', () => {
   const violations = [];
   for (const m of modules) {

@@ -23,10 +23,10 @@ import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { HeuristicBot } from '../src/ai/bots.js';
-import { HandEngine } from '../src/core/engine.js';
-import { Match } from '../src/core/match.js';
-import { createRules } from '../src/core/rules.js';
+import { HeuristicBot } from '../src/ai/taiwan/bots.js';
+import { HandEngine } from '../src/core/taiwan/engine.js';
+import { Match } from '../src/core/taiwan/match.js';
+import { createRules } from '../src/core/taiwan/rules.js';
 
 const SELF = fileURLToPath(import.meta.url);
 const RULES = createRules({ rounds: 1 });
@@ -161,7 +161,7 @@ async function replay({ file, deal: id, dump }) {
 
 /** 載入新打法模組（另開一份，參數改了不影響目前的電腦） @param {string|undefined} variant @param {string} set */
 async function loadVariant(variant, set) {
-  const url = variant ? pathToFileURL(resolve(variant)).href : new URL('../src/ai/bots.js', import.meta.url).href;
+  const url = variant ? pathToFileURL(resolve(variant)).href : new URL('../src/ai/taiwan/bots.js', import.meta.url).href;
   const mod = await import(`${url}?variant`);
   /** @type {Record<string, number>} */
   const ctor = {};

@@ -6,10 +6,10 @@ import { externalAgent, newStats } from '../../scripts/bot-bench/external-agent.
 import { buildPayload, discardOrder, fallbackAction, safeAfterReady, toOurAction } from '../../scripts/bot-bench/payload.mjs';
 import { playDealAsync } from '../../scripts/bot-bench/play.mjs';
 import { clusterMean } from '../../scripts/bot-bench/eval.mjs';
-import { createBot } from '../../src/ai/bots.js';
-import { HandEngine } from '../../src/core/engine.js';
-import { Match } from '../../src/core/match.js';
-import { createRules } from '../../src/core/rules.js';
+import { createBot } from '../../src/ai/taiwan/bots.js';
+import { HandEngine } from '../../src/core/taiwan/engine.js';
+import { Match } from '../../src/core/taiwan/match.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
 import { kindOf } from '../../src/core/tiles.js';
 
 const RULES = createRules({ rounds: 1 });

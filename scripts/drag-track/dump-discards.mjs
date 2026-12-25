@@ -1,6 +1,6 @@
 const out = [];
 for (let h = 1; h <= 31; h++) {
-  const m = await import(new URL(`../../src/core/scripts/video-hand${h}.js`, import.meta.url).href);
+  const m = await import(new URL(`../../src/core/taiwan/scripts/video-hand${h}.js`, import.meta.url).href);
   const S = Object.values(m)[0];
   let ready = false, prev = null;
   for (const s of S.steps) {

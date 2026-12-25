@@ -7,8 +7,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ReplayModel, REPLAY_TIMING, dragPointAt } from '../../src/runtime/replay.js';
-import { VIDEO_HAND5 } from '../../src/core/scripts/video-hand5.js';
-import { VIDEO_HAND1 } from '../../src/core/scripts/video-hand1.js';
+import { VIDEO_HAND5 } from '../../src/core/taiwan/scripts/video-hand5.js';
+import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { kindOf, labelOf } from '../../src/core/tiles.js';
 import { buildScene, groundTruth } from '../../src/view/scene.js';
 import { settlementRows } from '../../src/view/win-scenes.js';

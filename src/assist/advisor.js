@@ -3,8 +3,8 @@
  * 看畫面給建議：辨識 → 連續兩張一樣才算穩定 → 串成牌局 → 輪到你時問電腦打法（不看牌模式）該怎麼做。
  * 只依賴像素；跟畫面怎麼來的（瀏覽器畫布、螢幕截圖）無關。
  */
-import { createBot } from '../ai/bots.js';
-import { DEFAULT_RULES } from '../core/rules.js';
+import { createBot } from '../ai/taiwan/bots.js';
+import { DEFAULT_RULES } from '../core/taiwan/rules.js';
 import { NAMES, kindOf } from '../core/tiles.js';
 import { claimRequest, litButtons, turnRequest } from './legal.js';
 import { HIDDEN, recognize } from './recognize.js';
@@ -37,7 +37,7 @@ export function sameState(a, b) {
 export class Advisor {
   /**
    * @param {Templates} templates
-   * @param {{style?: string|object, rules?: import('../core/rules.js').Rules}} [o]  style：電腦打法（BOT_STYLES 的名稱，或要覆寫的參數）；rules：牌局規則，決定哪些動作合法
+   * @param {{style?: string|object, rules?: import('../core/taiwan/rules.js').Rules}} [o]  style：電腦打法（BOT_STYLES 的名稱，或要覆寫的參數）；rules：牌局規則，決定哪些動作合法
    */
   constructor(templates, { style = 'standard', rules = DEFAULT_RULES } = {}) {
     this.templates = templates;

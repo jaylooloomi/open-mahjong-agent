@@ -10,9 +10,9 @@ import { externalAgent, newStats } from '../../scripts/bot-bench/external-agent.
 import { translate as meowcats } from '../../scripts/bot-bench/meowcats/translate.mjs';
 import { playDealAsync } from '../../scripts/bot-bench/play.mjs';
 import { translate as taiwan } from '../../scripts/bot-bench/taiwan-mahjong-ai/translate.mjs';
-import { createBot } from '../../src/ai/bots.js';
-import { Match } from '../../src/core/match.js';
-import { createRules } from '../../src/core/rules.js';
+import { createBot } from '../../src/ai/taiwan/bots.js';
+import { Match } from '../../src/core/taiwan/match.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
 import { MemoryEventLog } from '../../src/runtime/event-log.js';
 import { ImmediateScheduler } from '../../src/runtime/scheduler.js';
 import { Session } from '../../src/runtime/session.js';

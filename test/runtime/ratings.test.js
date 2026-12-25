@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ratingsAfter, START_RATING } from '../../src/runtime/session.js';
-import { SCRIPTS } from '../../src/core/scripts/index.js';
+import { SCRIPTS } from '../../src/core/taiwan/scripts/index.js';
 
 test('胡的人 +30、有付錢的人 −9、沒付錢的不變、最低 0；流局不變', () => {
   assert.deepEqual(ratingsAfter([500, 500, 500, 500], { type: 'win', winner: 1, deltas: [-1100, 1100, 0, 0] }), [491, 530, 500, 500]);

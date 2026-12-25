@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitingKinds } from '../../src/core/analysis.js';
-import { createRules } from '../../src/core/rules.js';
-import { computePayments, dealerTaiFor, scoreFlowerWin, scoreWin } from '../../src/core/scoring.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
+import { computePayments, dealerTaiFor, scoreFlowerWin, scoreWin } from '../../src/core/taiwan/scoring.js';
 import { countsOf, kindFromLabel, parseKinds } from '../../src/core/tiles.js';
 
 const rules = createRules();

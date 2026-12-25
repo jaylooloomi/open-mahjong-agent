@@ -9,7 +9,7 @@
 (async () => {
   const PREFIX = 'c4';   // 檔名前綴：每次收一批換一個
   const LIMIT = 3000;
-  const { createBot } = await import('/src/ai/bots.js');
+  const { createBot } = await import('/src/ai/taiwan/bots.js');
   const s = window.sandbox;
   const v = s.session.view;
   const canvas = v.canvas;

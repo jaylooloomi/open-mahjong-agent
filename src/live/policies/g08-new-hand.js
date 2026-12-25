@@ -1,6 +1,6 @@
 // @ts-check
 /** G8：換局時清掉上一局的記憶（新局沿用上一局剩的手牌去判斷吃碰，9 條、6 條都沒吃）。 */
-import { DEFAULT_RULES } from '../../core/rules.js';
+import { DEFAULT_RULES } from '../../core/taiwan/rules.js';
 import { TILE_COUNT } from '../../core/tiles.js';
 
 export const id = 'G8', title = '換局清掉上一局的記憶', stage = 'memory';
