@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createRules } from '../../src/core/rules.js';
-import { dataDir, lastStakes, lock, mayClick, parseArgs, pointer, running, saveStakes, startEntry, unlock, verifyDirs } from '../../scripts/live-options.js';
+import { dataDir, lastStakes, lock, mayClick, parseArgs, pointer, running, saveStakes, startEntry, unlock, verifyDirs, reloader } from '../../scripts/live-options.js';
 import { split } from '../live-scan.js';
 
 /** scripts/ 裡的程式（一載入就會開始跑，只能看原始碼接得對不對） @param {string} f */
@@ -159,4 +159,14 @@ test('上次打的底台：半小時內重開還記得（結算畫面看不到�
     writeFileSync(path.join(dir, 'stakes.json'), '{');
     assert.equal(lastStakes(dir, 1000), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('重新整理：只按專用瀏覽器視窗的鈕，附上標題；平常的瀏覽器不按', async () => {
+  /** @type {any[]} */
+  const got = [], screen = { click: async (/** @type {any[]} */ ...a) => { got.push(a); } };
+  assert.equal(await reloader(screen, '遊戲', () => 0)(), false);
+  assert.deepEqual(got, []);
+  assert.equal(await reloader(screen, '遊戲', () => 7)(), true);
+  assert.deepEqual(got, [[7, 95, 63, '遊戲']]);
+  assert.match(script('live.js'), /reload: reloader\(screen, title, \(\) => \(awake \? hwnd : 0\)\)/);
 });

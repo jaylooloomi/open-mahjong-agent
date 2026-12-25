@@ -46,7 +46,7 @@ function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minC
   if (wheel) fake.io.wheel = async (x, y, n) => { const next = Math.max(0, Math.min(all.length - size, top - n)); pressed.push(next === top ? '捲不動' : n < 0 ? '往下捲' : '往上捲'); top = next; };
   if (blocked) fake.adapter.defaults = { ...fake.adapter.defaults, low: 300 };
   const c = createController({ adapter: fake.adapter, io: fake.io, options: { ...(stakes ? { stakes } : {}), ...(minCoins ? { minCoins } : {}), untilBroke } });
-  return { fake, c, entered, pressed, run: (/** @type {number} */ ms) => runFor(c, fake, ms) };
+  return { fake, c, entered, pressed, go: (/** @type {string} */ to) => { where = to; }, run: (/** @type {number} */ ms) => runFor(c, fake, ms) };
 }
 
 test('能打多大就打多大：每一將打完都回去重新挑，贏多了升、輸了降，從來不按「再玩一局」', async () => {
@@ -257,4 +257,22 @@ test('沒有打得起的桌：要換帳號時等一下還是沒有才結束，�
   const rich = site({ coins: [5000], size: 2, stakes: 'max', untilBroke: true });
   await rich.run(200000);
   assert.equal(rich.c.broke, false);
+});
+
+test('卡在看不懂的活動頁：重新整理網頁回大廳接著打；只顯示建議時不動，一直沒用就不再試', async () => {
+  const s = site({ coins: [1200], stakes: 'max', ad: true });
+  let n = 0;
+  s.fake.io.reload = async () => { n++; s.go('lobby'); return true; };
+  await s.run(200000);
+  assert.ok(n >= 2 && s.entered.length > n - 1, `重新整理 ${n} 次，進桌 ${s.entered.length} 次`);
+  const dead = site({ coins: [1200], stakes: 'max', ad: true });
+  let m = 0;
+  dead.fake.io.reload = async () => { m++; return true; };
+  await dead.run(900000);
+  assert.equal(m, 5);
+  const watch = site({ coins: [1200], stakes: 'max', ad: true });
+  watch.go('ad');
+  watch.fake.io.enabled = () => false;
+  watch.fake.io.reload = async () => assert.fail('只顯示建議時不能動');
+  await watch.run(100000);
 });
