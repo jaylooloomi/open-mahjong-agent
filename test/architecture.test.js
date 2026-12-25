@@ -116,6 +116,18 @@ test('規則包互相隔開：一包不引用另一包，共用的 core、ai 不
   assert.deepEqual(violations, []);
 });
 
+/** 還直接用到台灣包的共用程式：只能變少，不能變多（怎麼處理見 docs/jp-agent.md） */
+const STILL_TAIWAN = [
+  'assist/advisor.js', 'assist/legal.js', 'assist/tracker.js', 'browser/main.js', 'di/profiles.js', 'live/brain.js', 'live/policies/g08-new-hand.js', 'live/site-rules.js',
+  'runtime/human.js', 'runtime/replay.js', 'runtime/session.js', 'view/fixtures.js', 'view/match-end-scenes.js', 'view/scene.js',
+];
+
+test('共用程式不新增對規則包的依賴：只有 di/packs.js 可以引用每一包', () => {
+  const found = modules.filter((m) => m.rel !== 'di/packs.js' && !packOf(m.rel)).flatMap((m) => m.imports.filter((s) => s.startsWith('.'))
+    .map((s) => packOf(relative(SRC, resolve(dirname(m.file), s)).split(sep).join('/'))).filter(Boolean).map((pack) => `${m.rel} → ${pack}`));
+  assert.deepEqual([...new Set(found)].sort(), STILL_TAIWAN.map((f) => `${f} → taiwan`).sort());
+});
+
 test('邏輯層與純畫面模組不使用瀏覽器全域物件', () => {
   const violations = [];
   for (const m of modules) {
