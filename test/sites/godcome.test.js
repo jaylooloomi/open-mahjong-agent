@@ -218,3 +218,8 @@ test('吃牌：有好幾種吃法時點選擇框，框數對不上就不點', ()
   assert.equal(locate(chow(1, 2), boxes)?.[0].x, 600);
   assert.equal(locate(chow(1, 3), boxes), null);
 });
+
+test('捲選桌清單：平常一次一格，快速一次三格，不在選桌頁不捲', () => {
+  const at = (/** @type {any} */ o, screen = 'pick') => locate({ type: 'scroll', ...o }, /** @type {any} */ ({ screen }))?.map((c) => c.wheel);
+  assert.deepEqual([at({ down: true }), at({ down: false }), at({ down: true, fast: true }), at({ down: false, fast: true }), at({ down: true }, 'lobby')], [[-1], [1], [-3], [3], undefined]);
+});

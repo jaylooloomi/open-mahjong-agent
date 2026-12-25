@@ -206,3 +206,15 @@ test('最小的桌：不到一圈的不算；結算頁找不到「返回」就�
   await s.run(60000);
   assert.deepEqual(s.entered, ['100/50']);
 });
+
+test('只打最小的桌、清單照真的排（打得起的在最上面，下面整片打不起）：第一次看完整份，之後每將都直接進，不再捲', async () => {
+  /** @type {[number, number, number][]} */
+  const all = [[100, 50, 0], [120, 60, 0], ...[60000, 30000, 12000, 5000, 3000, 1000, 500, 300].map((b) => /** @type {[number, number, number]} */ ([b, b / 2, 5 * b]))];
+  const s = site({ coins: [368, 700, 200], stakes: 'min', size: 5, all });
+  await s.run(120000);
+  assert.ok(s.entered.length >= 3, s.pressed.join());
+  assert.deepEqual([...new Set(s.entered)], ['100/50']);
+  const first = s.pressed.indexOf('返回');
+  assert.ok(s.pressed.slice(0, first).filter((p) => p.includes('捲')).length <= 18, s.pressed.join());
+  assert.ok(!s.pressed.slice(first).some((p) => p.includes('捲')), s.pressed.join());
+});
