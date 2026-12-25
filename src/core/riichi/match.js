@@ -75,7 +75,7 @@ export class Match {
 
     const won = result.type === 'win', exhausted = result.reason === '荒牌流局' || result.reason === '流局滿貫';
     const keeps = won ? result.wins.some((w) => w.seat === this.dealer) : exhausted ? result.tenpai[this.dealer] : true;
-    const points = this.points, enough = Math.max(...points) >= rules.returnPoints, extra = this.roundWind >= rules.rounds, last = extra || (this.roundWind === rules.rounds - 1 && this.roundHand === 3);
+    const points = this.points, enough = Math.max(...points) >= rules.targetPoints, extra = this.roundWind >= rules.rounds, last = extra || (this.roundWind === rules.rounds - 1 && this.roundHand === 3);
     this.honba = won && !keeps ? 0 : this.honba + 1;
     if (!keeps) {
       this.dealer = (this.dealer + 1) % 4;
@@ -83,8 +83,10 @@ export class Match {
       if (!this.roundHand) this.roundWind++;
     }
     const top = this.ranking()[0];
+    // 延長時一炮多響、莊家也在裡面：連莊優先（莊家自己是第一名的話，下面照樣結束）
+    const goesOn = rules.multipleRonKeepsDealer && won && keeps && result.wins.length > 1;
     if (rules.bust && points.some((p) => p < 0)) this.over = true;
-    else if (extra && enough) this.over = true;                                   // 延長：有人到返點就結束
+    else if (extra && enough && !goesOn) this.over = true;                        // 延長：有人到 targetPoints 就結束
     else if (last && keeps) this.over = rules.dealerStop && enough && top === this.dealer && (won || exhausted);
     else if (this.roundWind >= rules.rounds) this.over = !rules.extraRound || enough || this.roundWind > rules.rounds;
     if (this.over) this.settle();
