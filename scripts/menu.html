@@ -20,6 +20,16 @@
 
   main { position: relative; min-height: 100vh; width: min(1500px, 100%); margin: auto; padding: 24px var(--pad) 22px; display: flex; flex-direction: column; gap: 18px; }
   h1 { font-size: 17px; font-weight: 700; letter-spacing: .12em; color: var(--gold); }
+  /* 帳號 */
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; }
+  #who { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; } #who[hidden] { display: none; }
+  #who > span { font-size: 14px; color: var(--bone); text-shadow: 0 1px 6px #000; margin-right: 2px; }
+  .chip { position: relative; display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 17px; cursor: pointer; font-size: 14px; font-weight: 700; color: var(--bone); background: #120a07d9; box-shadow: 0 0 0 1px #d9ab5b66; }
+  .chip:hover { background: #2b190ff2; } .chip:has(:checked) { color: #2f1703; background: linear-gradient(#ffeab4, #e3ad50); box-shadow: 0 0 0 1px #ffe6a8, 0 0 18px #f0a43c66; }
+  .chip:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
+  #who button { height: 34px; padding: 0 12px; border-radius: 17px; font-size: 14px; font-weight: 700; letter-spacing: 0; text-indent: 0; color: var(--pale); background: #120a07d9; box-shadow: 0 0 0 1px #d9ab5b40; } #who button::after { display: none; }
+  #name { display: flex; gap: 8px; } #name[hidden] { display: none; }
+  #name input { position: static; opacity: 1; width: 10.5em; height: 34px; padding: 0 12px; border: 0; border-radius: 17px; font: inherit; font-size: 14px; color: var(--pale); background: #120a07f2; box-shadow: 0 0 0 1px var(--gold); cursor: text; } #name input:focus { outline: 2px solid #fff; }
   .hero { flex: 1; min-height: 160px; display: flex; flex-direction: column; justify-content: center; }
   #title { width: fit-content; font-size: clamp(46px, 6.2vw, 92px); font-weight: 900; line-height: 1.16; letter-spacing: .03em;
     background: linear-gradient(#fffaf0 18%, #f6d998 50%, #c98b3b 84%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 14px #000c); }
@@ -84,7 +94,12 @@
 <div id="scene" aria-hidden="true"><img src="art/hero.webp" alt=""></div>
 <canvas id="embers" aria-hidden="true"></canvas>
 <main>
-  <h1>選擇牌局</h1>
+  <header>
+    <h1>選擇牌局</h1>
+    <div id="who" hidden><span>帳號</span><div id="list" role="radiogroup" aria-label="帳號" style="display:contents"></div>
+      <button id="rename" type="button">改名</button><button id="add" type="button">＋ 新增</button>
+      <form id="name" hidden><input id="text" maxlength="12" autocomplete="off" aria-label="帳號名稱"><button>好</button></form></div>
+  </header>
   <div class="hero" aria-live="polite"><p id="title"></p><p id="about"></p></div>
   <div id="dock">
     <fieldset id="tw"><legend>台灣麻將</legend><div class="row"></div></fieldset>
@@ -104,7 +119,7 @@
 </main>
 
 <script>
-const SITES = /*SITES*/[];
+const SITES = /*SITES*/[], ACCOUNTS = /*ACCOUNTS*/null;
 const $ = (id) => document.getElementById(id), make = (tag, cls, text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 
 for (const [i, s] of SITES.entries()) {
@@ -127,14 +142,40 @@ function refresh() {
   $('bar').classList.toggle('plain', !s.modes);
   for (const m of document.querySelectorAll('input[name=mode]')) m.disabled = !s.modes;
   const go = $('go'); go.disabled = Boolean(s.soon); go.className = s.plays || s.soon ? '' : 'link'; go.textContent = s.soon ? '即將推出' : s.plays ? '開始' : '打開遊戲頁';
+  $('who').hidden = !ACCOUNTS || Boolean(s.soon || s.local);
   $('say').textContent = '';
 }
 $('dock').addEventListener('change', refresh); refresh();
 
+// 帳號：每個用自己的瀏覽器設定檔，這裡只有使用者取的名稱
+const account = () => ACCOUNTS?.list.find((a) => a.id === value('account'));
+function accounts(pick) {
+  $('list').replaceChildren(...ACCOUNTS.list.map((a) => { const l = make('label', 'chip', a.name); l.prepend(Object.assign(document.createElement('input'), { type: 'radio', name: 'account', value: a.id, checked: a.id === pick })); return l; }));
+  $('rename').hidden = pick === 'usual';
+}
+let editing = null;
+function edit(a) { editing = a; $('name').hidden = false; $('add').hidden = $('rename').hidden = true; $('text').value = a?.name ?? ''; $('text').placeholder = '帳號名稱'; $('text').focus(); $('text').select(); }
+function edited(pick) { $('name').hidden = true; $('add').hidden = false; accounts(pick); }
+if (ACCOUNTS) {
+  accounts(ACCOUNTS.last);
+  $('list').onchange = () => { $('rename').hidden = value('account') === 'usual'; $('say').textContent = value('account') === ACCOUNTS.last ? '' : `會開「${account().name}」自己的視窗，第一次要登入，之後會記得。`; };
+  $('add').onclick = () => edit(null); $('rename').onclick = () => edit(account());
+  $('text').onkeydown = (e) => { if (e.key === 'Escape') { edited(value('account')); $('say').textContent = ''; } };
+  $('name').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await fetch('account', { method: 'POST', body: JSON.stringify({ id: editing?.id, name: $('text').value }) }), a = await r.json();
+      if (!r.ok) throw new Error(a.error);
+      if (editing) editing.name = a.name; else ACCOUNTS.list.push(a);
+      edited(a.id); $('list').onchange();
+    } catch (err) { $('say').textContent = err instanceof TypeError ? '選單已經結束，請重新執行 node scripts/open.js。' : err.message; }
+  };
+}
+
 $('go').onclick = async () => {
   $('go').disabled = true; $('say').textContent = '準備中…';
   try {
-    const r = await fetch('start', { method: 'POST', body: JSON.stringify({ site: value('site'), mode: value('mode') }) }), a = await r.json();
+    const r = await fetch('start', { method: 'POST', body: JSON.stringify({ site: value('site'), mode: value('mode'), account: value('account') }) }), a = await r.json();
     if (!r.ok) throw new Error(a.error);
     if (a.go) { $('say').textContent = '正在前往遊戲…'; location.href = a.go; } else $('say').textContent = `${a.text}。這個視窗可以關掉。`;
   } catch (e) {
