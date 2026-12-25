@@ -183,9 +183,38 @@ function union(a, b) {
   return out;
 }
 
-/** @type {Map<number, {f0: Front, f1: Front}>} */
+// 不同的前緣沒有幾種，各給一個編號；兩組合併的結果記下來，向聽數就變成查表
+/** @typedef {{id: number, f0: Front, f1: Front, best: number[]}} Group  best[need]：只有這些牌時的向聽 */
+/** @type {Group[]} */
+const groups = [];
+/** @type {Map<string, Group>} */
+const groupOf = new Map();
+/** @type {Map<number, number>} */
+const merged = new Map();
+
+/** @param {Front} f0 @param {Front} f1 @returns {Group} */
+function group(f0, f1) {
+  const text = (/** @type {Front} */ f) => f.map(([m, t]) => m * 10 + t).sort((a, b) => a - b).join();
+  const key = `${text(f0)}|${text(f1)}`;
+  let g = groupOf.get(key);
+  if (!g) groupOf.set(key, g = groups[groups.length] = { id: groups.length, f0, f1, best: [] });
+  return g;
+}
+
+/** 兩組合起來的編號 @param {number} a @param {number} b */
+function merge(a, b) {
+  const key = a * 1048576 + b;
+  let id = merged.get(key);
+  if (id === undefined) {
+    const x = groups[a], y = groups[b];
+    merged.set(key, id = group(combine(x.f0, y.f0), union(combine(x.f1, y.f0), combine(x.f0, y.f1))).id);
+  }
+  return id;
+}
+
+/** @type {Map<number, Group>} */
 const suitCache = new Map();
-/** @type {Map<number, {f0: Front, f1: Front}>} */
+/** @type {Map<number, Group>} */
 const honorCache = new Map();
 
 /** @param {Counts} counts @param {number} offset */
@@ -196,7 +225,7 @@ function suitFronts(counts, offset) {
   if (cached) return cached;
   const c = new Uint8Array(11);
   for (let i = 0; i < 9; i++) c[i] = counts[offset + i];
-  const result = { f0: suitDp(c, false), f1: suitDp(c, true) };
+  const result = group(suitDp(c, false), suitDp(c, true));
   if (suitCache.size > 400000) suitCache.clear();
   suitCache.set(key, result);
   return result;
@@ -273,7 +302,7 @@ function honorFronts(counts) {
     f0 = combine(f0, noHead);
     f1 = n1;
   }
-  const result = { f0, f1 };
+  const result = group(f0, f1);
   honorCache.set(key, result);
   return result;
 }
@@ -285,24 +314,15 @@ function honorFronts(counts) {
  * @param {number} need
  */
 export function shanten(counts, need) {
-  /** @type {Front} */
-  let f0 = BASE;
-  /** @type {Front} */
-  let f1 = EMPTY;
-  for (const offset of [0, 9, 18]) {
-    const s = suitFronts(counts, offset);
-    const n1 = union(combine(f1, s.f0), combine(f0, s.f1));
-    f0 = combine(f0, s.f0);
-    f1 = n1;
-  }
-  const h = honorFronts(counts);
-  const n1 = union(combine(f1, h.f0), combine(f0, h.f1));
-  f0 = combine(f0, h.f0);
-  f1 = n1;
-  let best = 2 * need + 1;
-  for (const [m, t] of f0) best = Math.min(best, value(m, t, 0, need));
-  for (const [m, t] of f1) best = Math.min(best, value(m, t, 1, need));
-  return best;
+  let g = merge(suitFronts(counts, 0).id, suitFronts(counts, 9).id);
+  g = merge(merge(g, suitFronts(counts, 18).id), honorFronts(counts).id);
+  const { f0, f1, best } = groups[g];
+  if (best[need] !== undefined) return best[need];
+  let low = 2 * need + 1;
+  for (const [m, t] of f0) low = Math.min(low, value(m, t, 0, need));
+  for (const [m, t] of f1) low = Math.min(low, value(m, t, 1, need));
+  best[need] = low;
+  return low;
 }
 
 /** @param {number} m @param {number} t @param {number} p @param {number} need */
