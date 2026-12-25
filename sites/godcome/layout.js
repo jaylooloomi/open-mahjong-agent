@@ -7,6 +7,9 @@
 /** 視窗內容區大小 */
 export const FRAME = Object.freeze({ width: 1053, height: 812 });
 
+/** 遊戲畫面在內容區的上下緣，和上下留白的灰色：瀏覽器沒有書籤列時整個高 17 像素，截圖會先移回這裡 */
+export const CANVAS = Object.freeze({ top: 168, bottom: 761, gray: 51 });
+
 /** 樣板取自哪張圖的哪個位置（assets/index.json 會把裁切圖貼回原位） */
 const WIND = { w: 24, h: 24 };
 
