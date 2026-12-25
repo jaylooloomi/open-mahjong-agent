@@ -19,7 +19,7 @@
 
 **中文** ｜ [English](README.en.md)
 
-<img src="docs/media/table-demo.gif" width="792" alt="神來也麻將的代打 AI 辨識手牌、選擇並打出北風。明星三缺一尚未支援自動打牌。本機練習沙盒中，代打與三家電腦輪流出牌。">
+<img src="docs/media/table-demo.gif" width="860" alt="神來也麻將的代打 AI 辨識手牌、選擇並打出北風。明星三缺一尚未支援自動打牌。本機練習沙盒中，代打與三家電腦輪流出牌。">
 
 <sub>3D 流程示意｜神來也麻將只操作自己的座位。練習沙盒開啟代打後，四家都由電腦出牌。</sub>
 

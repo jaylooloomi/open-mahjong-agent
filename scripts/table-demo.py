@@ -1,5 +1,5 @@
 """Windows: pip install moderngl numpy pillow. Run python scripts/table-demo.py.
-Requires OpenGL 3.3, DFKai-SB and Microsoft JhengHei. Proofs go to TEMP/jade-final.
+Requires OpenGL 3.3, DFKai-SB and Microsoft JhengHei. Proofs go to TEMP/jade-main.
 """
 from pathlib import Path
 from tempfile import gettempdir
@@ -9,7 +9,7 @@ from math import sin, cos, pi
 import moderngl as gl
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
 
-out=Path(gettempdir())/'jade-final'
+out=Path(gettempdir())/'jade-main'
 out.mkdir(exist_ok=True)
 target=Path(__file__).resolve().parents[1]/'docs/media/table-demo.gif'
 ctx=gl.create_standalone_context()
@@ -217,7 +217,7 @@ def render(i):
 
 # Optical falloff, selective focus and a restrained title safe area.
 Y,X=np.mgrid[0:H,0:W]
-noise=np.random.default_rng(7).normal(0,.78,(H,W,1)).astype('int16')
+noise=np.random.default_rng(7).normal(0,.45,(H,W,1)).astype('int16')
 shade=np.clip(.29*((X-W*.5)/(W*.5))**2+.20*((Y-H*.5)/(H*.5))**2,0,1)
 fade=np.maximum.reduce([shade,np.clip((Y-387)/64,0,1),np.clip((72-Y)/80,0,1)*.68*np.clip((220-X)/65,0,1)])
 fade=Image.fromarray(np.uint8(fade*255))
@@ -289,7 +289,7 @@ if __name__=='__main__':
     for j,n in enumerate([0,12,18,22,27,34,65,84,115]):
         sample.paste(frames[n],(j%3*W,j//3*H))
     palette=sample.quantize(208)
-    images=[f.resize((792,468),Image.Resampling.LANCZOS).quantize(palette=palette,dither=Image.Dither.NONE) for f in frames]
+    images=[f.quantize(palette=palette,dither=Image.Dither.NONE) for f in frames]
     images[0].save(target,save_all=True,append_images=images[1:],loop=0,duration=60,optimize=False)
     gif=Image.open(target)
     seq=[]
@@ -309,8 +309,8 @@ if __name__=='__main__':
             page.paste(seq[n].resize((w,h),Image.Resampling.LANCZOS),(x,y))
             ImageDraw.Draw(page).text((x+5,y+h),str(n),fill='white')
         page.save(out/(name+'.png'))
-    for left,right in [(24,212),(590,775)]:
-        crops=[f.crop((left,410,right,456)).tobytes() for f in seq[-6:]+seq[:6]]
+    for left,right in [(27,236),(655,862)]:
+        crops=[f.crop((left,456,right,507)).tobytes() for f in seq[-6:]+seq[:6]]
         print('Subtitle variants across seam:',len(set(crops)))
         assert len(set(crops))==1
     sheet('transition',range(48,78,2),3,360)
