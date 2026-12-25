@@ -11,7 +11,7 @@
  *   node scripts/live.js --site sandbox …          同一套主控，看本機沙盒的視窗（npm start 打開的那頁）
  *
  * 選項：--min-coins N 寄幣低於 N 就不再進下一桌；--no-overlay 不顯示提示框。同時只能跑一支（會點的，整台電腦只能有一支）。
- * 不管用哪一種，視窗被整個蓋住時都先不點（瀏覽器會停止更新，看到的是舊畫面）。
+ * 用 scripts/open.js 開的視窗，整個蓋住也照常打。平常的瀏覽器視窗被整個蓋住時會停止更新，看到的是舊畫面，所以先不點。
  * 紀錄、截圖、樣板快取放在 repo 的 output/live/<網站>/（環境變數 MAJ_DATA 可以換地方）：
  *   <日期>.ndjson 一行一筆，給分析工具讀；live.log 同樣內容的中文版；shots/ 截圖（只留最新的）
  */
@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { encodePng } from '../platform/png.js';
 import { Overlay } from '../platform/windows/overlay.js';
 import { fitWindow } from '../platform/windows/resize.js';
+import { staysAwake } from '../platform/windows/browser.js';
 import { Screen } from '../platform/windows/screen.js';
 import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
@@ -92,6 +93,8 @@ const screen = new Screen(), overlay = opt.overlay ? new Overlay() : null;
 const { title, width, height } = adapter.window, frame = width && height ? { width, height } : null;
 
 let client = { x: 0, y: 0, w: 0, h: 0 }, area = client, hwnd = 0, placed = '', looked = 0, covered = 0;
+/** awake：這個視窗蓋住也照常更新；asked：問過的是哪個視窗；hidden：現在整個被蓋住，提示框先收起來，不要畫在別的視窗上 */
+let awake = false, asked = 0, hidden = false;
 /** 同一種截圖上次存的時間 @type {Map<string, number>} */
 const shotAt = new Map();
 let shots = 0;
@@ -108,7 +111,11 @@ const ban = clickBan(adapter), rules = rulesOf(adapter.rules);
 async function lookAround() {
   if (Date.now() - looked < LOOK_EVERY) return;
   looked = Date.now();
+  if (asked !== hwnd) { asked = hwnd; awake = staysAwake(await screen.argsOf(hwnd).catch(() => '')); note(awake ? '這個視窗整個蓋住也能打（不要縮到最小）' : '這個視窗整個蓋住會停止更新，請留一部分露在外面；要蓋住也能打，請用 scripts/open.js 開遊戲'); }
   const seen = await screen.visible(hwnd, { x: client.x + area.x, y: client.y + area.y, w: area.w, h: area.h });
+  if (!seen && !hidden && awake) void overlay?.clear();
+  hidden = !seen;
+  if (awake) { covered = 0; return; }
   if (seen && covered >= 2) note('遊戲視窗露出來了，繼續');
   covered = seen ? 0 : covered + 1;
   if (covered === 2) { note('遊戲視窗被整個蓋住，瀏覽器會停止更新畫面：先不點，請把視窗露出一部分'); await overlay?.show(null, '遊戲視窗被蓋住了，請露出一部分'); }
@@ -139,7 +146,7 @@ const io = {
   sleep,
   enabled: () => mayClick({ ban, covered, mode, go: existsSync(GO) }),
   record,
-  show(text, box) { void overlay?.show(box && { x: client.x + box.x, y: client.y + box.y, w: box.w, h: box.h }, text); },
+  show(text, box) { if (!(awake && hidden)) void overlay?.show(box && { x: client.x + box.x, y: client.y + box.y, w: box.w, h: box.h }, text); },
   hide() { if (covered < 2) void overlay?.clear(); },
   snapshot(name, im) {
     const now = Date.now(), kind = name.split('-')[0];
