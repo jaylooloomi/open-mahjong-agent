@@ -41,7 +41,7 @@ Pick a game, pick an account, press Start. It finds a table, reads the tiles and
 <img src="docs/images/menu-en.webp" width="860" alt="The menu: choose a game, an account and the stakes, then press Start">
 
 - **Accounts belong to each game.** Save several per game and sign in to each one once. The agent never touches or stores your passwords.
-- **Out of coins? Next account.** It marks the account as finished for today, closes the window and carries on with the next one.
+- **Out of coins? Next account.** It marks the account as finished for today, closes the window and carries on with the next one. When every account is out, it returns to the menu.
 - **Go big or stay small.** It picks a table that fits your coins, and picks again after every match.
 - **Works behind other windows.** The game window can be fully covered, and your mouse stays yours.
 - **It never spends money.** Top-up and purchase buttons are always left alone.
