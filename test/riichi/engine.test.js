@@ -160,3 +160,14 @@ test('最後總分：25000 返、順位點 15／5，場上的立直棒給第一�
   // 胡牌的人會先收走立直棒，這裡直接指定結果，所以棒子還在場上
   assert.deepEqual(m.placement?.map((p) => [p.seat, p.points, p.total]), [[0, 35000, 25], [1, 25000, 5], [2, 21000, -9], [3, 19000, -21]]);
 });
+
+test('四槓散了：第四次槓之後打出去的牌只能胡，不會再問要不要吃碰', () => {
+  const e = deal({ hands: ['', '55m 123p 456p 789p 9s 9s', '46m 123s 456s 789s EE'] });
+  const tile = allocateIds(parseKinds('5m'), new Set(e.players.flatMap((p) => p.hand)))[0];
+  const types = () => [1, 2].map((s) => (e.claimOptions(tile, 0).get(s) ?? []).map((o) => o.type));
+  assert.deepEqual(types(), [['ron', 'pong', 'pass'], ['ron', 'pass']]);
+  e.kongs = [1, 1, 2, 0];
+  assert.deepEqual(types(), [['ron', 'pass'], ['ron', 'pass']], '不同家開的四次槓');
+  e.kongs = [4, 0, 0, 0];
+  assert.deepEqual(types()[0], ['ron', 'pong', 'pass'], '同一家開四次照常');
+});
