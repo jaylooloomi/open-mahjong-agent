@@ -362,7 +362,7 @@ node scripts/open.js 神來也     直接開，不經過選單
 
 直接開、或從選單按開始之後：
 
-1. 開一個遊戲專用的 Chrome 視窗到登入頁。它跟平常的 Chrome 分開，第一次要登入，之後會記得（設定檔在 `%LOCALAPPDATA%\open-mahjong\browser`）。遊戲視窗已經開著就不再開。
+1. 開登入頁。平常用的 Chrome 加了「蓋住也更新」的設定（見下面）就用它開，登入狀態都在；沒加就開一個遊戲專用的 Chrome 視窗。它跟平常的 Chrome 分開，第一次要登入，之後會記得（設定檔在 `%LOCALAPPDATA%\open-mahjong\browser`）。遊戲視窗已經開著就不再開。
 2. 你自己登入、按進遊戲。帳號、密碼程式不碰也不記。最多等 30 分鐘。
 3. 看到遊戲視窗就接著跑 `live.js --click`，自動調整視窗大小並開始打。已經有一支在顧這個遊戲時不會再開第二支，那支會自己接著打。
 
@@ -388,6 +388,7 @@ node scripts/live.js --site godcome --stop     叫正在跑的那支停下來：
 - 紀錄、截圖、樣板快取、`GO` 檔放在 `output/live/godcome/`（環境變數 `MAJ_DATA` 可以換地方）：`<日期>.ndjson` 一行一筆，`live.log` 是同樣內容的中文版，`shots/` 只留最新的。
 - 用 `scripts/open.js` 開的視窗整個蓋住也照常打（關掉了 Chrome「看不到就停止更新」的功能，`platform/windows/browser.js`），蓋住時提示框會收起來。縮到最小還是不行，截不到畫面。
 - 平常的 Chrome 視窗被整個蓋住時會停止更新：程式會先不點並提醒，露出一部分就繼續。
+- 想讓平常的 Chrome 蓋住也能打：用系統管理員執行 `reg add HKLM\SOFTWARE\Policies\Google\Chrome /v WindowOcclusionEnabled /t REG_DWORD /d 0 /f`，再把 Chrome 完全關掉重開（實測開著的 Chrome 不會馬上讀到）。所有 Chrome 視窗蓋住時都不再省電，Chrome 可能會顯示「由貴機構管理」。改回來：`reg delete HKLM\SOFTWARE\Policies\Google\Chrome /v WindowOcclusionEnabled /f`，一樣要重開。程式只看有沒有這個設定，不會自己改。
 - 彈窗：有 X 就按 X；並排兩顆鈕的只按寫著「確定關閉」或「知道了」的那顆，另一顆（把握機會、馬上前往）一律不按；字認不出來就兩顆都不按，停下來等。
 - 打多大的桌有三種選法（`--stakes`）：
 
