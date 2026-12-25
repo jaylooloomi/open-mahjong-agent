@@ -12,5 +12,9 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "devDependencies": {
+    "@kobalab/majiang-ai": "1.3.0",
+    "@kobalab/majiang-core": "1.4.1"
   }
 }
