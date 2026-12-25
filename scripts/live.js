@@ -154,7 +154,7 @@ const controller = createController({ adapter, io, rules, options: { once: opt.o
 controller.memory.stakes = lastStakes(DATA, Date.now());
 record(startEntry({ site, rules, stakes: opt.stakes }, Date.now()));
 if (opt.once) note('只打一桌，整桌結算後停止');
-note(`開始：${title}（${ban ? `只顯示建議：${ban}` : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${opt.stakes === 'max' ? '能打多大就打多大' : `固定 ${stakesText(opt.stakes ?? rules)}`}）`);
+note(`開始：${title}（${ban ? `只顯示建議：${ban}` : mode === 'click' ? '自動點擊' : mode === 'watch' ? '只顯示建議' : `有 ${path.relative('.', GO)} 才點，現在${existsSync(GO) ? '會點' : '不點'}`}；底台：${opt.stakes === 'max' ? '能打多大就打多大' : opt.stakes === 'min' ? '只打最小的桌' : `固定 ${stakesText(opt.stakes ?? rules)}`}）`);
 let ending = false;
 process.on('SIGINT', () => { if (ending) process.exit(1); ending = true; note('收到中斷：等不是輪到自己時結束（再按一次馬上結束）'); });
 await controller.run(() => ending || existsSync(STOP));
