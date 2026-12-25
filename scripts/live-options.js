@@ -99,11 +99,11 @@ export const mayClick = ({ ban, covered, mode, go }) => ban == null && covered =
 
 /**
  * 主控的點擊與滾輪：送到現在那個視窗，每次都附上標題，點之前才能再確認沒有被切到別的分頁。
- * @param {Pick<import('../platform/windows/screen.js').Screen, 'click'|'wheel'>} screen @param {string} title @param {() => number} hwnd 現在的視窗（可能會換）
+ * @param {Pick<import('../platform/windows/screen.js').Screen, 'click'|'wheel'>} screen @param {string} title @param {() => number} hwnd 現在的視窗（可能會換） @param {() => number} [dy] 截圖往下移了幾像素：點的時候要換算回去
  */
-export const pointer = (screen, title, hwnd) => ({
-  click: (/** @type {number} */ x, /** @type {number} */ y) => screen.click(hwnd(), x, y, title),
-  wheel: (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ notches) => screen.wheel(hwnd(), x, y, notches, title),
+export const pointer = (screen, title, hwnd, dy = () => 0) => ({
+  click: (/** @type {number} */ x, /** @type {number} */ y) => screen.click(hwnd(), x, y - dy(), title),
+  wheel: (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ notches) => screen.wheel(hwnd(), x, y - dy(), notches, title),
 });
 
 /** 上次打的底台記多久 */
