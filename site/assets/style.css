@@ -14,7 +14,7 @@ a:hover { color: var(--pale); }
 
 /* 主視覺：右邊是牌和金幣，左邊留給標題，往下沉進黑色 */
 .scene { position: absolute; inset: 0 0 auto; height: max(640px, 100vh); max-height: 1000px; overflow: hidden; pointer-events: none; -webkit-mask: linear-gradient(#000 55%, transparent 97%); mask: linear-gradient(#000 55%, transparent 97%); }
-.scene img { position: absolute; right: -5%; top: -3%; width: max(112%, 1120px, 172vh); max-width: none; transform-origin: 72% 40%; animation: drift 26s ease-in-out infinite alternate; }
+.scene img { position: absolute; right: -5%; top: -3%; width: max(112%, 1120px, min(172vh, 1720px)); max-width: none; transform-origin: 72% 40%; animation: drift 26s ease-in-out infinite alternate; }
 .scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #080504e6 0, #080504a6 28%, transparent 52%); }
 @keyframes drift { to { transform: scale(1.045); } }
 
