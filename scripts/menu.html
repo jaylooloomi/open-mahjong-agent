@@ -26,6 +26,7 @@
   #who > span { font-size: 14px; color: var(--bone); text-shadow: 0 1px 6px #000; margin-right: 2px; }
   .chip { position: relative; display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 17px; cursor: pointer; font-size: 14px; font-weight: 700; color: var(--bone); background: #120a07d9; box-shadow: 0 0 0 1px #d9ab5b66; }
   .chip:hover { background: #2b190ff2; } .chip:has(:checked) { color: #2f1703; background: linear-gradient(#ffeab4, #e3ad50); box-shadow: 0 0 0 1px #ffe6a8, 0 0 18px #f0a43c66; }
+  .chip small { margin-left: 8px; font-size: 12px; font-weight: 400; opacity: .85; }
   .chip:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
   #who button { height: 34px; padding: 0 12px; border-radius: 17px; font-size: 14px; font-weight: 700; letter-spacing: 0; text-indent: 0; color: var(--pale); background: #120a07d9; box-shadow: 0 0 0 1px #d9ab5b40; } #who button::after { display: none; }
   #name { display: flex; gap: 8px; } #name[hidden] { display: none; }
@@ -137,8 +138,8 @@ const value = (name) => document.querySelector(`input[name=${name}]:checked`)?.v
 function refresh() {
   const s = picked();
   $('title').textContent = s.name; $('title').className = s.name.length > 5 ? 'long' : '';
-  const own = (ACCOUNTS?.[s.id]?.list ?? []).filter((a) => a.id !== 'usual'), at = own.findIndex((a) => a.id === value('account')), next = at < 0 || own.length < 2 ? null : own[(at + 1) % own.length];
-  $('about').textContent = s.soon ? '練習用的牌桌還在準備。' : s.modes ? `自動進遊戲，照你選的桌打。${next ? `沒錢進桌就換「${next.name}」接著打。` : ''}` : s.plays ? '在自己電腦上練習，不用登入。' : s.next ? '會優先支援自動打牌。' : '還不能自動打牌。';
+  const own = (ACCOUNTS?.[s.id]?.list ?? []).filter((a) => a.id !== 'usual'), at = own.findIndex((a) => a.id === value('account')), next = at < 0 ? null : [...own.slice(at + 1), ...own.slice(0, at)].find((a) => !a.out);
+  $('about').textContent = s.soon ? '練習用的牌桌還在準備。' : s.modes ? `自動進遊戲，照你選的桌打。${next ? `沒錢進桌就換「${next.name}」接著打。` : at < 0 ? '' : '沒錢進桌就關掉遊戲。'}` : s.plays ? '在自己電腦上練習，不用登入。' : s.next ? '會優先支援自動打牌。' : '還不能自動打牌。';
   $('off').textContent = s.soon ? '日本麻將的規則做好之後開放。' : s.plays ? '不分底台，直接開始就好。' : '現在只會打開遊戲頁，要自己打。';
   $('bar').classList.toggle('plain', !s.modes);
   for (const m of document.querySelectorAll('input[name=mode]')) m.disabled = !s.modes;
@@ -150,14 +151,14 @@ function refresh() {
 // 帳號：每個遊戲各有一份，每個用自己的瀏覽器設定檔；這裡只有使用者取的名稱
 const game = () => ACCOUNTS?.[value('site')], account = () => game()?.list.find((a) => a.id === value('account'));
 function accounts(pick) {
-  $('list').replaceChildren(...game().list.map((a) => { const l = make('label', 'chip', a.name); l.prepend(Object.assign(document.createElement('input'), { type: 'radio', name: 'account', value: a.id, checked: a.id === pick })); return l; }));
+  $('list').replaceChildren(...game().list.map((a) => { const l = make('label', 'chip', a.name); l.prepend(Object.assign(document.createElement('input'), { type: 'radio', name: 'account', value: a.id, checked: a.id === pick })); if (a.out) l.append(make('small', '', '今天沒錢了')); return l; }));
   $('rename').hidden = pick === 'usual';
 }
 let editing = null;
 function edit(a) { editing = a; $('name').hidden = false; $('add').hidden = $('rename').hidden = true; $('text').value = a?.name ?? ''; $('text').placeholder = '帳號名稱'; $('text').focus(); $('text').select(); }
 function edited(pick) { $('name').hidden = true; $('add').hidden = false; accounts(pick); }
 if (ACCOUNTS) {
-  $('list').onchange = () => { game().picked = value('account'); refresh(); $('rename').hidden = value('account') === 'usual'; $('say').textContent = value('account') === game().last ? '' : `會開「${account().name}」自己的視窗，第一次要登入，之後會記得。`; };
+  $('list').onchange = () => { game().picked = value('account'); refresh(); $('rename').hidden = value('account') === 'usual'; $('say').textContent = account().out ? `「${account().name}」今天已經打到沒錢了，還是可以開始。` : value('account') === game().last ? '' : `會開「${account().name}」自己的視窗，第一次要登入，之後會記得。`; };
   $('add').onclick = () => edit(null); $('rename').onclick = () => edit(account());
   $('text').onkeydown = (e) => { if (e.key === 'Escape') { edited(value('account')); $('say').textContent = ''; } };
   $('name').onsubmit = async (e) => {
