@@ -131,3 +131,45 @@ sites/<日麻網站>/     認牌、按鈕位置
 4. **範圍**：只做沙盒，還是也要做線上平台的看畫面建議
 
 決定之後才開始開發，而且要先處理上面「還沒完全切開」的表。
+
+## 研究結果（2026-12-25，實際安裝與執行）
+
+研究用的外部專案放在 `output/riichi-ext/`（不進 git）。
+
+### majiang-core（kobalab，MIT，v1.4.1）
+
+- **裝得起來**：`npm install` 204 個套件，約 4 秒；`npm test` 1026 passing，約 6 秒。第一次執行曾在 `test/game.js:1461` 出現一次失敗，之後重跑沒有重現，尚未找到原因，要留意是否不穩。
+- **規則開關**：`Majiang.rule(參數)` 回傳完整規則物件，日麻的開關都有：場數（一局戦到一荘戦）、赤牌、喰い替え、連荘方式、最大同時和了（頭ハネ／ダブロン／トリロン）、一発、裏ドラ、カン裏、役満複合、數え役満、切り上げ満貫、流し満貫、ノーテン罰等。
+- **盲打**：遊戲訊息會把其他人的手牌清成空字串再送給每位玩家（`lib/game.js:264`），資料層面是盲打。
+- **沒有內建打法**：`Player` 是訊息驅動的基底類別，沒有 `select_dapai` 之類的預設行為，要自己寫或接 majiang-ai。
+- **授權**：MIT，沒有問題。
+
+### majiang-ai（kobalab，MIT，v1.3.0）
+
+- **裝得起來**：`npm install` 166 個套件；`npm test` 215 passing，約 2 秒。
+- **依賴**：宣告依賴 `@kobalab/majiang-core ^1.3.4`，它的 clone 裡附的是 1.3.4；本專案鎖定 1.4.1 一起用，測試通過。
+- **打法只用公開資訊**：`lib/player.js` 只讀 `shan.baopai`、`shan.paishu`、`shan.fubaopai`，手牌只看自己的；牌山資訊由 `suanpai.js` 從公開事件（打牌、副露、寶牌指示）累積，符合「只看得到的牌」。沒有讀取其他人的手牌。
+- **速度**：四家 AI 一起跑 20 局（`node dev/testplay.js -t 20`，東南戦預設規則）共花約 13 分鐘，每局平均 10.95 手（3–14 手），約 39 秒一局，約 3.5 秒一手。這是單機、四家同時跑的數字，不是單一手的最佳化結果。
+- **授權**：MIT。
+
+### 這次的實作（`feat/riichi-impl`）
+
+- `scripts/riichi-lab/rule.js`：`riichiRule(覆寫)`，只接受列出的日麻開關，拼錯的鍵直接報錯。
+- `scripts/riichi-lab/match.js`：`playRiichiMatch({ players, rule })`，用 majiang-core 的 `Game` 跑完一場，回傳排名、點數、手數。
+- `test/riichi/match.test.js`：4 個測試，包括四家 AI 打完一局戦（場数 0）、點數總和為 0（容差 0.05，因為 majiang-core 回傳的是 `toFixed(1)` 字串）。
+- `package.json`：新增 `@kobalab/majiang-core@1.4.1`、`@kobalab/majiang-ai@1.3.0`（精確版本）。
+- **沒有放進 `src/`**：`test/architecture.test.js` 規定 `src/` 零外部相依，放進 `src/core/riichi` 會被擋下。這個決定要你定（見下面）。
+- 驗證：`npm test` 1584 pass、0 fail；`npm run build` 成功。
+
+### 還沒做的
+
+- 沒有接遊戲畫面、沒有接任何網站、沒有 `sites/` 的日麻設定。
+- 沒有比較 `feat/riichi-rules` 的規則引擎和 majiang-core 的結果。
+- 沒有評估打法強弱（只跑了 20 局確認能完整跑完，沒有統計勝率或分數）。
+
+## 要你決定的事（實作前先定）
+
+1. **majiang-core 放哪裡**：(a) 留在 `scripts/riichi-lab/` 當研究工具，遊戲程式不碰；(b) 放進 `src/`，要先放寬「零外部相依」的架構測試；(c) 把 MIT 的程式碼複製進 `src/`（要保留版權聲明）。目前採 (a)，這是可逆的選擇。
+2. **規則來源**：用 majiang-core 的規則，還是 `feat/riichi-rules` 自己寫的規則？兩邊可以跑同一批牌局比結果。
+3. **打法來源**：majiang-ai（規則型，MIT，已能跑）、Mortal（AGPL，要用就當獨立程序，還要自己訓練），還是自己寫？
+4. **範圍**：這一輪只要「能完整跑完、有測試」，還是要接到遊戲畫面與網站？接畫面要先處理上面「還沒完全切開」的表，而且要等 `refactor/decouple` 合併。
