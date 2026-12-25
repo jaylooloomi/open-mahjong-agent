@@ -14,7 +14,7 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
 /** @typedef {{tiles:string[]|null, melds:number, doubt?:number}} ReadyState  tiles：聽牌手（不知道是 null）；doubt：看到聽鈕按下去了、還沒看到「聽」標記，從什麼時候開始等 */
 /** @typedef {{tiles:string[]|null, melds:number, at:number}} Doubt  看不出聽鈕按成了沒：牌是 at 打出去的，看到「聽」標記才算報聽；在那之前只胡、摸什麼打什麼（G7） */
 /** @typedef {{kind:'chow'|'pong', claimed:string, tiles:string[], rest:string[]|null, at:number, confirmed:boolean}} Claim  剛吃碰、還沒打牌；rest：扣掉用掉的兩張剩下的手牌 */
-/** @typedef {{rows:string, down:boolean, turns:number, blank:number, seenTop:boolean}} Scroll  上次捲之前看到哪幾列、往哪捲；turns 換過幾次方向、blank 連續幾次捲之前之後都沒有打得起的列、seenTop 捲到過最上面 */
+/** @typedef {{rows:string, down:boolean, turns:number, blank:number, seenTop:boolean, seenBottom:boolean}} Scroll  上次捲之前看到哪幾列、往哪捲；turns 換過幾次方向、blank 連續幾次捲之前之後都沒有打得起的列、seenTop、seenBottom 捲到過最上面、最下面 */
 /** @typedef {{intent:Intent, step:'ready'|'choice'|'main', tries:number, at:number, since:number, before:{hand:string[], drawn:string, wall:number|null, own:number, thrown?:number}, seen:number, key:string, shot?:string, asks?:string[], pressed?:boolean|'maybe', gone?:boolean, auto?:boolean}} Pending  按了、還沒確認：since 第一次按、at 最近一次按、key 按的時候問的是什麼、shot 畫面長怎樣、asks 亮著哪些鈕、pressed 聽鈕按成了沒、gone 詢問消失過、auto 等結果時被切成代打過、before.thrown 按的時候自己打過幾張 */
 /** @typedef {{hand:number, stakes:import('./table-state.js').Stakes|null, ready:boolean|null, paid:boolean}} Ended  打完的一局：第幾局、底台、有沒有報聽（不知道是 null）、輸贏記過了沒 */
 /** @typedef {{t:string, at:number, hand:number, [key:string]:any}} Event */
