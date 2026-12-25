@@ -32,7 +32,7 @@
   #who { position: absolute; z-index: 2; top: 20px; right: var(--pad); width: 296px; padding: 10px 12px 12px; border-radius: 14px; background: #0f0705cc; box-shadow: 0 0 0 1px var(--line), 0 14px 28px -12px #000; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } #who[hidden] { display: none; }
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; } .bar[hidden] { display: none; }
   #who h2 { font-size: 14px; font-weight: 700; color: var(--gold); }
-  #list { display: grid; gap: 4px; max-height: clamp(108px, 100vh - 570px, 284px); margin: 8px -4px; padding: 2px 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #d9ab5b80 transparent; }
+  #list { display: grid; gap: 4px; max-height: clamp(104px, 100vh - 610px, 284px); margin: 8px -4px; padding: 2px 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #d9ab5b80 transparent; }
   .chip { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 32px; padding: 0 12px; border-radius: 9px; cursor: pointer; font-size: 14px; color: var(--bone); background: #ffffff0f; }
   .chip:hover { background: #ffffff24; } .chip:has(:checked) { color: #2f1703; background: linear-gradient(#ffeab4, #e3ad50); }
   .chip b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .chip small { flex: none; font-size: 12px; opacity: .85; }
@@ -40,6 +40,10 @@
   .chip:has(:focus-visible) { outline: 3px solid #fff; outline-offset: -1px; }
   #who button { flex: 1; height: 32px; padding: 0; border-radius: 9px; font-size: 14px; font-weight: 700; letter-spacing: 0; text-indent: 0; color: var(--pale); background: #120a07d9; box-shadow: 0 0 0 1px #d9ab5b59; } #who button::after { display: none; } #who button:hover { background: #2b190f; }
   #who #add { flex: none; width: 92px; } #who #yes { color: #fff; background: #a3281a; box-shadow: 0 0 0 1px #ff9c86; }
+  /* 好幾個帳號怎麼打 */
+  #run { display: flex; gap: 4px; margin-top: 8px; padding: 3px; border-radius: 10px; background: #0006; }
+  #run label { position: relative; flex: 1; height: 28px; border-radius: 8px; font-size: 13px; line-height: 28px; text-align: center; white-space: nowrap; color: var(--bone); cursor: pointer; }
+  #run label:has(:checked) { color: #2f1703; background: var(--gold); } #run label:has(:focus-visible) { outline: 3px solid #fff; } #run label:has(:disabled) { opacity: .6; } #run :disabled { pointer-events: none; }
   #name input { position: static; opacity: 1; flex: none; width: 118px; height: 32px; padding: 0 10px; border: 0; border-radius: 9px; font: inherit; font-size: 14px; color: var(--pale); background: #120a07f2; box-shadow: 0 0 0 1px var(--gold); cursor: text; } #name input:focus { outline: 2px solid #fff; } #name button { font-size: 13px; }
   .hero { flex: 1; min-height: 160px; display: flex; flex-direction: column; justify-content: center; }
   #title { width: fit-content; font-size: clamp(46px, 6.2vw, 92px); font-weight: 900; line-height: 1.16; letter-spacing: .03em;
@@ -116,6 +120,7 @@
       <div id="tools" class="bar"><button id="rename" type="button" data-t="rename">改名</button><button id="remove" type="button" data-t="remove">刪除</button></div>
       <form id="name" class="bar" hidden><input id="text" maxlength="12" autocomplete="off" aria-label="帳號名稱"><button data-t="ok">好</button><button id="cancel" type="button" data-t="cancel">取消</button></form>
       <div id="sure" class="bar" hidden><button id="yes" type="button" data-t="yes">確定刪除</button><button id="no" type="button" data-t="cancel">取消</button></div>
+      <div id="run" role="radiogroup" aria-label="帳號怎麼輪"><label id="relay"><input type="radio" name="run" value="relay" checked><span data-t="relay">接手模式</span></label><label id="multi"><input type="radio" name="run" value="multi" disabled><span data-t="multi">多開・即將推出</span></label></div>
     </section>
   </header>
   <div class="hero" aria-live="polite"><p id="title"></p><p id="about"></p></div>
@@ -140,7 +145,7 @@
 const SITES = /*SITES*/[], ACCOUNTS = /*ACCOUNTS*/null, LANG = /*LANG*/null;
 const TEXT = {
   zh: {
-    title: '選擇牌局', account: '帳號', accountName: '帳號名稱', rename: '改名', remove: '刪除', yes: '確定刪除', empty: '還沒有帳號，按「開始」會新增一個。', ask: (a) => `要刪除「${a}」嗎？它的登入狀態也會清掉。`, removed: (a) => `已刪除「${a}」。`, add: '＋ 新增', ok: '好', cancel: '取消', tw: '台灣麻將', jp: '日本麻將', bets: '打多大',
+    title: '選擇牌局', account: '帳號', accountName: '帳號名稱', rename: '改名', remove: '刪除', yes: '確定刪除', run: '帳號怎麼輪', relay: '接手模式', multi: '多開・即將推出', relayNote: '接手模式：一次打一個帳號，沒錢了換下一個接手。', multiNote: '多開模式：好幾個帳號同時打，還在準備，先用接手模式。', empty: '還沒有帳號，按「開始」會新增一個。', ask: (a) => `要刪除「${a}」嗎？它的登入狀態也會清掉。`, removed: (a) => `已刪除「${a}」。`, add: '＋ 新增', ok: '好', cancel: '取消', tw: '台灣麻將', jp: '日本麻將', bets: '打多大',
     big: '越大越大', bigNote: '進打得起的最大桌', small: '只打最小', smallNote: '寄幣再多也不換大桌', start: '開始', openPage: '打開遊戲頁', soon: '即將推出', plays: '自動打牌', next: '下一個支援', none: '尚未支援', out: '今天沒錢了',
     about: (next, last) => `自動進遊戲，照你選的桌打。${next ? `沒錢進桌就換「${next}」接著打。` : last ? '沒錢進桌就關掉遊戲。' : ''}`,
     aboutSoon: '練習用的牌桌還在準備。', aboutLocal: '在自己電腦上練習，不用登入。', aboutNext: '會優先支援自動打牌。', aboutNone: '還不能自動打牌。',
@@ -151,7 +156,7 @@ const TEXT = {
     opened: (a) => `已經在「${a}」的視窗開啟遊戲。這個視窗可以關掉。`, ready: () => '遊戲已經開著，直接接手。這個視窗可以關掉。', busy: () => '已經有一支在打了，會照原本的方式繼續。要換帳號或模式，先停掉再重開。', other: () => '另一個帳號的遊戲還開著，請先關掉那個視窗，關掉後會自動打開你選的帳號。',
   },
   en: {
-    title: 'Choose a table', account: 'Account', accountName: 'Account name', rename: 'Rename', remove: 'Delete', yes: 'Delete account', empty: 'No accounts yet. Start adds one.', ask: (a) => `Delete “${a}”? Its saved sign-in is removed too.`, removed: (a) => `“${a}” deleted.`, add: '+ Add', ok: 'OK', cancel: 'Cancel', tw: 'Taiwanese mahjong', jp: 'Japanese mahjong', bets: 'Stakes',
+    title: 'Choose a table', account: 'Account', accountName: 'Account name', rename: 'Rename', remove: 'Delete', yes: 'Delete account', run: 'How accounts take turns', relay: 'Relay', multi: 'Multi · soon', relayNote: 'Relay: one account plays at a time. When it runs out of coins, the next takes over.', multiNote: 'Multi: several accounts play at once. Not ready yet, so relay is used.', empty: 'No accounts yet. Start adds one.', ask: (a) => `Delete “${a}”? Its saved sign-in is removed too.`, removed: (a) => `“${a}” deleted.`, add: '+ Add', ok: 'OK', cancel: 'Cancel', tw: 'Taiwanese mahjong', jp: 'Japanese mahjong', bets: 'Stakes',
     big: 'Go big', bigNote: 'Biggest you can afford', small: 'Stay small', smallNote: 'Always the smallest table', start: 'Start', openPage: 'Open game page', soon: 'Coming soon', plays: 'Auto-play', next: 'Up next', none: 'Not yet', out: 'No coins today',
     about: (next, last) => `Enters the game and plays the table you choose.${next ? ` Out of coins? “${next}” takes over.` : last ? ' Out of coins? The game closes.' : ''}`,
     aboutSoon: 'The practice table is still being built.', aboutLocal: 'Practice on your own computer. No sign-in needed.', aboutNext: 'Auto-play is coming here first.', aboutNone: 'Auto-play is not available yet.',
@@ -162,7 +167,7 @@ const TEXT = {
     opened: (a) => `The game is open in the “${a}” window. You can close this one.`, ready: () => 'The game is already open, so play continues there. You can close this window.', busy: () => 'Already playing. To change the account or stakes, stop it first and open this again.', other: () => 'Another account still has the game open. Close that window and yours will open.',
   },
   ja: {
-    title: '対局を選ぶ', account: 'アカウント', accountName: 'アカウント名', rename: '名前変更', remove: '削除', yes: '削除する', empty: 'アカウントなし。開始すると追加します。', ask: (a) => `「${a}」を削除しますか？保存したログイン情報も消えます。`, removed: (a) => `「${a}」を削除しました。`, add: '＋ 追加', ok: 'OK', cancel: 'キャンセル', tw: '台湾麻雀', jp: '日本の麻雀', bets: 'レート',
+    title: '対局を選ぶ', account: 'アカウント', accountName: 'アカウント名', rename: '名前変更', remove: '削除', yes: '削除する', run: 'アカウントの使い方', relay: '交代モード', multi: '同時・近日公開', relayNote: '交代モード：1つずつ対局し、コインが切れたら次に交代します。', multiNote: '同時モード：複数のアカウントで同時に対局します。準備中のため、今は交代モードです。', empty: 'アカウントなし。開始すると追加します。', ask: (a) => `「${a}」を削除しますか？保存したログイン情報も消えます。`, removed: (a) => `「${a}」を削除しました。`, add: '＋ 追加', ok: 'OK', cancel: 'キャンセル', tw: '台湾麻雀', jp: '日本の麻雀', bets: 'レート',
     big: '大きく勝負', bigNote: '入れる最大の卓で打つ', small: '最小で打つ', smallNote: 'いつも一番小さい卓で打つ', start: '開始', openPage: 'ゲームを開く', soon: '近日公開', plays: '自動対局', next: '次に対応', none: '未対応', out: '今日はコイン切れ',
     about: (next, last) => `自動でゲームに入り、選んだ卓で打ちます。${next ? `コインが切れたら「${next}」に交代します。` : last ? 'コインが切れたらゲームを閉じます。' : ''}`,
     aboutSoon: '練習用の卓を準備中です。', aboutLocal: '自分のパソコンで練習。ログイン不要です。', aboutNext: '自動対局に優先して対応します。', aboutNone: '自動対局にはまだ対応していません。',
@@ -260,10 +265,11 @@ function speak(to) {
   lang = to; T = TEXT[to]; document.documentElement.lang = to === 'zh' ? 'zh-Hant' : to; document.title = T.title;
   document.querySelector(`input[name=lang][value=${to}]`).checked = true;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
-  $('modes').ariaLabel = T.bets; $('text').ariaLabel = T.accountName;
+  $('modes').ariaLabel = T.bets; $('run').ariaLabel = T.run; $('text').ariaLabel = T.accountName;
   for (const [i, el] of document.querySelectorAll('.game').entries()) { const s = SITES[i]; el.querySelector('.name').textContent = nameOf(s); el.querySelector('.note').textContent = s.plays ? T.plays : s.soon ? T.soon : s.next ? T.next : T.none; }
   change();
 }
+$('relay').onclick = () => { $('say').textContent = T.relayNote; }; $('multi').onclick = () => { $('say').textContent = T.multiNote; };
 $('langs').onchange = () => { speak(value('lang')); fetch('lang', { method: 'POST', body: JSON.stringify({ lang }) }).catch(() => {}); };
 speak(lang);
 
