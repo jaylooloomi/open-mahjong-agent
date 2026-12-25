@@ -44,7 +44,7 @@ function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minC
     },
   });
   if (wheel) fake.io.wheel = async (x, y, n) => { const next = Math.max(0, Math.min(all.length - size, top - n)); pressed.push(next === top ? '捲不動' : n < 0 ? '往下捲' : '往上捲'); top = next; };
-  if (blocked) fake.adapter.defaults = { ...fake.adapter.defaults, low: 500 };
+  if (blocked) fake.adapter.defaults = { ...fake.adapter.defaults, low: 300 };
   const c = createController({ adapter: fake.adapter, io: fake.io, options: { ...(stakes ? { stakes } : {}), ...(minCoins ? { minCoins } : {}), untilBroke } });
   return { fake, c, entered, pressed, run: (/** @type {number} */ ms) => runFor(c, fake, ms) };
 }
@@ -241,7 +241,7 @@ test('沒有打得起的桌：要換帳號時等一下還是沒有才結束，�
     await s.run(200000);
     assert.equal(s.c.broke, broke, `寄幣 ${coins}`);
   }
-  for (const [coins, broke] of /** @type {[number, boolean][]} */ ([[208, true], [900, false]])) {
+  for (const [coins, broke] of /** @type {[number, boolean][]} */ ([[208, true], [299, true], [300, false], [900, false]])) {
     // 每次按選桌都被推銷視窗擋下來，關掉又回大廳
     const s = site({ coins: [coins], stakes: 'max', untilBroke: true, blocked: true });
     await s.run(200000);
