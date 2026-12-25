@@ -59,7 +59,14 @@ await browser.eval(`(() => {
   riichi.start({ seed: ${JSON.stringify(seed)}, rounds: ${Number(opt('--rounds', '2'))}, scores: [${opt('--scores', '')}].length ? [${opt('--scores', '')}] : undefined });
 })(), 0`);
 
-const adapter = await createAdapter(), rules = rulesOf(adapter.rules, adapter.game), brain = createBrain({ rules }), judge = createBot('simple');
+const site = await createAdapter();
+/** 最近一次從截圖讀到的整張牌桌（沒有經過記牌） @type {any} */
+let onScreen = null;
+const adapter = { ...site, /** @type {typeof site.read} */ async read(im, want) { const s = await site.read(im, want); if (s.rivers) onScreen = s; return s; } };
+/** 截圖超過這麼久（毫秒）就記一筆：電腦太忙，點下去時畫面可能已經變了 */
+const SLOW = 2000;
+let slow = 0;
+const rules = rulesOf(adapter.rules, adapter.game), brain = createBrain({ rules }), judge = createBot('simple');
 /** @type {{at:number, intent:any, believed:any, state:any}[]} 主控的決定 */
 let decisions = [];
 /** @type {any} */
@@ -75,13 +82,18 @@ function dump(name, info) {
 const controller = createController({
   adapter, rules, brain,
   io: {
-    async capture() { frames++; return (image = decodePng(await browser.screenshot(), (b) => inflateSync(b))); },
+    async capture() {
+      const from = Date.now(), png = await browser.screenshot(), ms = Date.now() - from;
+      frames++;
+      if (ms > SLOW) { slow++; write({ t: 'slow', at: from, ms }); }
+      return (image = decodePng(png, (b) => inflateSync(b)));
+    },
     click: (x, y) => browser.click(x, y),
     now: Date.now, sleep, enabled: () => true,
     record(e) {
       const x = /** @type {any} */ (e);
       write(e);
-      if (e.t === 'decision' && x.state) decisions = [...decisions.slice(-20), { at: e.at, intent: x.intent, believed: brain.tracker.observation(), state: x.state }];
+      if (e.t === 'decision' && x.state) decisions = [...decisions.slice(-20), { at: e.at, intent: x.intent, believed: brain.tracker.observation(), state: x.state, screen: onScreen }];
       if (e.t === 'error') { tally.errors++; console.log(`  出錯：${x.text}`); }
       if (e.t === 'stuck' || e.t === 'missing' || (e.t === 'confirm' && !x.ok)) console.log(`  ${lineOf(e)}`);
     },
@@ -119,19 +131,19 @@ function wrong(mine, real) {
   return out;
 }
 
-/** 按「和」不用問電腦，那一刻記牌還沒更新：直接比畫面讀到的 @param {any} s 決定時的牌面 @param {any} real @returns {string[]} */
-function wrongScreen(s, real) {
+/** 按「和」不用問電腦，那一刻記牌還沒更新：直接比畫面讀到的 @param {any} s 決定時的牌面 @param {any} screen 截圖讀到的 @param {any} real @returns {string[]} */
+function wrongScreen(s, screen, real) {
   const me = real.seats[0], out = [], same = (/** @type {string} */ what, /** @type {any} */ a, /** @type {any} */ b) => { if (a !== b) out.push(`${what}：以為 ${a}，其實 ${b}`); };
   same('手牌', `${s.hand} ${s.drawn}`.trim().split(' ').sort().join(' '), [...me.hand, ...(me.drawn === null ? [] : [me.drawn])].map(label).sort().join(' '));
   same('剩餘', s.wall, real.wall.drawable);
-  for (const i of [0, 1, 2, 3]) same(`座位 ${i} 牌河`, s.rivers[i].split(' ').length, Math.max(1, real.seats[i].discards.filter((/** @type {any} */ d) => !d.claimed).length));
+  for (const i of [0, 1, 2, 3]) same(`座位 ${i} 牌河`, screen.rivers[i].value?.length, real.seats[i].discards.filter((/** @type {any} */ d) => !d.claimed).length);
   return out;
 }
 
 /** 牌局收到一個決定：跟主控那時候想的比 @param {any} t */
 function check(t) {
   const did = decisions.filter((d) => d.at <= t.at && t.at - d.at < 12000).at(-1), act = keyOfAction(t.act), want = keyOfAction(judge.decide(t.obs, t.req)), riichi = t.obs.seats[0].ready.declared;
-  const intent = did && keyOfIntent(did.intent, t.req), bad = did && !riichi ? (did.intent.type === 'win' ? wrongScreen(did.state, t.obs) : wrong(did.believed, t.obs)) : [], plain = (/** @type {string} */ s) => s.replace(/ .*/, '');
+  const intent = did && keyOfIntent(did.intent, t.req), bad = did && !riichi ? (did.intent.type === 'win' ? wrongScreen(did.state, did.screen, t.obs) : wrong(did.believed, t.obs)) : [], plain = (/** @type {string} */ s) => s.replace(/ .*/, '');
   // 只有一種吃法時牌局收到的沒寫用哪兩張
   const same = (/** @type {string|undefined} */ a, /** @type {string} */ b) => a === b || (a != null && a.startsWith('吃') && b.startsWith('吃') && a.split(' ')[1] === b.split(' ')[1] && (a.split(' ').length < 3 || b.split(' ').length < 3));
   tally.asked++;
@@ -180,5 +192,5 @@ browser.close();
 const pct = (/** @type {number} */ n) => `${((100 * n) / Math.max(1, tally.hands)).toFixed(1)}%`;
 write({ t: 'total', ...tally, frames, seconds: Math.round((Date.now() - began) / 1000) });
 console.log(`${seed}：${tally.games} 場 ${tally.hands} 局、${tally.asked} 次決定；認錯 ${tally.misread}、點錯 ${tally.misclick}、跟標準不同 ${tally.different}、超時 ${tally.late}、卡住 ${tally.stuck}、出錯 ${tally.errors}`);
-console.log(`每局 ${(tally.points / Math.max(1, tally.hands)).toFixed(0)} 點、胡 ${pct(tally.win)}、自摸 ${pct(tally.tsumo)}、放槍 ${pct(tally.dealIn)}、平均 ${(tally.han / Math.max(1, tally.win)).toFixed(2)} 翻；名次 ${tally.places.join(' ')}；看了 ${frames} 張、${Math.round((Date.now() - began) / 60000)} 分鐘`);
+console.log(`每局 ${(tally.points / Math.max(1, tally.hands)).toFixed(0)} 點、胡 ${pct(tally.win)}、自摸 ${pct(tally.tsumo)}、放槍 ${pct(tally.dealIn)}、平均 ${(tally.han / Math.max(1, tally.win)).toFixed(2)} 翻；名次 ${tally.places.join(' ')}；看了 ${frames} 張（超過 ${SLOW / 1000} 秒的 ${slow} 張）、${Math.round((Date.now() - began) / 60000)} 分鐘`);
 process.exit(tally.misread + tally.misclick + tally.late + tally.stuck + tally.errors + (until === Infinity ? games - tally.games : 0) ? 1 : 0);
