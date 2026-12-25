@@ -1,10 +1,10 @@
 # 日本麻將：可以用的開源專案
 
-整體規劃見 [jp-plane.md](jp-plane.md)。後續再開發，這裡先記下找到的東西。資料取自各專案的 GitHub 頁面與說明（2026-12-25），**都還沒有實際裝起來跑過**；星星數、更新日期會變。
+整體規劃見 [jp-plane.md](jp-plane.md)。資料取自各專案的 GitHub 頁面與說明（2026-12-25），沒有特別註明的都**還沒有實際裝起來跑過**；星星數、更新日期會變。
 
-## 狀態：先研究，再決定怎麼做
+## 狀態：已決定，開發中
 
-還沒決定用哪一個，也還沒開始開發。先把下面這幾個專案研究過，再確定做法。
+研究完也決定好了（見最後的「決定」），規則引擎和沙盒已完成，打法進行中，進度都記在 [jp-plane.md](jp-plane.md)。這份留作各專案的研究筆記；還沒深入的只有 Mortal 的訓練成本、Akagi 內建 AI 的強度、mjai-reviewer 能不能評分，現在的打法不夠強時再看。
 
 ## 優先研究的專案
 
@@ -25,7 +25,7 @@
 | [majiang-core](https://github.com/kobalab/majiang-core) | 82 | MIT | 規則、算分、牌局流程 | 跟我們的介面差多少；規則開關夠不夠 |
 | [majiang-ai](https://github.com/kobalab/majiang-ai) | 29 | MIT | 規則寫出來的打法 | 多強；一手要算多久；能不能只給它看得到的牌 |
 
-目前的初步想法（研究後可能改變）：先看 majiang-core 和 majiang-ai，因為同樣是 JavaScript、MIT，今年都有更新，也是「電脳麻将」實際在用的核心和 AI；看重強度再研究 Mortal。看畫面、點擊、帳號、選單用本專案現有的，不採用抓封包的做法（理由見「風險」）。
+看畫面、點擊、帳號、選單用本專案現有的，不採用抓封包的做法（理由見「風險」）。
 
 ## 天鳳、雀魂專用的工具
 
@@ -113,17 +113,6 @@
 
 規則、算分、牌局在 `src/core/riichi/`，設定與驗證方式見 [riichi-rules.md](riichi-rules.md)。
 
-## 研究完要決定的事
-
-研究時每個專案都記下：裝不裝得起來、實際跑出來的結果、授權能不能用、適不適合。然後決定：
-
-1. **規則**：用 `feat/riichi-rules`、majiang-core，還是別的？同一批牌局兩邊都跑，比結果再選
-2. **打法**：先用現成的規則型打法、用 mjai 接外部 AI，還是自己寫？
-3. **評估**：用什麼比較打法強弱（模擬對局、AI 檢討牌譜）
-4. **範圍**：只做沙盒，還是也要做線上平台的看畫面建議
-
-決定之後才開始開發，而且照上面「怎麼切開」的位置新增檔案。
-
 ## 研究結果（2026-12-25，實際安裝與執行）
 
 研究用的外部專案放在 `output/riichi-ext/`（不進 git）。
@@ -153,12 +142,6 @@
 - **沒有放進 `src/`**：`test/architecture.test.js` 規定 `src/` 零外部相依，所以 majiang-core 不進產品。
 - 驗證：`npm test` 1584 pass、0 fail；`npm run build` 成功。
 
-### 還沒做的
-
-- 沒有接遊戲畫面、沒有接任何網站、沒有 `sites/` 的日麻設定。
-- 沒有比較 `feat/riichi-rules` 的規則引擎和 majiang-core 的結果。
-- 沒有評估打法強弱（只跑了 20 場確認能完整跑完，沒有統計勝率或分數）。
-
 ## 決定（2026-12-25）
 
-規則用 `feat/riichi-rules`，majiang-core、majiang-ai 只在 `scripts/`、`test/` 當對照與對手；打法以 mahjong-helper 為基礎；第一版只做四人麻將，目標網站是雀魂，不排段位戰。做法與進度見 [jp-plane.md](jp-plane.md)。
+規則用 `feat/riichi-rules`，majiang-core、majiang-ai 只在 `scripts/`、`test/` 當對照與對手；打法以 mahjong-helper 為基礎；第一版只做四人麻將，認牌的對象是雀魂的離線截圖，不在雀魂上實測。做法與進度見 [jp-plane.md](jp-plane.md)。

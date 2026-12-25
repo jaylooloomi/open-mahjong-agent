@@ -123,3 +123,4 @@ For development, `npm test` runs every test. Run `npm run build` after changing 
 - This project is for academic research and learning only. **Never use it for real-money gambling.** It does not encourage gambling of any kind.
 - It is not affiliated with any game or company mentioned here. Names and trademarks belong to their owners.
 - The sandbox graphics, tiles and characters are original.
+- The code is released under the [MIT License](LICENSE).
