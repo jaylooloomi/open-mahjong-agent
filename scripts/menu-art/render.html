@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>render</title>
+<canvas id="c"></canvas>
+<script id="fs" type="x">#version 300 es
+precision highp float;
+uniform vec2 R; uniform int F, S; uniform sampler2D A, H; // A：字的顏色與遮罩；H：模糊過的高度
+uniform vec4 T[14]; uniform vec4 Q[14]; uniform int N; // T：xyz 位置、w 字；Q：x 轉向、y 倒下、z 滾、w 牌背色
+uniform vec4 C[24]; uniform int M; // 金幣：xyz 位置、w 傾斜
+uniform vec3 eye, look; uniform vec2 lens; // x 焦距、y 光圈
+out vec4 o;
+uint s; float rnd(){ s=s*747796405u+2891336453u; uint w=((s>>((s>>28u)+4u))^s)*277803737u; return float((w>>22u)^w)/4294967296.; }
+mat2 rot(float a){ float c=cos(a),d=sin(a); return mat2(c,-d,d,c); }
+const vec3 B=vec3(.37,.49,.25);
+float box(vec3 p,vec3 b,float r){ vec3 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r; }
+vec2 cell(vec2 u,float g){ return (vec2(mod(g,4.),floor(g/4.))+clamp(u,.01,.99))/4.; }
+vec3 local(vec3 p,int i){ p-=T[i].xyz; p.xz=rot(Q[i].x)*p.xz; p.yz=rot(Q[i].y)*p.yz; p.xy=rot(Q[i].z)*p.xy; return p; }
+vec2 uvOf(vec3 q){ return vec2(q.x/(2.*B.x)+.5, .5-q.y/(2.*B.y)); }
+float tile(vec3 q,float g){
+  float d=box(q,B,.065); if(d>.05) return d;
+  if(q.z>B.z-.07) d+=.013*texture(H,cell(uvOf(q),g)).r*smoothstep(B.z-.07,B.z-.02,q.z);
+  d+=.007*smoothstep(.012,0.,abs(q.z+.10)); return d; }
+float coin(vec3 q){
+  float r=length(q.xz),d; vec2 e=vec2(r-.36,abs(q.y)-.045)+.014; d=length(max(e,0.))+min(max(e.x,e.y),0.)-.014; if(d>.05) return d;
+  float rim=smoothstep(.295,.305,r)+smoothstep(.118,.11,max(abs(q.x),abs(q.z)));
+  d+=.013*(1.-min(rim,1.))*step(.02,abs(q.y));
+  if(r<.3) d-=.010*texture(H,cell(q.xz/.72+.5,15.)).r*step(.02,abs(q.y));
+  d+=.004*(.5+.5*cos(atan(q.z,q.x)*90.))*smoothstep(.345,.36,r)*smoothstep(.035,.02,abs(q.y));
+  vec2 h=.078-abs(q.xz); return max(d,min(h.x,h.y)); }
+// x 距離、y 材質（1 桌、2 牌、3 幣）、z 第幾個
+vec3 map(vec3 p){
+  vec3 m=vec3(p.y,1.,0.); float d;
+  for(int i=0;i<N;i++){ d=length(p-T[i].xyz)-.68; if(d<.25) d=tile(local(p,i),T[i].w); if(d<m.x) m=vec3(d,2.,float(i)); }
+  for(int i=0;i<M;i++){ vec3 q=p-C[i].xyz; d=length(q)-.4; if(d<.2){ float a=floor(C[i].w)/7.; q.yz=rot(fract(C[i].w)*3.1416)*q.yz; q.xz=rot(a*6.)*q.xz; d=coin(q);} if(d<m.x) m=vec3(d,3.,float(i)); }
+  return m; }
+vec3 nor(vec3 p){ vec2 e=vec2(.0007,-.0007); return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x); }
+float pane(vec3 d,vec3 c,vec2 z,float f){ c=normalize(c); vec3 u=normalize(cross(vec3(0,1,0),c)),v=cross(c,u); float k=dot(d,c); if(k<=0.) return 0.; vec2 q=abs(vec2(dot(d,u),dot(d,v))/k)-z; return smoothstep(f,-f,max(q.x,q.y)); }
+float h1(float n){ return fract(sin(n*91.73)*43758.5); }
+const vec3 KEY=vec3(-.95,.85,.45);
+vec3 env(vec3 d,bool cam){
+  vec3 warm=S==2?vec3(.62,1.,.86):vec3(1.,.55,.3);
+  vec3 c=mix(vec3(.010,.006,.005),warm*.05,smoothstep(-.1,.9,d.y));
+  if(cam){ // 遠處的燈，靠景深變成光斑
+    if(S>3){ float q=length(d.xy-vec2(.0,-.10)); return (S==5?vec3(.035,.10,.42):vec3(.50,.045,.018))*(.10+1.5*exp(-14.*q*q)); }
+    if(S==0) c=vec3(.004,.0022,.002)+vec3(.16,.030,.010)*exp(-9.*pow(length((d.xy-vec2(.26,.03))*vec2(.75,1.5)),2.));
+    else c=vec3(.004)+(S==2?vec3(.012,.10,.075):vec3(.17,.030,.010))*exp(-11.*pow(length((d.xy-vec2(.20,-.16))*vec2(.8,1.3)),2.));
+    for(int i=0;i<(S==0?64:18);i++){ float n=float(i); vec3 l=normalize(vec3(h1(n)*2.2-1.1,h1(n+50.)*.36-.02,-1.)); c+=mix(vec3(1.,.26,.05),vec3(1.,.60,.24),h1(n+9.))*(S==2?vec3(.4,1.1,1.6):vec3(1.))*(1.2+7.*pow(h1(n+20.),3.))*smoothstep(.0085,.0070,length(d-l)); }
+    return c; }
+  c+=vec3(1.,.84,.64)*(S==0?6.2:7.)*pane(d,KEY,vec2(.40,.34),.12);
+  c+=vec3(1.,.42,.14)*13.*pane(d,vec3(.9,.42,-.8),vec2(.16,.50),.04);
+  c+=(S==2?vec3(.2,1.,.75):vec3(1.,.5,.2))*5.*pane(d,vec3(-.95,.32,-.75),vec2(.12,.5),.04);
+  if(S>3) c+=vec3(1.,.95,.88)*2.6*pane(d,vec3(.25,.55,1.),vec2(.5,.4),.2);
+  c+=vec3(1.,.9,.75)*1.3*pane(d,vec3(.35,.34,1.),vec2(.7,.05),.04);
+  return c; }
+vec3 hemi(vec3 n,float k){ // k=1 漫射；越大越集中
+  float a=6.28318*rnd(),z=pow(rnd(),1./(k+1.)),r=sqrt(max(0.,1.-z*z)); vec3 u=normalize(abs(n.y)<.9?cross(n,vec3(0,1,0)):cross(n,vec3(1,0,0)));
+  return normalize(u*cos(a)*r+cross(n,u)*sin(a)*r+n*z); }
+void main(){
+  s=uint(gl_FragCoord.x)*1973u+uint(gl_FragCoord.y)*9277u+uint(F)*26699u+1u; rnd();rnd();
+  vec2 uv=(gl_FragCoord.xy+vec2(rnd(),rnd())-.5*R)/R.y; vec3 w=normalize(look-eye),u=normalize(cross(w,vec3(0,1,0))),v=cross(u,w);
+  vec3 rd=normalize(w*lens.x+u*uv.x+v*uv.y),fp=eye+rd*(length(look-eye)/dot(rd,w)); float a=6.2832*rnd(),r=lens.y*sqrt(rnd());
+  vec3 ro=eye+(u*cos(a)+v*sin(a))*r,c=vec3(0),t=vec3(1); rd=normalize(fp-ro); bool cam=true;
+  for(int b=0;b<6;b++){
+    float z=0.; vec3 m; bool hit=false;
+    for(int i=0;i<190;i++){ m=map(ro+rd*z); if(m.x<.0006){hit=true;break;} z+=m.x*(m.x<.03?.55:.9); if(z>26.) break; }
+    if(!hit){ c+=t*env(rd,cam); break; }
+    vec3 p=ro+rd*z,n=nor(p),al; float back=dot(rd,n); if(back>-.02) n=normalize(n-rd*(back+.02)); vec3 f0=vec3(.045); float shine=900.; bool metal=false;
+    if(m.y<1.5){ // 漆面桌：深紅黑漆，嵌金線
+      float q=length(p.xz-vec2(S==0?1.1:0.,0.)),g=0.; if(S==0) g=max(smoothstep(.014,.008,abs(q-3.1)),smoothstep(.007,.003,abs(q-3.22))); else g=smoothstep(.010,.005,abs(q-1.75));
+      al=S==2?vec3(.002,.016,.012):S==5?vec3(.004,.008,.05):S==4?vec3(.06,.004,.002):vec3(.018,.0022,.0016); shine=2600.; f0=vec3(.06);
+      if(g>.5){metal=true;f0=vec3(.95,.62,.25);shine=160.;} n=vec3(0,1,0);
+      if(cam&&z>16.){ c+=t*env(rd,true); break; }
+    } else if(m.y<2.5){ int i=int(m.z); vec3 q=local(p,i); al=vec3(.80,.74,.62); shine=1500.;
+      if(q.z<-.10){ al=Q[i].w<.5?vec3(.012,.23,.13):Q[i].w<1.5?vec3(.62,.16,.012):vec3(.02,.09,.36); shine=2200.; }
+      else if(q.z>B.z-.05){ vec4 k=texture(A,cell(uvOf(q),T[i].w)); al=mix(al,k.rgb*k.rgb,smoothstep(.35,.65,k.a)); }
+    } else { metal=true; f0=vec3(1.,.66,.26); shine=420.; }
+    ro=p+n*.004; cam=false;
+    float fr=pow(1.-max(0.,dot(-rd,n)),5.); vec3 f=f0+(1.-f0)*fr;
+    if(metal){ rd=reflect(rd,hemi(n,shine)); if(dot(rd,n)<=0.) break; t*=f; }
+    else { float pr=max(f.x,.04); if(rnd()<pr){ rd=reflect(rd,hemi(n,shine)); if(dot(rd,n)<=0.) break; t*=f/pr; } else { // 漫射：一半往主燈的方向取樣，雜訊少很多
+      vec3 k=normalize(KEY); if(rnd()<.5) rd=hemi(n,1.); else { float h=6.28318*rnd(),y=mix(1.,.82,rnd()),x=sqrt(1.-y*y); vec3 e=normalize(cross(vec3(0,1,0),k)); rd=normalize(e*cos(h)*x+cross(k,e)*sin(h)*x+k*y); }
+      float e=dot(rd,n)/3.14159; if(e<=0.) break; t*=al*(1.-f)/(1.-pr)*e/(.5*e+.5*(dot(rd,k)>.82?.8842:0.)); } }
+    float l=max(t.x,max(t.y,t.z)); if(b>2){ if(rnd()>l) break; t/=l; }
+  }
+  o=vec4(min(c,vec3(14.)),1.);
+}</script>
+<script id="post" type="x">#version 300 es
+precision highp float; uniform sampler2D X; uniform vec2 R; uniform int n; out vec4 o;
+vec3 get(vec2 p){ vec4 v=texture(X,p/R); return v.rgb/max(v.a,1.); }
+// 去雜訊：附近長得像的點平均（比 3×3 的樣子），邊緣和刻字不會糊
+vec3 soft(vec2 p){ vec3 c=get(p); return c/(1.+c); }
+vec3 calm(vec2 p){ vec3 s=vec3(0); float w=0.; for(int y=-4;y<=4;y++) for(int x=-4;x<=4;x++){ vec2 q=p+vec2(x,y); float d=0.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 e=soft(p+vec2(i,j))-soft(q+vec2(i,j)); d+=dot(e,e); } float k=exp(-d/(27.*.0011)); s+=k*soft(q); w+=k; } s/=w; return s/(1.-min(s,.995)); }
+void main(){ vec2 p=gl_FragCoord.xy; vec3 c=calm(p),g=vec3(0); float w=0.,h=6.2832*fract(52.9829*fract(dot(p,vec2(.06711,.00584))));
+  for(int i=0;i<160;i++){ float a=2.39996*float(i)+h,r=sqrt(float(i)/160.); vec2 q=p+vec2(cos(a),sin(a))*r*R.y*.075; float k=exp(-4.*r*r); g+=k*max(get(q)-1.,0.); w+=k; }
+  c+=g/w*.35; c*=1.18; vec2 u=p/R-.5; c*=1.-.55*dot(u,u);
+  c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14); o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.); }</script>
+<script>
+// 每一格 256：牌面。15 是金幣上的字
+function atlas(blur) {
+  const c = new OffscreenCanvas(1024, 1024), g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const font = (px) => { g.font = `700 ${px}px "DFKai-SB","BiauKai",serif`; };
+  const RED = '#c4170f', INK = '#101820', GREEN = '#05663a', BLUE = '#123a8c';
+  const at = (i, draw) => { g.save(); g.beginPath(); g.rect(i % 4 * 256, (i >> 2) * 256, 256, 256); g.clip(); g.translate(i % 4 * 256 + 128, (i >> 2) * 256 + 128); g.scale(1.32, 1); if (blur) g.filter = `blur(${blur}px)`; draw(); g.restore(); };
+  const word = (i, text, color, px = 176) => at(i, () => { font(px); g.fillStyle = color; g.fillText(text, 0, 8); });
+  const wan = (i, n) => at(i, () => { font(104); g.fillStyle = INK; g.fillText(n, 0, -52); g.fillStyle = RED; g.fillText('萬', 0, 60); });
+  const dot = (x, y, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.globalCompositeOperation = 'destination-out'; g.lineWidth = r * .16; g.beginPath(); g.arc(x, y, r * .68, 0, 7); g.stroke(); g.beginPath(); g.arc(x, y, r * .2, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; };
+  const bam = (x, y, h, color) => { g.fillStyle = color; for (const s of [-1, 1]) { g.beginPath(); g.roundRect(x - 9, y + (s < 0 ? -h / 2 : 2), 18, h / 2 - 2, 8); g.fill(); } };
+  word(0, '中', RED); word(1, '發', GREEN); at(2, () => { g.strokeStyle = BLUE; g.lineWidth = 11; g.strokeRect(-62, -92, 124, 184); g.lineWidth = 4; g.strokeRect(-46, -76, 92, 152); });
+  word(3, '東', INK); wan(4, '一'); wan(5, '九'); word(6, '南', INK); word(7, '北', INK);
+  at(8, () => { for (const [x, y, k] of [[-44, -68, GREEN], [44, -68, BLUE], [0, 0, RED], [-44, 68, BLUE], [44, 68, GREEN]]) dot(x, y, 34, k); });
+  at(9, () => { for (const x of [-48, 0, 48]) for (const y of [-68, 0, 68]) bam(x, y, 60, x ? GREEN : RED); });
+  at(10, () => { font(104); g.fillStyle = RED; g.fillText('五', 0, -52); g.fillText('萬', 0, 60); });
+  at(11, () => dot(0, 0, 74, RED));
+  at(15, () => { g.scale(1 / 1.32, 1); font(62); g.fillStyle = '#fff'; for (const [t, x, y] of [['招', 0, -76], ['寶', 0, 78], ['財', 78, 2], ['進', -78, 2]]) g.fillText(t, x, y); });
+  return c;
+}
+const L = -.0, D = Math.PI / 2;
+const stack = (x, z, n, seed = 1) => Array.from({ length: n }, (_, i) => [x + .035 * Math.sin(i * 5.1 + seed), .046 + .092 * i, z + .035 * Math.cos(i * 3.7 + seed), (i * 3 + seed) % 7]);
+/** t：牌 [x, y, z, 字, 轉向, 倒下, 滾, 牌背]；c：金幣 */
+const SCENES = {
+  hero: { S: 0, size: [1800, 900], eye: [-.35, .62, 6.2], look: [-.35, .10, 0], lens: [1.62, .075],
+    t: [[.55, .49, .35, 0, .30, 0, 0, 0], [1.42, .49, .10, 1, .08, 0, 0, 0], [2.30, .49, .12, 2, .06, 0, 0, 0], [3.15, .25, .95, 8, -.62, -D, 0, 0], [3.35, .49, -1.7, 3, -.35, 0, 0, 0], [.35, .49, -2.4, 9, .25, 0, 0, 0], [1.35, .49, -3.1, 5, -.2, 0, 0, 0], [4.6, .49, -2.6, 4, -.5, 0, 0, 0], [-1.9, .49, -4.2, 11, .5, 0, 0, 0]],
+    c: [...stack(1.02, 1.12, 1, 2), ...stack(1.86, 1.02, 3, 4), ...stack(4.05, -.35, 7, 1), ...stack(-.62, -1.5, 5, 3), [-.12, .33, .78, .44], ...stack(2.45, 1.5, 1, 6)] },
+  big: { S: 1, size: [1100, 360], eye: [-.95, 1.0, 4.3], look: [-.95, .52, 0], lens: [2.3, .05], t: [],
+    c: [...stack(-.35, .1, 5, 1), ...stack(.45, -.1, 10, 2), ...stack(1.1, .35, 7, 4), [-.72, .33, .72, .42]] },
+  small: { S: 2, size: [1100, 360], eye: [-.85, .75, 4.0], look: [-.85, .40, 0], lens: [2.5, .05], t: [], c: [[.42, .045, .15, 0], [.42, .44, .0, 0.46]] },
+  'icon-tw': { S: 4, size: [512, 512], eye: [.55, 1.05, 3.4], look: [.03, .47, 0], lens: [2.5, .02], t: [[0, .49, 0, 0, .28, 0, 0, 0]], c: [] },
+  'icon-jp': { S: 5, size: [512, 512], eye: [.55, 1.05, 3.4], look: [.03, .47, 0], lens: [2.5, .02], t: [[0, .49, 0, 10, .28, 0, 0, 1]], c: [] },
+};
+/** 算第 from～to 輪，回每一點的總和（base64 的 float）；給 sum 就不算，直接把總和變成圖 */
+async function render(name, { from = 0, to = 0, scale = 1, sum = null, png = false }) {
+  const sc = SCENES[name], c = document.getElementById('c'), [w, h] = sc.size.map((v) => Math.round(v * scale)); c.width = w; c.height = h;
+  const g = c.getContext('webgl2', { preserveDrawingBuffer: true }); if (!g.getExtension('EXT_color_buffer_float') || !g.getExtension('EXT_float_blend')) throw new Error('no float');
+  const prog = (id) => { const p = g.createProgram(); for (const [type, src] of [[g.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}'], [g.FRAGMENT_SHADER, document.getElementById(id).textContent.trim()]]) { const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(s)); g.attachShader(p, s); } g.linkProgram(p); return p; };
+  const p = prog('fs'), q = prog('post'); g.bindVertexArray(g.createVertexArray());
+  const tex = (unit, src) => { const t = g.createTexture(); g.activeTexture(g.TEXTURE0 + unit); g.bindTexture(g.TEXTURE_2D, t); if (src) g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, src); else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA32F, w, h, 0, g.RGBA, g.FLOAT, null); for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, src ? g.LINEAR : g.NEAREST); for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE); return t; };
+  // 高度圖要的是遮罩：把 alpha 換到紅色
+  const a = atlas(0), b = atlas(3), bg = b.getContext('2d'), px = bg.getImageData(0, 0, 1024, 1024); for (let i = 0; i < px.data.length; i += 4) { px.data[i] = px.data[i + 3]; px.data[i + 3] = 255; }
+  bg.putImageData(px, 0, 0); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); tex(0, a); tex(1, b); const x = tex(2, null), fb = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, fb); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, x, 0);
+  g.useProgram(p); const u = (n) => g.getUniformLocation(p, n);
+  g.uniform1i(u('A'), 0); g.uniform1i(u('H'), 1); g.uniform2f(u('R'), w, h); g.uniform1i(u('S'), sc.S); g.uniform1i(u('N'), sc.t.length); g.uniform1i(u('M'), sc.c.length); g.uniform3fv(u('eye'), sc.eye); g.uniform3fv(u('look'), sc.look); g.uniform2fv(u('lens'), sc.lens);
+  if (sc.t.length) { g.uniform4fv(u('T'), sc.t.flatMap((t) => t.slice(0, 4))); g.uniform4fv(u('Q'), sc.t.flatMap((t) => t.slice(4, 8))); } if (sc.c.length) g.uniform4fv(u('C'), sc.c.flat());
+  g.viewport(0, 0, w, h); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE); g.enable(g.SCISSOR_TEST);
+  const one = new Float32Array(4);
+  // 分小塊畫、每輪讀一點回來：真的等做完再送下一批
+  for (let f = from; f < to; f++) { g.uniform1i(u('F'), f); for (let y = 0; y < h; y += 256) for (let i = 0; i < w; i += 512) { g.scissor(i, y, 512, 256); g.drawArrays(g.TRIANGLES, 0, 3); } { g.readPixels(0, 0, 1, 1, g.RGBA, g.FLOAT, one); if (g.isContextLost()) throw new Error('算到一半被系統中斷了，把 --scale 調小再試'); await new Promise((r) => setTimeout(r)); } }
+  if (!sum) { const all = new Float32Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.FLOAT, all); const u8 = new Uint8Array(all.buffer); let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768)); return btoa(s); }
+  g.activeTexture(g.TEXTURE2); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, w, h, g.RGBA, g.FLOAT, new Float32Array(Uint8Array.from(atob(sum), (c) => c.charCodeAt(0)).buffer));
+  g.disable(g.BLEND); g.disable(g.SCISSOR_TEST); g.bindFramebuffer(g.FRAMEBUFFER, null); g.useProgram(q); g.uniform1i(g.getUniformLocation(q, 'X'), 2); g.uniform2f(g.getUniformLocation(q, 'R'), w, h); g.drawArrays(g.TRIANGLES, 0, 3);
+  return png ? c.toDataURL() : c.toDataURL('image/webp', .9);
+}
+</script>
