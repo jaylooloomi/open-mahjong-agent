@@ -2,19 +2,30 @@
 
 後續再開發，這裡先記下找到的東西。資料取自各專案的 GitHub 頁面與說明（2026-12-25），**都還沒有實際裝起來跑過**；星星數、更新日期會變。
 
-## 結論
+## 狀態：先研究，再決定怎麼做
 
-不必從零開始。建議的組合：
+還沒決定用哪一個，也還沒開始開發。先把下面這幾個專案研究過，再確定做法。
 
-| 要做的事 | 先試 | 為什麼 |
-|---|---|---|
-| 規則、算分、牌局流程 | [majiang-core](https://github.com/kobalab/majiang-core) | JavaScript、MIT，跟本專案同語言；有手牌、向聽、算分、牌局、玩家基底類別 |
-| 第一版打法 | [majiang-ai](https://github.com/kobalab/majiang-ai) | JavaScript、MIT，接在 majiang-core 上，附過去各版 AI 和同牌對局工具 |
-| 更強的打法 | [Mortal](https://github.com/Equim-chan/Mortal) 或其他 mjai 機器人 | 用獨立程序接，見下面「mjai」 |
-| 驗證算分 | [mahjong](https://github.com/MahjongRepository/mahjong)（Python） | MIT；作者說用天鳳三千四百多萬手驗證過 |
-| 大量模擬、評估打法 | [RiichiEnv](https://github.com/smly/RiichiEnv) | Apache-2.0；內建天鳳、雀魂兩套規則，走 mjai |
+## 優先研究的專案
 
-看畫面、點擊、帳號、選單用本專案現有的，不採用抓封包的做法（理由見「風險」）。
+依星星數排序（2026-12-25）：
+
+| 專案 | 星星 | 授權 | 用途 | 要弄清楚什麼 |
+|---|---:|---|---|---|
+| [mahjong-helper](https://github.com/EndlessCheng/mahjong-helper) | 2354 | MIT | 雀魂、天鳳助手 | 牌效率和危險度怎麼算，能不能搬來當防守的基礎 |
+| [Mortal](https://github.com/Equim-chan/Mortal) | 1655 | AGPL-3.0 | 很強的 AI，沒有公開模型 | 自己訓練要多少牌譜、時間、顯示卡；有沒有合法可用的模型 |
+| [mjai-reviewer](https://github.com/Equim-chan/mjai-reviewer) | 1277 | Apache-2.0 | 用 AI 檢討牌譜 | 能不能拿來替我們的打法評分 |
+| [Akagi](https://github.com/shinkuan/Akagi) | 1198 | Apache-2.0 | 雀魂、天鳳即時建議與自動打 | mjai 機器人怎麼接；內建 AI 多強、能不能單獨拿出來用 |
+| [MahjongCopilot](https://github.com/latorc/MahjongCopilot) | 1114 | GPL-3.0 | 雀魂逐步指導與自動打 | 自動打和進下一場的流程（只看做法，不複製程式） |
+| [電脳麻将 Majiang](https://github.com/kobalab/Majiang) | 748 | MIT | 完整的網頁日麻 | 畫面要顯示哪些東西；規則開關有哪些 |
+| [mahjong](https://github.com/MahjongRepository/mahjong) | 503 | MIT | Python 算分 | 已經用來核對算分，見「已經寫了一部分」 |
+| [majsoul_wrapper](https://github.com/747929791/majsoul_wrapper) | 469 | MIT | 雀魂自動化工具包 | 看圖找按鈕的做法，2023 年後沒更新，現在還能不能用 |
+| [AlphaJong](https://github.com/Jimboom7/AlphaJong) | 448 | GPL-3.0 | 雀魂瀏覽器腳本 | 不用模型的打法怎麼評估攻守（只看想法，不複製程式） |
+| [RiichiEnv](https://github.com/smly/RiichiEnv) | 123 | Apache-2.0 | 大量模擬對局 | Windows 裝不裝得起來、一秒能跑幾局；能不能核對我們的規則 |
+| [majiang-core](https://github.com/kobalab/majiang-core) | 82 | MIT | 規則、算分、牌局流程 | 跟我們的介面差多少；規則開關夠不夠 |
+| [majiang-ai](https://github.com/kobalab/majiang-ai) | 29 | MIT | 規則寫出來的打法 | 多強；一手要算多久；能不能只給它看得到的牌 |
+
+目前的初步想法（研究後可能改變）：先看 majiang-core 和 majiang-ai，因為同樣是 JavaScript、MIT，今年都有更新，也是「電脳麻将」實際在用的核心和 AI；看重強度再研究 Mortal。看畫面、點擊、帳號、選單用本專案現有的，不採用抓封包的做法（理由見「風險」）。
 
 ## 天鳳、雀魂專用的工具
 
@@ -108,12 +119,15 @@ sites/<日麻網站>/     認牌、按鈕位置
 分支 `feat/riichi-rules`（未合併、已暫停）有自己寫的日麻規則：
 
 - 算分：跟 Python 的 `mahjong` 比對 100,000 手隨機牌，役、符、點數全部一致
-- 牌局引擎（立直、振聽、寶牌、流局）：寫完但**還沒執行過、沒有測試**
+- 牌局引擎（立直、振聽、寶牌、流局）：寫完但**沒有測試，也還沒確認能完整打完**
 
-## 後續開發的順序
+## 研究完要決定的事
 
-1. 決定規則用 `feat/riichi-rules` 還是 majiang-core：同一批牌局兩邊都跑，比結果
-2. 處理上面「還沒完全切開」的表
-3. 沙盒接 majiang-ai，先能四家電腦打完一場
-4. 加 mjai 轉接，比較不同 AI 的強弱
-5. 最後才考慮看畫面打線上平台
+研究時每個專案都記下：裝不裝得起來、實際跑出來的結果、授權能不能用、適不適合。然後決定：
+
+1. **規則**：用 `feat/riichi-rules`、majiang-core，還是別的？同一批牌局兩邊都跑，比結果再選
+2. **打法**：先用現成的規則型打法、用 mjai 接外部 AI，還是自己寫？
+3. **評估**：用什麼比較打法強弱（模擬對局、AI 檢討牌譜）
+4. **範圍**：只做沙盒，還是也要做線上平台的看畫面建議
+
+決定之後才開始開發，而且要先處理上面「還沒完全切開」的表。
