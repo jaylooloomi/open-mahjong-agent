@@ -12,7 +12,7 @@ import { openArgs, parseArgs } from './live-options.js';
 /** @typedef {import('./accounts.js').Account} Account */
 /** @typedef {ReturnType<typeof import('./accounts.js').createAccounts>} Accounts */
 /** @typedef {{site:SiteEntry, args:string[], account?:string}} Plan  account：用哪個帳號的瀏覽器 */
-/** @typedef {{go:string|null, text:string}} Reply  go：接著帶去哪一頁（遊戲已經開著就是 null）；text：給使用者看的話 */
+/** @typedef {{go:string|null, text:string, code?:string, who?:string}} Reply  go：接著帶去哪一頁（遊戲已經開著就是 null）；text：給使用者看的話；code、who：選單頁用別的語言說時要的（menu.html 的 SAY） */
 
 /** 打多大，對應 live.js 的 --stakes */
 export const MODES = Object.freeze(['max', 'min']);
@@ -42,7 +42,7 @@ const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
 export function pageOf(sites, plays = canPlay, accounts) {
   const json = (/** @type {unknown} */ x) => JSON.stringify(x).replace(/</g, '\\u003c');
   const data = sites.map((s) => ({ id: s.id, name: s.names[0], icon: s.icon ?? null, modes: s.modes ?? false, next: s.next ?? false, riichi: s.riichi ?? false, plays: plays(s.id), soon: false, local: s.url.startsWith('http://127.0.0.1') }));
-  return readFileSync(PAGE, 'utf8').replace('/*SITES*/[]', () => json([...data, ...SOON])).replace('/*ACCOUNTS*/null', () => json(accounts ? Object.fromEntries(data.filter((s) => !s.local).map(({ id }) => [id, { list: accounts.of(id).all().map((a) => ({ id: a.id, name: a.name, out: accounts.of(id).isOut(a.id) })), last: accounts.of(id).last() }])) : null));
+  return readFileSync(PAGE, 'utf8').replace('/*SITES*/[]', () => json([...data, ...SOON])).replace('/*LANG*/null', () => json(accounts?.lang() ?? null)).replace('/*ACCOUNTS*/null', () => json(accounts ? Object.fromEntries(data.filter((s) => !s.local).map(({ id }) => [id, { list: accounts.of(id).all().map((a) => ({ id: a.id, name: a.name, out: accounts.of(id).isOut(a.id) })), last: accounts.of(id).last() }])) : null));
 }
 
 /**
@@ -64,17 +64,18 @@ export async function openMenu({ sites, extra = [], accounts }) {
     if (req.method === 'GET' && req.url === key) { res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' }); res.end(pageOf(sites, canPlay, accounts)); return; }
     const art = req.method === 'GET' ? ART.find((name) => req.url === `${key}art/${name}.webp`) : null;
     if (art) { res.writeHead(200, { ...HEADERS, 'Content-Type': 'image/webp' }); res.end(readFileSync(new URL(`./menu-art/${art}.webp`, import.meta.url))); return; }
-    if (req.method !== 'POST' || (req.url !== `${key}start` && !(accounts && req.url === `${key}account`))) { await send(404, { error: '找不到' }); return; }
+    if (req.method !== 'POST' || (req.url !== `${key}start` && !(accounts && (req.url === `${key}account` || req.url === `${key}lang`)))) { await send(404, { error: '找不到' }); return; }
     let text = '';
     for await (const part of req) { text += part; if (text.length > 1000) { await send(413, { error: '太長' }); return; } }
     /** @type {unknown} */
     let picked = null;
     try { picked = JSON.parse(text); } catch { /* 下面會說沒有這個遊戲 */ }
+    if (accounts && req.url === `${key}lang`) { const ok = accounts.setLang(/** @type {any} */ (picked)?.lang); await send(ok ? 200 : 400, ok ? {} : { error: '沒有這種語言' }); return; }
     if (accounts && req.url === `${key}account`) {
-      // 新增，或有給 id 就是改名；帳號跟著遊戲
-      const { site, id, name } = /** @type {{site?:unknown, id?:unknown, name?:unknown}} */ (picked ?? {}), game = sites.find((s) => s.id === site);
+      // 新增，有給 id 就是改名，remove 是刪掉；帳號跟著遊戲
+      const { site, id, name, remove } = /** @type {{site?:unknown, id?:unknown, name?:unknown, remove?:unknown}} */ (picked ?? {}), game = sites.find((s) => s.id === site);
       if (!game) { await send(400, { error: '沒有這個遊戲' }); return; }
-      const own = accounts.of(game.id), done = id === undefined ? own.add(name) : own.rename(id, name);
+      const own = accounts.of(game.id), done = remove === true ? own.remove(id) : id === undefined ? own.add(name) : own.rename(id, name);
       await send('error' in done ? 400 : 200, done);
       return;
     }
