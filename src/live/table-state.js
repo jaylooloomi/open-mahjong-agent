@@ -87,7 +87,7 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
  * @property {{title:string, width?:number, height?:number, canvas?:{top:number, bottom:number, gray:number}}} window  canvas：遊戲畫面應該在視窗的哪個高度，差一點會自己對準；沒寫大小：跟著視窗縮放的畫面，不調視窗
  * @property {{x:number, y:number, w:number, h:number}} [overlay]  浮層蓋住的範圍（沒寫就是整個視窗）
  * @property {Partial<Omit<import('../core/rules.js').Rules, 'tai'>> & {tai?: Partial<import('../core/rules.js').Rules['tai']>}} rules  交給 createRules()（見 site-rules.js）。底台、留牌、圈數、最後幾張不能吃碰、能不能槓上家的牌、吃碰後能不能槓、吃碰後不能打哪張、能不能報聽會影響合法動作；feePercent 只寫進紀錄；過水看畫面上亮哪些鈕就知道，台數電腦打法不看
- * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number, watch?:boolean, readyMin?:number, foldDraws?:number, low?:number}} defaults  watch：整張牌桌一次讀完、不費時的網站，每張截圖都讀全部並交給電腦記牌（誰吃了誰的牌、哪張是報聽時打的）；readyMin：聽的牌剩幾張以上才按聽；foldDraws：剩下能摸的次數 × 此值不夠摸到聽牌，就不吃碰、只打安全牌（沒寫就照電腦打法）；low：寄幣比這個少又一直進不了桌，就當作沒錢
+ * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number, watch?:boolean, readyMin?:number, foldDraws?:number, low?:number}} defaults  watch：整張牌桌一次讀完、不費時的網站，每張截圖都讀全部並交給電腦記牌（誰吃了誰的牌、哪張是報聽時打的）；readyMin：聽的牌剩幾張以上才按聽；foldDraws：剩下能摸的次數 × 此值不夠摸到聽牌，就不吃碰、只打安全牌（沒寫就照電腦打法）；low：寄幣比這個少就不能玩，直接當作沒錢（沒寫就是 0 才算）
  * @property {(im:Image, want:readonly Field[]) => Promise<TableState>} read  只讀 want 指定的欄位；at 由主控填
  * @property {(intent:Intent, state:TableState) => Click[]|null} locate  找不到回 null，不可以回猜的位置
  * @property {() => Promise<void>|void} close
