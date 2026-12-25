@@ -11,13 +11,12 @@ export const UNSURE = 3000;
 /** @type {import('./index.js').IntentPolicy} */
 export function apply(intent, view, memory, settings) {
   if (intent.type !== 'win' || view.prompt === 'claim') return intent;
-  const { hand, drawn, melds } = view, counts = hand && drawn && melds != null ? countsOf([...hand, drawn]) : null;
+  const isWin = settings?.isWin ?? isComplete, { hand, drawn, melds } = view, counts = hand && drawn && melds != null ? countsOf([...hand, drawn]) : null;
   const button = litButton(view.state, 'win'), text = button?.byText;
   if (text && button?.byColor) return intent;
   if (counts && hand && view.whole) {
-    const n = /** @type {number} */ (melds);
     // 認到「自摸」兩個字、手牌也有聽牌，卻沒湊成：是摸牌認錯了
-    return isComplete(counts, 5 - n) || (text && (memory.ready || waitsOf(hand, n))) ? intent : null;
+    return isWin(counts, (hand.length - 1) / 3) || (text && (memory.ready || waitsOf(hand, isWin))) ? intent : null;
   }
   // 手牌讀不全：認到「自摸」兩個字，或已經報聽（輪到自己又亮著胡，只會是自摸）就按；不然再看一下
   if (text || memory.ready) return intent;

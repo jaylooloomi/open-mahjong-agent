@@ -7,7 +7,7 @@
 const SUIT = /** @type {Record<string, string>} */ ({ m: '萬', p: '筒', s: '條' }), HONOR = /** @type {Record<string, string>} */ ({ E: '東', S: '南', W: '西', N: '北', C: '中', F: '發', P: '白' });
 const WINDS = '東南西北', SEATS = ['自己', '下家', '對家', '上家'];
 /** 7s → 七條 @param {string|null|undefined} t */
-export const tileName = (t) => (!t ? '' : /^[1-9][mps]$/.test(t) ? '一二三四五六七八九'[Number(t[0]) - 1] + SUIT[t[1]] : HONOR[t] ?? t);
+export const tileName = (t) => (!t ? '' : t[0] === '0' ? `赤五${SUIT[t[1]]}` : /^[1-9][mps]$/.test(t) ? '一二三四五六七八九'[Number(t[0]) - 1] + SUIT[t[1]] : HONOR[t] ?? t);
 
 /** 提示框上的字，越短越好；牌桌外的動作不顯示 @param {Intent} intent @param {{prompt?:string}} [view] */
 export function labelOf(intent, view) {
@@ -17,6 +17,7 @@ export function labelOf(intent, view) {
     case 'pong': return '碰';
     case 'kong': case 'concealedKong': case 'addedKong': return '槓';
     case 'win': return view?.prompt === 'claim' ? '胡' : '自摸';
+    case 'abort': return '流局';
     case 'pass': return '不要';
     default: return '';
   }
@@ -33,6 +34,7 @@ function full(i, prompt) {
     case 'addedKong': return `加槓 ${tileName(i.tile)}`;
     case 'win': return prompt === 'claim' ? '胡' : '自摸';
     case 'pass': return `不要${i.reason ? `（${i.reason}）` : ''}`;
+    case 'abort': return '九種九牌，流局';
     case 'ready': return '按「聽」';
     case 'again': return '再玩一局';
     case 'bigger': return '玩大局';

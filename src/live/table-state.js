@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * 統一的桌面狀態：每個網站的轉接層都回這個格式，主控只認這個格式。
- * 座位一律 0 自己、1 下家、2 對家、3 上家；牌用 1m…9s、E S W N C F P，花 f1…f8，認不出來 '?'，牌背 'back'。
+ * 座位一律 0 自己、1 下家、2 對家、3 上家；牌用 1m…9s、E S W N C F P，赤五 0m 0p 0s，花 f1…f8，認不出來 '?'，牌背 'back'。
  *
  * 「沒有」和「讀不到」要分開：沒有副露是 []，讀不到是 null。沒要求讀的欄位是 undefined。
  */
@@ -11,9 +11,9 @@ import { LABELS } from '../core/tiles.js';
 /** 讀到的值；讀不到是 { value: null, score: 0 }，不可以猜一個值，也不可以拿舊值充數 @template T @typedef {{value: T|null, score: number}} Read */
 
 /** @typedef {'chow'|'pong'|'kong'|'concealedKong'} MeldType  加槓跟明槓從畫面上分不出來，都是 kong */
-/** @typedef {{type:MeldType, tiles:string[]}} Meld */
-/** @typedef {'lobby'|'pick'|'table'|'matchEnd'|'popup'|'unknown'} ScreenKind */
-/** @typedef {'chow'|'pong'|'kong'|'ready'|'win'|'pass'|'again'|'back'|'bigger'|'close'|'pickTable'|'cancelAuto'|'buy'} ButtonAction  back：結算頁回去重新選桌；bigger：結算頁直接換到更大的桌；buy：要付錢的鈕，回報出來只是為了避開 */
+/** called：拿別人的那張排第幾；from：跟誰拿的（看得出來的網站才給） @typedef {{type:MeldType, tiles:string[], called?:number, from?:number}} Meld */
+/** result：一局打完的結算面板（按 close 繼續）；matchEnd：整場打完 @typedef {'lobby'|'pick'|'table'|'result'|'matchEnd'|'popup'|'unknown'} ScreenKind */
+/** @typedef {'chow'|'pong'|'kong'|'ready'|'win'|'pass'|'again'|'back'|'bigger'|'close'|'pickTable'|'cancelAuto'|'buy'|'abort'} ButtonAction  abort：喊流局（九種九牌）；back：結算頁回去重新選桌；bigger：結算頁直接換到更大的桌；buy：要付錢的鈕，回報出來只是為了避開 */
 /** @typedef {{base:number, perTai:number}} Stakes */
 /** 要打多大：固定的底台，'max'＝打得起的最大桌，'min'＝最小的桌 @typedef {Stakes|'max'|'min'} StakesRule */
 /**
@@ -54,13 +54,21 @@ import { LABELS } from '../core/tiles.js';
  * @property {Read<'claim'|'turn'|'none'>} [prompt] 動作列：claim 等你要不要吃碰槓胡、turn 輪到你、none 沒有
  * @property {Read<{x:number, y:number}[]>} [choices] 多種吃法的選擇框，由左到右（順子由小到大）
  * @property {Read<boolean[]>} [litTiles]           16 格手牌哪幾格亮著（吃碰時能用的牌），靠右對齊
+ * @property {Read<string[]>} [dora]                翻開的寶牌指示牌
+ * @property {Read<number[]>} [points]              四家的點數
+ * @property {Read<number>} [honba]                 本場
+ * @property {Read<number>} [deposits]              場上的立直棒
+ * @property {(number|null)[]} [riverSide]          四家牌河裡第幾張是橫放的（立直宣言牌）；沒有是 null
+ * @property {Read<string[]>} [banned]              輪到自己時，手牌裡變暗、不能打的
  * @property {any} [site]                           轉接層自己要用的（例如整排手牌偏幾像素），主控不看
  */
 
-/** @typedef {'hand'|'melds0'|'melds1'|'melds2'|'melds3'|'rivers'|'flowers'|'lastDiscard'|'wall'|'roundWind'|'seatWind'|'dealer'|'ready'|'stakes'|'coins'|'buttons'|'choices'|'litTiles'} Field  screen 一定會讀；hand 含 drawn、buttons 含 prompt */
+/** @typedef {'hand'|'melds0'|'melds1'|'melds2'|'melds3'|'rivers'|'flowers'|'lastDiscard'|'wall'|'roundWind'|'seatWind'|'dealer'|'ready'|'stakes'|'coins'|'buttons'|'choices'|'litTiles'|'dora'|'points'|'honba'|'deposits'} Field  screen 一定會讀；hand 含 drawn、buttons 含 prompt */
 
 /** @type {readonly Field[]} */
 export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'melds3', 'rivers', 'flowers', 'lastDiscard', 'wall', 'roundWind', 'seatWind', 'dealer', 'ready', 'stakes', 'coins', 'buttons', 'choices', 'litTiles']);
+/** 日麻才有的欄位 @type {readonly Field[]} */
+export const RIICHI_FIELDS = Object.freeze(['dora', 'points', 'honba', 'deposits']);
 
 /**
  * 主控的意圖：只說要做什麼，不說點哪裡。
@@ -68,7 +76,7 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
  *  | {type:'chow', tiles:string[], claimed:string, choice:{index:number, of:number}}
  *  | {type:'pong'|'kong', tile:string}
  *  | {type:'concealedKong'|'addedKong', tile:string|null}
- *  | {type:'win'|'ready'|'again'|'back'|'bigger'|'close'|'cancelAuto'}
+ *  | {type:'win'|'abort'|'ready'|'again'|'back'|'bigger'|'close'|'cancelAuto'}
  *  | {type:'pickTable', stakes?:Stakes}
  *  | {type:'scroll', down:boolean, fast?:boolean}
  *  | {type:'pass', reason?:string}
@@ -88,7 +96,7 @@ export const FIELDS = Object.freeze(['hand', 'melds0', 'melds1', 'melds2', 'meld
  * @property {{x:number, y:number, w:number, h:number}} [overlay]  浮層蓋住的範圍（沒寫就是整個視窗）
  * @property {string} [game]  哪一種麻將（live/games.js 登記的）；不寫就是台灣麻將
  * @property {Partial<Omit<import('../core/taiwan/rules.js').Rules, 'tai'>> & {tai?: Partial<import('../core/taiwan/rules.js').Rules['tai']>}} rules  交給 createRules()（見 site-rules.js）。底台、留牌、圈數、最後幾張不能吃碰、能不能槓上家的牌、吃碰後能不能槓、吃碰後不能打哪張、能不能報聽會影響合法動作；feePercent 只寫進紀錄；過水看畫面上亮哪些鈕就知道，台數電腦打法不看
- * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number, watch?:boolean, readyMin?:number, foldDraws?:number, low?:number}} defaults  watch：整張牌桌一次讀完、不費時的網站，每張截圖都讀全部並交給電腦記牌（誰吃了誰的牌、哪張是報聽時打的）；readyMin：聽的牌剩幾張以上才按聽；foldDraws：剩下能摸的次數 × 此值不夠摸到聽牌，就不吃碰、只打安全牌（沒寫就照電腦打法）；low：寄幣比這個少就不能玩，直接當作沒錢（沒寫就是 0 才算）
+ * @property {{autoClick:boolean, timing:Timing, stableFrames:{claim:number, turn:number}, minCoins:number, watch?:boolean, readyMin?:number, foldDraws?:number, low?:number, autoDrop?:boolean}} defaults  autoDrop：報聽之後網站會自己把摸到的打掉；watch：整張牌桌一次讀完、不費時的網站，每張截圖都讀全部並交給電腦記牌（誰吃了誰的牌、哪張是報聽時打的）；readyMin：聽的牌剩幾張以上才按聽；foldDraws：剩下能摸的次數 × 此值不夠摸到聽牌，就不吃碰、只打安全牌（沒寫就照電腦打法）；low：寄幣比這個少就不能玩，直接當作沒錢（沒寫就是 0 才算）
  * @property {(im:Image, want:readonly Field[]) => Promise<TableState>} read  只讀 want 指定的欄位；at 由主控填
  * @property {(intent:Intent, state:TableState) => Click[]|null} locate  找不到回 null，不可以回猜的位置
  * @property {() => Promise<void>|void} close
@@ -140,14 +148,23 @@ export function tableFor(tables, rule) {
 /** 吃碰槓胡已經按下去、在等別家決定：這時再按、或按「不要」，都會把自己的取消掉 @param {{buttons?: Button[]}} state @param {ButtonAction} [action] 沒寫就是任何一顆 */
 export const isHeld = (state, action) => (state.buttons ?? []).some((b) => !b.lit && b.pressed === true && b.action !== 'ready' && (action == null || b.action === action));
 
+/** 赤五當成普通的五：記牌、比對牌種時用 @param {string} label */
+export const plain = (label) => (label[0] === '0' ? `5${label[1]}` : label);
+/** 是不是同一種牌（赤五跟五一樣） @param {string} a @param {string} b */
+export const alike = (a, b) => plain(a) === plain(b);
 /** 牌種 0～33；花、認不出的回 -1 @param {string|null|undefined} label */
-export const kindOfLabel = (label) => { const k = label ? LABELS.indexOf(label) : -1; return k < 34 ? k : -1; };
-/** 依牌種排好 @param {string[]} tiles */
-export const sorted = (tiles) => [...tiles].sort((a, b) => kindOfLabel(a) - kindOfLabel(b));
+export const kindOfLabel = (label) => { const k = label ? LABELS.indexOf(plain(label)) : -1; return k < 34 ? k : -1; };
+/** 依牌種排好；同一種時赤五在前面 @param {string[]} tiles */
+export const sorted = (tiles) => [...tiles].sort((a, b) => kindOfLabel(a) - kindOfLabel(b) || Number(b[0] === '0') - Number(a[0] === '0'));
 /** 拿掉一張；沒有這張回 null @param {string[]} tiles @param {string} tile @returns {string[]|null} */
 export function without(tiles, tile) {
   const i = tiles.indexOf(tile);
   return i < 0 ? null : [...tiles.slice(0, i), ...tiles.slice(i + 1)];
+}
+/** 拿掉一張：沒有一模一樣的，就拿同一種的（赤五、普通五） @param {string[]} tiles @param {string} tile @returns {string[]|null} */
+export function takeOne(tiles, tile) {
+  const other = tiles.find((t) => alike(t, tile));
+  return without(tiles, tile) ?? (other == null ? null : without(tiles, other));
 }
 /** 每種牌幾張；有認不出的回 null @param {string[]} tiles @returns {number[]|null} */
 export function countsOf(tiles) {

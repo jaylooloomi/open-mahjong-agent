@@ -8,6 +8,12 @@ import { claimedTile, createBrain, mostDraws } from './taiwan/brain.js';
 
 /**
  * @typedef {Object} LiveGame
+ * @property {number} hand  手牌滿的時候幾張（不含摸牌）
+ * @property {boolean} [stakes]  桌子有沒有分底台；false 是沒有
+ * @property {readonly import('./table-state.js').Field[]} [reads]  每張截圖還要多讀哪些
+ * @property {(counts:number[], need:number) => boolean} [isWin]  湊成胡了沒（沒寫就是幾組加一對）
+ * @property {(counts:number[], need:number, used:number[]) => number[]} [waits]  聽哪些牌（沒寫就是幾組加一對）
+ * @property {number} [winSoon]  湊成了、胡鈕卻沒亮，最多等多久（毫秒）：沒有役就不會亮的玩法不用等那麼久
  * @property {(overrides?: any) => any} createRules
  * @property {(options?: any) => import('./decide.js').Brain} createBrain
  * @property {(view: import('./view.js').View) => {tile:string, from:number}|null} claimedTile  別人打的是哪一張
@@ -15,7 +21,7 @@ import { claimedTile, createBrain, mostDraws } from './taiwan/brain.js';
  */
 
 /** @type {Readonly<Record<string, Readonly<LiveGame>>>} */
-export const LIVE_GAMES = Object.freeze({ taiwan: Object.freeze({ createRules, createBrain, claimedTile, mostDraws }) });
+export const LIVE_GAMES = Object.freeze({ taiwan: Object.freeze({ hand: 16, createRules, createBrain, claimedTile, mostDraws }) });
 
 /** @param {string} [id] */
 export function liveGame(id = 'taiwan') {

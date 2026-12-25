@@ -9,11 +9,11 @@ import { countsOf, litButton } from '../table-state.js';
 export const id = 'G2', title = '沒聽牌就不按胡', stage = 'intent';
 
 /** 有沒有任何一張能湊成胡 @param {number[]} counts @param {number} need */
-export function tenpai(counts, need) {
+export function tenpai(counts, need, isWin = isComplete) {
   for (let k = 0; k < 34; k++) {
     if (counts[k] >= 4) continue;
     counts[k]++;
-    const ok = isComplete(counts, need);
+    const ok = isWin(counts, need);
     counts[k]--;
     if (ok) return true;
   }
@@ -21,8 +21,8 @@ export function tenpai(counts, need) {
 }
 
 /** @type {import('./index.js').IntentPolicy} */
-export function apply(intent, view, memory) {
+export function apply(intent, view, memory, settings) {
   if (intent.type !== 'win' || view.prompt !== 'claim' || memory.ready || !view.whole || litButton(view.state, 'win')?.byColor) return intent;
-  const counts = countsOf(view.hand ?? []);
-  return !counts || tenpai(counts, 5 - (view.melds ?? 0)) ? intent : null;
+  const hand = view.hand ?? [], counts = countsOf(hand);
+  return !counts || tenpai(counts, (hand.length - 1) / 3, settings?.isWin) ? intent : null;
 }
