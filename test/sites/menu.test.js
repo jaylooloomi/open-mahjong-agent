@@ -23,7 +23,8 @@ test('選的遊戲與模式變成 live.js 的參數；另外寫的選項也帶�
 
 test('選單頁列出每個遊戲；還不能自動打的要標出來；官方圖示只放網址', () => {
   const data = JSON.parse(/** @type {RegExpExecArray} */ (/const SITES = (\[.*\]);/.exec(pageOf(SITES)))[1]);
-  assert.deepEqual(data.map((/** @type {any} */ s) => [s.name, s.modes, s.plays]), [['神來也', true, true], ['明星三缺一', false, false], ['沙盒', false, true]]);
+  assert.deepEqual(data.map((/** @type {any} */ s) => [s.name, s.modes, s.plays]), [['神來也', true, true], ['明星三缺一', false, false], ['沙盒', false, true], ...['雀魂', '天鳳', '麻雀一番街', 'MJ 麻雀', '麻雀格闘倶楽部'].map((n) => [n, false, false])]);
+  assert.deepEqual(data.filter((/** @type {any} */ s) => s.next).map((/** @type {any} */ s) => s.name), ['明星三缺一'], '下一個支援的只有一個');
   assert.equal(canPlay('mingxing'), false);
   for (const s of SITES) if (s.icon) assert.match(s.icon, /^https:\/\/is1-ssl\.mzstatic\.com\//, '跟頁面的 CSP 一致');
   assert.ok(!pageOf([{ ...SITES[0], names: ['</script><script>'] }]).includes('</script><script>'));

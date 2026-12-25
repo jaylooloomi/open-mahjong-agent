@@ -22,6 +22,7 @@
   legend { font: 700 18px var(--serif); letter-spacing: .08em; color: var(--gold); margin-bottom: 6px; padding: 0; }
   .row { display: grid; gap: 16px; }
   #games { grid-template-columns: repeat(3, 1fr); }
+  #riichi { grid-template-columns: repeat(5, 1fr); gap: 10px; }
   #modes { grid-template-columns: repeat(2, 1fr); }
   label { position: relative; display: block; cursor: pointer; }
   input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: inherit; }
@@ -37,10 +38,15 @@
   input:not(:checked) + .face { filter: saturate(.72) brightness(.8); }
   label:hover input:not(:checked) + .face { filter: none; }
 
-  .game .in { display: grid; justify-items: center; padding: 14px 12px 10px; background: radial-gradient(80% 60% at 50% 26%, #5a2415 0, #1c100c 78%); }
-  .icon { width: 116px; height: 116px; border-radius: 28px; display: block; box-shadow: 0 0 0 1px #0008, 0 10px 22px -6px #000; }
-  .name { font: 900 23px/1.3 var(--serif); letter-spacing: .06em; color: var(--pale); margin-top: 8px; }
+  .game .in { display: grid; justify-items: center; padding: 12px 12px 8px; background: radial-gradient(80% 60% at 50% 26%, #5a2415 0, #1c100c 78%); }
+  .icon { width: 88px; height: 88px; border-radius: 21px; display: block; box-shadow: 0 0 0 1px #0008, 0 10px 22px -6px #000; }
+  .name { font: 900 23px/1.3 var(--serif); letter-spacing: .06em; color: var(--pale); margin-top: 6px; }
   .note { font-size: 14px; color: var(--dim); }
+
+  #riichi .in { display: grid; grid-template-columns: 50px 1fr; column-gap: 10px; align-content: center; justify-items: start; height: 74px; padding: 8px 10px; }
+  #riichi .icon { grid-row: span 2; align-self: center; width: 50px; height: 50px; border-radius: 12px; }
+  #riichi .name { align-self: end; margin: 0; font-size: 16px; line-height: 1.2; letter-spacing: 0; }
+  #riichi .note { font-size: 13px; }
 
   .mode svg { display: block; width: 100%; height: auto; }
   .mode .text { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); width: 46%; text-shadow: 0 2px 8px #000; }
@@ -49,7 +55,7 @@
   #modes.off { opacity: .32; pointer-events: none; }
   #why { min-height: 24px; margin-top: 6px; font-size: 15px; color: var(--pale); }
 
-  button { justify-self: center; min-width: 300px; padding: 14px 48px; border: 0; border-radius: 12px; cursor: pointer; font: 900 24px var(--serif); letter-spacing: .2em; text-indent: .2em; color: #3a1a06;
+  button { position: sticky; bottom: 14px; z-index: 1; justify-self: center; min-width: 300px; padding: 14px 48px; border: 0; border-radius: 12px; cursor: pointer; font: 900 24px var(--serif); letter-spacing: .2em; text-indent: .2em; color: #3a1a06;
     background: linear-gradient(#fff0bd, #e9b653 46%, #c17f28 54%, #e6ab49); box-shadow: inset 0 1px 0 #fff, inset 0 -2px 0 #7f4c12, 0 0 0 2px #3c2209, 0 0 0 3px #c99a4c, 0 12px 28px -8px #000; transition: filter .15s, transform .1s; }
   button:hover { filter: brightness(1.08); } button:active { transform: translateY(2px); }
   button:focus-visible { outline: 3px solid #fff3cf; outline-offset: 6px; }
@@ -61,7 +67,7 @@
   @keyframes rise { to { transform: translateY(-5px); } }
   @keyframes turn { to { transform: rotate(360deg); } }
   @keyframes ring { from { transform: scale(.55); opacity: .9; } to { transform: scale(1.25); opacity: 0; } }
-  @media (max-width: 640px) { #modes { grid-template-columns: 1fr; } #games { gap: 10px; } .icon { width: 84px; height: 84px; border-radius: 18px; } .name { font-size: 17px; } h1 { font-size: 31px; } }
+  @media (max-width: 640px) { #riichi { grid-template-columns: repeat(2, 1fr); } #modes { grid-template-columns: 1fr; } #games { gap: 10px; } #games .icon { width: 84px; height: 84px; border-radius: 18px; } #games .name { font-size: 17px; } h1 { font-size: 31px; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #embers { display: none; } }
 </style>
 </head>
@@ -87,11 +93,12 @@
 
 <main>
   <h1>選擇牌局</h1>
-  <fieldset><legend>遊戲</legend><div class="row" id="games"></div></fieldset>
+  <fieldset><legend>台灣麻將</legend><div class="row" id="games"></div></fieldset>
+  <fieldset><legend>日本麻將</legend><div class="row" id="riichi"></div></fieldset>
   <fieldset id="mode-set"><legend>打多大</legend>
     <div class="row" id="modes">
       <label class="mode"><input type="radio" name="mode" value="max" checked><span class="face"><span class="in">
-        <svg viewBox="0 0 460 168" aria-hidden="true">
+        <svg viewBox="0 8 460 150" aria-hidden="true">
           <rect width="460" height="168" fill="url(#g-red)"/>
           <g transform="translate(340 84)"><g class="rays" fill="#ffcf73" opacity=".16" id="rays"></g><circle r="100" fill="url(#g-glow)"/></g>
           <!-- 火焰 -->
@@ -103,7 +110,7 @@
           <path d="M0 0h460v60C300 30 140 40 0 84z" fill="#fff" opacity=".05"/>
         </svg><span class="text"><b>越大越大</b><span>每次進打得起的最大桌<br>輸贏也最大</span></span></span></span></label>
       <label class="mode"><input type="radio" name="mode" value="min"><span class="face"><span class="in">
-        <svg viewBox="0 0 460 168" aria-hidden="true">
+        <svg viewBox="0 8 460 150" aria-hidden="true">
           <rect width="460" height="168" fill="url(#g-jade)"/>
           <circle cx="345" cy="76" r="92" fill="url(#g-calm)"/>
           <!-- 水面與漣漪 -->
@@ -153,8 +160,8 @@ for (const [i, s] of SITES.entries()) {
     img.onerror = () => img.replaceWith(drawn(s.name[0]));
     img.src = s.icon; inner.append(img);
   } else inner.append(drawn('中'));
-  for (const [cls, text] of [['name', s.name], ['note', s.plays ? '自動打牌' : '只開遊戲頁']]) { const e = document.createElement('span'); e.className = cls; e.textContent = text; inner.append(e); }
-  face.append(inner); label.append(input, face); $('games').append(label);
+  for (const [cls, text] of [['name', s.name], ['note', s.plays ? '自動打牌' : s.next ? '下一個支援' : '尚未支援']]) { const e = document.createElement('span'); e.className = cls; e.textContent = text; inner.append(e); }
+  face.append(inner); label.append(input, face); $(s.riichi ? 'riichi' : 'games').append(label);
 }
 
 const value = (name) => document.querySelector(`input[name=${name}]:checked`)?.value;
@@ -162,9 +169,9 @@ function refresh() {
   const s = SITES.find((x) => x.id === value('site'));
   $('modes').classList.toggle('off', !s.modes);
   for (const m of document.querySelectorAll('input[name=mode]')) m.disabled = !s.modes;
-  $('why').textContent = s.modes ? '' : s.plays ? `${s.name}不分底台，直接開始就好。` : `${s.name}還不能自動打牌，按開始只會打開遊戲頁。`;
+  $('why').textContent = s.modes ? '' : s.plays ? `${s.name}不分底台，直接開始就好。` : `${s.name}還不能自動打牌${s.next ? '，會優先支援' : ''}。按開始只會打開遊戲頁。`;
 }
-$('games').addEventListener('change', refresh); refresh();
+for (const id of ['games', 'riichi']) $(id).addEventListener('change', refresh); refresh();
 
 $('go').onclick = async () => {
   $('go').disabled = true; $('say').textContent = '準備中…';
