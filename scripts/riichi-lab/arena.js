@@ -1,10 +1,11 @@
 // 日麻打法對戰：同一批牌山輪流換座位，統計每局輸贏、胡牌、自摸、放槍、打點、名次。
 //
 //   node scripts/riichi-lab/arena.js --a standard --b basic --matches 100 --seed tune --jobs 8 [--set k=v]… [--setb k=v]…
-//   --b majiang：對手換成 majiang-ai ×3
+//   --b majiang：對手換成 majiang-ai ×3；--save 檔名：存每副牌山的成績，之後可以合併
 //
 // 每一副牌山打四場，A 輪流坐四個位子，B 坐另外三個。兩個版本要比較時，用同一個種子各跑一次。
 import { fork } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBot } from '../../src/ai/riichi/bots.js';
@@ -95,6 +96,7 @@ async function main() {
     child.on('exit', (code) => { clearTimeout(timer); if (code) fail(new Error(`子程序結束代碼 ${code}`)); else done(); });
   })));
   rows.sort((x, y) => x.wall - y.wall);
+  if (arg.save) writeFileSync(arg.save, JSON.stringify(rows));
   console.log(JSON.stringify({ a: arg.a, b: arg.b, seed: arg.seed, set: sets.set, 秒: Math.round((Date.now() - start) / 1000), ...summarize(rows) }));
 }
 

@@ -33,6 +33,8 @@ export const STANDARD = Object.freeze({
   callMargin: 1,       // 吃碰後的期望值要是原本的幾倍才吃碰
   callExtra: 0,        // 而且要多幾點
   deep: 2,             // 向聽數在這以內才算完整的期望值
+  swap: 0,             // 向聽不變但牌型變好的牌：好處乘幾倍（大約等於還會摸到幾次）；0 是不算
+  swapDeep: 1,         // 幾向聽以內才算
   farStay: 1,          // 離聽牌還遠時，不鳴牌的價值倍率
   far: Object.freeze([0, 0, 0, 900, 500, 250, 100]), // 離聽牌還遠時，各向聽數大約值幾點
 });
@@ -134,6 +136,13 @@ export class RiichiBot {
       c[k]++;
       return { kind: k, tile, shanten: low, worth, riichi, loss, rate, order, ev: (1 - rate) * worth - loss };
     });
+    // 換牌的好處只替前幾名算
+    if (style.swap && style.useValue && now <= style.swapDeep) for (const o of out.sort((a, b) => b.ev - a.ev).slice(0, 5)) {
+      if (now === 0 || o.shanten !== now || o.worth <= 0) continue;
+      c[o.kind]--;
+      if (standard(c, h.need) === now) { const more = ways[0].value.swaps(c, now, o.worth) * style.swap; o.worth += more; o.ev += (1 - o.rate) * more; }
+      c[o.kind]++;
+    }
     return out.sort((a, b) => b.ev - a.ev || a.shanten - b.shanten || b.order - a.order || keepValue(a.kind, t, isRedFive(a.tile)) - keepValue(b.kind, t, isRedFive(b.tile)) || a.kind - b.kind);
   }
 

@@ -207,6 +207,34 @@ export class HandValue {
     return out;
   }
 
+  /**
+   * 換牌：下一張摸到不會前進、但換掉一張之後更好的牌（嵌張變兩面、多一翻），平均多幾點。
+   * @param {Uint8Array} c @param {number} s @param {number} now 不換時的期望值
+   */
+  swaps(c, s, now) {
+    const { o, total } = this, T = o.turns;
+    if (T < 2) return 0;
+    let gain = 0;
+    const base = this.after(c, s).best[T - 1];
+    for (let k = 0; k < 34; k++) {
+      const n = this.remain(c, k);
+      if (!n || c[k] >= 4 || (k >= 27 && !c[k])) continue;
+      c[k]++;
+      if (this.shanten(c, o.need) >= s) {
+        let best = base;
+        for (let d = 0; d < 34; d++) {
+          if (!c[d] || d === k) continue;
+          c[d]--;
+          if (this.shanten(c, o.need) === s) best = Math.max(best, this.after(c, s).best[T - 1]);
+          c[d]++;
+        }
+        gain += (n / total) * (best - base);
+      }
+      c[k]--;
+    }
+    return Math.min(gain, now);
+  }
+
   /** 打一張之後最少幾向聽 @param {Uint8Array} c */
   nextShanten(c) {
     let s = 9;

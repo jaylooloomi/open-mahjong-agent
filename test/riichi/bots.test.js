@@ -6,6 +6,7 @@ import { playMatch } from '../../scripts/riichi-lab/arena.js';
 import { BOT_KINDS, createBot } from '../../src/ai/riichi/bots.js';
 import { discardOrder, readTable } from '../../src/ai/riichi/table.js';
 import { RiichiAuditor } from '../../src/core/riichi/auditor.js';
+import { createRules } from '../../src/core/riichi/rules.js';
 import { Match } from '../../src/core/riichi/match.js';
 import { kindOf } from '../../src/core/tiles.js';
 
@@ -59,7 +60,7 @@ test('不偷看：就算把別家的牌也給它，決定還是一樣', () => {
 });
 
 test('同樣的局面一定做同樣的決定', () => {
-  const play = () => { const m = playMatch({ agents: [0, 1, 2, 3].map(() => createBot('standard')), seed: 'same' }); return m.points; };
+  const play = () => { const m = playMatch({ agents: [0, 1, 2, 3].map(() => createBot('standard')), seed: 'same', rules: createRules({ rounds: 1 }) }); return m.points; };
   assert.deepEqual(play(), play());
 });
 
@@ -77,6 +78,17 @@ test('碰役牌：一向聽變聽牌就碰；沒有役的牌不碰', () => {
   const hand = '234m67p88s55z345s4z', ask = (/** @type {string} */ tile) => { const obs = scene({ hand, drawable: 24, dora: '4s' }), k = kindsOf(tile)[0]; return createBot('standard').decide({ ...obs, phase: 'claim' }, { kind: 'claim', seat: 0, tile: k * 4, fromSeat: 2, options: [{ type: 'pong' }, { type: 'pass' }] }); };
   assert.equal(ask('5z').type, 'pong');
   assert.equal(ask('8s').type, 'pass');
+});
+
+test('對子多的時候也會碰役牌：不能只看七對子那條路', () => {
+  // 一般型三向聽、七對子二向聽；以前只算七對子，連中都不碰
+  const obs = scene({ hand: '156m2255p2268s55z', drawable: 40, dora: '3p' }), k = kindsOf('5z')[0];
+  assert.equal(createBot('standard').decide({ ...obs, phase: 'claim' }, { kind: 'claim', seat: 0, tile: k * 4, fromSeat: 2, options: [{ type: 'pong' }, { type: 'pass' }] }).type, 'pong');
+});
+
+test('已經有役、吃了就聽牌：吃', () => {
+  const obs = scene({ hand: '55668m77p', melds: [{ type: 'pong', tiles: '111z' }, { type: 'pong', tiles: '999p' }], drawable: 34, dora: '9s' }), k = kindsOf('7m')[0];
+  assert.equal(createBot('standard').decide({ ...obs, phase: 'claim' }, { kind: 'claim', seat: 0, tile: k * 4, fromSeat: 3, options: [{ type: 'chow', base: k - 1 }, { type: 'chow', base: k - 2 }, { type: 'pass' }] }).type, 'chow');
 });
 
 test('打牌順序：碰會跳過中間的人，立直之後別人打過的牌都安全', () => {

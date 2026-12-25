@@ -48,23 +48,23 @@ class Versus extends Majiang.Game {
         action = this.agents[seat].decide(this.match.observe(seat), req);
         this.onDecide?.(performance.now() - at, seat);
         this.onShadow?.({ seat, req, obs: this.match.observe(seat), ours: action, theirs: this.toAction(seat, req, this._reply[seat]) });
-        this._reply[seat] = this.toReply(seat, req, action);
+        this._reply[seat] = this.toReply(seat, action);
       } else action = this.toAction(seat, req, this._reply[seat]);
       this.hand.submit(seat, action);
     }
   }
 
   /** 我們的動作 → 他們的回覆 */
-  toReply(seat, req, a) {
-    const p = this.hand.players[seat], l = this._model.player_id.indexOf(seat), k = req.tile === null ? null : kindOf(req.tile);
+  toReply(seat, a) {
+    const p = this.hand.players[seat], l = this._model.player_id.indexOf(seat);
     switch (a.type) {
       case 'tsumo': case 'ron': return { hule: '-' };
       case 'abort': return { daopai: '-' };
       case 'discard': return { dapai: paiOf(a.tile) + (a.tile === p.drawn ? '_' : '') + (a.ready ? '*' : '') };
       case 'concealedKong': case 'addedKong': return { gang: this.get_gang_mianzi().find((g) => kindOfPai(g) === a.kind) };
       case 'kong': return { fulou: this.get_gang_mianzi(l)[0] };
-      case 'pong': return { fulou: this.pick(this.get_peng_mianzi(l), p, [k, k], a.tiles) };
-      case 'chow': return { fulou: this.pick(this.get_chi_mianzi(l).filter((m) => baseOf(m) === a.base), p, null, a.tiles) };
+      case 'pong': return { fulou: this.pick(this.get_peng_mianzi(l)) };
+      case 'chow': return { fulou: this.pick(this.get_chi_mianzi(l).filter((m) => baseOf(m) === a.base)) };
       default: return {};
     }
   }
@@ -80,7 +80,7 @@ class Versus extends Majiang.Game {
     if (r.fulou) {
       if (/^.\d{4}/.test(r.fulou.replace(/[+=-]/g, ''))) return { type: 'kong' };
       const list = digits(r.fulou), reds = r.fulou.includes('0');
-      if (new Set(list).size > 1) return { type: 'chow', base: baseOf(r.fulou), ...this.chowTiles(p, r.fulou, req.tile) };
+      if (new Set(list).size > 1) return { type: 'chow', base: baseOf(r.fulou), ...this.chowTiles(p, r.fulou) };
       const have = p.hand.some((id) => paiOf(id)[1] === '0' && kindOf(id) === kindOf(req.tile));
       if (have && !reds) this._reply[seat] = { fulou: this.pick(this.get_peng_mianzi(this._model.player_id.indexOf(seat))) };
       return { type: 'pong' };
@@ -90,9 +90,8 @@ class Versus extends Majiang.Game {
     return { type: 'pass' };
   }
   /** 吃的時候用不用赤牌照他們選的 */
-  chowTiles(p, m, tile) {
+  chowTiles(p, m) {
     const used = [m[0] + m.slice(1).match(/\d(?![+=-])/g).join('')].flatMap((x) => [...x.slice(1)].map((d) => x[0] + d));
-    void tile;
     return { tiles: used.map((label) => p.hand.find((id) => paiOf(id) === label)) };
   }
 
