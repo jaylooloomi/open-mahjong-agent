@@ -3,16 +3,16 @@
  * 從畫面還原的牌局算出你現在能做的動作（同 src/core/taiwan/engine.js 的 computeTurnOptions／computeClaimOptions，
  * 只用你看得到的資訊）。畫面上動作鈕亮哪幾顆，用來確認現在是不是在等你決定。
  */
-import { isComplete, waitingKinds } from '../core/analysis.js';
-import { DEFAULT_RULES } from '../core/taiwan/rules.js';
-import { countsOfIds, kindOf, rankOf } from '../core/tiles.js';
-import { EMPTY } from './recognize.js';
+import { isComplete, waitingKinds } from '../../core/analysis.js';
+import { DEFAULT_RULES } from '../../core/taiwan/rules.js';
+import { countsOfIds, kindOf, rankOf } from '../../core/tiles.js';
+import { EMPTY } from '../recognize.js';
 
-/** @typedef {import('../core/contracts.js').Observation} Observation */
-/** @typedef {import('../core/contracts.js').DecisionRequest} DecisionRequest */
-/** @typedef {import('../core/contracts.js').Action} Action */
-/** @typedef {import('../core/taiwan/rules.js').Rules} Rules */
-/** @typedef {import('./recognize.js').ScreenState} ScreenState */
+/** @typedef {import('../../core/contracts.js').Observation} Observation */
+/** @typedef {import('../../core/contracts.js').DecisionRequest} DecisionRequest */
+/** @typedef {import('../../core/contracts.js').Action} Action */
+/** @typedef {import('../../core/taiwan/rules.js').Rules} Rules */
+/** @typedef {import('../recognize.js').ScreenState} ScreenState */
 
 /**
  * 畫面上亮著（能按）的動作鈕。

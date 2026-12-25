@@ -6,7 +6,8 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ReplayModel, REPLAY_TIMING } from '../../src/runtime/replay.js';
+import { REPLAY_TIMING } from '../../src/runtime/timing.js';
+import { ReplayModel } from '../../src/runtime/taiwan/replay.js';
 import { snapToFrame } from '../../src/core/taiwan/script.js';
 import { VIDEO_HAND3 } from '../../src/core/taiwan/scripts/video-hand3.js';
 import { kindOf, labelOf } from '../../src/core/tiles.js';

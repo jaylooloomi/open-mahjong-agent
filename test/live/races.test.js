@@ -2,7 +2,7 @@
 /** 時序：畫面有動畫、會讀錯或讀不到、鈕會晚一點才跳出來。每一條都是錄影或實戰看過、會按錯或漏按的順序。 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createBrain, toScreen } from '../../src/live/brain.js';
+import { createBrain, toScreen } from '../../src/live/taiwan/brain.js';
 import { createController } from '../../src/live/controller.js';
 import { MISSING, seen } from '../../src/live/table-state.js';
 import { X, fakeTable, lit, readyMemory, runFor, table, tiles } from './helpers.js';

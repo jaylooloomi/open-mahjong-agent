@@ -6,12 +6,12 @@
  * 只看畫面，所以只知道畫面看得到的：別家暗手不知道；摸切手切目前看不出來（一律當手切）。
  * 畫面位置 0 下（你）1 右 2 上 3 左；你的座位固定當作 0，所以座位 = 畫面位置。
  */
-import { EMPTY, HIDDEN } from './recognize.js';
-import { LABELS } from '../core/tiles.js';
-import { DEFAULT_RULES } from '../core/taiwan/rules.js';
+import { EMPTY, HIDDEN } from '../recognize.js';
+import { LABELS } from '../../core/tiles.js';
+import { DEFAULT_RULES } from '../../core/taiwan/rules.js';
 
-/** @typedef {import('./recognize.js').ScreenState} ScreenState */
-/** @typedef {import('../core/contracts.js').Observation} Observation */
+/** @typedef {import('../recognize.js').ScreenState} ScreenState */
+/** @typedef {import('../../core/contracts.js').Observation} Observation */
 
 const kindOfLabel = (/** @type {string} */ l) => LABELS.indexOf(l);
 /** 看不出是哪張的捨牌在 Observation 裡的 id：不是 34 種牌裡的任何一種（算張數、找安全牌都不會算到） */
@@ -25,7 +25,7 @@ const NO_KIND = 136;
  */
 
 export class Tracker {
-  /** @param {{rules?: import('../core/taiwan/rules.js').Rules}} [o] */
+  /** @param {{rules?: import('../../core/taiwan/rules.js').Rules}} [o] */
   constructor({ rules = DEFAULT_RULES } = {}) {
     this.rules = rules;
     this.handNumber = 0;
@@ -265,7 +265,7 @@ export class Tracker {
 
   /**
    * 組成引擎格式的 Observation（viewer = 0）。牌的實體 id 依牌種分配（每種 4 張，0..135；花 136..143）。
-   * @param {{request?: import('../core/contracts.js').DecisionRequest|null}} [o]
+   * @param {{request?: import('../../core/contracts.js').DecisionRequest|null}} [o]
    * @returns {Observation}
    */
   observation({ request = null } = {}) {

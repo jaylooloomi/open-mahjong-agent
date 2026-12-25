@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ReplayModel } from '../../src/runtime/replay.js';
+import { ReplayModel } from '../../src/runtime/taiwan/replay.js';
 import { snapToFrame } from '../../src/core/taiwan/script.js';
 import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { kindOf, labelOf } from '../../src/core/tiles.js';
@@ -308,7 +308,7 @@ test('整段時間軸每 0.1 秒都畫得出畫面，剩餘張數跟影片讀數
 });
 
 test('播放器：照時鐘前進、暫停停住、跳轉立刻重畫、播到結尾自己停', async () => {
-  const { ReplayPlayer } = await import('../../src/runtime/replay.js');
+  const { ReplayPlayer } = await import('../../src/runtime/taiwan/replay.js');
   let now = 0;
   /** @type {Array<{fn: () => void, at: number}>} */
   let timers = [];

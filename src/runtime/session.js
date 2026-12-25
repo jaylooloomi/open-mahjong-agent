@@ -11,11 +11,10 @@
 import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
 import { LiveEffects } from './live-fx.js';
-import { VIDEO_HAND2 } from '../core/taiwan/scripts/video-hand2.js';
 import { opponentsOf } from '../core/opponents.js';
-import { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
+import { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } from './timing.js';
 import { Gate, sleep } from './scheduler.js';
-import { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/taiwan/stakes.js';
+import { LOBBY_FADE_SECONDS, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/lobby.js';
 
 
 /** 一般牌局開始時每家的戰力 */
@@ -92,6 +91,8 @@ const CLEAR_SECONDS = 0.8;
  * @property {number} matchEndSeconds      有畫面時一將結束後自動開新將的秒數；0 = 等點擊
  * @property {boolean} autoPlay            人類座位是否由電腦代打
  * @property {number} speed                有畫面時的速度倍率
+ * @property {readonly {base:number, perTai:number}[]} [stakes]  回大廳可以選的底台（規則包給）
+ * @property {Record<string, any>} [diceIntro]  第二局起擲骰開場的時間（規則包給）
  * @property {Record<string, unknown>} [rules]  規則覆寫（例如 {rounds: 1}）
  * @property {boolean} [claimRaise]        實戰模式：吃碰選單出現時用得到的牌抬高；預設關
  * @property {number} [popupChance]        實戰模式：開新局前跳出廣告／確認框的機率（0–1）；預設 0
@@ -294,7 +295,7 @@ export class Session {
     this.fxWall = clock.now();
     /**
      * 胡牌過場（影片特效開著時）：胡牌那一刻（特效時間）、自摸或別家胡、各段長度；結算面板收起時清掉。
-     * @type {{kind:'tsumo'|'ron', at:number, stages:import('./replay.js').WinStages, starts:Record<string, number>}|null}
+     * @type {{kind:'tsumo'|'ron', at:number, stages:import('./timing.js').WinStages, starts:Record<string, number>}|null}
      */
     this.winFx = null;
     /** @type {{tile:number, x:number, y:number}|null} 你正用滑鼠拖著的牌（邏輯座標） */
@@ -767,7 +768,7 @@ export class Session {
   introTiming() {
     const first = !this.match || this.match.handNumber <= 1;
     if (first) return { ...INTRO_TIMING, start: SEAT_DRAW_FROM };
-    const T = { ...INTRO_TIMING, ...VIDEO_HAND2.intro };
+    const T = { ...INTRO_TIMING, ...this.config.diceIntro };
     return { ...T, start: T.infoIn - 0.1 };
   }
 
@@ -890,7 +891,7 @@ export class Session {
       ui.matchEnd = { ...me, age };
       if (me.stage === 'lobby' && this.lobbyState) {
         const L = this.lobbyState;
-        ui.matchEnd.lobby = { coins: L.coins, current: L.current, seconds: L.seconds, scroll: L.scroll, chosenAge: L.chosenAt == null ? null : this.fxNow() - L.chosenAt };
+        ui.matchEnd.lobby = { stakes: L.stakes, coins: L.coins, current: L.current, seconds: L.seconds, scroll: L.scroll, chosenAge: L.chosenAt == null ? null : this.fxNow() - L.chosenAt };
       }
     }
     // 戰況：影片的四家資料面板（名字、幣、這一將的分數與胡牌次數）
@@ -1490,13 +1491,14 @@ export class Session {
    */
   async lobbyScene(signal) {
     const rules = /** @type {any} */ (this.config.rules ?? {});
-    const stakes = STAKES;
+    const stakes = this.config.stakes ?? [];
+    if (!stakes.length) return; // 這種麻將沒有底台可選
     let current = stakes.findIndex((s) => s.base === Number(rules.base ?? 100) && s.perTai === Number(rules.perTai ?? 20));
     if (current < 0) current = stakes.length - 1;
     const seat = this.config.viewer < 0 ? 0 : this.config.viewer;
     const coins = Number(this.matchEndFx?.players?.[seat]?.coins ?? 0);
     const visible = STAKE_ROWS_VISIBLE;
-    this.lobbyState = { coins, current, seconds: null, scroll: Math.max(0, Math.min(stakes.length - visible, current - visible + 1)), chosen: null, chosenAt: null };
+    this.lobbyState = { stakes, coins, current, seconds: null, scroll: Math.max(0, Math.min(stakes.length - visible, current - visible + 1)), chosen: null, chosenAt: null };
     this.matchEndFx = { ...this.matchEndFx, stage: 'lobby', at: this.fxNow() };
     try {
       this.refresh();
@@ -1519,7 +1521,7 @@ export class Session {
   lobbyHit(hit) {
     const L = this.lobbyState;
     if (!L || this.waitingFor !== 'lobby') return;
-    const stakes = STAKES;
+    const stakes = this.config.stakes ?? [];
     if (hit.kind === 'lobbyTable') {
       const stake = stakes[hit.index];
       if (!stake || !stakeAffordable(stake, L.coins)) return;

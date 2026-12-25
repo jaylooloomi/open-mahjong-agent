@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import { deflateSync, inflateSync } from 'node:zlib';
 import * as G from '../../src/assist/geometry.js';
 import { decodePng, dot, normalize } from '../../src/assist/image.js';
-import { claimRequest, litButtons, turnRequest } from '../../src/assist/legal.js';
+import { claimRequest, litButtons, turnRequest } from '../../src/assist/taiwan/legal.js';
 import { EMPTY, PRESENT, Templates, readMeld, recognize } from '../../src/assist/recognize.js';
-import { Tracker } from '../../src/assist/tracker.js';
-import { unseenCounts } from '../../src/ai/taiwan/bots.js';
+import { Tracker } from '../../src/assist/taiwan/tracker.js';
+import { unseenCounts } from '../../src/core/unseen.js';
 import { LABELS, kindFromLabel, kindOf } from '../../src/core/tiles.js';
 import * as L from '../../src/view/layout.js';
 

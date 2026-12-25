@@ -10,7 +10,7 @@
  *   winCutIn   2.45–5.0 秒 綠色橫幅過場：名字緞帶、金色「自摸」、推倒的整排牌一高一低；白光一閃後贏家人物出現
  *   settlement 5.0–7.54 秒 紅底結算面板：戰力往上數、輸家的幣飛向贏家
  *   reveal     7.54 秒起    全開看牌
- * （以上從按下自摸起算；別家胡的分段見 runtime/replay.js 的 WIN_STAGES。）
+ * （以上從按下自摸起算；別家胡的分段見 runtime/taiwan/replay.js 的 WIN_STAGES。）
  * 時間由 ui.winSequence（{stage, stageAge}）帶進來；人物、神獸與手是本沙盒自己畫的，只對齊位置與大小。
  */
 import { beast, beastKindOf } from './beasts.js';

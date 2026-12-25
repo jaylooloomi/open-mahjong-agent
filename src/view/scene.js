@@ -10,7 +10,7 @@
  */
 import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { LABELS, NAMES, WIND_NAMES, kindOf } from '../core/tiles.js';
-import { wallStacks } from '../core/taiwan/wall.js';
+import { wallStacks } from '../core/wall-view.js';
 import * as L from './layout.js';
 import { THEME, lookOf } from './theme.js';
 import { introOf, introOverlay, playersVisible, seatDrawPins, seatDrawSeats, statusPanel, wallStacksShown } from './intro-scenes.js';
@@ -710,13 +710,14 @@ class SceneBuilder {
     if (shown <= 0) return;
     const w = this.obs.wall;
     if (!w || w.head == null || w.tail == null || w.breakSeat == null || w.breakStack == null) return;
+    const perSide = w.total / 8;
     const stacks = wallStacks(/** @type {Required<typeof w>} */ (w));
     for (const position of [L.POSITION.TOP, L.POSITION.LEFT, L.POSITION.RIGHT, L.POSITION.BOTTOM]) {
       const seat = L.seatAtPosition(position, this.viewer);
       const list = stacks[seat];
       const ordered = position === L.POSITION.LEFT ? [...list].reverse() : list;
       for (const st of ordered) {
-        if (st.tiles.length === 0 || st.index < 18 - shown) continue;
+        if (st.tiles.length === 0 || st.index < perSide - shown) continue;
         const shape = L.wallStackShape(position, st.index, st.tiles.length);
         const reserved = st.tiles.filter((t) => t.reserved).length;
         this.push({

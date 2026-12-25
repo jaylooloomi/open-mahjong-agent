@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot, RandomBot, blindDanger, blindKindDanger, blindThreats, DiscardMemory, createBot, BOT_STYLES, unseenCounts, waitInfo, waitProb, waitQuality, twoStepAcceptance } from '../../src/ai/taiwan/bots.js';
+import { HeuristicBot, RandomBot, blindDanger, blindKindDanger, blindThreats, DiscardMemory, createBot, BOT_STYLES, waitInfo, waitProb, waitQuality, twoStepAcceptance } from '../../src/ai/taiwan/bots.js';
+import { unseenCounts } from '../../src/core/unseen.js';
 import { HandEngine } from '../../src/core/taiwan/engine.js';
 import { createRules } from '../../src/core/taiwan/rules.js';
 import { countsOfIds, kindFromLabel, kindOf } from '../../src/core/tiles.js';

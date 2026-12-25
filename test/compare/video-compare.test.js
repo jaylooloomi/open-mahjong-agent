@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VideoComparer, summarize } from '../../src/browser/video-compare.js';
-import { coveredSpans } from '../../src/runtime/replay.js';
+import { coveredSpans } from '../../src/runtime/taiwan/replay.js';
 import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { VIDEO_HAND5 } from '../../src/core/taiwan/scripts/video-hand5.js';
 

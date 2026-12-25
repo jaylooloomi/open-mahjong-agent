@@ -1,19 +1,21 @@
 // @ts-check
 /** 把記憶與這張畫面交給電腦打法（不看牌模式），回傳它想做什麼。不碰座標，也不做保護（保護在 policies/）。 */
-import { BOT_STYLES } from '../ai/taiwan/bots.js';
-import { Advisor } from '../assist/advisor.js';
-import { claimRequest } from '../assist/legal.js';
-import { EMPTY } from '../assist/recognize.js';
-import { DEFAULT_RULES } from '../core/taiwan/rules.js';
-import { LABELS, kindOf } from '../core/tiles.js';
-import { dealerFromSeatWind, kindOfLabel, litButton, sorted, SURE } from './table-state.js';
+import { BOT_STYLES } from '../../ai/taiwan/bots.js';
+import { Advisor } from '../../assist/taiwan/advisor.js';
+import { claimRequest } from '../../assist/taiwan/legal.js';
+import { EMPTY } from '../../assist/recognize.js';
+import { DEFAULT_RULES } from '../../core/taiwan/rules.js';
+import { LABELS, TILE_COUNT, kindOf } from '../../core/tiles.js';
+import { dealerFromSeatWind, kindOfLabel, litButton, sorted, SURE } from '../table-state.js';
 
-/** @typedef {import('./view.js').View} View */
-/** @typedef {import('./memory.js').Memory} Memory */
-/** @typedef {import('./table-state.js').Intent} Intent */
-/** @typedef {import('../assist/recognize.js').ScreenState} ScreenState */
+/** @typedef {import('../view.js').View} View */
+/** @typedef {import('../memory.js').Memory} Memory */
+/** @typedef {import('../table-state.js').Intent} Intent */
+/** @typedef {import('../../assist/recognize.js').ScreenState} ScreenState */
 
 const WINDS = '東南西北';
+/** 一局最多能摸幾張（發給四家、留牌之後剩的），摸一張打一張：剩餘張數加上牌河只會越來越少。多留 4 張給被吃碰走、還沒更新的牌河 */
+export const mostDraws = TILE_COUNT - 4 * 16 - DEFAULT_RULES.reserveTiles + 4;
 /** 還沒讀到剩餘張數時先當這麼多 */
 const WALL = 50;
 /** 上家打出的牌要多像才直接採用；不夠像就要跟亮起來的手牌對得上 */
@@ -159,7 +161,7 @@ const MINE = new Set(['discard', 'concealedKong', 'addedKong', 'tsumo']);
 const wholeTable = (s) => [s.rivers, s.melds].every((xs) => xs?.length === 4 && [0, 1, 2, 3].every((i) => xs[i]?.value != null));
 
 /**
- * @param {{style?: string, rules?: import('../core/taiwan/rules.js').Rules, watch?: boolean, readyMin?: number, foldDraws?: number}} [o] rules：網站的規則，決定哪些動作合法（沒寫就是預設值）。watch：每張截圖都會用 see()、watch() 告訴它整張牌桌。readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
+ * @param {{style?: string, rules?: import('../../core/taiwan/rules.js').Rules, watch?: boolean, readyMin?: number, foldDraws?: number}} [o] rules：網站的規則，決定哪些動作合法（沒寫就是預設值）。watch：每張截圖都會用 see()、watch() 告訴它整張牌桌。readyMin：聽的牌（看不到的）剩這麼多張以上才報聽；不到就先不報，手牌不鎖，之後還能換成聽更多張。
  *   foldDraws：自己還能摸的張數（剩餘 ÷ 4）× 此值 < 還差幾張才聽牌，就不吃碰槓、只打最安全的牌；0 是不管。都沒寫就照電腦打法
  */
 export function createBrain({ style = 'standard', rules = DEFAULT_RULES, watch = false, readyMin, foldDraws } = {}) {

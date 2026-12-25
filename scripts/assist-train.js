@@ -19,7 +19,7 @@ import { decodePng, normalize } from '../src/assist/image.js';
 import { DIGIT_GRID, EMPTY, GRID, HIDDEN, MARKS, Templates, counterGlyphs, recognize, sampleMark, sampleSlot } from '../src/assist/recognize.js';
 import { LABELS, kindOf } from '../src/core/tiles.js';
 import { createBot } from '../src/ai/taiwan/bots.js';
-import { Advisor, describe } from '../src/assist/advisor.js';
+import { Advisor, describe } from '../src/assist/taiwan/advisor.js';
 import { HEIGHT, READY_BADGE, WIDTH } from '../src/view/layout.js';
 
 /** @typedef {import('../src/assist/geometry.js').Slot} Slot */

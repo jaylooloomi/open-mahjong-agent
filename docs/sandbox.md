@@ -113,7 +113,7 @@ Node 端的 `npm run sim` 用的是同一個 Session，只是容器裡只註冊�
 | --- | --- | --- | --- |
 | `SiteAdapter` | `read()` 把截圖讀成桌面狀態 `TableState`；`locate()` 把意圖 `Intent` 換成要點的位置；讀不到就回 `null`，不猜 | `src/live/table-state.js` | `sites/godcome`、`sites/sandbox` |
 | `Io` | 截圖、點擊、滾輪、時鐘、紀錄、提示框 | `src/live/controller.js` | `scripts/live.js` 用 `platform/windows` 組成；測試換成假的 |
-| `Brain` | 看畫面時，輪到自己或別人打牌要做什麼 | `src/live/decide.js` | `src/live/brain.js`（`src/assist` 記牌，`src/ai` 算打法） |
+| `Brain` | 看畫面時，輪到自己或別人打牌要做什麼 | `src/live/decide.js` | `src/live/taiwan/brain.js`（`src/assist` 記牌，`src/ai` 算打法） |
 | `Agent` | 一個座位的決定 | `src/ai/taiwan/bots.js` | `src/ai` 的電腦、`src/runtime/human.js` 的真人 |
 | `ViewPort` | `present()` 畫出最新狀態 | `src/core/contracts.js` | `src/view` 的畫布、不繪製、文字畫面 |
 
@@ -156,7 +156,7 @@ HumanController ───────────────▶ UiState ──�
 ```
 
 - `core` 與 `ai` 不 import 任何畫面或執行環境的程式碼；`view` 只讀契約資料（`src/core/contracts.js`），不會改牌局狀態。這些規則由 `test/architecture.test.js` 掃描 import 自動檢查。
-- 每一種麻將是一個「規則包」：`src/core/<包>/` 放規則與牌局、`src/ai/<包>/` 放打法，在 `src/di/packs.js` 登記，用設定 `game` 選（預設 `taiwan`）。包跟包互不引用，直接放在 `src/core/`、`src/ai/` 的檔案每一包都能用、不能引用任何一包（同一個測試檢查）。`test/golden/taiwan.json` 是台灣麻將固定牌局的指紋，不論改什麼都要跟它一樣；故意改規則或打法時才用 `node test/golden/taiwan.js --write` 重錄。
+- 每一種麻將是一個「規則包」：`src/core/<包>/` 規則與牌局、`src/ai/<包>/` 打法、`src/runtime/<包>/` 影片重播、`src/live/<包>/` 與 `src/assist/<包>/` 看畫面打牌。在 `src/di/packs.js`（沙盒，用設定 `game` 選，預設 `taiwan`）和 `src/live/games.js`（看畫面打牌）登記。包跟包互不引用，登記表以外的共用程式不能引用任何一包（同一個測試檢查）。`test/golden/taiwan.json` 是台灣麻將固定牌局的指紋，不論改什麼都要跟它一樣；故意改規則或打法時才用 `node test/golden/taiwan.js --write` 重錄。
 - `Session` 不 import 任何畫面或排程的具體實作，只拿到建構參數：`agents`、`modeProvider(mode) → {view, scheduler}`、`eventLog`、`clock`。
 
 ### DI 組態

@@ -1,6 +1,6 @@
 // @ts-check
 /** 網站的規則（sites/<網站>/rules.js）換成牌局規則。還不確定的項目寫 null：先用預設值給建議，但不准自動點擊。 */
-import { createRules } from '../core/taiwan/rules.js';
+import { liveGame } from './games.js';
 
 /** @typedef {import('./table-state.js').SiteAdapter} SiteAdapter */
 
@@ -9,8 +9,8 @@ export const unsureRules = (rules, at = '') => Object.entries(rules).flatMap(([k
 
 /** @param {object} rules @returns {any} */
 const known = (rules) => Object.fromEntries(Object.entries(rules).filter(([, v]) => v != null).map(([k, v]) => [k, typeof v === 'object' ? known(v) : v]));
-/** 補上預設值；名稱打錯、數值超出範圍會丟錯 @param {SiteAdapter['rules']} rules */
-export const rulesOf = (rules) => createRules(known(rules));
+/** 補上預設值；名稱打錯、數值超出範圍會丟錯 @param {SiteAdapter['rules']} rules @param {string} [game] 哪一種麻將 */
+export const rulesOf = (rules, game) => liveGame(game).createRules(known(rules));
 
 /** 不准自動點擊的原因；可以點回 null @param {Pick<SiteAdapter, 'rules'|'defaults'>} adapter */
 export function clickBan({ rules, defaults }) {
