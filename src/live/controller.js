@@ -29,6 +29,7 @@ import { fresh, viewKey, viewOf } from './view.js';
  * @typedef {Object} Io
  * @property {() => Promise<Image>} capture
  * @property {(x:number, y:number) => Promise<void>} click
+ * @property {() => Promise<boolean>} [reload]  重新整理遊戲網頁（會回到大廳，還在打的牌局會接回去）；做不到回 false
  * @property {(x:number, y:number, notches:number) => Promise<void>} [wheel]  在這裡轉滾輪（負的往下）；沒有就不會捲選桌清單
  * @property {() => number} now
  * @property {(ms:number) => Promise<void>} sleep
@@ -80,6 +81,8 @@ const KONG_LOOK = 10000;
 const ASKED = ['unlit', 'kongOnly', 'details'];
 /** 一直沒有打得起的桌：看這麼久都一樣才結束（剛結算完，寄幣可能還沒更新） */
 const BROKE = 30000;
+/** 停在看不懂、關不掉的畫面這麼久：重新整理網頁回大廳（活動頁的花樣教不完）；一直沒坐上桌的話最多幾次 */
+const WEDGED = 40000, RELOADS = 5;
 /** 沒事做、可以安全停下來的時候 */
 const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
 
@@ -139,6 +142,8 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
   let poor = null;
   /** 從什麼時候開始不在牌桌上、寄幣又低於能玩的最低金額 @type {number|null} */
   let short = null;
+  /** 從什麼時候開始卡在同一種關不掉的畫面；上次坐上桌之後重新整理了幾次 @type {{since:number|null, n:number}} */
+  const wedge = { since: null, n: 0 };
   /** 只比較離桌後連續兩張的讀數，不能用牌桌上的舊數字湊第二張 @type {number|null} */
   let previousBalance = null;
   const sent = new Set();
@@ -521,6 +526,17 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     // 低於能玩的最低金額：不管現在是大廳還是跳出哪種推銷視窗（關掉又跳，永遠到不了選桌頁），都不用再試
     if (!OFF_TABLE.has(phase) || memory.purse == null || memory.purse >= (adapter.defaults.low ?? 1)) short = null;
     else if (options.untilBroke && at - (short ??= at) >= BROKE) return gone();
+    if (!OFF_TABLE.has(phase)) wedge.n = 0;
+    const wedged = phase === 'unknown' || (phase === 'popup' && (intent.type === 'wait' || off.n >= OFF_TRIES));
+    if (!wedged) wedge.since = null;
+    else if (io.reload && io.enabled() && !options.once && !stopping() && wedge.n < RELOADS && at - (wedge.since ??= at) >= WEDGED) {
+      wedge.since = null;
+      wedge.n++;
+      io.snapshot?.('wedged', im);
+      const ok = await io.reload().catch(() => false);
+      note(ok ? `卡在這個畫面 ${WEDGED / 1000} 秒了：重新整理網頁，回大廳` : '卡住了，但這個視窗不能自動重新整理：請看一下遊戲視窗');
+      return;
+    }
     if (intent.type !== 'wait' || !intent.broke) poor = null;
     else if (options.untilBroke && at - (poor ??= at) >= BROKE) return gone();
     if (intent.type === 'wait') {

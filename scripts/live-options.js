@@ -1,5 +1,6 @@
 // @ts-check
 /** scripts/live.js 的參數、資料夾檢查、「同時只能跑一支」。都不碰畫面，可以單獨測。 */
+import { RELOAD } from '../platform/windows/browser.js';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -142,3 +143,11 @@ export function lock(dir) {
 }
 /** @param {string} dir */
 export const unlock = (dir) => rmSync(path.join(dir, 'PID'), { force: true });
+
+/** 重新整理遊戲網頁：按瀏覽器的鈕；不是專用瀏覽器（hwnd 給 0）就不按、回 false @param {Pick<import('../platform/windows/screen.js').Screen, 'click'>} screen @param {string} title @param {() => number} hwnd */
+export const reloader = (screen, title, hwnd) => async () => {
+  const h = hwnd();
+  if (!h) return false;
+  await screen.click(h, RELOAD.x, RELOAD.y, title);
+  return true;
+};
