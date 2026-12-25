@@ -14,7 +14,7 @@
 <img alt="JavaScript: ES Modules" src="https://img.shields.io/badge/JavaScript-ES%20Modules-b8960c?logo=javascript&logoColor=white">
 <img alt="平台: Windows" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows-0078d4">
 <img alt="台灣麻將: 16 張" src="https://img.shields.io/badge/%E5%8F%B0%E7%81%A3%E9%BA%BB%E5%B0%87-16%20%E5%BC%B5-b8433a">
-<img alt="日本麻將: 規劃中" src="https://img.shields.io/badge/%E6%97%A5%E6%9C%AC%E9%BA%BB%E5%B0%87-%E8%A6%8F%E5%8A%83%E4%B8%AD-6e7781">
+<img alt="日本麻將: 沙盒可玩" src="https://img.shields.io/badge/%E6%97%A5%E6%9C%AC%E9%BA%BB%E5%B0%87-%E6%B2%99%E7%9B%92%E5%8F%AF%E7%8E%A9-2f7fd0">
 <img alt="選單: 中文 · English · 日本語" src="https://img.shields.io/badge/%E9%81%B8%E5%96%AE-%E4%B8%AD%E6%96%87%20%C2%B7%20English%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-8250df">
 
 **中文** ｜ [English](README.en.md)
@@ -102,7 +102,7 @@ node scripts/live.js --site godcome --stop
 
 ## 自己也能玩
 
-雙擊 `index.html` 就能打台灣十六張，不用安裝、不用連網。
+雙擊 `index.html` 就能打台灣十六張，雙擊 `riichi.html` 就能打四人日本麻將，不用安裝、不用連網。
 
 | | |
 |---|---|
@@ -118,14 +118,14 @@ node scripts/live.js --site godcome --stop
 
 ![架構：主控只透過介面做事，網站、電腦打法、畫面、作業系統各自實作介面](docs/architecture.svg)
 
-要多支援一款台灣麻將，在 `sites/` 加一個資料夾，實作兩件事：把截圖讀成牌桌狀態，把「打這張」換成要點的位置。日本麻將還需要另外的規則和打法，尚未完成。
+要多支援一款台灣麻將，在 `sites/` 加一個資料夾，實作兩件事：把截圖讀成牌桌狀態，把「打這張」換成要點的位置。日本麻將的規則和練習沙盒已經做好，打法還在做，還不能自動打線上的日麻遊戲。
 
 ## 文件
 
 | 想知道 | 看這裡 |
 | --- | --- |
 | 選單、帳號、所有選項 | [docs/screen-assist.md](docs/screen-assist.md) |
-| 沙盒怎麼玩、API、模擬指令 | [docs/sandbox.md](docs/sandbox.md) |
+| 沙盒怎麼玩、API、模擬指令 | [docs/sandbox.md](docs/sandbox.md)、[日麻沙盒](docs/riichi-sandbox.md) |
 | 打法成績與比較 | [docs/strength.md](docs/strength.md) |
 | 每一次打法實驗 | [docs/bot-research.md](docs/bot-research.md) |
 | 架構與加新網站 | [docs/refactor.md](docs/refactor.md) |

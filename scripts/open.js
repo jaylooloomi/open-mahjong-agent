@@ -7,6 +7,7 @@
  *   node scripts/open.js 神來也                      開啟、登入、自動打
  *   node scripts/open.js 神來也 --stakes 100/50      後面可以接 live.js 的選項（--watch 只顯示建議、不點）
  *   node scripts/open.js 明星三缺一                  還沒有轉接層的網站：只開視窗
+ *   node scripts/open.js 日麻沙盒                    本機的練習沙盒：自己玩，這支程式開著當伺服器
  *
  * 登入過的帳號會直接進遊戲。存了好幾個帳號時，這個帳號沒有打得起的桌就記下今天沒錢了、關掉視窗，換下一個接著打；當天不會再自動選到它。都換完了就回到選單。
  * 帳號、密碼只由使用者在瀏覽器裡輸入，這支程式不碰也不記。
@@ -58,13 +59,23 @@ async function show(go, text, code) {
 }
 
 // 本機的沙盒要先有伺服器
-if (site.url.startsWith('http://127.0.0.1') && !await fetch(site.url).catch(() => null)) {
-  const server = spawn(process.execPath, [here('serve.js'), '--port', new URL(site.url).port], { stdio: 'ignore' });
-  process.on('exit', () => server.kill());
-  for (let i = 0; i < 50 && !await fetch(site.url).catch(() => null); i++) await sleep(200);
+const answers = async () => Boolean((await fetch(site.url).catch(() => null))?.ok);
+/** @type {import('node:child_process').ChildProcess|null} */
+let server = null;
+if (site.url.startsWith('http://127.0.0.1') && !await answers()) {
+  server = spawn(process.execPath, [here('serve.js'), '--port', new URL(site.url).port], { stdio: 'ignore' });
+  process.on('exit', () => server?.kill());
+  for (let i = 0; i < 50 && !await answers(); i++) await sleep(200);
+  if (!await answers()) { console.error(`打不開 ${site.url}：可能有舊版的沙盒伺服器還佔著，先把它關掉再試一次`); process.exit(1); }
 }
 
 if (!existsSync(here(`../sites/${site.id}/index.js`))) {
+  if (site.url.startsWith('http://127.0.0.1')) {
+    await show(site.url, `已開啟 ${name}，自己玩就好`, 'opened');
+    // 伺服器是自己開的就留著，網頁才能重新整理；結束這支程式就一起關掉
+    if (server) await new Promise((done) => server?.once('exit', done));
+    process.exit(0);
+  }
   accounts.use(account);
   await show(site.url, `已開啟 ${name}，請登入。這個網站還沒有做認牌，只能開視窗、不會幫你打`, 'opened');
   process.exit(0);

@@ -40,7 +40,7 @@ const ALLOWED = {
 const NODE_BUILTINS_ALLOWED = new Set(['cli']);
 
 /** 只有這些畫面模組可以碰 DOM／Canvas；其餘畫面模組（場景、版面、點擊判定、文字畫面）必須是純函式 */
-const DOM_MODULES = new Set(['view/canvas-view.js', 'view/canvas-painter.js', 'view/tile-painter.js', 'view/preview.js', 'browser/main.js', 'browser/video-compare.js']);
+const DOM_MODULES = new Set(['view/canvas-view.js', 'view/canvas-painter.js', 'view/tile-painter.js', 'view/preview.js', 'browser/main.js', 'browser/video-compare.js', 'view/riichi/painter.js', 'browser/riichi/main.js']);
 
 const DOM_GLOBALS = /(?<![\w$.])(document|window|localStorage|sessionStorage|requestAnimationFrame|cancelAnimationFrame|HTMLElement|HTMLCanvasElement|CanvasRenderingContext2D|OffscreenCanvas)\b(?!\s*:)/g;
 
@@ -100,8 +100,8 @@ test('相依只往允許的方向走：core 只用 core；ai、runtime 不碰畫
   assert.deepEqual(violations, []);
 });
 
-/** 規則包：core、ai、runtime、assist、live 底下的 <包>/ 資料夾。回傳這個檔案屬於哪一包，共用的回傳 null @param {string} rel */
-const packOf = (rel) => rel.match(/^(?:core|ai|runtime|assist|live)\/([^/]+)\//)?.[1].replace(/^policies$/, '') || null;
+/** 規則包：core、ai、runtime、view、browser、assist、live 底下的 <包>/ 資料夾。回傳這個檔案屬於哪一包，共用的回傳 null @param {string} rel */
+const packOf = (rel) => rel.match(/^(?:core|ai|runtime|view|browser|assist|live)\/([^/]+)\//)?.[1].replace(/^policies$/, '') || null;
 
 /** 登記表：只有這兩個檔案認識每一種麻將 */
 const REGISTRIES = new Set(['di/packs.js', 'live/games.js']);

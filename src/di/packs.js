@@ -9,12 +9,18 @@
  * 加一種麻將：寫好那兩個資料夾，在這裡登記一筆；其餘程式只照介面用，不必知道是哪一種。
  */
 import { BOT_STYLES, BOT_STYLE_NAMES, createBot } from '../ai/taiwan/bots.js';
+import { BOT_KINDS as RIICHI_BOTS, createBot as createRiichiBot } from '../ai/riichi/simple.js';
+import { RiichiAuditor } from '../core/riichi/auditor.js';
+import { Match as RiichiMatch } from '../core/riichi/match.js';
+import { createRules as createRiichiRules } from '../core/riichi/rules.js';
+import { buildWall as buildRiichiWall } from '../core/riichi/wall.js';
 import { Match } from '../core/taiwan/match.js';
 import { createRules } from '../core/taiwan/rules.js';
 import { ScriptGuide, scriptMatchOptions, scriptSteps } from '../core/taiwan/script.js';
 import { SCRIPTS, scriptById } from '../core/taiwan/scripts/index.js';
 import { STAKES } from '../core/taiwan/stakes.js';
 import { buildWall } from '../core/taiwan/wall.js';
+import { InvariantAuditor } from '../runtime/auditor.js';
 import { ReplayModel, ReplayPlayer, coveredSpans } from '../runtime/taiwan/replay.js';
 
 /**
@@ -29,7 +35,8 @@ import { ReplayModel, ReplayPlayer, coveredSpans } from '../runtime/taiwan/repla
  * @property {readonly {base:number, perTai:number}[]} stakes  回大廳可以選的底台；沒有就給空的
  * @property {Record<string, any>} diceIntro              第二局起擲骰開場的時間覆寫；沒有就給空的
  * @property {(script: any) => number[]} buildWall        依指定的牌排牌牆
- * @property {ReplayPack} replay                          影片劇本與重播；沒有就給 null
+ * @property {() => any} createAuditor                   每一步檢查牌數、點數
+ * @property {ReplayPack|null} replay                     影片劇本與重播；沒有就給 null
  *
  * @typedef {Object} ReplayPack
  * @property {Record<string, any>} scripts
@@ -46,11 +53,17 @@ export const PACKS = Object.freeze({
   taiwan: Object.freeze({
     id: 'taiwan', name: '台灣麻將', createRules, createMatch: (/** @type {any} */ options) => new Match(options),
     createBot, botKinds: Object.freeze(['standard', 'basic', 'random', ...Object.keys(BOT_STYLES)]),
-    botStyles: BOT_STYLE_NAMES, stakes: STAKES, diceIntro: SCRIPTS['video-hand2'].intro, buildWall,
+    botStyles: BOT_STYLE_NAMES, stakes: STAKES, diceIntro: SCRIPTS['video-hand2'].intro, buildWall, createAuditor: () => new InvariantAuditor(),
     replay: Object.freeze({
       scripts: SCRIPTS, scriptById, matchOptions: scriptMatchOptions, steps: scriptSteps, coveredSpans,
       createGuide: (/** @type {any} */ script) => new ScriptGuide(script), createModel: (/** @type {any} */ script) => new ReplayModel(script), createPlayer: (/** @type {any} */ options) => new ReplayPlayer(options),
     }),
+  }),
+  // 日本麻將：無畫面模擬走這裡；有畫面的沙盒是獨立的一頁（src/browser/riichi/）
+  riichi: Object.freeze({
+    id: 'riichi', name: '日本麻將', createRules: createRiichiRules, createMatch: (/** @type {any} */ options) => new RiichiMatch(options),
+    createBot: createRiichiBot, botKinds: RIICHI_BOTS, botStyles: Object.freeze({}), stakes: Object.freeze([]), diceIntro: Object.freeze({}), buildWall: buildRiichiWall,
+    createAuditor: () => new RiichiAuditor(), replay: null,
   }),
 });
 
