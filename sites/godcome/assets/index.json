@@ -41,6 +41,8 @@
   "seat-south": {"file":"glyphs/seat-south.png","at":[1017,719]},
   "confirm-close": {"file":"glyphs/confirm-close.png","at":[344,552]},
   "got-it": {"file":"glyphs/got-it.png","at":[364,598]},
+  "confirm": {"file":"glyphs/confirm.png","at":[378,645]},
+  "go-now": {"file":"glyphs/go-now.png","at":[602,645]},
   "coin-gold": {"file":"glyphs/coin-gold.png","at":[498,259]},
   "coin-mark": {"file":"glyphs/coin-mark.png","at":[72,539]},
   "lobby": {"file":"glyphs/lobby.png"},
