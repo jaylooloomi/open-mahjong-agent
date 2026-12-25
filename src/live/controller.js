@@ -7,7 +7,7 @@ import { claimedTile, createBrain } from './brain.js';
 import { asksOf, commit, verdict } from './confirm.js';
 import { DETAILS, decide, rowsKey, scrolled } from './decide.js';
 import { labelOf } from './describe.js';
-import { createMemory, lastPlayed, newHand, observe, seeMelds, syncReady, touched } from './memory.js';
+import { createMemory, lastPlayed, newHand, newTenpai, observe, seeMelds, syncReady, touched } from './memory.js';
 import { phaseOf, promptOf } from './phase.js';
 import { apply as neverPay } from './policies/g12-never-pay.js';
 import { withRetry } from './policies/g13-capture-retry.js';
@@ -228,7 +228,13 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
   /** 一將只記最後一局；沒看到餘額、那一局也還沒記就是不知道 @param {number|null} balance */
   function matchOver(balance) {
     const last = lastPlayed(memory), { coins } = memory;
-    if (last) record('matchEnd', { hand: last.hand, coins: balance ?? (last.paid ? coins : null), stakes: last.stakes && [last.stakes.base, last.stakes.perTai], ready: last.ready });
+    if (last) record('matchEnd', { hand: last.hand, coins: balance ?? (last.paid ? coins : null), stakes: last.stakes && [last.stakes.base, last.stakes.perTai], ready: last.ready, tenpai: last.tenpai });
+  }
+
+  /** 這一局第一次聽牌就記一筆，之後才算得出聽牌率 */
+  function noteTenpai() {
+    const got = newTenpai(memory);
+    if (got) record('tenpai', got);
   }
 
   function expired() {
@@ -430,6 +436,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     let view = viewOf(raw, memory, at);
     const synced = syncReady(memory, view, at, DOUBT);
     if (synced) { note(synced); view = viewOf(raw, memory, at); }
+    if (table) noteTenpai();
     if (watch && table) {
       brain.see?.(raw);
       const now = JSON.stringify([raw.hand, raw.drawn, raw.rivers, raw.melds, raw.lastDiscard, raw.ready, raw.wall]);
@@ -442,7 +449,9 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     if (memory.pending) {
       const p = memory.pending;
       // 確認看的是畫面真的讀到的，不看記憶補的；要再按一次時位置用補好的
-      if (await follow(p, view, raw, im)) return;
+      const done = await follow(p, view, raw, im);
+      noteTenpai();
+      if (done) return;
       view = viewOf(raw, memory, at);
     }
 

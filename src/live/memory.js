@@ -3,6 +3,8 @@
  * 跨截圖的記憶。轉接層只回報「這一張截圖看到什麼」，沿用上次、連續兩次才算、副露只增不減都在這裡。
  * 自己的手牌、副露、聽牌手只有在畫面確認動作成功後才改（confirm.js）。
  */
+import { waitingKinds } from '../core/analysis.js';
+import { LABELS } from '../core/tiles.js';
 import { stick, stickOwn } from './policies/g09-melds-twice.js';
 import { isReady } from './policies/g07-ready-confirmed.js';
 import { isNewHand, wallGrew } from './policies/g08-new-hand.js';
@@ -16,7 +18,7 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
 /** @typedef {{kind:'chow'|'pong', claimed:string, tiles:string[], rest:string[]|null, at:number, confirmed:boolean}} Claim  剛吃碰、還沒打牌；rest：扣掉用掉的兩張剩下的手牌 */
 /** @typedef {{rows:string, down:boolean, turns:number, blank:number, seenTop:boolean, seenBottom:boolean}} Scroll  上次捲之前看到哪幾列、往哪捲；turns 換過幾次方向、blank 連續幾次捲之前之後都沒有打得起的列、seenTop、seenBottom 捲到過最上面、最下面 */
 /** @typedef {{intent:Intent, step:'ready'|'choice'|'main', tries:number, at:number, since:number, before:{hand:string[], drawn:string, wall:number|null, own:number, thrown?:number}, seen:number, key:string, shot?:string, asks?:string[], pressed?:boolean|'maybe', gone?:boolean, auto?:boolean}} Pending  按了、還沒確認：since 第一次按、at 最近一次按、key 按的時候問的是什麼、shot 畫面長怎樣、asks 亮著哪些鈕、pressed 聽鈕按成了沒、gone 詢問消失過、auto 等結果時被切成代打過、before.thrown 按的時候自己打過幾張 */
-/** @typedef {{hand:number, stakes:import('./table-state.js').Stakes|null, ready:boolean|null, paid:boolean}} Ended  打完的一局：第幾局、底台、有沒有報聽（不知道是 null）、輸贏記過了沒 */
+/** @typedef {{hand:number, stakes:import('./table-state.js').Stakes|null, ready:boolean|null, tenpai:boolean|null, paid:boolean}} Ended  打完的一局：第幾局、底台、有沒有報聽、有沒有聽過牌（不知道是 null）、輸贏記過了沒 */
 /** @typedef {{t:string, at:number, hand:number, [key:string]:any}} Event */
 
 /**
@@ -53,6 +55,7 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
  * @property {number|null} purseOnce
  * @property {boolean} away                          離開過牌桌：寄幣再變不一定是輸贏
  * @property {Ended|null} last                       上一局。換局、離開牌桌比寄幣先看到（實戰差 4～17 秒）：清掉記憶之前先存起來，寄幣變了再記
+ * @property {boolean} tenpai                        這一局聽過牌（之後拆掉也算）
  * @property {boolean} paid                          這一局的輸贏記過了
  * @property {number|null} calmAt                    在牌桌上，寄幣從什麼時候開始沒變
  * @property {boolean} heard                         這一輪已經按過「聽」（看不出有沒有按下的排法，再按一次會取消）
@@ -75,7 +78,7 @@ export function createMemory() {
     hand: 1, tiles: null, seen17: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
     rivers: [[], [], [], []], thrown: [], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, doubt: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, wallOld: null, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null, purse: null, purseOnce: null, away: false, heard: false,
-    last: null, paid: false, calmAt: null, winAt: null, closedAt: null, scroll: null, listTop: false, lowest: null, waits: {}, asked: null, fulls: 0, ownAt: -Infinity, waiting: null, waitingAt: 0,
+    last: null, tenpai: false, paid: false, calmAt: null, winAt: null, closedAt: null, scroll: null, listTop: false, lowest: null, waits: {}, asked: null, fulls: 0, ownAt: -Infinity, waiting: null, waitingAt: 0,
   };
 }
 
@@ -83,11 +86,16 @@ export function createMemory() {
 export const touched = (m) => m.tiles != null || m.turn != null || m.ready != null || m.doubt != null || m.claim != null || m.own.known.length > 0 || m.rivers.some((r) => r.length > 0);
 /** 真的在打這一局：不是剛換局、還看得到上一局的牌河 @param {Memory} m */
 const played = (m) => m.wallOld == null && touched(m);
+/** 這一局聽過牌沒有；最後的手牌不確定就不能說沒聽過 @param {Memory} m */
+const hadTenpai = (m) => (!played(m) ? null : m.tenpai || (m.ready && m.ready.doubt == null) ? true : !m.ready && wholeHand(m.tiles) && !m.turn && !m.claim && !m.doubt && !m.badges[0] ? false : null);
 /** 這一局現在的情況；沒看過牌、可能按了聽還沒確定：不知道有沒有報聽 @param {Memory} m @returns {Ended} */
-const present = (m) => ({ hand: m.hand, stakes: m.stakes, ready: !played(m) ? null : m.ready ? true : m.doubt || m.badges[0] ? null : false, paid: m.paid });
+const present = (m) => ({ hand: m.hand, stakes: m.stakes, ready: !played(m) ? null : m.ready ? true : m.doubt || m.badges[0] ? null : false, tenpai: hadTenpai(m), paid: m.paid });
 
 /** 最後實際打過的那一局，單桌結算時不用先開新局 @param {Memory} m */
 export const lastPlayed = (m) => played(m) ? present(m) : m.last;
+
+/** 剛打完的那一局：流局沒有 handEnd，只有這裡看得到 @param {Memory} m */
+const ended = (m) => m.last && { hand: m.last.hand, ready: m.last.ready, tenpai: m.last.tenpai };
 
 /** 換局：這一局的都清掉（輸贏還沒記的先存起來）；底台、寄幣、圈風、莊家沿用到讀到新的 @param {Memory} m */
 export function newHand(m) {
@@ -118,7 +126,7 @@ function payOff(m, coins, screen, log) {
   // 從啟動到現在還沒看過牌：有一局打完了，不知道別的
   const end = known ?? (m.last || played(m) ? null : present(m));
   if (!end) { log('coins', { coins: [from, coins] }); return; }
-  log('handEnd', { hand: end.hand, coins: [from, coins], stakes: end.stakes && [end.stakes.base, end.stakes.perTai], ready: end.ready, winner, dealtIn: null });
+  log('handEnd', { hand: end.hand, coins: [from, coins], stakes: end.stakes && [end.stakes.base, end.stakes.perTai], ready: end.ready, tenpai: end.tenpai, winner, dealtIn: null });
   if (end === m.last) end.paid = true; else if (known) m.paid = true;
 }
 
@@ -163,7 +171,7 @@ export function observe(m, s, now) {
     // 剛才換局時結算面板還蓋著，清掉後又看到上一局的牌河、「聽」標記：看到剩餘張數變多再清一次，還是同一次換局
     const again = m.wallOld != null;
     newHand(m);
-    if (again) m.hand--; else log('newHand', { wall });
+    if (again) m.hand--; else log('newHand', { wall, last: ended(m) });
     m.wall = wall;
     m.wallOld = wall == null ? last : null;
   } else if (wall != null && m.wallUp === 0 && m.wallDrop !== 1) { m.wall = wall; m.wallOld = null; }
@@ -187,7 +195,7 @@ export function observe(m, s, now) {
   if (full) m.fulls = full.length === 16 && wholeHand(full) && m.own.read.length && !m.ready && !m.pending ? m.fulls + 1 : 0;
   if (m.fulls >= 2 && now - m.ownAt >= SETTLED) {
     newHand(m);
-    log('newHand', { wall });
+    log('newHand', { wall, last: ended(m) });
     m.wall = wall;
   }
   if (full) seeHand(m, s, now);
@@ -353,6 +361,26 @@ export function syncReady(m, v, now, doubt) {
   m.ready = { tiles: tiles && sorted(tiles), melds: tiles ? (16 - tiles.length) / 3 : v.melds ?? m.own.known.length };
   m.badgeUp = 0;
   return '看到自己頭上的「聽」標記：已經報聽';
+}
+
+/**
+ * 這一局第一次聽牌：回要記的內容，之後不再記。看的是打完牌之後確定的手牌；報聽了、但不知道手牌，聽什麼就是 null。
+ * @param {Memory} m @returns {{waits:string[]|null, ready:boolean, melds:number, wall:number|null}|null}
+ */
+export function newTenpai(m) {
+  if (m.tenpai || m.wallOld != null) return null;
+  const sure = m.ready != null && m.ready.doubt == null, tiles = m.ready ? m.ready.tiles : m.tiles, counts = tiles && wholeHand(tiles) ? countsOf(tiles) : null;
+  /** @type {string[]} */
+  let waits = [];
+  if (tiles && counts) {
+    // 手上和副露已經用掉四張的，不可能再來。暗槓只看得到一張，也是四張
+    const used = [...counts], groups = m.own.known.length > m.own.read.length ? m.own.known : m.own.read;
+    for (const g of groups) for (const t of g.includes('back') ? new Array(4).fill(g.find((x) => x !== 'back')) : g) { const k = LABELS.indexOf(t); if (k >= 0 && k < 34) used[k]++; }
+    waits = waitingKinds(counts, (tiles.length - 1) / 3, used).map((k) => LABELS[k]);
+  }
+  if (!waits.length && !sure) return null;
+  m.tenpai = true;
+  return { waits: waits.length ? waits : null, ready: sure, melds: m.ready?.melds ?? (16 - (tiles?.length ?? 16)) / 3, wall: m.wall };
 }
 
 /** 手牌確定了 @param {Memory} m @param {string[]} tiles @param {string[]|null} [seen17] 打牌前看清楚的 17 張（不知道就不給） */
