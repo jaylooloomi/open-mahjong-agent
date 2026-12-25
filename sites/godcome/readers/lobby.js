@@ -94,16 +94,18 @@ const CLOSE_WORDS = /** @type {const} */ ([['confirm-close', '確認框按「確
 const WORD = { min: 0.75, gap: 0.3 };
 /** @type {Map<string, Mask>} */
 const closeWords = new Map();
+/** 字的顏色：白字，或黃底上的深咖啡字（字形一樣，實測 0.95，另一顆 0.34） */
+const CLOSE_INKS = [white, (/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) => Math.max(r, g, b) < 110];
 /**
- * 並排兩顆鈕、但顏色分不出來（底是鮮豔的粉紅色），或寫的是「知道了」：在兩顆鈕的固定位置找字。只有一邊找到才算，另一邊當付費鈕（把握機會、馬上前往）。
+ * 並排兩顆鈕、但顏色分不出來（底是鮮豔的粉紅色）、字是深色的，或寫的是「知道了」：在兩顆鈕的固定位置找字。只有一邊找到才算，另一邊當付費鈕（把握機會、馬上前往）。
  * @param {Image} im @returns {Popup|null}
  */
 export function findCloseWord(im) {
   const { xs, y: [y0, y1], dx } = layout.close.words, P = layout.close.pair;
-  for (const [name, what] of CLOSE_WORDS) {
+  for (const ink of CLOSE_INKS) for (const [name, what] of CLOSE_WORDS) {
     let tpl = closeWords.get(name);
     if (!tpl) { const { at: [x, y], w, h } = layout.close.words[name]; closeWords.set(name, (tpl = maskOf(glyph(name), x, y, w, h, white))); }
-    const t = tpl, found = xs.map((x) => { const left = x - (t.w >> 1); return findMask(im, t, white, [left - dx, left + dx], [y0, y1 - t.h]); });
+    const t = tpl, found = xs.map((x) => { const left = x - (t.w >> 1); return findMask(im, t, ink, [left - dx, left + dx], [y0, y1 - t.h]); });
     const k = found[0].j >= found[1].j ? 0 : 1;
     if (found[k].j < WORD.min || found[k].j - found[1 - k].j < WORD.gap) continue;
     const y = found[k].y + (t.h >> 1);
