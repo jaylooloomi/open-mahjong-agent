@@ -48,11 +48,11 @@ const plan = wantsMenu(argv) ? await ask() : openArgs(argv, SITES);
 if ('error' in plan) { console.error(plan.error); process.exit(1); }
 /** 帳號跟著遊戲：每個遊戲各有一份，沒指定就用上次那個 */
 const { site, args } = plan, name = site.names[0], accounts = book.of(site.id), account = 'account' in plan && plan.account ? plan.account : accounts.last(), profile = profileFor(site.id, account);
-/** 開遊戲的頁面：選單就開在這個帳號的瀏覽器時用同一個視窗，不再多開一個；不是就開在這個帳號的瀏覽器 @param {string|null} go @param {string} text */
-async function show(go, text) {
+/** 開遊戲的頁面（code：選單頁照自己的語言說的是哪一句）：選單就開在這個帳號的瀏覽器時用同一個視窗，不再多開一個；不是就開在這個帳號的瀏覽器 @param {string|null} go @param {string} text @param {string} code */
+async function show(go, text, code) {
   const same = 'reply' in plan && (site.url.startsWith('http://127.0.0.1') || sameProfile(profile, home));
   if (go && !same) openWindow(go, profile);
-  if ('reply' in plan) await plan.reply({ go: same ? go : null, text: go && !same ? `已經在「${accounts.all().find((a) => a.id === account)?.name}」的視窗開啟 ${name}` : text });
+  if ('reply' in plan) await plan.reply({ go: same ? go : null, text: go && !same ? `已經在「${accounts.all().find((a) => a.id === account)?.name}」的視窗開啟 ${name}` : text, code: go && !same ? 'opened' : code, who: accounts.all().find((a) => a.id === account)?.name });
   console.log(text);
 }
 
@@ -65,7 +65,7 @@ if (site.url.startsWith('http://127.0.0.1') && !await fetch(site.url).catch(() =
 
 if (!existsSync(here(`../sites/${site.id}/index.js`))) {
   accounts.use(account);
-  await show(site.url, `已開啟 ${name}，請登入。這個網站還沒有做認牌，只能開視窗、不會幫你打`);
+  await show(site.url, `已開啟 ${name}，請登入。這個網站還沒有做認牌，只能開視窗、不會幫你打`, 'opened');
   process.exit(0);
 }
 
@@ -79,17 +79,17 @@ async function look() {
 }
 let open = await look();
 if (pid == null && !local) accounts.use(account);
-if (pid != null) await show(open.hwnd ? null : page, `已經有一支在顧 ${name}（程序 ${pid}），會照它原本的模式接著打。要換模式或帳號，先執行 node scripts/live.js --site ${site.id} --stop 再重開`);
+if (pid != null) await show(open.hwnd ? null : page, `已經有一支在顧 ${name}（程序 ${pid}），會照它原本的模式接著打。要換模式或帳號，先執行 node scripts/live.js --site ${site.id} --stop 再重開`, 'busy');
 else if (open.other) {
   // 不能接手別的帳號：等使用者關掉
   const text = `另一個帳號的 ${name} 還開著，請先關掉那個視窗，關掉後會自動打開你選的帳號`;
-  if ('reply' in plan) await plan.reply({ go: null, text });
+  if ('reply' in plan) await plan.reply({ go: null, text, code: 'other' });
   console.log(text);
   for (const until = Date.now() + PATIENCE; open.other && Date.now() < until; open = await look()) await sleep(EVERY);
   if (open.other) { console.error('一直沒關掉，先結束'); process.exit(1); }
   if (!open.hwnd) openWindow(page, profile);
-} else if (open.hwnd) await show(null, `${name} 的遊戲視窗已經開著，直接接手`);
-else await show(page, `已開啟 ${name}：登入過會直接進遊戲；還沒登入就先登入，之後會自動進遊戲、開始打`);
+} else if (open.hwnd) await show(null, `${name} 的遊戲視窗已經開著，直接接手`, 'ready');
+else await show(page, `已開啟 ${name}：登入過會直接進遊戲；還沒登入就先登入，之後會自動進遊戲、開始打`, 'opened');
 screen.close();
 if (pid != null) process.exit(0);
 
