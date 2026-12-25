@@ -110,3 +110,22 @@ test('三種語言說的話一樣齊；每個遊戲都有英文名', () => {
   const codes = [...readFileSync(new URL('../../scripts/open.js', import.meta.url), 'utf8').matchAll(/(?:, |code: |\? )'(opened|busy|ready|other)'/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(codes)].sort(), ['busy', 'opened', 'other', 'ready']);
 });
+
+test('預設只打最小；開著過夜問得到誰沒錢了，那一頁關掉很久才結束', async () => {
+  let day = '1';
+  const base = mkdtempSync(path.join(tmpdir(), 'acc-')), accounts = createAccounts({ base, usual: false, today: () => day }), menu = await openMenu({ sites: SITES, accounts, minute: 20 });
+  assert.ok(!('error' in menu));
+  const html = await (await fetch(menu.url)).text(), out = async () => (await fetch(`${menu.url}out`)).json();
+  assert.match(html, /value="min" checked/);
+  assert.doesNotMatch(html, /value="max" checked/);
+  accounts.of('godcome').runOut('1');
+  assert.deepEqual(await out(), ['godcome/1']);
+  day = '2';
+  assert.deepEqual(await out(), []);
+  let gone = false;
+  void menu.left.then(() => { gone = true; });
+  for (let i = 0; i < 12; i++) { await out(); await new Promise((r) => { setTimeout(r, 80); }); }
+  assert.equal(gone, false, '一直有來問就不結束');
+  await menu.left;
+  menu.close();
+});

@@ -40,9 +40,9 @@ test('登入頁一律走 https，只有本機的沙盒例外', () => {
 });
 
 test('開啟之後怎麼打：預設自動點、照清單的選項；自己寫的優先', () => {
-  assert.deepEqual(openArgs(['開啟神來也'], SITES), { site: SITES.find((s) => s.id === 'godcome'), args: ['--site', 'godcome', '--stakes', 'max', '--click'] });
+  assert.deepEqual(openArgs(['開啟神來也'], SITES), { site: SITES.find((s) => s.id === 'godcome'), args: ['--site', 'godcome', '--stakes', 'min', '--click'] });
   assert.deepEqual(/** @type {any} */ (openArgs(['神來也', '--stakes', '100/50', '--min-coins', '300'], SITES)).args, ['--site', 'godcome', '--stakes', '100/50', '--min-coins', '300', '--click']);
-  assert.deepEqual(/** @type {any} */ (openArgs(['神來也', '--watch'], SITES)).args, ['--site', 'godcome', '--stakes', 'max', '--watch']);
+  assert.deepEqual(/** @type {any} */ (openArgs(['神來也', '--watch'], SITES)).args, ['--site', 'godcome', '--stakes', 'min', '--watch']);
   assert.deepEqual(/** @type {any} */ (openArgs(['開啟', '沙盒'], SITES)).args, ['--site', 'sandbox', '--click'], '名稱可以分開寫');
   assert.match(/** @type {any} */ (openArgs(['記事本'], SITES)).error, /神來也.*明星三缺一/, '不認得就列出有哪些');
   assert.match(/** @type {any} */ (openArgs(['神來也', '--stop'], SITES)).error, /--stop/, '停止不是開啟');
