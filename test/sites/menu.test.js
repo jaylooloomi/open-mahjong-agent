@@ -87,9 +87,9 @@ test('選單上的帳號：可以新增、改名，選了誰就用誰；沒有�
   assert.deepEqual(await post('account', { site: 'mingxing', name: '本尊' }), [200, { id: '2', name: '本尊' }], '別的遊戲各有一份，可以同名');
   assert.equal((await post('start', { site: 'majsoul', account: '2' }))[0], 400, '別的遊戲的帳號不能用');
   assert.deepEqual(await post('account', { site: 'mingxing', id: '1', remove: true }), [200, { id: '1' }]);
-  assert.equal((await post('account', { site: 'mingxing', id: '2', remove: true }))[1].added.name, '帳號 1');
+  assert.deepEqual(await post('account', { site: 'mingxing', id: '2', remove: true }), [200, { id: '2' }]);
   const shown = JSON.parse(/** @type {RegExpExecArray} */ (/ACCOUNTS = (\{.*\}), LANG = "ja";/.exec(await (await fetch(menu.url)).text()))[1]);
-  assert.deepEqual([shown.godcome, shown.mingxing, shown.majsoul].map((g) => g.list.map((/** @type {any} */ a) => a.name)), [['本尊', '小 號'], ['帳號 1'], ['帳號 1']]);
+  assert.deepEqual([shown.godcome, shown.mingxing, shown.majsoul].map((g) => g.list.map((/** @type {any} */ a) => a.name)), [['本尊', '小 號'], [], ['帳號 1']]);
   assert.ok(!('sandbox' in shown) && !('riichi-sandbox' in shown), '不用登入的沒有帳號');
   assert.equal((await post('start', { site: 'godcome', mode: 'max', account: '9' }))[0], 400);
   const started = post('start', { site: 'godcome', mode: 'max', account: '2' }), { plan, reply } = await menu.chosen;
