@@ -153,7 +153,7 @@
 - `scripts/riichi-lab/match.js`：`playRiichiMatch({ players, rule })`，用 majiang-core 的 `Game` 跑完一場，回傳排名、點數、手數。
 - `test/riichi/match.test.js`：4 個測試，包括四家 AI 打完一局戦（場数 0）、點數總和為 0（容差 0.05，因為 majiang-core 回傳的是 `toFixed(1)` 字串）。
 - `package.json`：新增 `@kobalab/majiang-core@1.4.1`、`@kobalab/majiang-ai@1.3.0`（精確版本）。
-- **沒有放進 `src/`**：`test/architecture.test.js` 規定 `src/` 零外部相依，放進 `src/core/riichi` 會被擋下。這個決定要你定（見下面）。
+- **沒有放進 `src/`**：`test/architecture.test.js` 規定 `src/` 零外部相依，所以 majiang-core 不進產品。
 - 驗證：`npm test` 1584 pass、0 fail；`npm run build` 成功。
 
 ### 還沒做的
@@ -162,9 +162,6 @@
 - 沒有比較 `feat/riichi-rules` 的規則引擎和 majiang-core 的結果。
 - 沒有評估打法強弱（只跑了 20 場確認能完整跑完，沒有統計勝率或分數）。
 
-## 要你決定的事（實作前先定）
+## 決定（2026-12-25）
 
-1. **majiang-core 放哪裡**：(a) 留在 `scripts/riichi-lab/` 當研究工具，遊戲程式不碰；(b) 放進 `src/`，要先放寬「零外部相依」的架構測試；(c) 把 MIT 的程式碼複製進 `src/`（要保留版權聲明）。目前採 (a)，這是可逆的選擇。
-2. **規則來源**：用 majiang-core 的規則，還是 `feat/riichi-rules` 自己寫的規則？兩邊可以跑同一批牌局比結果。
-3. **打法來源**：majiang-ai（規則型，MIT，已能跑）、Mortal（AGPL，要用就當獨立程序，還要自己訓練），還是自己寫？
-4. **範圍**：這一輪只要「能完整跑完、有測試」，還是要接到遊戲畫面與網站？解耦已經合併（`refactor/decouple`，#205），接畫面要照上面的表新增 `src/live/riichi/`、`src/assist/riichi/`、`sites/<網站>/`，各在 `src/di/packs.js`、`src/live/games.js` 登記一筆；牌桌的立直棒、寶牌、一炮多響等還要擴充。
+規則用 `feat/riichi-rules`，majiang-core、majiang-ai 只在 `scripts/`、`test/` 當對照與對手；打法以 mahjong-helper 為基礎；第一版只做四人麻將，目標網站是雀魂，不排段位戰。做法與進度見 [jp-plane.md](jp-plane.md)。
