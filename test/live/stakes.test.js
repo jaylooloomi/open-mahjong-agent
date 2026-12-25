@@ -180,3 +180,29 @@ test('最大的桌：先比每台、再比底；一桌都沒有回 null', () => 
   assert.equal(tableFor([], 'max'), null);
   assert.equal(tableFor([t(120, 60)], { base: 100, perTai: 50 }), null);
 });
+
+test('只打最小的桌：先捲到最下面確認，再進最小的整圈桌；寄幣再多也不升，「玩大局」「再玩一局」都不按', async () => {
+  for (const [size, at] of [[9, 0], [2, 0], [2, 1], [1, 3], [2, 3]]) {
+    const s = site({ coins: [5000], size, stakes: 'min', bigger: 'works', start: 'pick', at });
+    await s.run(90000);
+    assert.ok(s.entered.length >= 2, `size ${size} at ${at}：${s.pressed.join()}`);
+    assert.deepEqual([...new Set(s.entered)], ['100/50'], `size ${size} at ${at}`);
+    assert.ok(!s.pressed.includes('玩大局') && !s.pressed.includes('再玩一局'));
+  }
+});
+
+test('只打最小的桌：一桌都打不起時停下來說明', async () => {
+  const s = site({ coins: [0], stakes: 'min', size: 2, all: [[300, 100, 1000], [100, 50, 600], [120, 60, 100]] });
+  await s.run(200000);
+  assert.deepEqual(s.entered, []);
+  assert.ok(s.fake.log.some((e) => e.t === 'wait' && /從頭到尾都沒有 最小的桌/.test(e.reason)));
+});
+
+test('最小的桌：不到一圈的不算；結算頁找不到「返回」就停', async () => {
+  const t = (/** @type {number} */ base, /** @type {number} */ perTai, rounds = 1) => ({ ...lit('pickTable')[0], stakes: { base, perTai }, rounds });
+  assert.deepEqual(tableFor([t(500, 100), t(300, 100), t(100, 50), t(50, 20, 0.25)], 'min')?.stakes, { base: 100, perTai: 50 });
+  assert.equal(tableFor([], 'min'), null);
+  const s = site({ coins: [3000], stakes: 'min', back: false });
+  await s.run(60000);
+  assert.deepEqual(s.entered, ['100/50']);
+});

@@ -12,6 +12,7 @@ export const USAGE = `用法：node scripts/live.js --site godcome [選項]
   --once           只打一桌，整桌結算後補讀寄幣就停，不再選桌
   --stakes 100/50  只打這種底台（沒寫就照網站的設定）；打完按「再玩一局」
   --stakes max     能打多大就打多大：選桌時挑打得起的最大桌，打完有「玩大局」就按，沒有就回去重新挑
+  --stakes min     只打最小的桌（不到一圈的不算）；打完回去重新挑，不按「玩大局」
   --min-coins N    寄幣低於 N 就不再進下一桌
   --ready-min N    聽的牌剩 N 張以上才按聽（沒寫就照網站的設定；神來也是 5）
   --no-overlay     不顯示提示框`;
@@ -39,8 +40,9 @@ export function parseArgs(argv) {
       o.readyMin = Number(v);
     } else if (k === '--stakes') {
       const v = argv[++i] ?? '', m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(v);
-      if (v !== 'max' && !m) return { error: '--stakes 後面要寫 max，或底/台，例如 100/50' };
-      o.stakes = m ? { base: Number(m[1]), perTai: Number(m[2]) } : 'max';
+      if (m) o.stakes = { base: Number(m[1]), perTai: Number(m[2]) };
+      else if (v === 'max' || v === 'min') o.stakes = v;
+      else return { error: '--stakes 後面要寫 max、min，或底/台，例如 100/50' };
     } else if (k === '--no-overlay') o.overlay = false;
     else return { error: `不認得的參數：${k}` };
   }
@@ -86,7 +88,7 @@ export function verifyDirs(root, custom) {
  * @param {{site:string, rules:import('../src/core/rules.js').Rules, stakes?:import('../src/live/table-state.js').StakesRule}} o @param {number} at
  */
 export function startEntry({ site, rules, stakes = rules }, at) {
-  return { t: 'start', at, hand: 0, site, stakes: stakes === 'max' ? stakes : [stakes.base, stakes.perTai], feePercent: rules.feePercent };
+  return { t: 'start', at, hand: 0, site, stakes: typeof stakes === 'string' ? stakes : [stakes.base, stakes.perTai], feePercent: rules.feePercent };
 }
 
 /**

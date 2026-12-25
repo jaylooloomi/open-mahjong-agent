@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>選擇牌局</title>
+<style>
+  :root {
+    --ink: #0b0908; --lacquer: #2a0d0b; --gold: #d9ab5b; --pale: #f6e3b4; --bone: #e9dfcd; --dim: #a2917a; --jade: #4fb492;
+    --serif: "Noto Serif TC", "Source Han Serif TC", "PMingLiU", serif;
+    --sans: "Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { background: var(--ink); color: var(--bone); font: 16px/1.5 var(--sans); }
+  body { min-height: 100vh; display: grid; place-items: center; padding: 14px 24px; overflow-x: hidden;
+    background: radial-gradient(90% 60% at 50% -8%, #6b2114 0, transparent 70%), radial-gradient(70% 50% at 50% 112%, #3a1a0d 0, transparent 70%), var(--ink); }
+  #embers { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  main { position: relative; width: min(960px, 100%); display: grid; gap: 12px; }
+  h1 { font: 900 36px/1.2 var(--serif); letter-spacing: .16em; text-indent: .16em; text-align: center;
+    background: linear-gradient(#fff6d8 12%, #e2b565 52%, #94612a 92%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 10px #000); }
+  fieldset { border: 0; padding: 0; min-width: 0; }
+  legend { font: 700 18px var(--serif); letter-spacing: .08em; color: var(--gold); margin-bottom: 6px; padding: 0; }
+  .row { display: grid; gap: 16px; }
+  #games { grid-template-columns: repeat(3, 1fr); }
+  #modes { grid-template-columns: repeat(2, 1fr); }
+  label { position: relative; display: block; cursor: pointer; }
+  input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: inherit; }
+
+  /* 金框：外框是斜面，選到時亮起來 */
+  .face { position: relative; display: block; overflow: hidden; border-radius: 14px; padding: 2px;
+    background: linear-gradient(160deg, #8a6a3a, #3b2a17 40%, #1f150c 62%, #6e522b);
+    box-shadow: 0 12px 26px -10px #000; transition: transform .22s, box-shadow .22s, filter .22s; }
+  .face > .in { position: relative; display: block; border-radius: 12px; overflow: hidden; background: #150e0b; box-shadow: inset 0 1px 0 #ffffff1c, inset 0 0 0 1px #0009; }
+  label:hover .face { transform: translateY(-3px); }
+  :checked + .face { background: linear-gradient(160deg, #fff1c0, #d79f45 32%, #7b4d1b 60%, #ffe09a); box-shadow: 0 0 0 1px #ffdc8c55, 0 0 34px -4px #e8a94199, 0 16px 30px -12px #000; }
+  :focus-visible + .face { outline: 3px solid #fff3cf; outline-offset: 4px; }
+  input:not(:checked) + .face { filter: saturate(.72) brightness(.8); }
+  label:hover input:not(:checked) + .face { filter: none; }
+
+  .game .in { display: grid; justify-items: center; padding: 14px 12px 10px; background: radial-gradient(80% 60% at 50% 26%, #5a2415 0, #1c100c 78%); }
+  .icon { width: 116px; height: 116px; border-radius: 28px; display: block; box-shadow: 0 0 0 1px #0008, 0 10px 22px -6px #000; }
+  .name { font: 900 23px/1.3 var(--serif); letter-spacing: .06em; color: var(--pale); margin-top: 8px; }
+  .note { font-size: 14px; color: var(--dim); }
+
+  .mode svg { display: block; width: 100%; height: auto; }
+  .mode .text { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); width: 46%; text-shadow: 0 2px 8px #000; }
+  .mode b { display: block; font: 900 31px/1.25 var(--serif); letter-spacing: .06em; color: #fff0c6; }
+  .mode .text span { font-size: 14.5px; color: #eadbc0; }
+  #modes.off { opacity: .32; pointer-events: none; }
+  #why { min-height: 24px; margin-top: 6px; font-size: 15px; color: var(--pale); }
+
+  button { justify-self: center; min-width: 300px; padding: 14px 48px; border: 0; border-radius: 12px; cursor: pointer; font: 900 24px var(--serif); letter-spacing: .2em; text-indent: .2em; color: #3a1a06;
+    background: linear-gradient(#fff0bd, #e9b653 46%, #c17f28 54%, #e6ab49); box-shadow: inset 0 1px 0 #fff, inset 0 -2px 0 #7f4c12, 0 0 0 2px #3c2209, 0 0 0 3px #c99a4c, 0 12px 28px -8px #000; transition: filter .15s, transform .1s; }
+  button:hover { filter: brightness(1.08); } button:active { transform: translateY(2px); }
+  button:focus-visible { outline: 3px solid #fff3cf; outline-offset: 6px; }
+  button:disabled { filter: grayscale(.7) brightness(.7); cursor: default; }
+  #say { min-height: 24px; text-align: center; color: var(--pale); }
+
+  .rise { animation: rise 5s ease-in-out infinite alternate; } .rays { animation: turn 60s linear infinite; }
+  .ring { transform-box: fill-box; transform-origin: center; animation: ring 5s ease-out infinite; }
+  @keyframes rise { to { transform: translateY(-5px); } }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  @keyframes ring { from { transform: scale(.55); opacity: .9; } to { transform: scale(1.25); opacity: 0; } }
+  @media (max-width: 640px) { #modes { grid-template-columns: 1fr; } #games { gap: 10px; } .icon { width: 84px; height: 84px; border-radius: 18px; } .name { font-size: 17px; } h1 { font-size: 31px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #embers { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="embers" aria-hidden="true"></canvas>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-edge" x1="0" x2="1"><stop offset="0" stop-color="#7a4a16"/><stop offset=".22" stop-color="#ffe9a8"/><stop offset=".5" stop-color="#d1933a"/><stop offset=".78" stop-color="#8f5a1d"/><stop offset="1" stop-color="#4b2a0b"/></linearGradient>
+    <linearGradient id="g-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6cf"/><stop offset=".45" stop-color="#edbd5c"/><stop offset="1" stop-color="#a86c23"/></linearGradient>
+    <linearGradient id="g-fire" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#b3240d"/><stop offset=".5" stop-color="#ff8a24"/><stop offset="1" stop-color="#fff0a6"/></linearGradient>
+    <radialGradient id="g-red" cx=".74" cy=".5" r=".8"><stop offset="0" stop-color="#b8371a"/><stop offset=".45" stop-color="#5e160d"/><stop offset="1" stop-color="#1b0807"/></radialGradient>
+    <radialGradient id="g-jade" cx=".74" cy=".55" r=".8"><stop offset="0" stop-color="#2b8a70"/><stop offset=".45" stop-color="#0f4238"/><stop offset="1" stop-color="#061512"/></radialGradient>
+    <radialGradient id="g-glow"><stop offset="0" stop-color="#ffe7a0" stop-opacity=".95"/><stop offset=".4" stop-color="#ffb347" stop-opacity=".4"/><stop offset="1" stop-color="#ff8a24" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g-calm"><stop offset="0" stop-color="#d8fff0" stop-opacity=".7"/><stop offset="1" stop-color="#5fd0aa" stop-opacity="0"/></radialGradient>
+    <linearGradient id="g-ivory" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf4"/><stop offset=".6" stop-color="#efe5cd"/><stop offset="1" stop-color="#c9b78f"/></linearGradient>
+    <linearGradient id="g-back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#39a883"/><stop offset="1" stop-color="#0c4a39"/></linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    <!-- 一枚平放的金幣：側面、幣面、內圈、方孔 -->
+    <g id="coin"><path d="M-34 0v9a34 12 0 0 0 68 0V0z" fill="url(#g-edge)"/><path d="M-34 4.500a34 12 0 0 0 68 0" fill="none" stroke="#5b340d" stroke-opacity=".5"/><ellipse rx="34" ry="12" fill="url(#g-top)"/><ellipse rx="26" ry="8.600" fill="none" stroke="#8a5519" stroke-width="1.600"/><path d="M0-4 9 0 0 4-9 0z" fill="#7a4513"/><path d="M-30-3A34 12 0 0 1 8-11" fill="none" stroke="#fffbe6" stroke-width="1.800" stroke-linecap="round"/></g>
+  </defs>
+</svg>
+
+<main>
+  <h1>選擇牌局</h1>
+  <fieldset><legend>遊戲</legend><div class="row" id="games"></div></fieldset>
+  <fieldset id="mode-set"><legend>打多大</legend>
+    <div class="row" id="modes">
+      <label class="mode"><input type="radio" name="mode" value="max" checked><span class="face"><span class="in">
+        <svg viewBox="0 0 460 168" aria-hidden="true">
+          <rect width="460" height="168" fill="url(#g-red)"/>
+          <g transform="translate(340 84)"><g class="rays" fill="#ffcf73" opacity=".16" id="rays"></g><circle r="100" fill="url(#g-glow)"/></g>
+          <!-- 火焰 -->
+          <g class="rise"><path d="M388 118c-26-10-30-36-14-56 2 12 8 15 12 16-4-24 6-44 26-58-4 20 8 28 14 42 5-5 6-11 5-17 18 24 16 62-14 73z" fill="url(#g-fire)" opacity=".35" filter="url(#soft)"/><path d="M392 100c-18-8-20-27-9-41 2 8 6 11 9 11-3-17 4-32 19-42-3 15 6 21 10 31 4-4 5-8 4-13 13 18 11 45-10 54z" fill="url(#g-fire)"/><path d="M400 98c-9-6-9-17-2-25 2 5 4 6 6 6-1-9 2-16 8-21 0 9 7 13 7 23 0 8-4 14-9 17z" fill="#fff3b8"/></g>
+          <!-- 三疊越來越高的金幣 -->
+          <ellipse cx="342" cy="150" rx="118" ry="14" fill="#000" opacity=".45" filter="url(#soft)"/>
+          <g id="stacks"></g>
+          <path d="M252 104C288 96 318 76 344 40" fill="none" stroke="#fff0b8" stroke-width="5" stroke-linecap="round"/><path d="m350 24 5 27-24-11z" fill="#fff0b8"/>
+          <path d="M0 0h460v60C300 30 140 40 0 84z" fill="#fff" opacity=".05"/>
+        </svg><span class="text"><b>越大越大</b><span>每次進打得起的最大桌<br>輸贏也最大</span></span></span></span></label>
+      <label class="mode"><input type="radio" name="mode" value="min"><span class="face"><span class="in">
+        <svg viewBox="0 0 460 168" aria-hidden="true">
+          <rect width="460" height="168" fill="url(#g-jade)"/>
+          <circle cx="345" cy="76" r="92" fill="url(#g-calm)"/>
+          <!-- 水面與漣漪 -->
+          <g fill="none" stroke="#a8f0d6" stroke-width="1.500"><ellipse class="ring" cx="345" cy="124" rx="96" ry="21"/><ellipse class="ring" style="animation-delay:-2.500s" cx="345" cy="124" rx="96" ry="21"/><ellipse cx="345" cy="124" rx="62" ry="13" opacity=".55"/></g>
+          <ellipse cx="345" cy="126" rx="40" ry="8" fill="#02110d" opacity=".6" filter="url(#soft)"/>
+          <!-- 盾裡一枚金幣 -->
+          <g class="rise"><path d="M345 14c17 11 34 15 51 15 2 45-13 76-51 95-38-19-53-50-51-95 17 0 34-4 51-15z" fill="url(#g-edge)"/><path d="M345 22c15 9 29 13 44 13 1 39-12 65-44 82-32-17-45-43-44-82 15 0 29-4 44-13z" fill="#0b4c3d"/><path d="M345 22c15 9 29 13 44 13 1 39-12 65-44 82z" fill="#17745c"/><path d="M301 35c15 0 29-4 44-13" fill="none" stroke="#b9ffe6" stroke-width="1.500"/>
+            <circle cx="345" cy="66" r="25" fill="#5b340d"/><circle cx="345" cy="64" r="25" fill="url(#g-top)"/><circle cx="345" cy="64" r="19" fill="none" stroke="#8a5519" stroke-width="1.800"/><path d="M338 57h14v14h-14z" fill="#0b4c3d" stroke="#8a5519" stroke-width="1.500"/><path d="M325 55a22 22 0 0 1 17-13" fill="none" stroke="#fffbe6" stroke-width="2.500" stroke-linecap="round"/></g>
+          <path d="M0 0h460v60C300 30 140 40 0 84z" fill="#fff" opacity=".05"/>
+        </svg><span class="text"><b>只打最小</b><span>固定進最小的整圈桌<br>寄幣再多也不換大桌</span></span></span></span></label>
+    </div>
+    <p id="why" role="status"></p>
+  </fieldset>
+  <button id="go" type="button">開始</button>
+  <p id="say" role="status"></p>
+</main>
+
+<template id="tile">
+  <!-- 沙盒，也是官方圖示載不到時的備用圖：象牙牌面、翡翠牌背 -->
+  <svg class="icon" viewBox="0 0 132 132" aria-hidden="true">
+    <rect width="132" height="132" fill="url(#g-jade)"/><circle cx="66" cy="60" r="62" fill="url(#g-calm)" opacity=".7"/>
+    <path d="M0 104h132v28H0z" fill="#8a5b2a"/><path d="M0 104h132v4H0z" fill="#ffdf98"/><path d="M0 114c40-6 90 8 132-2M0 124c50-7 80 6 132-1" fill="none" stroke="#5d3914" stroke-width="1.500"/>
+    <ellipse cx="68" cy="112" rx="44" ry="7" fill="#000" opacity=".5" filter="url(#soft)"/>
+    <g transform="rotate(-7 66 66)"><rect x="39" y="20" width="62" height="88" rx="10" fill="url(#g-back)"/><rect x="33" y="17" width="62" height="88" rx="10" fill="url(#g-ivory)"/><rect x="34" y="18" width="60" height="86" rx="9" fill="none" stroke="#fff" stroke-width="1.500"/>
+      <text x="64" y="80" text-anchor="middle" font-family="DFKai-SB, BiauKai, serif" font-weight="700" font-size="54" fill="#b3201a"></text></g>
+  </svg>
+</template>
+
+<script>
+const SITES = /*SITES*/[];
+const $ = (id) => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+
+// 每疊金幣幾枚
+for (const [x, n] of [[272, 2], [336, 5], [400, 3]]) for (let i = 0; i < n; i++) {
+  const c = document.createElementNS(NS, 'use'); c.setAttribute('href', '#coin'); c.setAttribute('x', x + [0, 2, -2, 1, -1][i]); c.setAttribute('y', 138 - 11 * i); $('stacks').append(c);
+}
+for (let i = 0; i < 12; i++) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M0 0-14-190H14z'); p.setAttribute('transform', `rotate(${30 * i})`); $('rays').append(p); }
+
+const drawn = (text) => { const svg = $('tile').content.firstElementChild.cloneNode(true); svg.querySelector('text').textContent = text; return svg; };
+for (const [i, s] of SITES.entries()) {
+  const label = document.createElement('label'), input = document.createElement('input'), face = document.createElement('span'), inner = document.createElement('span');
+  label.className = 'game'; face.className = 'face'; inner.className = 'in';
+  Object.assign(input, { type: 'radio', name: 'site', value: s.id, checked: i === 0 });
+  if (s.icon) {
+    const img = new Image();
+    img.className = 'icon'; img.alt = ''; img.referrerPolicy = 'no-referrer';
+    img.onerror = () => img.replaceWith(drawn(s.name[0]));
+    img.src = s.icon; inner.append(img);
+  } else inner.append(drawn('中'));
+  for (const [cls, text] of [['name', s.name], ['note', s.plays ? '自動打牌' : '只開遊戲頁']]) { const e = document.createElement('span'); e.className = cls; e.textContent = text; inner.append(e); }
+  face.append(inner); label.append(input, face); $('games').append(label);
+}
+
+const value = (name) => document.querySelector(`input[name=${name}]:checked`)?.value;
+function refresh() {
+  const s = SITES.find((x) => x.id === value('site'));
+  $('modes').classList.toggle('off', !s.modes);
+  for (const m of document.querySelectorAll('input[name=mode]')) m.disabled = !s.modes;
+  $('why').textContent = s.modes ? '' : s.plays ? `${s.name}不分底台，直接開始就好。` : `${s.name}還不能自動打牌，按開始只會打開遊戲頁。`;
+}
+$('games').addEventListener('change', refresh); refresh();
+
+$('go').onclick = async () => {
+  $('go').disabled = true; $('say').textContent = '準備中…';
+  try {
+    const r = await fetch('start', { method: 'POST', body: JSON.stringify({ site: value('site'), mode: value('mode') }) }), a = await r.json();
+    if (!r.ok) throw new Error(a.error);
+    if (a.go) { $('say').textContent = '正在前往遊戲…'; location.href = a.go; } else $('say').textContent = `${a.text}。這個視窗可以關掉，別蓋住遊戲。`;
+  } catch (e) {
+    $('say').textContent = e instanceof TypeError ? '選單已經結束，請重新執行 node scripts/open.js。' : `沒有開始：${e.message}`;
+    $('go').disabled = false;
+  }
+};
+
+// 飄起來的火星
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const c = $('embers'), g = c.getContext('2d'), size = () => { c.width = innerWidth; c.height = innerHeight; };
+  addEventListener('resize', size); size();
+  const dots = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), r: .6 + 1.7 * Math.random(), v: .02 + .05 * Math.random(), p: 6.28 * Math.random() }));
+  let last = 0;
+  const step = (t) => {
+    const dt = Math.min(.05, (t - last) / 1000); last = t; g.clearRect(0, 0, c.width, c.height);
+    for (const d of dots) {
+      d.y -= d.v * dt; if (d.y < -.02) { d.y = 1.02; d.x = Math.random(); }
+      g.globalAlpha = (.25 + .35 * Math.abs(Math.sin(t / 900 + d.p))) * Math.min(1, d.y * 2);
+      g.fillStyle = '#ffb65a'; g.beginPath(); g.arc((d.x + .012 * Math.sin(t / 1700 + d.p)) * c.width, d.y * c.height, d.r, 0, 6.29); g.fill();
+    }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+</script>
+</body>
+</html>
