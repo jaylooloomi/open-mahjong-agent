@@ -8,6 +8,7 @@
 #                             用 PostMessage 送進視窗，不動到你的滑鼠，視窗被蓋住也點得到；
 #                             有寫標題時，視窗標題不是以它開頭（分頁被切走）就不點，印 err title
 #   wheel hwnd x y 格數 [標題] → 在視窗內容區的 (x,y) 轉滾輪（負的往下），送訊息進視窗、不動到你的滑鼠，印出「ok」
+#   args hwnd               → 開那個視窗的程式的完整指令列（看它是用什麼設定開的），查不到印空的一行
 #   quit                    → 結束
 # 行程設成 DPI aware：座標一律是實體像素，不受 Windows 顯示縮放影響。
 $ErrorActionPreference = 'Stop'
@@ -36,6 +37,8 @@ public static class OmgCap {
   [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static long Pid(long hwnd) { uint pid; GetWindowThreadProcessId(new IntPtr(hwnd), out pid); return pid; }
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   public static void Aware() {
@@ -173,6 +176,9 @@ while ($true) {
       [Console]::Out.WriteLine([OmgCap]::Wheel([long]$p[1], [int]$p[2], [int]$p[3], [int]$p[4], $title))
     } elseif ($p[0] -eq 'vis') {
       [Console]::Out.WriteLine([OmgCap]::Visible([long]$p[1], [int]$p[2], [int]$p[3], [int]$p[4], [int]$p[5]))
+    } elseif ($p[0] -eq 'args') {
+      $id = [OmgCap]::Pid([long]$p[1])
+      [Console]::Out.WriteLine("$((Get-CimInstance Win32_Process -Filter "ProcessId=$id").CommandLine -replace '\s+', ' ')")
     } elseif ($p[0] -eq 'wcap') {
       [Console]::Out.WriteLine([OmgCap]::WinCap([long]$p[1], $line.Substring($p[0].Length + $p[1].Length + 2)))
     } else { [Console]::Out.WriteLine("err unknown") }
