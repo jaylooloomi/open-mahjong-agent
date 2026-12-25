@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { encodePng } from '../platform/png.js';
 import { createAdapter } from '../sites/riichisandbox/index.js';
-import { createBot } from '../src/ai/riichi/simple.js';
+import { createBot } from '../src/ai/riichi/bots.js';
 import { labelOfId } from '../src/assist/riichi/tracker.js';
 import { decodePng } from '../src/assist/image.js';
 import { LABELS } from '../src/core/tiles.js';
@@ -66,7 +66,9 @@ const adapter = { ...site, /** @type {typeof site.read} */ async read(im, want) 
 /** 截圖超過這麼久（毫秒）就記一筆：電腦太忙，點下去時畫面可能已經變了 */
 const SLOW = 2000;
 let slow = 0;
-const rules = rulesOf(adapter.rules, adapter.game), brain = createBrain({ rules }), judge = createBot('simple');
+/** 截圖看不出手切還是摸切：對照的那個也不給它看 @param {any} obs */
+const blurred = (obs) => ({ ...obs, seats: obs.seats.map((/** @type {any} */ s) => ({ ...s, discards: s.discards.map((/** @type {any} */ d) => ({ ...d, fromDrawn: null })) })) });
+const rules = rulesOf(adapter.rules, adapter.game), brain = createBrain({ rules }), judge = createBot('standard', { rules });
 /** @type {{at:number, intent:any, believed:any, state:any}[]} 主控的決定 */
 let decisions = [];
 /** @type {any} */
@@ -142,7 +144,7 @@ function wrongScreen(s, screen, real) {
 
 /** 牌局收到一個決定：跟主控那時候想的比 @param {any} t */
 function check(t) {
-  const did = decisions.filter((d) => d.at <= t.at && t.at - d.at < 12000).at(-1), act = keyOfAction(t.act), want = keyOfAction(judge.decide(t.obs, t.req)), riichi = t.obs.seats[0].ready.declared;
+  const did = decisions.filter((d) => d.at <= t.at && t.at - d.at < 12000).at(-1), act = keyOfAction(t.act), want = keyOfAction(judge.decide(blurred(t.obs), t.req)), riichi = t.obs.seats[0].ready.declared;
   const intent = did && keyOfIntent(did.intent, t.req), bad = did && !riichi ? (did.intent.type === 'win' ? wrongScreen(did.state, did.screen, t.obs) : wrong(did.believed, t.obs)) : [], plain = (/** @type {string} */ s) => s.replace(/ .*/, '');
   // 只有一種吃法時牌局收到的沒寫用哪兩張
   const same = (/** @type {string|undefined} */ a, /** @type {string} */ b) => a === b || (a != null && a.startsWith('吃') && b.startsWith('吃') && a.split(' ')[1] === b.split(' ')[1] && (a.split(' ').length < 3 || b.split(' ').length < 3));

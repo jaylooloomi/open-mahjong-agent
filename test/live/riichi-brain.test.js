@@ -2,7 +2,7 @@
 /** 日麻看畫面打牌：只給「畫面上看得到的」，記牌、合法動作、決定都要跟引擎真的一樣。 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createBot } from '../../src/ai/riichi/simple.js';
+import { createBot } from '../../src/ai/riichi/bots.js';
 import { chowBoxes, claimRequest, turnRequest } from '../../src/assist/riichi/legal.js';
 import { RiichiTracker, labelOfId } from '../../src/assist/riichi/tracker.js';
 import { Match } from '../../src/core/riichi/match.js';
@@ -36,10 +36,13 @@ const actionKey = (/** @type {any} */ a) => [a.type, a.tile === undefined ? '' :
 /** 亮著哪些鈕 @param {any} req */
 const litOf = (req) => { const has = (/** @type {(o:any) => boolean} */ f) => req.options.some(f); return { win: has((o) => /tsumo|ron/.test(o.type)), abort: has((o) => o.type === 'abort'), kong: has((o) => /kong/i.test(o.type)), ready: has((o) => o.ready), pong: has((o) => o.type === 'pong'), chow: has((o) => o.type === 'chow') }; };
 
-test('跟著引擎打 12 場：只看畫面記的牌桌、能做的動作、電腦的決定都跟引擎一樣', () => {
-  const bot = createBot('simple'), rng = new Rng('riichi-live'), seenKinds = new Set();
+/** 截圖看不出手切還是摸切：拿真的牌局來比時也遮掉 @param {any} obs */
+const blurred = (obs) => ({ ...obs, seats: obs.seats.map((/** @type {any} */ s) => ({ ...s, discards: s.discards.map((/** @type {any} */ d) => ({ ...d, fromDrawn: null })) })) });
+
+for (const [kind, games] of /** @type {[string, number][]} */ ([['simple', 12], ['standard', 4]])) test(`跟著引擎打 ${games} 場（${kind}）：只看畫面記的牌桌、能做的動作、電腦的決定都跟引擎一樣`, () => {
+  const bot = createBot(kind), rng = new Rng('riichi-live'), seenKinds = new Set();
   let asked = 0, ippatsu = 0;
-  for (let g = 0; g < 12; g++) {
+  for (let g = 0; g < games; g++) {
     const match = new Match({ rules: createRules({ rounds: 1 }), seed: `live-${g}`, names: ['a', 'b', 'c', 'd'] });
     while (!match.over) {
       const hand = match.startHand(), tracker = new RiichiTracker();
@@ -63,7 +66,7 @@ test('跟著引擎打 12 場：只看畫面記的牌桌、能做的動作、電�
             if (got && !(real.seats[0].ready.declared)) {
               assert.deepEqual(got.options.map(actionKey).sort(), req.options.map(actionKey).sort());
               for (const o of req.options) seenKinds.add(o.ready ? 'ready' : o.type);
-              assert.equal(actionKey(bot.decide(mine, got)), actionKey(bot.decide(real, req)));
+              assert.equal(actionKey(bot.decide(mine, got)), actionKey(bot.decide(blurred(real), req)));
             }
           }
           hand.submit(req.seat, act);
@@ -72,7 +75,8 @@ test('跟著引擎打 12 場：只看畫面記的牌桌、能做的動作、電�
       match.finishHand();
     }
   }
-  assert.ok(asked > 800, `問了 ${asked} 次`);
+  assert.ok(asked > games * 60, `問了 ${asked} 次`);
+  if (kind !== 'simple') return;
   assert.ok(ippatsu > 5, '有看到一發');
   for (const k of ['ron', 'tsumo', 'ready', 'chow', 'pong', 'kong', 'concealedKong', 'addedKong', 'discard']) assert.ok(seenKinds.has(k), `有遇到 ${k}`);
 });

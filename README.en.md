@@ -114,7 +114,7 @@ It is also a research tool. The same seed always gives the same deal, and you ca
 screenshot ──▶ read tiles (sites/) ──▶ controller (src/live) ──▶ strategy (src/ai) ──▶ click ──▶ check that it worked
 ```
 
-To support another Taiwanese mahjong game, add a folder under `sites/` that does two things: turn a screenshot into a table state, and turn "discard this tile" into a position to click. For Japanese mahjong, the rules and a practice table are done. The strategy is still in progress, so the agent cannot play online riichi games yet.
+To support another Taiwanese mahjong game, add a folder under `sites/` that does two things: turn a screenshot into a table state, and turn "discard this tile" into a position to click. For Japanese mahjong, the rules, the strategy ([how it works and how strong it is](docs/riichi-bot.md), in Chinese) and a practice table are done, but the agent cannot play online riichi games yet.
 
 For development, `npm test` runs every test. Run `npm run build` after changing `src/`.
 

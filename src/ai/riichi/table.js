@@ -68,7 +68,8 @@ function threatOf(s, order, t) {
   for (const m of s.melds) last = Math.max(last, order.findIndex((o) => o.tile === m.claimedTile));
   let first = order.findIndex((o, i) => i > last && o.seat === s.seat);
   first = first < 0 ? n : order[first].index + 1;
-  const handCuts = s.discards.slice(first).filter((/** @type {any} */ d) => !d.fromDrawn).length;
+  // 看畫面打牌時分不出手切還是摸切（null）：當作一半一半
+  const handCuts = Math.round(s.discards.slice(first).reduce((/** @type {number} */ sum, /** @type {any} */ d) => sum + (d.fromDrawn === null ? 0.5 : d.fromDrawn ? 0 : 1), 0));
   const ids = s.melds.flatMap((/** @type {any} */ m) => m.tiles).filter((/** @type {any} */ x) => x !== null), dora = countDora(ids, t.indicators) + ids.filter(isRedFive).length;
   return { seat: s.seat, riichi: false, open: true, p: tenpaiRate({ melds: s.melds.length, open, discards: n, handCuts }) / 100, loss: openLoss(dora) * dealer, risk };
 }

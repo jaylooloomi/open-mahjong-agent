@@ -1,6 +1,6 @@
 // @ts-check
 /** 日本麻將：把記憶與這張畫面交給電腦打法（不看牌模式），回傳它想做什麼。不碰座標，也不做保護（保護在 policies/）。 */
-import { createBot } from '../../ai/riichi/simple.js';
+import { createBot } from '../../ai/riichi/bots.js';
 import { chowBoxes, claimRequest, swapKinds, turnRequest } from '../../assist/riichi/legal.js';
 import { RiichiTracker, labelOfId } from '../../assist/riichi/tracker.js';
 import { createRules } from '../../core/riichi/rules.js';
@@ -26,9 +26,9 @@ export function claimedTile({ state }) {
 const lights = (state, names, banned = new Set()) => Object.fromEntries(names.map((a) => [a, !banned.has(a) && litButton(state, a, SURE) != null]));
 
 /**
- * @param {{bot?: {decide:(obs:any, req:any) => any}, rules?: import('../../core/riichi/rules.js').RiichiRules}} [o] bot：用哪一種打法（沒寫就是簡單打法）
+ * @param {{bot?: {decide:(obs:any, req:any) => any}, rules?: import('../../core/riichi/rules.js').RiichiRules}} [o] bot：用哪一種打法（沒寫就是標準打法）
  */
-export function createBrain({ rules = createRules(), bot = createBot('simple', { rules }) } = {}) {
+export function createBrain({ rules = createRules(), bot = createBot('standard', { rules }) } = {}) {
   const tracker = new RiichiTracker();
   /** 記的是第幾局 */
   let hand = -1;
