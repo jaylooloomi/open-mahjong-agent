@@ -515,7 +515,9 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
 
     const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, once: options.once, live: io.enabled(), scroll: io.wheel != null, pace } });
     if (maybeNew && intent.type !== 'win') return;
-    if (intent.type !== 'wait' || !intent.broke) poor = null;
+    // 寄幣輸光後會連跳好幾種推銷視窗：停在認不得的畫面也算沒錢，不然永遠換不了帳號
+    const penniless = memory.purse === 0 && (phase === 'popup' || phase === 'unknown');
+    if (intent.type !== 'wait' || !(intent.broke || penniless)) poor = null;
     else if (options.untilBroke && at - (poor ??= at) >= BROKE) { broke = finished = true; record('broke', { coins: memory.purse ?? memory.coins }); return; }
     if (intent.type === 'wait') {
       if (intent.key) memory.waits[intent.key] ??= at;
