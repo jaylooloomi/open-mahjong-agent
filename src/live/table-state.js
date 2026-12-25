@@ -45,6 +45,7 @@ import { LABELS } from '../core/tiles.js';
  * @property {Read<{seat:number, tile:string, floating:boolean}|false>} [lastDiscard]  剛打出的那張；floating：還在放大圈裡。沒有是 false
  * @property {Read<number>} [wall]                  還能摸幾張
  * @property {Read<number>} [roundWind]             0 東～3 北
+ * @property {Read<number>} [roundHand]             第幾局（0 是一局）
  * @property {Read<number>} [seatWind]
  * @property {Read<{seat:number, streak:number|null}>} [dealer]
  * @property {Read<boolean>[]} [ready]              四家是否報聽

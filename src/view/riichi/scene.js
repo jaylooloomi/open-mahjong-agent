@@ -110,7 +110,7 @@ export function wallSpots(wall, dora) {
 export function sideMelds(seat, melds) {
   /** @type {{tile:number, u:number, v:number, pose:'up'|'down'|'side', group:number}[]} */
   const tiles = [];
-  let right = seat === 3 ? 9 : 12.6; // 上家的右手邊靠近畫面下緣，太靠邊會被自己的手牌蓋住
+  let right = [0, 12.6, 11.9, 9][seat]; // 上家的右手邊靠近畫面下緣，太靠邊會被自己的手牌蓋住；對家的靠近上家最後一張手牌
   melds.forEach((m, group) => {
     const list = meldTiles(m, seat), wide = list.reduce((n, t) => n + (t.stacked ? 0 : t.side ? TILE.h : TILE.w), 0);
     let u = right - wide, spot = u;
@@ -173,7 +173,7 @@ export function variantBoxes(counts) {
 }
 
 /** 頭像與名牌的位置 */
-const FACES = [{ x: 62, y: 506, kind: 'cat', outfit: '#3d7f9e' }, { x: 1216, y: 300, kind: 'tiger', outfit: '#9e4f3d' }, { x: 900, y: 52, kind: 'rabbit', outfit: '#6c57a8' }, { x: 64, y: 300, kind: 'panda', outfit: '#3f8a5c' }];
+const FACES = [{ x: 62, y: 506, kind: 'cat', outfit: '#3d7f9e' }, { x: 1216, y: 300, kind: 'tiger', outfit: '#9e4f3d' }, { x: 852, y: 52, kind: 'rabbit', outfit: '#6c57a8' }, { x: 64, y: 300, kind: 'panda', outfit: '#3f8a5c' }];
 /** 喊出來的字在哪裡 */
 const SHOUTS = [[640, 500], [960, 300], [640, 150], [320, 300]];
 
@@ -232,7 +232,7 @@ export function buildScene(f, ui = {}) {
     if (s.seat === 0) continue;
     const { tiles, left: right } = sideMelds(s.seat, s.melds);
     for (const t of tiles) boxes.push(tileBox(s.seat, t.u, t.v, { tile: t.tile, pose: t.pose, tint: tintOf(t.tile) }));
-    const show = s.hand, n = show ? show.length : s.concealedCount - (s.hasDrawnTile ? 1 : 0), left = Math.min(-(n / 2) - 0.3, right - n - 2.2);
+    const show = s.hand, n = show ? show.length : s.concealedCount - (s.hasDrawnTile ? 1 : 0), left = Math.min(-(n / 2) - 0.3, right - n - 1.45);
     for (let i = 0; i < n; i++) boxes.push(tileBox(s.seat, left + i + 0.5, HAND, show ? { tile: show[i], tint: tintOf(show[i]) } : { pose: 'stand' }));
     if (s.hasDrawnTile) boxes.push(tileBox(s.seat, left + n + 0.9, HAND, show && s.drawn !== null ? { tile: s.drawn } : { pose: 'stand' }));
   }

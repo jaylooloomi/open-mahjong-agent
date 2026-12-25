@@ -44,7 +44,7 @@ const outOf = (sites, accounts) => (accounts ? sites.flatMap((s) => accounts.of(
 /** 選單頁 @param {readonly SiteEntry[]} sites @param {(id:string) => boolean} [plays] @param {Accounts} [accounts] */
 export function pageOf(sites, plays = canPlay, accounts) {
   const json = (/** @type {unknown} */ x) => JSON.stringify(x).replace(/</g, '\\u003c');
-  const data = sites.map((s) => ({ id: s.id, name: s.names[0], icon: s.icon ?? null, modes: s.modes ?? false, next: s.next ?? false, riichi: s.riichi ?? false, plays: plays(s.id), local: s.url.startsWith('http://127.0.0.1') }));
+  const data = sites.map((s) => ({ id: s.id, name: s.names[0], icon: s.icon ?? null, modes: s.modes ?? false, next: s.next ?? false, riichi: s.riichi ?? false, plays: !s.solo && plays(s.id), local: s.url.startsWith('http://127.0.0.1') }));
   return readFileSync(PAGE, 'utf8').replace('/*SITES*/[]', () => json(data)).replace('/*LANG*/null', () => json(accounts?.lang() ?? null)).replace('/*ACCOUNTS*/null', () => json(accounts ? Object.fromEntries(data.filter((s) => !s.local).map(({ id }) => [id, { list: accounts.of(id).all().map((a) => ({ id: a.id, name: a.name, out: accounts.of(id).isOut(a.id) })), last: accounts.of(id).last() }])) : null));
 }
 

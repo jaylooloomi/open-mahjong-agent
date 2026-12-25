@@ -40,7 +40,7 @@ export function verdict(p, s, m, { now, retry, choiceWait, discard = retry, key 
   if (s.screen !== 'table') {
     if (idle < retry) return 'wait';
     const over = s.screen !== 'popup' && s.screen !== 'unknown';
-    return (over && intent.type === 'pass') || (intent.type === 'win' && s.screen !== 'popup') ? 'ok' : 'lost';
+    return (over && (intent.type === 'pass' || intent.type === 'abort')) || (intent.type === 'win' && s.screen !== 'popup') ? 'ok' : 'lost';
   }
   // 剩餘張數讀錯一次不算數：用記憶過濾過的
   const prompt = s.prompt?.value ?? 'none', hand = s.hand?.value ?? null, drawn = s.drawn?.value ?? null, wall = s.wall?.value == null ? null : m.wall;

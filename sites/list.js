@@ -11,6 +11,7 @@
  * @property {string} title       遊戲視窗的標題開頭（跟轉接層的 window.title 一樣）；還不知道就是空字串
  * @property {string[]} options   接手時給 scripts/live.js 的選項；使用者自己寫的優先
  * @property {boolean} [next]     還不能自動打，但排在下一個支援
+ * @property {boolean} [solo]     使用者自己玩的：只開視窗，不自動接手（要看畫面打就另外跑 scripts/live.js）
  * @property {boolean} [riichi]   日本麻將：選單上另外一排
  * @property {boolean} [modes]    選單上能不能選打多大的桌
  * @property {string} [icon]      官方圖示（App Store）：選單直接從那裡載入，不存進 repo；載不到就畫自己的
@@ -21,7 +22,7 @@ export const SITES = Object.freeze([
   { id: 'mingxing', names: ['明星三缺一', '三缺一', 'gametower'], url: 'https://www.gametower.com.tw/Games/FreePlay/Mj/star31/', title: '', options: [], next: true, icon: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/b2/56/34/b25634c5-7d61-f298-3bea-e0ec29f5678a/StarMJ-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg' },
   { id: 'sandbox', names: ['沙盒'], url: 'http://127.0.0.1:8790/', title: '台灣十六張麻將沙盒', options: [] },
   // 日本麻將：練習用的沙盒可以自己玩；線上遊戲還不能自動打，先放入口
-  { id: 'riichisandbox', names: ['日麻沙盒', '日本麻將沙盒'], url: 'http://127.0.0.1:8790/riichi.html', title: '日本麻將沙盒', options: [], riichi: true },
+  { id: 'riichisandbox', names: ['日麻沙盒', '日本麻將沙盒'], url: 'http://127.0.0.1:8790/riichi.html', title: '日本麻將沙盒', options: [], solo: true, riichi: true },
   { id: 'majsoul', names: ['雀魂', 'maj-soul'], url: 'https://game.maj-soul.com/1/', title: '', options: [], riichi: true, icon: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/e6/24/a0/e624a044-8015-10a9-6e81-6a5716d1d50d/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg' },
   { id: 'tenhou', names: ['天鳳'], url: 'https://tenhou.net/3/', title: '', options: [], riichi: true, icon: 'https://is1-ssl.mzstatic.com/image/thumb/Purple116/v4/8a/7a/87/8a7a8776-0fbd-9607-e3d4-4a35db51a806/AppIcon-0-0-1x_U007emarketing-0-10-0-85-220.png/512x512bb.jpg' },
   { id: 'riichicity', names: ['麻雀一番街', '一番街'], url: 'https://www.mahjong-jp.com/', title: '', options: [], riichi: true, icon: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/a7/e0/5c/a7e05c5c-c44f-5ae5-0220-1dfad6396f47/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg' },

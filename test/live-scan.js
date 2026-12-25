@@ -5,7 +5,7 @@
  */
 
 /** 網站的別名（中文名、英文網域）：資料夾名稱會自動加進來，新網站要在這裡補上別名 @type {Record<string, string[]>} */
-export const ALIASES = { godcome: ['gamesofa', '神來也'], sandbox: ['沙盒'], mingxing: ['明星'] };
+export const ALIASES = { godcome: ['gamesofa', '神來也'], sandbox: ['沙盒'], riichisandbox: ['日麻沙盒'], mingxing: ['明星'] };
 /** 不能出現的名稱 @param {string[]} sites sites/ 底下的資料夾 */
 export const namesOf = (sites) => [...new Set([...sites, ...Object.entries(ALIASES).flat(2)])];
 

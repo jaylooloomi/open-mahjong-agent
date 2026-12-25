@@ -4,7 +4,14 @@
  * 加一種麻將：寫好 src/live/<包>/、src/assist/<包>/，在這裡登記。
  */
 import { createRules } from '../core/taiwan/rules.js';
+import { createRules as createRiichiRules } from '../core/riichi/rules.js';
+import { isComplete, waits } from '../core/riichi/shape.js';
+import * as riichi from './riichi/brain.js';
+import { RIICHI_FIELDS } from './table-state.js';
 import { claimedTile, createBrain, mostDraws } from './taiwan/brain.js';
+
+/** 手牌湊成了、胡鈕卻沒亮：多半是沒有役，等這麼久就照常打 */
+const NO_YAKU = 800;
 
 /**
  * @typedef {Object} LiveGame
@@ -21,7 +28,15 @@ import { claimedTile, createBrain, mostDraws } from './taiwan/brain.js';
  */
 
 /** @type {Readonly<Record<string, Readonly<LiveGame>>>} */
-export const LIVE_GAMES = Object.freeze({ taiwan: Object.freeze({ hand: 16, createRules, createBrain, claimedTile, mostDraws }) });
+export const LIVE_GAMES = Object.freeze({
+  taiwan: Object.freeze({ hand: 16, createRules, createBrain, claimedTile, mostDraws }),
+  riichi: Object.freeze({
+    hand: 13, stakes: false, reads: RIICHI_FIELDS, createRules: createRiichiRules, createBrain: riichi.createBrain, claimedTile: riichi.claimedTile, mostDraws: riichi.mostDraws, winSoon: NO_YAKU,
+    isWin: (/** @type {number[]} */ counts, /** @type {number} */ need) => isComplete(Uint8Array.from(counts), need),
+    // 手上和副露已經用掉四張的，不可能再來
+    waits: (/** @type {number[]} */ counts, /** @type {number} */ need, /** @type {number[]} */ used) => waits(Uint8Array.from(counts), need).filter((k) => used[k] < 4),
+  }),
+});
 
 /** @param {string} [id] */
 export function liveGame(id = 'taiwan') {
