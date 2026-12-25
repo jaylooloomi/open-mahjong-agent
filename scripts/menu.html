@@ -28,16 +28,18 @@
   h1 { font-size: 17px; font-weight: 700; letter-spacing: .12em; color: var(--gold); }
   /* 帳號 */
   header { display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; }
-  #who { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; } #who[hidden] { display: none; }
-  #who > span { font-size: 14px; color: var(--bone); text-shadow: 0 1px 6px #000; margin-right: 2px; }
-  .chip { position: relative; display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 17px; cursor: pointer; font-size: 14px; font-weight: 700; color: var(--bone); background: #120a07d9; box-shadow: 0 0 0 1px #d9ab5b66; }
-  .chip:hover { background: #2b190ff2; } .chip:has(:checked) { color: #2f1703; background: linear-gradient(#ffeab4, #e3ad50); box-shadow: 0 0 0 1px #ffe6a8, 0 0 18px #f0a43c66; }
-  .chip small { margin-left: 8px; font-size: 12px; font-weight: 400; opacity: .85; }
-  .chip:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
-  #who button { height: 34px; padding: 0 12px; border-radius: 17px; font-size: 14px; font-weight: 700; letter-spacing: 0; text-indent: 0; color: var(--pale); background: #120a07d9; box-shadow: 0 0 0 1px #d9ab5b40; } #who button::after { display: none; }
-  #sure { display: flex; gap: 8px; } #sure[hidden] { display: none; } #who #yes { color: #fff; background: #a3281a; box-shadow: 0 0 0 1px #ff9c86; }
-  #name { display: flex; gap: 8px; } #name[hidden] { display: none; }
-  #name input { position: static; opacity: 1; width: 10.5em; height: 34px; padding: 0 12px; border: 0; border-radius: 17px; font: inherit; font-size: 14px; color: var(--pale); background: #120a07f2; box-shadow: 0 0 0 1px var(--gold); cursor: text; } #name input:focus { outline: 2px solid #fff; }
+  /* 右上角一塊固定寬度的清單，帳號由上往下排；不占版面，帳號再多、換語言都不會推到別的東西 */
+  #who { position: absolute; z-index: 2; top: 20px; right: var(--pad); width: 296px; padding: 10px 12px 12px; border-radius: 14px; background: #0f0705cc; box-shadow: 0 0 0 1px var(--line), 0 14px 28px -12px #000; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } #who[hidden] { display: none; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; } .bar[hidden] { display: none; }
+  #who h2 { font-size: 14px; font-weight: 700; color: var(--gold); }
+  #list { display: grid; gap: 4px; max-height: clamp(108px, 100vh - 570px, 284px); margin: 8px -4px; padding: 2px 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #d9ab5b80 transparent; }
+  .chip { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 32px; padding: 0 12px; border-radius: 9px; cursor: pointer; font-size: 14px; color: var(--bone); background: #ffffff0f; }
+  .chip:hover { background: #ffffff24; } .chip:has(:checked) { color: #2f1703; background: linear-gradient(#ffeab4, #e3ad50); }
+  .chip b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .chip small { flex: none; font-size: 12px; opacity: .85; }
+  .chip:has(:focus-visible) { outline: 3px solid #fff; outline-offset: -1px; }
+  #who button { flex: 1; height: 32px; padding: 0; border-radius: 9px; font-size: 14px; font-weight: 700; letter-spacing: 0; text-indent: 0; color: var(--pale); background: #120a07d9; box-shadow: 0 0 0 1px #d9ab5b59; } #who button::after { display: none; } #who button:hover { background: #2b190f; }
+  #who #add { flex: none; width: 92px; } #who #yes { color: #fff; background: #a3281a; box-shadow: 0 0 0 1px #ff9c86; }
+  #name input { position: static; opacity: 1; flex: none; width: 118px; height: 32px; padding: 0 10px; border: 0; border-radius: 9px; font: inherit; font-size: 14px; color: var(--pale); background: #120a07f2; box-shadow: 0 0 0 1px var(--gold); cursor: text; } #name input:focus { outline: 2px solid #fff; } #name button { font-size: 13px; }
   .hero { flex: 1; min-height: 160px; display: flex; flex-direction: column; justify-content: center; }
   #title { width: fit-content; font-size: clamp(46px, 6.2vw, 92px); font-weight: 900; line-height: 1.16; letter-spacing: .03em;
     background: linear-gradient(#fffaf0 18%, #f6d998 50%, #c98b3b 84%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 14px #000c); }
@@ -50,7 +52,7 @@
   legend { padding: 0; margin-bottom: 12px; font-size: 15px; font-weight: 700; color: var(--gold); text-shadow: 0 1px 6px #000, 0 0 12px #000; }
   .row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   #tw { flex: 3; } #jp { flex: 6; padding-left: clamp(14px, 2vw, 34px); border-left: 1px solid var(--line); }
-  .game { position: relative; display: grid; align-content: start; justify-items: center; cursor: pointer; text-align: center; }
+  .game { position: relative; display: grid; grid-template-columns: 100%; align-content: start; justify-items: center; cursor: pointer; text-align: center; }
   .icon { position: relative; display: block; width: var(--icon); height: var(--icon); border-radius: 23%; transition: transform .25s cubic-bezier(.2, .8, .3, 1.2), box-shadow .25s; box-shadow: 0 0 0 1px #ffffff26, 0 14px 24px -10px #000; }
   .icon img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; transition: filter .25s; }
   .icon::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(165deg, #ffffff38, transparent 38%); box-shadow: inset 0 1px 0 #ffffff59, inset 0 -10px 18px -10px #000a; }
@@ -89,10 +91,9 @@
 
   /* 又寬又矮：圖往上移，不要被圖示擋住 */
   @media (min-width: 900px) and (min-aspect-ratio: 9/5) { #scene img { top: -20%; } }
-  /* 放不下就收起標題字（只給螢幕報讀），帳號不會因為換語言被擠到下一行 */
-  @media (max-width: 1100px) { .card img { left: 34%; width: 66%; } h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  @media (max-width: 1100px) { .card img { left: 34%; width: 66%; } }
   @media (max-width: 899px) {
-    #who { flex-basis: 100%; justify-content: flex-start; }
+    #who { position: static; width: 100%; } #list { max-height: 180px; }
     #scene { height: 330px; } #scene img { width: 900px; right: -44%; top: -10%; }
     #dock { flex-direction: column; } #jp { padding: 0; border: 0; } .row { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 0; }
     #bar { grid-template-columns: 1fr; height: auto; } #modes, #off { height: 116px; } button { position: sticky; bottom: 12px; height: 68px; } #say { text-align: center; }
@@ -108,10 +109,13 @@
   <header>
     <div id="left"><div id="langs" role="radiogroup" aria-label="語言 Language 言語"><label lang="zh-Hant"><input type="radio" name="lang" value="zh">中文</label><label lang="en"><input type="radio" name="lang" value="en">English</label><label lang="ja"><input type="radio" name="lang" value="ja">日本語</label></div>
       <h1 data-t="title">選擇牌局</h1></div>
-    <div id="who" hidden><span data-t="account">帳號</span><div id="list" role="radiogroup" aria-label="帳號" style="display:contents"></div>
-      <button id="rename" type="button" data-t="rename">改名</button><button id="remove" type="button" data-t="remove">刪除</button><button id="add" type="button" data-t="add">＋ 新增</button>
-      <form id="name" hidden><input id="text" maxlength="12" autocomplete="off" aria-label="帳號名稱"><button data-t="ok">好</button><button id="cancel" type="button" data-t="cancel">取消</button></form>
-      <span id="sure" hidden><button id="yes" type="button" data-t="yes">確定刪除</button><button id="no" type="button" data-t="cancel">取消</button></span></div>
+    <section id="who" hidden aria-labelledby="mine">
+      <div class="bar"><h2 id="mine" data-t="account">帳號</h2><button id="add" type="button" data-t="add">＋ 新增</button></div>
+      <div id="list" role="radiogroup" aria-labelledby="mine"></div>
+      <div id="tools" class="bar"><button id="rename" type="button" data-t="rename">改名</button><button id="remove" type="button" data-t="remove">刪除</button></div>
+      <form id="name" class="bar" hidden><input id="text" maxlength="12" autocomplete="off" aria-label="帳號名稱"><button data-t="ok">好</button><button id="cancel" type="button" data-t="cancel">取消</button></form>
+      <div id="sure" class="bar" hidden><button id="yes" type="button" data-t="yes">確定刪除</button><button id="no" type="button" data-t="cancel">取消</button></div>
+    </section>
   </header>
   <div class="hero" aria-live="polite"><p id="title"></p><p id="about"></p></div>
   <div id="dock">
@@ -208,23 +212,23 @@ function refresh() {
 // 帳號：每個遊戲各有一份，每個用自己的瀏覽器設定檔；這裡只有使用者取的名稱
 const game = () => ACCOUNTS?.[value('site')], account = () => game()?.list.find((a) => a.id === value('account'));
 function accounts(pick) {
-  $('list').replaceChildren(...game().list.map((a) => { const l = make('label', 'chip', label(a)); l.prepend(Object.assign(document.createElement('input'), { type: 'radio', name: 'account', value: a.id, checked: a.id === pick })); if (a.out) l.append(make('small', '', T.out)); return l; }));
+  $('list').replaceChildren(...game().list.map((a) => { const l = make('label', 'chip'); l.prepend(Object.assign(document.createElement('input'), { type: 'radio', name: 'account', value: a.id, checked: a.id === pick })); if (a.id === pick) queueMicrotask(() => l.scrollIntoView({ block: 'nearest' })); l.append(make('b', '', label(a))); if (a.out) l.append(make('small', '', T.out)); return l; }));
   tools();
 }
 /** 平常的 Chrome 不能改名、刪除 */
-function tools() { const usual = value('account') === 'usual'; $('rename').hidden = usual; $('remove').hidden = usual; }
+function tools() { const usual = value('account') === 'usual'; $('tools').hidden = usual; }
 let editing = null;
 /** 新帳號先填一個沒用過的名稱，可以直接按好，也可以改掉 */
 function unused() { let n = game().list.filter((a) => a.id !== 'usual').length + 1; while (game().list.some((a) => a.name === `帳號 ${n}` || a.name === `${T.account} ${n}`)) n++; return `${T.account} ${n}`; }
-function edit(a) { editing = a; $('name').hidden = false; $('add').hidden = $('rename').hidden = $('remove').hidden = true; $('text').value = a ? label(a) : unused(); $('text').placeholder = T.accountName; $('text').focus(); $('text').select(); }
-function edited(pick) { $('name').hidden = $('sure').hidden = true; $('add').hidden = false; accounts(pick); }
+function edit(a) { editing = a; $('name').hidden = false; $('tools').hidden = $('add').disabled = true; $('text').value = a ? label(a) : unused(); $('text').placeholder = T.accountName; $('text').focus(); $('text').select(); }
+function edited(pick) { $('name').hidden = $('sure').hidden = true; $('add').disabled = false; accounts(pick); }
 if (ACCOUNTS) {
-  $('list').onchange = () => { game().picked = value('account'); $('name').hidden = $('sure').hidden = true; $('add').hidden = false; tools(); refresh(); $('say').textContent = account().out ? T.isOut(label(account())) : value('account') === game().last ? '' : T.own(label(account())); };
+  $('list').onchange = () => { game().picked = value('account'); $('name').hidden = $('sure').hidden = true; $('add').disabled = false; tools(); refresh(); $('say').textContent = account().out ? T.isOut(label(account())) : value('account') === game().last ? '' : T.own(label(account())); };
   $('add').onclick = () => edit(null); $('rename').onclick = () => edit(account());
   const cancel = () => { edited(value('account')); $('say').textContent = ''; };
   $('cancel').onclick = cancel; $('text').onkeydown = (e) => { if (e.key === 'Escape') cancel(); };
   $('no').onclick = cancel;
-  $('remove').onclick = () => { $('sure').hidden = false; $('add').hidden = $('rename').hidden = $('remove').hidden = true; $('say').textContent = T.ask(label(account())); $('no').focus(); };
+  $('remove').onclick = () => { $('sure').hidden = false; $('tools').hidden = $('add').disabled = true; $('say').textContent = T.ask(label(account())); $('no').focus(); };
   $('yes').onclick = async () => {
     const a = account(), g = game();
     try {
@@ -254,7 +258,7 @@ function speak(to) {
   lang = to; T = TEXT[to]; document.documentElement.lang = to === 'zh' ? 'zh-Hant' : to; document.title = T.title;
   document.querySelector(`input[name=lang][value=${to}]`).checked = true;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
-  $('modes').ariaLabel = T.bets; $('list').ariaLabel = T.account; $('text').ariaLabel = T.accountName;
+  $('modes').ariaLabel = T.bets; $('text').ariaLabel = T.accountName;
   for (const [i, el] of document.querySelectorAll('.game').entries()) { const s = SITES[i]; el.querySelector('.name').textContent = nameOf(s); el.querySelector('.note').textContent = s.plays ? T.plays : s.soon ? T.soon : s.next ? T.next : T.none; }
   change();
 }
