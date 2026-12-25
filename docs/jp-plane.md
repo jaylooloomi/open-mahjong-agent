@@ -75,6 +75,16 @@
 - [x] 補牌局測試（`test/riichi/engine.test.js`）
 - [x] 和 majiang-core 逐步對照 11,042 場：合法動作、役、點數、名次零差異，牌數與點數都守恆
 - [x] 算分和 Python `mahjong` 比對 100,000 手，全部一致
+- [x] 和 RiichiEnv 0.4.12 的雀魂規則逐步對照：33,400 局、約 133 萬次決定，零差異（合法動作、寶牌、翻符、點數、下一局）
+
+RiichiEnv 的對照補了 majiang-core 沒有的部分：國士搶暗槓、天和挑最有利的一張、包牌同時帶別的役滿。故意弄壞 8 條規則，每一條都抓得到。重跑：
+
+```
+pip install riichienv
+node scripts/riichi/env-trace.js 種子 20 | python scripts/riichi/env-check.py
+```
+
+RiichiEnv 的雀魂規則是社群整理的，不是官方程式；兩邊一樣，不等於和雀魂完全一樣。
 
 ## 階段 2：簡單的沙盒
 
