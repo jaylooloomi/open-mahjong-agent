@@ -18,7 +18,7 @@ import * as G from '../src/assist/geometry.js';
 import { decodePng, normalize } from '../src/assist/image.js';
 import { DIGIT_GRID, EMPTY, GRID, HIDDEN, MARKS, Templates, counterGlyphs, recognize, sampleMark, sampleSlot } from '../src/assist/recognize.js';
 import { LABELS, kindOf } from '../src/core/tiles.js';
-import { createBot } from '../src/ai/bots.js';
+import { createBot } from '../src/ai/taiwan/bots.js';
 import { Advisor, describe } from '../src/assist/advisor.js';
 import { HEIGHT, READY_BADGE, WIDTH } from '../src/view/layout.js';
 

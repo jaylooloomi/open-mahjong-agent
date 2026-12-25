@@ -1,6 +1,6 @@
 // 測試輔助（檔名不是 *.test.js，不會被當成測試執行）
-import { HandEngine, sameAction } from '../../src/core/engine.js';
-import { createRules } from '../../src/core/rules.js';
+import { HandEngine, sameAction } from '../../src/core/taiwan/engine.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
 import { Rng } from '../../src/core/rng.js';
 import { TILE_COUNT, allocateIds, countsOfIds, kindFromLabel, kindOf, parseKinds } from '../../src/core/tiles.js';
 import { shanten } from '../../src/core/analysis.js';

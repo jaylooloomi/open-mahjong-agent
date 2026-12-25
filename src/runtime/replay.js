@@ -3,7 +3,7 @@
  * 劇本重播：畫面是時間的純函式。frameAt(t) 回傳劇本（影片）第 t 秒的牌局與介面狀態，
  * 可以任意跳轉、暫停、逐格截圖比對。
  *
- * 牌局部分：引擎照劇本走（core/script.js），每一批動作後記下觀察狀態（以你的座位觀看）。
+ * 牌局部分：引擎照劇本走（core/taiwan/script.js），每一批動作後記下觀察狀態（以你的座位觀看）。
  * 介面部分由劇本的時間算出：
  *   - 出牌倒數：每一回合從摸牌（或吃碰槓）那一刻起算，四家都有；你有提示列時改成正中的鬧鐘
  *   - 出牌放大圈：從出牌處飛到出牌那家旁邊、停一下、再飛回牌河；輪到你決定要不要吃碰時一直留著
@@ -11,20 +11,20 @@
  *   - 你的提示列：用 HumanController 算按鈕（跟真的打牌同一套），從右邊滑進來，打牌、放棄或取消後往右滑出
  *   - 吃碰槓聽的金字、自摸動畫、結算面板、全開看牌：依時間分段
  */
-import { HandEngine } from '../core/engine.js';
-import { Match } from '../core/match.js';
+import { HandEngine } from '../core/taiwan/engine.js';
+import { Match } from '../core/taiwan/match.js';
 import { opponentsOf } from '../core/opponents.js';
-import { createRules } from '../core/rules.js';
-import { ScriptCursor, cancelTimes, passTimes, scriptMatchOptions, scriptSteps, snapToFrame } from '../core/script.js';
+import { createRules } from '../core/taiwan/rules.js';
+import { ScriptCursor, cancelTimes, passTimes, scriptMatchOptions, scriptSteps, snapToFrame } from '../core/taiwan/script.js';
 import { kindFromLabel, kindOf } from '../core/tiles.js';
-import { wallStacks } from '../core/wall.js';
+import { wallStacks } from '../core/taiwan/wall.js';
 import { HumanController, idleHumanUi } from './human.js';
 
 /** @typedef {import('../core/contracts.js').Frame} Frame */
 /** @typedef {import('../core/contracts.js').Observation} Observation */
 /** @typedef {import('../core/contracts.js').GameEvent} GameEvent */
 /** @typedef {import('../core/contracts.js').UiState} UiState */
-/** @typedef {import('../core/script.js').HandScript} HandScript */
+/** @typedef {import('../core/taiwan/script.js').HandScript} HandScript */
 
 /** 影片量到的節奏（秒） */
 export const REPLAY_TIMING = Object.freeze({
@@ -277,7 +277,7 @@ export function winPhase(age, stages = WIN_STAGES.tsumo) {
  * @property {number} at
  * @property {Observation} obs
  * @property {GameEvent[]} events
- * @property {import('../core/script.js').ScriptStep[]} [steps]  造成這一批事件的劇本步驟
+ * @property {import('../core/taiwan/script.js').ScriptStep[]} [steps]  造成這一批事件的劇本步驟
  */
 
 /**
@@ -296,7 +296,7 @@ export function winPhase(age, stages = WIN_STAGES.tsumo) {
  * @property {number|null} liftX  拖起後停住時牌中心的 x（null = 原位中心）
  * @property {number} move  移到放開位置的秒數
  * @property {Array<[number, number, number]>|null} dragPath  逐格拖著那張牌的中心 [時間, x, y]（劇本有寫的才有）
- * @property {import('../core/script.js').PutBack|null} putBack  打這張之前先拿起又放回的那張（劇本有寫的才有）
+ * @property {import('../core/taiwan/script.js').PutBack|null} putBack  打這張之前先拿起又放回的那張（劇本有寫的才有）
  */
 
 /**
@@ -375,7 +375,7 @@ export function dragPointAt(path, t) {
  *   held = 還拿著（放開之前；牌河裡同種牌染淺青色），spread = 手牌的空位讓開幾成
  *   （拿起後 gapSpread 秒讓開；放開之後到牌回到手牌那一格等速合攏：影片第 34838 格只剩 2 px）。
  * 牌照 path 走，最後一點的下一格回到手牌裡。
- * @param {import('../core/script.js').PutBack} back @param {number} t
+ * @param {import('../core/taiwan/script.js').PutBack} back @param {number} t
  * @returns {{x:number, y:number, held:boolean, spread:number}|null}
  */
 export function putBackAt(back, t) {

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ReplayModel } from '../../src/runtime/replay.js';
-import { VIDEO_HAND8 } from '../../src/core/scripts/video-hand8.js';
+import { VIDEO_HAND8 } from '../../src/core/taiwan/scripts/video-hand8.js';
 import { OPPONENT_TABLES } from '../../src/core/opponents.js';
 import { buildScene, groundTruth } from '../../src/view/scene.js';
 

@@ -5,11 +5,11 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Match } from '../../src/core/match.js';
-import { createRules } from '../../src/core/rules.js';
-import { ScriptCursor, ScriptGuide, sameMove, scriptMatchOptions } from '../../src/core/script.js';
-import { SCRIPTS } from '../../src/core/scripts/index.js';
-import { VIDEO_HAND1 } from '../../src/core/scripts/video-hand1.js';
+import { Match } from '../../src/core/taiwan/match.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
+import { ScriptCursor, ScriptGuide, sameMove, scriptMatchOptions } from '../../src/core/taiwan/script.js';
+import { SCRIPTS } from '../../src/core/taiwan/scripts/index.js';
+import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { idsOfKind, kindFromLabel, kindOf } from '../../src/core/tiles.js';
 
 /** @param {any} script */

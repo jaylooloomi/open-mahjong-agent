@@ -6,14 +6,14 @@
  * 看不到時（standard）從牌河推測危險牌（discardBlind、claimBlind、blindThreats；對已宣告者用聽張模型 waitProb），參數在 BLIND。
  * 同一個 Agent 介面也給 runtime 的人類玩家與外部程式使用。
  */
-import { effectiveTiles, shanten, waitingKinds } from '../core/analysis.js';
-import { Rng } from '../core/rng.js';
-import { countsOfIds, isDragonKind, isHonorKind, isTerminalKind, kindOf } from '../core/tiles.js';
+import { effectiveTiles, shanten, waitingKinds } from '../../core/analysis.js';
+import { Rng } from '../../core/rng.js';
+import { countsOfIds, isDragonKind, isHonorKind, isTerminalKind, kindOf } from '../../core/tiles.js';
 
-/** @typedef {import('../core/contracts.js').Action} Action */
-/** @typedef {import('../core/contracts.js').Observation} Observation */
-/** @typedef {import('../core/contracts.js').DecisionRequest} DecisionRequest */
-/** @typedef {import('../core/contracts.js').SeatView} SeatView */
+/** @typedef {import('../../core/contracts.js').Action} Action */
+/** @typedef {import('../../core/contracts.js').Observation} Observation */
+/** @typedef {import('../../core/contracts.js').DecisionRequest} DecisionRequest */
+/** @typedef {import('../../core/contracts.js').SeatView} SeatView */
 
 /**
  * @typedef {Object} Agent

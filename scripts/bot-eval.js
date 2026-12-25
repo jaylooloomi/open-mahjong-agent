@@ -17,11 +17,11 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { HeuristicBot } from '../src/ai/bots.js';
+import { HeuristicBot } from '../src/ai/taiwan/bots.js';
 import { shanten } from '../src/core/analysis.js';
-import { Match } from '../src/core/match.js';
+import { Match } from '../src/core/taiwan/match.js';
 import { countsOfIds, kindOf } from '../src/core/tiles.js';
-import { createRules } from '../src/core/rules.js';
+import { createRules } from '../src/core/taiwan/rules.js';
 import { ImmediateScheduler } from '../src/runtime/scheduler.js';
 import { Session } from '../src/runtime/session.js';
 

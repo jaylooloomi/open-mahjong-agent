@@ -60,7 +60,7 @@ npm run sim -- --matches 20 --rounds 1 --audit
 | 放棄 | 按「取消」（吃碰回合等於過） |
 | 代打 | 畫面左上「代打」或工具列勾選，電腦立刻接手目前這一步；代打中結算面板與一將總結算只停 1 秒就繼續（正在倒數時開代打會直接跳過） |
 | 看四家手牌 | 工具列勾「看四家手牌」，畫面上翻開另外三家的手牌與暗槓，只給你看；電腦與代打照樣只看得到自己的牌（研究用的 `node scripts/bot-eval.js --peek` 才讓電腦也看牌：不打會讓別家胡的牌、剩餘張數只算牌牆裡的）。電腦從牌河推測：有人宣告聽牌而自己還差兩張以上時改打安全牌（危險牌才拆牌換現物）（宣告後摸切或別人打過沒胡的牌）、他自己打過的牌、筋、壁或見過的字牌（各種牌的危險度用看得到四家手牌時的真實放槍率校準）；你（真人）沒宣告時，電腦會看你的副露數與連續摸切（牌河記錄每張是摸切還是手切）推測你是否默聽並提防；有人宣告聽牌而自己差一張以內時，估算「胡牌機率 × 這手值多少 − 放槍機率 × 要付多少」挑牌：牌牆剩得多就衝，宣告的人越多、剩得越少就越早收手，放槍要付得多（對方或自己是莊、對方有役牌刻）時也收；差一張時看兩步，挑之後聽張多的打法 |
-| 電腦打法 | 工具列的打法選單改另外三家電腦的個性：標準（最快聽牌，依別家進度與勝率估算攻守）、只求聽牌（完全不防守）、進攻（少收手）、保守（有人宣告就收手），選了下一次出牌就生效。無畫面用 `node src/cli/sim.js --bots standard,fast,fast,fast`；要細調某一隻電腦，`createBot('standard', { style: { foldWeight: 1, ... } })` 可覆寫 `src/ai/bots.js` 的任何 `BLIND` 參數（`BOT_STYLES` 是預設的幾種個性） |
+| 電腦打法 | 工具列的打法選單改另外三家電腦的個性：標準（最快聽牌，依別家進度與勝率估算攻守）、只求聽牌（完全不防守）、進攻（少收手）、保守（有人宣告就收手），選了下一次出牌就生效。無畫面用 `node src/cli/sim.js --bots standard,fast,fast,fast`；要細調某一隻電腦，`createBot('standard', { style: { foldWeight: 1, ... } })` 可覆寫 `src/ai/taiwan/bots.js` 的任何 `BLIND` 參數（`BOT_STYLES` 是預設的幾種個性） |
 | 新的一將 | 每次打開頁面、按「新的一將」都換一副新牌（新種子）；要重打同一將，在種子欄輸入那個種子再按「新的一將」或 Enter |
 | 戰況 | 畫面上方「戰況」顯示本將每局結果 |
 | 聊天 | 左上聊天鈕打開短句選單，選一句就在你旁邊冒出對話框；電腦吃、碰、槓、聽時也會喊出來 |
@@ -114,7 +114,7 @@ Node 端的 `npm run sim` 用的是同一個 Session，只是容器裡只註冊�
 | `SiteAdapter` | `read()` 把截圖讀成桌面狀態 `TableState`；`locate()` 把意圖 `Intent` 換成要點的位置；讀不到就回 `null`，不猜 | `src/live/table-state.js` | `sites/godcome`、`sites/sandbox` |
 | `Io` | 截圖、點擊、滾輪、時鐘、紀錄、提示框 | `src/live/controller.js` | `scripts/live.js` 用 `platform/windows` 組成；測試換成假的 |
 | `Brain` | 看畫面時，輪到自己或別人打牌要做什麼 | `src/live/decide.js` | `src/live/brain.js`（`src/assist` 記牌，`src/ai` 算打法） |
-| `Agent` | 一個座位的決定 | `src/ai/bots.js` | `src/ai` 的電腦、`src/runtime/human.js` 的真人 |
+| `Agent` | 一個座位的決定 | `src/ai/taiwan/bots.js` | `src/ai` 的電腦、`src/runtime/human.js` 的真人 |
 | `ViewPort` | `present()` 畫出最新狀態 | `src/core/contracts.js` | `src/view` 的畫布、不繪製、文字畫面 |
 
 看畫面主控的規則與各階段進度見 [docs/refactor.md](refactor.md)。
@@ -156,6 +156,7 @@ HumanController ───────────────▶ UiState ──�
 ```
 
 - `core` 與 `ai` 不 import 任何畫面或執行環境的程式碼；`view` 只讀契約資料（`src/core/contracts.js`），不會改牌局狀態。這些規則由 `test/architecture.test.js` 掃描 import 自動檢查。
+- 每一種麻將是一個「規則包」：`src/core/<包>/` 放規則與牌局、`src/ai/<包>/` 放打法，在 `src/di/packs.js` 登記，用設定 `game` 選（預設 `taiwan`）。包跟包互不引用，直接放在 `src/core/`、`src/ai/` 的檔案每一包都能用、不能引用任何一包（同一個測試檢查）。`test/golden/taiwan.json` 是台灣麻將固定牌局的指紋，不論改什麼都要跟它一樣；故意改規則或打法時才用 `node test/golden/taiwan.js --write` 重錄。
 - `Session` 不 import 任何畫面或排程的具體實作，只拿到建構參數：`agents`、`modeProvider(mode) → {view, scheduler}`、`eventLog`、`clock`。
 
 ### DI 組態
@@ -230,7 +231,7 @@ sandbox.newMatch({
 });
 ```
 
-`hands[s]` 是座位 s 的配牌（最多 16 張，可只寫部分），`draws` 是開局後依序從牌頭摸到的牌，`back` 是依序從牌尾補到的牌；其餘位置依種子洗亂補滿。牌的寫法：`123m` 萬、`456p` 筒、`789s` 條、`E S W N` 東南西北、`C F P` 中發白、`f1`..`f8` 春夏秋冬梅蘭菊竹。程式端可直接用 `src/core/wall.js` 的 `buildWall()`。
+`hands[s]` 是座位 s 的配牌（最多 16 張，可只寫部分），`draws` 是開局後依序從牌頭摸到的牌，`back` 是依序從牌尾補到的牌；其餘位置依種子洗亂補滿。牌的寫法：`123m` 萬、`456p` 筒、`789s` 條、`E S W N` 東南西北、`C F P` 中發白、`f1`..`f8` 春夏秋冬梅蘭菊竹。程式端可直接用 `src/core/taiwan/wall.js` 的 `buildWall()`。
 
 ### 事件紀錄
 

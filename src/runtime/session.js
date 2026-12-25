@@ -11,11 +11,11 @@
 import { CHAT_PHRASES, CHAT_STICKERS } from '../core/contracts.js';
 import { idleHumanUi } from './human.js';
 import { LiveEffects } from './live-fx.js';
-import { VIDEO_HAND2 } from '../core/scripts/video-hand2.js';
+import { VIDEO_HAND2 } from '../core/taiwan/scripts/video-hand2.js';
 import { opponentsOf } from '../core/opponents.js';
 import { INTRO_TIMING, REPLAY_TIMING, WIN_STAGES, revealWallOf, winPhase, winStageStart } from './replay.js';
 import { Gate, sleep } from './scheduler.js';
-import { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/stakes.js';
+import { LOBBY_FADE_SECONDS, STAKES, STAKE_ROWS_VISIBLE, stakeAffordable } from '../core/taiwan/stakes.js';
 
 
 /** 一般牌局開始時每家的戰力 */
@@ -66,8 +66,8 @@ const CLEAR_SECONDS = 0.8;
 /** @typedef {import('../core/contracts.js').HitTarget} HitTarget */
 /** @typedef {import('../core/contracts.js').UiState} UiState */
 /** @typedef {import('../core/contracts.js').ViewPort} ViewPort */
-/** @typedef {import('../core/match.js').Match} Match */
-/** @typedef {import('../ai/bots.js').Agent} Agent */
+/** @typedef {import('../core/taiwan/match.js').Match} Match */
+/** @typedef {import('../ai/taiwan/bots.js').Agent} Agent */
 /** @typedef {import('./scheduler.js').Scheduler} Scheduler */
 /** @typedef {import('./scheduler.js').Clock} Clock */
 /** @typedef {import('./event-log.js').EventLog} EventLog */
@@ -77,7 +77,7 @@ const CLEAR_SECONDS = 0.8;
 
 /**
  * @typedef {Object} Auditor
- * @property {(hand: import('../core/engine.js').HandEngine) => void} afterStep
+ * @property {(hand: import('../core/taiwan/engine.js').HandEngine) => void} afterStep
  * @property {(match: Match, result: HandResult) => void} afterHand
  */
 
@@ -114,7 +114,7 @@ const CLEAR_SECONDS = 0.8;
 
 /**
  * 照影片播的一段：播完才 resolve；signal 中止時（停下牌局）要自己收掉。
- * @typedef {(script: import('../core/script.js').HandScript, signal: AbortSignal) => Promise<void>} GuideScene
+ * @typedef {(script: import('../core/taiwan/script.js').HandScript, signal: AbortSignal) => Promise<void>} GuideScene
  */
 
 class Aborted extends Error {
@@ -250,14 +250,14 @@ export class Session {
     /** 下一將使用的固定牌序與起始莊家（只套用一次） @type {{startingDealer?: number|null, wallOrders?: number[][]}|null} */
     this.pendingScenario = null;
     /**
-     * 照劇本「自己打」：這一將的第一局別家照劇本打、你自己打（見 core/script.js 的 ScriptGuide）；
+     * 照劇本「自己打」：這一將的第一局別家照劇本打、你自己打（見 core/taiwan/script.js 的 ScriptGuide）；
      * 畫面照影片顯示劇本的場次、四家資料與別家的倒數圓盤。第一局打完就收起來。
-     * @type {import('../core/script.js').ScriptGuide|null}
+     * @type {import('../core/taiwan/script.js').ScriptGuide|null}
      */
     this.guide = null;
-    /** @type {import('../core/script.js').ScriptGuide|null} 下一將要用的（newMatch 設定，開局時套用） */
+    /** @type {import('../core/taiwan/script.js').ScriptGuide|null} 下一將要用的（newMatch 設定，開局時套用） */
     this.pendingGuide = null;
-    /** @type {import('../core/engine.js').HandEngine|null} 劇本綁在哪一局 */
+    /** @type {import('../core/taiwan/engine.js').HandEngine|null} 劇本綁在哪一局 */
     this.guideHand = null;
     /** @type {{turn:number, claim:number}|null} 照劇本打時把你的出牌限時換成劇本的，打完換回來 */
     this.savedTimers = null;
@@ -353,7 +353,7 @@ export class Session {
   /**
    * 重新開一將（可換種子、規則，或用固定牌序重現局面）。
    * guide：照劇本「自己打」（這一將第一局別家照劇本打，你打得跟劇本一樣就一直照劇本走）。
-   * @param {{seed?: string, rules?: Record<string, unknown>, scenario?: {startingDealer?: number|null, wallOrders?: number[][], diceOrders?: number[][], seatWinds?: number[]|null, drawStep?: boolean, names?: string[]|null, resume?: Record<string, unknown>}, guide?: import('../core/script.js').ScriptGuide|null}} [options]
+   * @param {{seed?: string, rules?: Record<string, unknown>, scenario?: {startingDealer?: number|null, wallOrders?: number[][], diceOrders?: number[][], seatWinds?: number[]|null, drawStep?: boolean, names?: string[]|null, resume?: Record<string, unknown>}, guide?: import('../core/taiwan/script.js').ScriptGuide|null}} [options]
    */
   async newMatch({ seed, rules, scenario, guide = null } = {}) {
     await this.stop();
@@ -741,7 +741,7 @@ export class Session {
 
   /**
    * 補花理牌的計畫：你配到的順序（含花牌）與理好之後每張從哪裡滑過來（配牌的槽位；補到的牌 16 起）。
-   * @private @param {GameEvent[]} events 開局的事件 @param {import('../core/engine.js').HandEngine} hand
+   * @private @param {GameEvent[]} events 開局的事件 @param {import('../core/taiwan/engine.js').HandEngine} hand
    * @returns {{order:number[]|null, from:Record<number, number>}}
    */
   sortPlanOf(events, hand) {
@@ -1206,7 +1206,7 @@ export class Session {
     return Number(/** @type {any} */ (this.guide?.script)?.turnSeconds ?? 5);
   }
 
-  /** @private @param {import('../core/script.js').ScriptGuide} guide */
+  /** @private @param {import('../core/taiwan/script.js').ScriptGuide} guide */
   beginGuide(guide) {
     this.guide = guide;
     this.guideHand = null;
@@ -1318,7 +1318,7 @@ export class Session {
 
   /** @private @param {Match} match @param {AbortSignal} signal */
   async flush(match, signal) {
-    const hand = /** @type {import('../core/engine.js').HandEngine} */ (match.hand);
+    const hand = /** @type {import('../core/taiwan/engine.js').HandEngine} */ (match.hand);
     const events = hand.drainEvents();
     for (const event of events) {
       this.eventLog.write({ t: 'event', match: this.matchSerial, hand: match.handNumber, ...event });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HandEngine } from '../../src/core/engine.js';
-import { createRules } from '../../src/core/rules.js';
+import { HandEngine } from '../../src/core/taiwan/engine.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
 import { autoplayUntil, checkInvariants, discardOf, has, newHand, optionsOf, randomAgent } from './helpers.js';
 

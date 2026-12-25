@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ReplayModel, REPLAY_TIMING } from '../../src/runtime/replay.js';
-import { VIDEO_HAND4 } from '../../src/core/scripts/video-hand4.js';
+import { VIDEO_HAND4 } from '../../src/core/taiwan/scripts/video-hand4.js';
 import { kindOf, labelOf } from '../../src/core/tiles.js';
 import { buildScene, groundTruth } from '../../src/view/scene.js';
 import { wallStacksShown } from '../../src/view/intro-scenes.js';

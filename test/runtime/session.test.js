@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot } from '../../src/ai/bots.js';
-import { Match } from '../../src/core/match.js';
-import { buildWall } from '../../src/core/wall.js';
-import { createRules } from '../../src/core/rules.js';
+import { HeuristicBot } from '../../src/ai/taiwan/bots.js';
+import { Match } from '../../src/core/taiwan/match.js';
+import { buildWall } from '../../src/core/taiwan/wall.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
 import { InvariantAuditor } from '../../src/runtime/auditor.js';
 import { MemoryEventLog } from '../../src/runtime/event-log.js';
 import { HumanController, HumanSeatAgent } from '../../src/runtime/human.js';
 import { ImmediateScheduler } from '../../src/runtime/scheduler.js';
 import { Session } from '../../src/runtime/session.js';
 import { CHAT_PHRASES } from '../../src/core/contracts.js';
-import { scriptMatchOptions } from '../../src/core/script.js';
-import { VIDEO_HAND1 } from '../../src/core/scripts/video-hand1.js';
+import { scriptMatchOptions } from '../../src/core/taiwan/script.js';
+import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { FakeClock, waitFor } from './fake-clock.js';
 
 /** 記錄收到幾格畫面的假畫面 */

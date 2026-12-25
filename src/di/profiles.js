@@ -9,9 +9,7 @@
  * Session 只拿到 modeProvider(mode)，切換模式時才向容器要該模式的 view / scheduler。
  * 想換掉任何一層（例如自己的 Agent、文字畫面、假時鐘），在 resolve session 之前重新 register 該 token 即可。
  */
-import { BOT_STYLES, createBot } from '../ai/bots.js';
-import { DEFAULT_NAMES, Match } from '../core/match.js';
-import { createRules } from '../core/rules.js';
+import { DEFAULT_NAMES } from '../core/taiwan/match.js';
 import { InvariantAuditor } from '../runtime/auditor.js';
 import { MemoryEventLog } from '../runtime/event-log.js';
 import { HumanController, HumanSeatAgent } from '../runtime/human.js';
@@ -19,10 +17,12 @@ import { ImmediateScheduler, RealtimeScheduler, systemClock } from '../runtime/s
 import { Session } from '../runtime/session.js';
 import { NullView } from '../view/null-view.js';
 import { Container } from './container.js';
+import { DEFAULT_GAME, packOf } from './packs.js';
 import { TOKENS, schedulerToken, viewToken } from './tokens.js';
 
 /**
  * @typedef {Object} SandboxConfig
+ * @property {string} game                哪一種麻將（packs.js 登記的規則包）
  * @property {'rendered'|'headless'} mode
  * @property {string} seed
  * @property {number|null} humanSeat
@@ -43,6 +43,7 @@ import { TOKENS, schedulerToken, viewToken } from './tokens.js';
 
 /** @type {Readonly<SandboxConfig>} */
 export const DEFAULT_CONFIG = Object.freeze({
+  game: DEFAULT_GAME,
   mode: 'rendered',
   seed: 'sandbox',
   humanSeat: 0,
@@ -61,8 +62,6 @@ export const DEFAULT_CONFIG = Object.freeze({
   names: [...DEFAULT_NAMES],
 });
 
-const BOT_KINDS = new Set(['standard', 'basic', 'random', ...Object.keys(BOT_STYLES)]);
-
 /**
  * 合併並檢查設定。
  * @param {Partial<SandboxConfig>} [overrides]
@@ -71,13 +70,14 @@ const BOT_KINDS = new Set(['standard', 'basic', 'random', ...Object.keys(BOT_STY
 export function createConfig(overrides = {}) {
   /** @type {SandboxConfig} */
   const config = { ...DEFAULT_CONFIG, ...overrides, rules: { ...(overrides.rules ?? {}) }, bots: [...(overrides.bots ?? DEFAULT_CONFIG.bots)], names: [...(overrides.names ?? DEFAULT_CONFIG.names)] };
+  const pack = packOf(config.game);
   if (config.mode !== 'rendered' && config.mode !== 'headless') throw new RangeError(`mode 必須是 rendered 或 headless：${config.mode}`);
   if (config.humanSeat !== null && !(Number.isInteger(config.humanSeat) && config.humanSeat >= 0 && config.humanSeat < 4)) throw new RangeError('humanSeat 必須是 0..3 或 null');
   if (!(Number.isInteger(config.viewer) && config.viewer >= -1 && config.viewer < 4)) throw new RangeError('viewer 必須是 -1..3');
-  if (config.bots.length !== 4 || config.bots.some((b) => !BOT_KINDS.has(b))) throw new RangeError(`bots 必須是四個 ${[...BOT_KINDS].join('/')}`);
+  if (config.bots.length !== 4 || config.bots.some((b) => !pack.botKinds.includes(b))) throw new RangeError(`bots 必須是四個 ${pack.botKinds.join('/')}`);
   if (config.matchLimit !== null && !(Number.isInteger(config.matchLimit) && config.matchLimit > 0)) throw new RangeError('matchLimit 必須是正整數或 null');
   if (!(config.speed > 0)) throw new RangeError('speed 必須大於 0');
-  createRules(config.rules); // 提早檢查規則覆寫
+  pack.createRules(config.rules); // 提早檢查規則覆寫
   return config;
 }
 
@@ -91,15 +91,15 @@ export function registerCore(c, config = {}) {
 
   c.register(TOKENS.matchFactory, (c) => {
     /** @type {SandboxConfig} */
-    const cfg = c.resolve(TOKENS.config);
+    const cfg = c.resolve(TOKENS.config), pack = packOf(cfg.game);
     return (/** @type {import('../runtime/session.js').MatchOptions} */ { seed, rules, startingDealer = null, wallOrders = [], diceOrders = [], seatWinds = null, drawStep = false, names = null, resume = undefined }) =>
-      new Match({ rules: createRules({ ...cfg.rules, ...(rules ?? {}) }), seed, names: names ?? cfg.names, startingDealer, wallOrders, diceOrders, seatWinds, drawStep, resume });
+      pack.createMatch({ rules: pack.createRules({ ...cfg.rules, ...(rules ?? {}) }), seed, names: names ?? cfg.names, startingDealer, wallOrders, diceOrders, seatWinds, drawStep, resume });
   });
 
   c.register(TOKENS.botFactory, (c) => {
     /** @type {SandboxConfig} */
-    const cfg = c.resolve(TOKENS.config);
-    return (/** @type {number} */ seat) => createBot(cfg.bots[seat], { name: `電腦（${cfg.names[seat] ?? seat}）`, seed: `${cfg.seed}/bot-${seat}`, humanSeats: cfg.humanSeat === null ? [] : [cfg.humanSeat] });
+    const cfg = c.resolve(TOKENS.config), pack = packOf(cfg.game);
+    return (/** @type {number} */ seat) => pack.createBot(cfg.bots[seat], { name: `電腦（${cfg.names[seat] ?? seat}）`, seed: `${cfg.seed}/bot-${seat}`, humanSeats: cfg.humanSeat === null ? [] : [cfg.humanSeat] });
   });
 
   c.register(TOKENS.human, (c) => {
@@ -118,7 +118,7 @@ export function registerCore(c, config = {}) {
     /** @type {HumanController|null} */
     const human = c.resolve(TOKENS.human);
     if (!human || cfg.humanSeat === null) return null;
-    /** @type {(seat: number) => import('../ai/bots.js').Agent} */
+    /** @type {(seat: number) => import('../ai/taiwan/bots.js').Agent} */
     const botFactory = c.resolve(TOKENS.botFactory);
     return new HumanSeatAgent({
       controller: human,
@@ -131,7 +131,7 @@ export function registerCore(c, config = {}) {
   c.register(TOKENS.agents, (c) => {
     /** @type {SandboxConfig} */
     const cfg = c.resolve(TOKENS.config);
-    /** @type {(seat: number) => import('../ai/bots.js').Agent} */
+    /** @type {(seat: number) => import('../ai/taiwan/bots.js').Agent} */
     const botFactory = c.resolve(TOKENS.botFactory);
     return [0, 1, 2, 3].map((seat) => (seat === cfg.humanSeat ? c.resolve(TOKENS.humanAgent) : botFactory(seat)));
   });

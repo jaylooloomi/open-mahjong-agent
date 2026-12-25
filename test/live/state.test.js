@@ -2,7 +2,7 @@
 /** 主控的狀態：跨截圖的記憶、補手牌、現在是什麼情況、按完確認、交給電腦打法的牌面。 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blindThreats } from '../../src/ai/bots.js';
+import { blindThreats } from '../../src/ai/taiwan/bots.js';
 import { LABELS, kindOf } from '../../src/core/tiles.js';
 import { claimedTile, createBrain, neutralFlowers, toScreen } from '../../src/live/brain.js';
 import { commit, verdict } from '../../src/live/confirm.js';

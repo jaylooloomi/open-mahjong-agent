@@ -1,6 +1,6 @@
 # 參考影片第八局抄錄紀錄
 
-劇本：[`src/core/scripts/video-hand8.js`](../src/core/scripts/video-hand8.js)。
+劇本：[`src/core/taiwan/scripts/video-hand8.js`](../src/core/taiwan/scripts/video-hand8.js)。
 影片放在本機 `doc/`，屬於第三方內容，不進版本庫。抄錄方法跟前幾局一樣（見 [video-hand1.md](video-hand1.md)、[video-hand7.md](video-hand7.md)），這份只記第八局不同的地方與比對結果。
 
 ## 範圍與座位

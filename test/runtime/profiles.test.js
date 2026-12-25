@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
-import { HeuristicBot } from '../../src/ai/bots.js';
+import { HeuristicBot } from '../../src/ai/taiwan/bots.js';
 import { createConfig, createHeadlessContainer, registerRendered } from '../../src/di/profiles.js';
 import { TOKENS, viewToken } from '../../src/di/tokens.js';
 import { ImmediateScheduler } from '../../src/runtime/scheduler.js';
@@ -86,4 +86,9 @@ test('贏家抽成：netTotals 是扣掉抽成後的輸贏，四家合計等於�
   const fee = -netTotals.reduce((a, b) => a + b, 0);
   assert.ok(fee > 0, '有人胡牌就會被抽成');
   for (let i = 0; i < 4; i++) assert.ok(netTotals[i] <= totals[i]);
+});
+
+test('沒說是哪一種麻將就是台灣麻將；沒有登記的規則包會報錯', () => {
+  assert.equal(createConfig().game, 'taiwan');
+  assert.throws(() => createConfig({ game: 'nope' }), /沒有這種麻將：nope/);
 });

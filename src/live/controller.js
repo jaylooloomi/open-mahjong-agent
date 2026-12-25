@@ -101,7 +101,7 @@ const brief = (v, m) => ({
 });
 
 /**
- * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, rules?:import('../core/rules.js').Rules, brain?:import('./decide.js').Brain}} o  rules：沒寫就照網站的
+ * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, rules?:import('../core/taiwan/rules.js').Rules, brain?:import('./decide.js').Brain}} o  rules：沒寫就照網站的
  */
 export function createController({ adapter, io, options = {}, rules = rulesOf(adapter.rules), brain = createBrain({ style: options.style, rules, watch: adapter.defaults.watch, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
   const { timing, stableFrames, watch = false } = adapter.defaults, { fast } = timing, memory = createMemory();
