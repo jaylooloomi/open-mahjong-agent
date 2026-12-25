@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/media/moonlit-panda.png" width="860" alt="概念圖：紫藍月夜下，白色小熊貓躍向三張懸浮的麻將桌。">
-
 # 🀄 open-mahjong-agent
 
 **麻將自動駕駛：只看畫面，就能替你打麻將。**
@@ -20,6 +18,8 @@
 <img alt="選單: 中文 · English · 日本語" src="https://img.shields.io/badge/%E9%81%B8%E5%96%AE-%E4%B8%AD%E6%96%87%20%C2%B7%20English%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-8250df">
 
 **中文** ｜ [English](README.en.md)
+
+<img src="docs/media/jade-plays.gif" width="860" alt="概念動畫：月夜下，小熊貓 Jade 從牌牆摸牌，看向手牌，伸爪把一張索子推入牌河。">
 
 <img src="docs/media/table-demo.gif" width="860" alt="神來也麻將的代打 AI 辨識手牌、選擇並打出北風。明星三缺一尚未支援自動打牌。本機練習沙盒中，代打與三家電腦輪流出牌。">
 
