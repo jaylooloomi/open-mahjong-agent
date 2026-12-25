@@ -11,8 +11,10 @@ import { createRules } from '../../core/riichi/rules.js';
 import { shanten } from '../../core/riichi/shape.js';
 import { isRedFive, isYaochu } from '../../core/riichi/tiles.js';
 import { ukeire } from './efficiency.js';
+import { placementWorth, winWorth } from './placement.js';
+import { SimpleBot } from './simple.js';
 import { readTable } from './table.js';
-import { HandValue, redKinds } from './value.js';
+import { HandValue, redKinds, special, standard } from './value.js';
 
 /** @typedef {import('./table.js').Table} Table */
 
@@ -21,27 +23,29 @@ export const STANDARD = Object.freeze({
   useValue: true,      // 算期望值；關掉就只看進張，聽牌就立直
   useDefense: true,    // 考慮放槍
   useCalls: true,      // 吃碰
-  usePlacement: false, // 最後一局看名次
-  ronRiichi: 0.45, ronSilent: 0.65, ronEdge: 1.5, ponRate: 1.8, chowRate: 0.7, callDeep: 0,
-  rival: 0.007, rivalMax: 0.13, tenpaiEnd: 1500, winExtra: 0, push: 1,
+  usePlacement: false, // 考慮名次
+  step: 10000,         // 每差一個名次值幾點（雀魂順位點一級 10）
+  ronRiichi: 0.45, ronSilent: 0.7, ronEdge: 1.5, ponRate: 1.2, chowRate: 0.45, callDeep: 1,
+  rival: 0.016, rivalFrom: 3, rivalMax: 0.2, tenpaiEnd: 1500, winExtra: 1500, push: 0.5,
   danger: 0.9,         // 放槍損失的倍率（跟 majiang-ai 對打量到的放槍率約是估計的 0.87 倍）
   silent: 0.15,        // 門清沒立直的人：估計的聽牌率（巡數％）再乘多少；實際聽牌不到 1%
   open: 0.8,           // 有副露的人：聽牌率再乘多少
-  callMargin: 1.05,    // 吃碰後的期望值要是原本的幾倍才吃碰
-  callExtra: 100,      // 而且要多幾點
+  callMargin: 1,       // 吃碰後的期望值要是原本的幾倍才吃碰
+  callExtra: 0,        // 而且要多幾點
   deep: 2,             // 向聽數在這以內才算完整的期望值
+  farStay: 1,          // 離聽牌還遠時，不鳴牌的價值倍率
   far: Object.freeze([0, 0, 0, 900, 500, 250, 100]), // 離聽牌還遠時，各向聽數大約值幾點
 });
 
 /** 各種打法 */
 export const BOT_STYLES = Object.freeze({
   standard: Object.freeze({}),
-  aggressive: Object.freeze({ danger: 0.7, push: 0.7 }),
-  cautious: Object.freeze({ danger: 1.4, push: 1.3 }),
+  aggressive: Object.freeze({ danger: 0.55, push: 0.2 }),
+  cautious: Object.freeze({ danger: 1.4, push: 1 }),
   basic: Object.freeze({ useValue: false, useDefense: false, useCalls: false }),
 });
 export const BOT_STYLE_NAMES = Object.freeze({ standard: '標準', aggressive: '進攻', cautious: '保守' });
-export const BOT_KINDS = Object.freeze(['standard', 'aggressive', 'cautious', 'basic', 'random']);
+export const BOT_KINDS = Object.freeze(['standard', 'aggressive', 'cautious', 'basic', 'simple', 'random']);
 
 /** 單張牌留著的價值：離聽牌還遠時，用來決定先丟哪一張 @param {number} k @param {Table} t @param {boolean} red */
 function keepValue(k, t, red) {
@@ -57,6 +61,8 @@ export class RiichiBot {
     this.name = name;
     this.style = { ...STANDARD, ...style };
     this.rules = rules;
+    /** @type {((v:number, tsumo:boolean)=>number)|null} */
+    this.worth = null;
   }
 
   cancel() {}
@@ -74,15 +80,20 @@ export class RiichiBot {
   read(obs, seat) {
     const t = readTable(obs, seat);
     for (const o of t.threats) if (!o.riichi) o.p = Math.min(1, o.p * (o.open ? this.style.open : this.style.silent));
+    if (this.style.usePlacement) {
+      const worth = placementWorth(t, this.style.step);
+      this.worth = (/** @type {number} */ v, /** @type {boolean} */ tsumo) => winWorth(worth, seat, v, tsumo);
+      for (const o of t.threats) { const g = [0, 0, 0, 0]; g[seat] = -o.loss; g[o.seat] = o.loss; o.loss = -worth(g); }
+    }
     return t;
   }
 
-  /** @param {Table} t @param {{melds?:any[], counts?:Uint8Array, ids?:number[]}} [o] */
-  valueOf(t, { melds = t.me.melds, counts = t.counts, ids = t.ids } = {}) {
+  /** @param {Table} t @param {{melds?:any[], counts?:Uint8Array, ids?:number[]}} [o] @param {typeof standard} [measure] */
+  valueOf(t, { melds = t.me.melds, counts = t.counts, ids = t.ids } = {}, measure = standard) {
     return new HandValue({
       rules: this.rules, melds, need: 4 - melds.length, counts, left: t.left, reds: redKinds(ids), indicators: t.indicators, roundWind: t.roundWind, seatWind: t.seatWind,
-      turns: t.turns, turn: t.turn, honba: t.honba, deposits: t.deposits, canRiichi: t.points >= 1000, river: t.me.discards.map((/** @type {any} */ d) => kindOf(d.tile)), threats: this.style.useDefense ? t.threats : [],
-    }, this.style);
+      turns: t.turns, turn: t.turn, honba: t.honba, deposits: t.deposits, canRiichi: t.points >= 1000, river: t.me.discards.map((/** @type {any} */ d) => kindOf(d.tile)), threats: this.style.useDefense ? t.threats : [], worth: this.worth,
+    }, this.style, measure);
   }
 
   /** 打出這種牌的損失（點）和放槍率 @param {Table} t @param {number} k */
@@ -98,29 +109,36 @@ export class RiichiBot {
    * @param {Table} t @param {{counts:Uint8Array, ids:number[], melds:any[], need:number}} h 打牌前的手牌 @param {number[]} allowed 能打的牌 id @param {Set<number>} [ready] 打了可以立直的牌種
    */
   rank(t, h, allowed, ready = new Set()) {
-    const { style } = this, value = this.valueOf(t, h), c = Uint8Array.from(h.counts), kinds = [...new Set(allowed.map(kindOf))], T = t.turns, danger = this.style.useDefense && t.threats.some((o) => o.p >= 0.5);
-    const list = kinds.map((k) => { c[k]--; const s = shanten(c, h.need); c[k]++; return { k, s }; }), now = Math.min(...list.map((x) => x.s));
-    const out = list.map(({ k, s }) => {
+    const { style } = this, c = Uint8Array.from(h.counts), kinds = [...new Set(allowed.map(kindOf))], T = t.turns, danger = style.useDefense && t.threats.some((o) => o.p >= 0.5);
+    const list = kinds.map((k) => { c[k]--; const s = standard(c, h.need), x = special(c, h.need); c[k]++; return { k, s, x }; }), now = Math.min(...list.map((o) => o.s)), nowX = Math.min(...list.map((o) => o.x));
+    // 一般型、七對子／國士各算各的
+    const ways = [{ measure: standard, limit: now + (danger ? 1 : 0), value: this.valueOf(t, h) }, ...(nowX <= Math.min(now, style.deep) ? [{ measure: special, limit: nowX, value: this.valueOf(t, h, special) }] : [])];
+    const out = list.map(({ k, s, x }) => {
       // 同一種牌先留赤牌
-      const same = allowed.filter((id) => kindOf(id) === k), tile = same.find((id) => !isRedFive(id)) ?? same[0], { loss, rate } = this.risk(t, k);
+      const same = allowed.filter((id) => kindOf(id) === k), tile = same.find((id) => !isRedFive(id)) ?? same[0], { loss, rate } = this.risk(t, k), lost = isRedFive(tile) && { ...h, ids: h.ids.filter((id) => id !== tile) };
       let worth = 0, riichi = false, order = 0;
       c[k]--;
-      if (s <= now + (danger ? 1 : 0) && s <= style.deep && style.useValue) {
-        const lost = isRedFive(tile), v = (lost ? this.valueOf(t, { ...h, ids: h.ids.filter((x) => x !== tile) }) : value).after(c, s);
-        worth = v.best[T];
-        if (v.riichi && ready.has(k)) riichi = v.riichi[T] >= /** @type {Float64Array} */ (v.silent)[T];
-        else if (v.silent) worth = v.silent[T];
-      } else if (s === now) {
-        const u = ukeire(c, h.need, t.left);
+      if (style.useValue) for (const w of ways) {
+        const n = w.measure === standard ? s : x;
+        if (n > w.limit || n > style.deep) continue;
+        const v = (lost ? this.valueOf(t, lost, w.measure) : w.value).after(c, n), best = v.riichi && !ready.has(k) && v.silent ? v.silent[T] : v.best[T];
+        if (best > worth) { worth = best; riichi = !!v.riichi && ready.has(k) && v.riichi[T] >= /** @type {Float64Array} */ (v.silent)[T]; }
+      }
+      const low = Math.min(s, x);
+      if (!style.useValue ? low === Math.min(now, nowX) : s === now && s > style.deep) {
+        const u = ukeire(c, h.need, t.left, style.useValue ? standard : undefined);
         order = u.count - keepValue(k, t, isRedFive(tile)) * 0.5;
-        worth = (danger ? 0 : style.far[Math.min(6, s)] * Math.min(1, (T / 13) ** 2) * (0.6 + Math.max(0, order) / 100));
-        riichi = !style.useValue && s === 0 && ready.has(k);
+        if (!danger) worth = Math.max(worth, this.farWorth(s, T) * (0.6 + Math.max(0, order) / 100));
+        if (!style.useValue) { worth = 1e4 + order; riichi = low === 0 && ready.has(k); }
       }
       c[k]++;
-      return { kind: k, tile, shanten: s, worth, riichi, loss, rate, order, ev: (1 - rate) * worth - loss };
+      return { kind: k, tile, shanten: low, worth, riichi, loss, rate, order, ev: (1 - rate) * worth - loss };
     });
     return out.sort((a, b) => b.ev - a.ev || a.shanten - b.shanten || b.order - a.order || keepValue(a.kind, t, isRedFive(a.tile)) - keepValue(b.kind, t, isRedFive(b.tile)) || a.kind - b.kind);
   }
+
+  /** 離聽牌還遠時大約值幾點 @param {number} s 向聽 @param {number} T 還能摸幾次 */
+  farWorth(s, T) { return this.style.far[Math.min(6, s)] * Math.min(1, (T / 13) ** 2); }
 
   /** @param {Table} t @param {any[]} options */
   turn(t, options) {
@@ -164,14 +182,12 @@ export class RiichiBot {
   claim(t, req) {
     const pass = req.options.find((/** @type {any} */ o) => o.type === 'pass'), { style } = this;
     if (!style.useCalls || req.kind !== 'claim') return pass;
-    const now = shanten(t.counts, t.need), k = kindOf(req.tile), open = t.me.melds.some((/** @type {any} */ m) => m.kong !== 'concealed');
-    // 太遠就只碰役牌
-    const yakuhai = k >= 31 || k === t.roundWind || k === t.seatWind, far = now > style.deep;
+    const now = standard(t.counts, t.need), k = kindOf(req.tile), T = t.turns, danger = t.threats.some((o) => o.p >= 0.5);
+    const yakuhai = k >= 31 || k === t.roundWind || k === t.seatWind;
     /** @type {any} */
     let best = null;
     for (const o of req.options) {
       if (o.type !== 'pong' && o.type !== 'chow') continue;
-      if (far && !(o.type === 'pong' && yakuhai)) continue;
       const need = o.type === 'pong' ? [k, k] : [o.base, o.base + 1, o.base + 2].filter((x) => x !== k), rest = t.ids.slice(), used = [];
       for (const x of need) { const i = Math.max(rest.findIndex((id) => kindOf(id) === x && isRedFive(id)), rest.findIndex((id) => kindOf(id) === x)); used.push(...rest.splice(i, 1)); }
       const meld = { type: o.type, kong: null, tiles: [...used, req.tile].sort((a, b) => a - b), claimedTile: req.tile, fromSeat: req.fromSeat }, banned = new Set([k]);
@@ -179,12 +195,16 @@ export class RiichiBot {
       const allowed = rest.filter((id) => !this.rules.forbidSwapCalling || !banned.has(kindOf(id)));
       if (!allowed.length) continue;
       const [top] = this.rank(t, { counts: countsOfIds(rest), ids: rest, melds: [...t.me.melds, meld], need: t.need - 1 }, allowed);
-      if (top.shanten >= now && !(open && top.shanten === now && false)) continue;
+      // 向聽沒有變少的，只有碰役牌才考慮；碰完還很遠也只碰役牌
+      const value = o.type === 'pong' && yakuhai;
+      if (top.shanten > now || (top.shanten === now && !value) || (top.shanten > style.deep && (!value || danger))) continue;
       if (!best || top.ev > best.ev) best = { ev: top.ev, action: o.type === 'chow' ? { type: 'chow', base: o.base, tiles: used } : o, top };
     }
     if (!best) return pass;
-    if (far) return t.threats.some((o) => o.p >= 0.5) ? pass : best.action;
-    const stay = this.valueOf(t).after(Uint8Array.from(t.counts), now).best[t.turns];
+    if (best.top.shanten > style.deep) return best.action;
+    const c = Uint8Array.from(t.counts), x = special(c, t.need);
+    let stay = now <= style.deep ? this.valueOf(t).after(c, now).best[T] : danger ? 0 : this.farWorth(now, T) * style.farStay;
+    if (x <= style.deep && x <= now) stay = Math.max(stay, this.valueOf(t, {}, special).after(c, x).best[T]);
     return best.ev > stay * style.callMargin + style.callExtra ? best.action : pass;
   }
 }
@@ -201,6 +221,7 @@ export class RandomBot {
 /** @param {string} kind @param {any} [options] */
 export function createBot(kind, options = {}) {
   if (kind === 'random') return new RandomBot(options);
+  if (kind === 'simple') return new SimpleBot(options);
   if (!(kind in BOT_STYLES)) throw new RangeError(`未知的日麻打法：${kind}`);
   return new RiichiBot({ ...options, style: { .../** @type {any} */ (BOT_STYLES)[kind], ...options.style } });
 }

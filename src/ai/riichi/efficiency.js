@@ -16,10 +16,10 @@ function near(c, k) {
 
 /**
  * 13 − 3 × 副露 張牌的向聽數與進張。
- * @param {Counts} counts @param {number} need 還要幾組面子 @param {ArrayLike<number>|null} [left] 每種牌剩幾張 @returns {Ukeire}
+ * @param {Counts} counts @param {number} need 還要幾組面子 @param {ArrayLike<number>|null} [left] 每種牌剩幾張 @param {typeof shanten} [measure] 怎麼算向聽 @returns {Ukeire}
  */
-export function ukeire(counts, need, left = null) {
-  const c = Uint8Array.from(counts), now = shanten(c, need), kinds = [];
+export function ukeire(counts, need, left = null, measure = shanten) {
+  const c = Uint8Array.from(counts), now = measure(c, need), kinds = [];
   let count = 0;
   if (now === 0 && !waits(counts, need).length) return deadWait(counts, need, left);
   for (let k = 0; k < 34; k++) {
@@ -27,7 +27,7 @@ export function ukeire(counts, need, left = null) {
     // 已經聽牌時，離得遠的牌不可能胡（國士除外）；沒聽牌時可能拿來湊將或搭子，要真的算
     if (!near(c, k) && now === 0 && !(need === 4 && YAOCHU.includes(k))) continue;
     c[k]++;
-    if (shanten(c, need) < now) { kinds.push(k); count += left ? left[k] : 4 - counts[k]; }
+    if (measure(c, need) < now) { kinds.push(k); count += left ? left[k] : 4 - counts[k]; }
     c[k]--;
   }
   return { shanten: now, kinds, count };

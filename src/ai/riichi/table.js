@@ -24,6 +24,8 @@ import { LOSS } from './tables.js';
  * @property {number} honba
  * @property {number} deposits
  * @property {number} points          自己的點數
+ * @property {number[]} all         四家的點數
+ * @property {number} handsLeft       這局之後還有幾局（不算連莊、延長）
  * @property {Threat[]} threats
  */
 
@@ -80,6 +82,6 @@ export function readTable(obs, seat) {
   const order = discardOrder(obs.seats);
   return {
     ...base, seat, me, ids, counts: countsOfIds(ids), need: 4 - me.melds.length, seatWind: 27 + me.wind, turns: Math.floor(obs.wall.drawable / 4), turn: me.discards.length + 1,
-    honba: m.honba ?? 0, deposits: m.deposits ?? 0, points: m.points?.[seat] ?? 25000, threats: obs.seats.filter((/** @type {any} */ s) => s.seat !== seat).map((/** @type {any} */ s) => threatOf(s, order, base)),
+    honba: m.honba ?? 0, deposits: m.deposits ?? 0, points: m.points?.[seat] ?? 25000, all: m.points?.slice() ?? [25000, 25000, 25000, 25000], handsLeft: Math.max(0, ((m.roundsTotal ?? 2) - 1 - (m.roundWind ?? 0)) * 4 + 3 - (m.roundHand ?? 0)), threats: obs.seats.filter((/** @type {any} */ s) => s.seat !== seat).map((/** @type {any} */ s) => threatOf(s, order, base)),
   };
 }

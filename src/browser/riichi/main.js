@@ -1,6 +1,6 @@
 // @ts-check
 /** 日麻沙盒的瀏覽器入口：接上牌局流程、畫布、滑鼠、聲音和設定。主控台可以用 window.riichi */
-import { createBot } from '../../ai/riichi/simple.js';
+import { createBot } from '../../ai/riichi/bots.js';
 import { AudioEngine } from '../../audio/engine.js';
 import { kindOf } from '../../core/tiles.js';
 import { DEFAULT_OPTIONS, RiichiTable } from '../../runtime/riichi/table.js';
@@ -35,7 +35,7 @@ function sounds(events) {
 }
 
 const table = new RiichiTable({
-  bots: [0, 1, 2, 3].map(() => createBot('simple')), options: { ...DEFAULT_OPTIONS, speed: settings.speed, timer: settings.timer },
+  bots: [0, 1, 2, 3].map(() => createBot('standard')), options: { ...DEFAULT_OPTIONS, speed: settings.speed, timer: settings.timer },
   onChange: () => { dirty = true; }, onEvents: sounds, onError: (e) => { $('error').textContent = `程式出錯：${e?.message ?? e}`; $('error').hidden = false; console.error(e); },
 });
 

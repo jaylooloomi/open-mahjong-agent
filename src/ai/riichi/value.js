@@ -7,12 +7,18 @@
  */
 import { kindOf } from '../../core/tiles.js';
 import { basePoints, scoreWin } from '../../core/riichi/scoring.js';
-import { shanten, waits } from '../../core/riichi/shape.js';
+import { shanten as standardShanten } from '../../core/analysis.js';
+import { orphansShanten, sevenPairsShanten, waits } from '../../core/riichi/shape.js';
 import { isYaochu } from '../../core/riichi/tiles.js';
 
 /** 立直後的一發、裏寶牌多出幾翻的機率 */
 const EXTRA = [0.55, 0.31, 0.11, 0.03];
 const up100 = (/** @type {number} */ n) => Math.ceil(n / 100) * 100;
+
+/** 一般型（四組一對）的向聽 @type {(c:Uint8Array|number[], need:number)=>number} */
+export const standard = standardShanten;
+/** 七對子、國士的向聽；有副露就不可能 @param {Uint8Array|number[]} c @param {number} need */
+export const special = (c, need) => (need === 4 ? Math.min(sevenPairsShanten(c), orphansShanten(c)) : 99);
 
 /**
  * @typedef {Object} Style 打法參數
@@ -23,6 +29,7 @@ const up100 = (/** @type {number} */ n) => Math.ceil(n / 100) * 100;
  * @property {number} chowRate    上家打出來可以吃的牌，算多摸幾成
  * @property {number} callDeep   門清幾向聽以內才算以後能不能吃碰；0 是不算
  * @property {number} rival       每過一巡，別人先胡的機率增加多少
+ * @property {number} rivalFrom  從第幾巡之後開始算
  * @property {number} rivalMax
  * @property {number} tenpaiEnd   流局時聽牌值幾點
  * @property {number} winExtra    胡牌同時擋掉別人胡，另外值幾點
@@ -47,12 +54,17 @@ const up100 = (/** @type {number} */ n) => Math.ceil(n / 100) * 100;
  * @property {boolean} canRiichi
  * @property {number[]} [river]            自己打過的牌種
  * @property {import('./table.js').Threat[]} threats
+ * @property {((v:number, tsumo:boolean)=>number)|null} [worth]  胡 v 點實際值幾點（看名次）
  */
 
 /** 一手牌（副露固定）的期望值；同一組設定的中間結果會記住 */
 export class HandValue {
-  /** @param {Setup} o @param {Style} style */
-  constructor(o, style) {
+  /**
+   * 一般型和七對子／國士分開算：混在一起只看最少的向聽，會只走七對子那條路，連役牌都不碰。
+   * @param {Setup} o @param {Style} style @param {(c:Uint8Array|number[], need:number)=>number} [shanten]
+   */
+  constructor(o, style, shanten = standard) {
+    this.shanten = shanten;
     this.o = o;
     this.style = style;
     this.closed = o.melds.every((m) => m.kong === 'concealed');
@@ -76,7 +88,7 @@ export class HandValue {
     }
     this.cost = pushing * style.push;
     /** @type {number[]} 還剩 t 次摸牌時，這一巡沒有人先胡的機率 */
-    this.alive = Array.from({ length: o.turns + 1 }, (_, t) => 1 - Math.min(style.rivalMax, style.rival * (o.turn + o.turns - t) + 0.05 * live));
+    this.alive = Array.from({ length: o.turns + 1 }, (_, t) => 1 - Math.min(style.rivalMax, style.rival * Math.max(0, o.turn + o.turns - t - style.rivalFrom) + 0.05 * live));
   }
 
   /** 還剩幾張 @param {Uint8Array} c @param {number} k */
@@ -95,7 +107,8 @@ export class HandValue {
     if (s) {
       const pay = (/** @type {number} */ base) => (tsumo ? (dealer ? 3 * up100(base * 2) : 2 * up100(base) + up100(base * 2)) : up100(base * (dealer ? 6 : 4)));
       v = riichi && !s.yakuman ? EXTRA.reduce((sum, p, i) => sum + p * pay(basePoints(s.han + i, s.fu, o.rules).base), 0) : pay(s.base);
-      v += 300 * o.honba + 1000 * o.deposits + this.style.winExtra;
+      v += 300 * o.honba + 1000 * o.deposits;
+      v = (o.worth ? o.worth(v, tsumo) : v) + this.style.winExtra;
     }
     this.scores.set(key, v);
     return v;
@@ -124,7 +137,7 @@ export class HandValue {
   }
 
   /** 13 張型的期望值：[還能摸幾次] @param {Uint8Array} c @param {number} [s] 已知的向聽 */
-  after(c, s = shanten(c, this.o.need)) {
+  after(c, s = this.shanten(c, this.o.need)) {
     const key = c.join(''), had = this.memo13.get(key);
     if (had) return had;
     const { o, total, style } = this;
@@ -145,7 +158,7 @@ export class HandValue {
         const n = this.remain(c, k);
         if (!n || c[k] >= 4) continue;
         c[k]++;
-        if (shanten(c, o.need) < s) {
+        if (this.shanten(c, o.need) < s) {
           let p = n / total;
           if (!this.closed) p *= 1 + (c[k] >= 3 ? style.ponRate : neighbours(c, k) ? style.chowRate : 0);
           sum += p;
@@ -154,7 +167,7 @@ export class HandValue {
         }
         c[k]--;
       }
-      const f = sum > 0.95 ? 0.95 / sum : 1, calls = this.closed && s <= style.callDeep ? this.calls(c, s) : [];
+      const f = sum > 0.95 ? 0.95 / sum : 1, calls = this.closed && this.shanten === standard && s <= style.callDeep ? this.calls(c, s) : [];
       sum *= f;
       for (let t = 1; t <= o.turns; t++) {
         // 門清時也可以吃碰：比不吃碰好才算
@@ -197,7 +210,7 @@ export class HandValue {
   /** 打一張之後最少幾向聽 @param {Uint8Array} c */
   nextShanten(c) {
     let s = 9;
-    for (let k = 0; k < 34; k++) if (c[k]) { c[k]--; s = Math.min(s, shanten(c, this.o.need)); c[k]++; }
+    for (let k = 0; k < 34; k++) if (c[k]) { c[k]--; s = Math.min(s, this.shanten(c, this.o.need)); c[k]++; }
     return s;
   }
 
@@ -222,7 +235,7 @@ export class HandValue {
     for (let k = 0; k < 34; k++) {
       if (!c[k]) continue;
       c[k]--;
-      if (shanten(c, this.o.need) === s) { const v = this.after(c, s).best; for (let t = 0; t < out.length; t++) if (v[t] > out[t]) out[t] = v[t]; }
+      if (this.shanten(c, this.o.need) === s) { const v = this.after(c, s).best; for (let t = 0; t < out.length; t++) if (v[t] > out[t]) out[t] = v[t]; }
       c[k]++;
     }
     this.memo14.set(key, out);

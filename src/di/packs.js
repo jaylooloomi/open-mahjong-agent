@@ -9,7 +9,7 @@
  * 加一種麻將：寫好那兩個資料夾，在這裡登記一筆；其餘程式只照介面用，不必知道是哪一種。
  */
 import { BOT_STYLES, BOT_STYLE_NAMES, createBot } from '../ai/taiwan/bots.js';
-import { BOT_KINDS as RIICHI_BOTS, createBot as createRiichiBot } from '../ai/riichi/simple.js';
+import { BOT_KINDS as RIICHI_BOTS, BOT_STYLE_NAMES as RIICHI_STYLES, createBot as createRiichiBot } from '../ai/riichi/bots.js';
 import { RiichiAuditor } from '../core/riichi/auditor.js';
 import { Match as RiichiMatch } from '../core/riichi/match.js';
 import { createRules as createRiichiRules } from '../core/riichi/rules.js';
@@ -62,7 +62,7 @@ export const PACKS = Object.freeze({
   // 日本麻將：無畫面模擬走這裡；有畫面的沙盒是獨立的一頁（src/browser/riichi/）
   riichi: Object.freeze({
     id: 'riichi', name: '日本麻將', createRules: createRiichiRules, createMatch: (/** @type {any} */ options) => new RiichiMatch(options),
-    createBot: createRiichiBot, botKinds: RIICHI_BOTS, botStyles: Object.freeze({}), stakes: Object.freeze([]), diceIntro: Object.freeze({}), buildWall: buildRiichiWall,
+    createBot: createRiichiBot, botKinds: RIICHI_BOTS, botStyles: RIICHI_STYLES, stakes: Object.freeze([]), diceIntro: Object.freeze({}), buildWall: buildRiichiWall,
     createAuditor: () => new RiichiAuditor(), replay: null,
   }),
 });
