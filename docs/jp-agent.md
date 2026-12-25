@@ -1,6 +1,6 @@
 # 日本麻將：可以用的開源專案
 
-後續再開發，這裡先記下找到的東西。資料取自各專案的 GitHub 頁面與說明（2026-12-25），**都還沒有實際裝起來跑過**；星星數、更新日期會變。
+整體規劃見 [jp-plane.md](jp-plane.md)。後續再開發，這裡先記下找到的東西。資料取自各專案的 GitHub 頁面與說明（2026-12-25），**都還沒有實際裝起來跑過**；星星數、更新日期會變。
 
 ## 狀態：先研究，再決定怎麼做
 
@@ -18,7 +18,7 @@
 | [Akagi](https://github.com/shinkuan/Akagi) | 1198 | Apache-2.0 | 雀魂、天鳳即時建議與自動打 | mjai 機器人怎麼接；內建 AI 多強、能不能單獨拿出來用 |
 | [MahjongCopilot](https://github.com/latorc/MahjongCopilot) | 1114 | GPL-3.0 | 雀魂逐步指導與自動打 | 自動打和進下一場的流程（只看做法，不複製程式） |
 | [電脳麻将 Majiang](https://github.com/kobalab/Majiang) | 748 | MIT | 完整的網頁日麻 | 畫面要顯示哪些東西；規則開關有哪些 |
-| [mahjong](https://github.com/MahjongRepository/mahjong) | 503 | MIT | Python 算分 | 已經用來核對算分，見「已經寫了一部分」 |
+| [mahjong](https://github.com/MahjongRepository/mahjong) | 503 | MIT | Python 算分 | 已經用來核對算分，見「已經寫好的」 |
 | [majsoul_wrapper](https://github.com/747929791/majsoul_wrapper) | 469 | MIT | 雀魂自動化工具包 | 看圖找按鈕的做法，2023 年後沒更新，現在還能不能用 |
 | [AlphaJong](https://github.com/Jimboom7/AlphaJong) | 448 | GPL-3.0 | 雀魂瀏覽器腳本 | 不用模型的打法怎麼評估攻守（只看想法，不複製程式） |
 | [RiichiEnv](https://github.com/smly/RiichiEnv) | 123 | Apache-2.0 | 大量模擬對局 | Windows 裝不裝得起來、一秒能跑幾局；能不能核對我們的規則 |
@@ -109,12 +109,9 @@
 - **只看畫面**：上面的工具多半抓連線封包或改遊戲網頁，跟本專案「只看螢幕」的原則不同，只借用規則、打法和找按鈕的想法。
 - **授權**：MIT、Apache-2.0 保留聲明就能用；GPL、AGPL 的程式不要複製進來，要用就當獨立程序；沒標示授權的不能用。
 
-## 已經寫了一部分
+## 已經寫好的
 
-分支 `feat/riichi-rules`（未合併、已暫停）有自己寫的日麻規則：
-
-- 算分：跟 Python 的 `mahjong` 比對 100,000 手隨機牌，役、符、點數全部一致
-- 牌局引擎（立直、振聽、寶牌、流局）：寫完但**沒有測試，也還沒確認能完整打完**
+規則、算分、牌局在 `src/core/riichi/`，設定與驗證方式見 [riichi-rules.md](riichi-rules.md)。
 
 ## 研究完要決定的事
 
@@ -126,3 +123,42 @@
 4. **範圍**：只做沙盒，還是也要做線上平台的看畫面建議
 
 決定之後才開始開發，而且照上面「怎麼切開」的位置新增檔案。
+
+## 研究結果（2026-12-25，實際安裝與執行）
+
+研究用的外部專案放在 `output/riichi-ext/`（不進 git）。
+
+### majiang-core（kobalab，MIT，v1.4.1）
+
+- **裝得起來**：`npm install` 204 個套件，約 4 秒；`npm test` 1026 passing，約 6 秒。第一次執行曾在 `test/game.js:1461` 出現一次失敗，之後重跑沒有重現，尚未找到原因，要留意是否不穩。
+- **規則開關**：`Majiang.rule(參數)` 回傳完整規則物件，日麻的開關都有：場數（一局戦到一荘戦）、赤牌、喰い替え、連荘方式、最大同時和了（頭ハネ／ダブロン／トリロン）、一発、裏ドラ、カン裏、役満複合、數え役満、切り上げ満貫、流し満貫、ノーテン罰等。
+- **盲打**：遊戲訊息會把其他人的手牌清成空字串再送給每位玩家（`lib/game.js:264`），資料層面是盲打。
+- **沒有內建打法**：`Player` 是訊息驅動的基底類別，沒有 `select_dapai` 之類的預設行為，要自己寫或接 majiang-ai。
+- **授權**：MIT，沒有問題。
+
+### majiang-ai（kobalab，MIT，v1.3.0）
+
+- **裝得起來**：`npm install` 166 個套件；`npm test` 215 passing，約 2 秒。
+- **依賴**：宣告依賴 `@kobalab/majiang-core ^1.3.4`，它的 clone 裡附的是 1.3.4；本專案鎖定 1.4.1 一起用，測試通過。
+- **打法只用公開資訊**：手牌只看自己的；玩家手上的 `shan` 只有剩餘張數和寶牌指示牌（`majiang-core/lib/board.js`），沒有牌山內容；其餘由 `suanpai.js` 從公開事件（打牌、副露、寶牌指示）累積，符合「只看得到的牌」。沒有讀取其他人的手牌。
+- **速度**：四家 AI 跑 20 場半莊（`node dev/testplay.js -t 20`）約 13 分鐘，共 219 局、9,995 次切牌。一場約 39 秒、一局約 3.5 秒，平均每次切牌約 0.08 秒。
+- **授權**：MIT。
+
+### 這次的實作（`feat/riichi-impl`）
+
+- `scripts/riichi-lab/rule.js`：`riichiRule(覆寫)`，只接受列出的日麻開關，拼錯的鍵直接報錯。
+- `scripts/riichi-lab/match.js`：`playRiichiMatch({ players, rule })`，用 majiang-core 的 `Game` 跑完一場，回傳排名、點數、手數。
+- `test/riichi/match.test.js`：4 個測試，包括四家 AI 打完一局戦（場数 0）、點數總和為 0（容差 0.05，因為 majiang-core 回傳的是 `toFixed(1)` 字串）。
+- `package.json`：新增 `@kobalab/majiang-core@1.4.1`、`@kobalab/majiang-ai@1.3.0`（精確版本）。
+- **沒有放進 `src/`**：`test/architecture.test.js` 規定 `src/` 零外部相依，所以 majiang-core 不進產品。
+- 驗證：`npm test` 1584 pass、0 fail；`npm run build` 成功。
+
+### 還沒做的
+
+- 沒有接遊戲畫面、沒有接任何網站、沒有 `sites/` 的日麻設定。
+- 沒有比較 `feat/riichi-rules` 的規則引擎和 majiang-core 的結果。
+- 沒有評估打法強弱（只跑了 20 場確認能完整跑完，沒有統計勝率或分數）。
+
+## 決定（2026-12-25）
+
+規則用 `feat/riichi-rules`，majiang-core、majiang-ai 只在 `scripts/`、`test/` 當對照與對手；打法以 mahjong-helper 為基礎；第一版只做四人麻將，目標網站是雀魂，不排段位戰。做法與進度見 [jp-plane.md](jp-plane.md)。
