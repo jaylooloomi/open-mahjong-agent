@@ -93,7 +93,7 @@ test('點擊與滾輪：交給現在那個視窗，座標照順序，每次都�
   await io.wheel(56, 78, -2);
   assert.deepEqual(got, [['click', 7, 12, 34, '甲 乙'], ['wheel', 8, 56, 78, -2, '甲 乙']]);
   const source = script('live.js');
-  assert.match(source, /\.\.\.pointer\(screen, title, \(\) => hwnd\)/, 'live.js 用的是這一個');
+  assert.match(source, /\.\.\.pointer\(screen, title, \(\) => hwnd, \(\) => lift\)/, 'live.js 用的是這一個');
   assert.doesNotMatch(source, /screen\.(?:click|wheel)\(/, '沒有另外自己點');
 });
 

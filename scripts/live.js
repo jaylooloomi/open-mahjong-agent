@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { encodePng } from '../platform/png.js';
 import { Overlay } from '../platform/windows/overlay.js';
 import { fitWindow } from '../platform/windows/resize.js';
+import { canvasShift, shiftDown } from '../platform/align.js';
 import { staysAwake } from '../platform/windows/browser.js';
 import { Screen } from '../platform/windows/screen.js';
 import { createController } from '../src/live/controller.js';
@@ -95,6 +96,8 @@ const { title, width, height } = adapter.window, frame = width && height ? { wid
 let client = { x: 0, y: 0, w: 0, h: 0 }, area = client, hwnd = 0, placed = '', looked = 0, covered = 0;
 /** awake：這個視窗蓋住也照常更新；asked：問過的是哪個視窗；hidden：現在整個被蓋住，提示框先收起來，不要畫在別的視窗上 */
 let awake = false, asked = 0, hidden = false;
+/** 遊戲畫面比平常高幾像素（沒有書籤列）；看不出來時沿用上次的 */
+let lift = 0;
 /** 同一種截圖上次存的時間 @type {Map<string, number>} */
 const shotAt = new Map();
 let shots = 0;
@@ -134,14 +137,17 @@ const io = {
       if (!await fitWindow(screen, hwnd, frame, note)) throw new Error('視窗大小不對');
       shot = await screen.captureWindow(hwnd);
     }
-    ({ client } = shot);
+    const dy = adapter.window.canvas ? canvasShift(shot.img, adapter.window.canvas) : null;
+    if (dy != null && dy !== lift) { lift = dy; note(`遊戲畫面的高低差 ${Math.abs(dy)} 像素，已自動對準`); }
+    shiftDown(shot.img, lift);
+    client = { ...shot.client, y: shot.client.y - lift };
     area = adapter.overlay ?? { x: 0, y: 0, w: client.w, h: client.h };
     const at = [client.x, client.y, area.w, area.h].join();
     if (at !== placed) { placed = at; await overlay?.area({ x: client.x + area.x, y: client.y + area.y, w: area.w, h: area.h }); if (overlay) overlay.last = ''; }
     await lookAround();
     return shot.img;
   },
-  ...pointer(screen, title, () => hwnd),
+  ...pointer(screen, title, () => hwnd, () => lift),
   now: Date.now,
   sleep,
   enabled: () => mayClick({ ban, covered, mode, go: existsSync(GO) }),

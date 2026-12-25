@@ -1,7 +1,7 @@
 // @ts-check
 /** 神來也的轉接層：一張截圖 → TableState；意圖 → 要點哪裡。不記得上一張截圖，也不替主控做決定。 */
 import { MISSING, dealerFromSeatWind, litButton, meldOf, missing, seen, tableFor, tablesOf, windIndex } from '../../src/live/table-state.js';
-import { FRAME, layout } from './layout.js';
+import { CANVAS, FRAME, layout } from './layout.js';
 import { openInline, openPool } from './pool.js';
 import * as R from './readers/index.js';
 import { defaults, rules } from './rules.js';
@@ -179,7 +179,7 @@ export async function createAdapter({ cacheDir = null, threads = true, isTable =
 
   return {
     id: 'godcome',
-    window: { title: '神來也麻將', ...FRAME },
+    window: { title: '神來也麻將', ...FRAME, canvas: CANVAS },
     overlay: layout.overlay,
     rules, defaults,
     async read(im, want) {
