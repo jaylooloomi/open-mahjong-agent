@@ -4884,7 +4884,14 @@ Object.defineProperties(exports, {
   "riverSpots": { enumerable: true, get: () => riverSpots },
   "meldTiles": { enumerable: true, get: () => meldTiles },
   "wallSpots": { enumerable: true, get: () => wallSpots },
+  "sideMelds": { enumerable: true, get: () => sideMelds },
   "myTiles": { enumerable: true, get: () => myTiles },
+  "lying": { enumerable: true, get: () => lying },
+  "PANEL_TEXT": { enumerable: true, get: () => PANEL_TEXT },
+  "STICK_AT": { enumerable: true, get: () => STICK_AT },
+  "HUD": { enumerable: true, get: () => HUD },
+  "POINTER": { enumerable: true, get: () => POINTER },
+  "variantBoxes": { enumerable: true, get: () => variantBoxes },
   "buildScene": { enumerable: true, get: () => buildScene },
   "hitAt": { enumerable: true, get: () => hitAt },
 });
@@ -4996,6 +5003,26 @@ function wallSpots(wall, dora) {
   return out;
 }
 
+/** 別家的副露：從右手邊往左排，每張在哪、怎麼擺。left：副露左邊的邊界 @param {number} seat @param {any[]} melds */
+function sideMelds(seat, melds) {
+  /** @type {{tile:number, u:number, v:number, pose:'up'|'down'|'side', group:number}[]} */
+  const tiles = [];
+  let right = [0, 12.6, 11.9, 9][seat]; // 上家的右手邊靠近畫面下緣，太靠邊會被自己的手牌蓋住；對家的靠近上家最後一張手牌
+  melds.forEach((m, group) => {
+    const list = meldTiles(m, seat), wide = list.reduce((n, t) => n + (t.stacked ? 0 : t.side ? TILE.h : TILE.w), 0);
+    let u = right - wide, spot = u;
+    for (const t of list) {
+      const w = t.side ? TILE.h : TILE.w;
+      if (t.stacked) { tiles.push({ tile: t.tile, u: spot + w / 2, v: HAND + 0.18 - TILE.w, pose: 'side', group }); continue; }
+      spot = u;
+      tiles.push({ tile: t.tile, u: u + w / 2, v: HAND + (t.side ? 0.18 : 0), pose: t.down ? 'down' : t.side ? 'side' : 'up', group });
+      u += w;
+    }
+    right -= wide + 0.25;
+  });
+  return { tiles, left: right };
+}
+
 /** 自己的手牌和副露（平面的） @param {any} me */
 function myTiles(me) {
   const hand = me.hand ?? [], out = [];
@@ -5026,8 +5053,24 @@ function lying(seat, u, v, size, text, color) {
   return { type: 'lying', m: [r[0] - o[0], r[1] - o[1], d[0] - o[0], d[1] - o[1], o[0], o[1]], size, text, color };
 }
 
+/** 面板上的字在哪：[往右, 往自己, 多大]。局數、剩餘張數朝著自己，點數、門風朝著各家 */
+const PANEL_TEXT = Object.freeze({ round: [0, -0.62, 0.82], wall: [0, 0.42, 0.72], points: [0.35, 2.15, 0.72], wind: [-1.95, 2.15, 0.78] });
+/** 立直棒的中間 */
+const STICK_AT = Object.freeze([0, 1.61]);
+/** 畫面上固定的框：寶牌、本場與立直棒的字、按鈕、吃法、結算的確認鈕 */
+const HUD = Object.freeze({ dora: { x: 24, y: 20, w: 36, h: 49, step: 39 }, honba: { x: 24, y: 88, size: 17 }, deposits: { x: 112, y: 88, size: 17 }, button: { right: 1140, y: 530, w: 118, h: 50, gap: 12 }, variants: { cx: 640, y: 440, h: 76, pad: 10, step: 42, w: 41, top: 10, tileH: 56, gap: 14 }, next: { x: 894, y: 588, w: 180, h: 54 } });
+/** 剛打出的牌上面的箭頭：尖端離桌面多高、上下晃多少 */
+const POINTER = Object.freeze({ z: 1.35, swing: 0.18 });
+
+/** 選吃法、選槓哪一種的框：每框幾張牌 → 每框在哪、牌在哪 @param {number[]} counts */
+function variantBoxes(counts) {
+  const V = HUD.variants, sizes = counts.map((n) => n * V.step + 2 * V.pad), all = sizes.reduce((a, b) => a + b + V.gap, -V.gap);
+  let left = V.cx - all / 2;
+  return sizes.map((w, i) => { const x = left; left += w + V.gap; return { x, w, tiles: Array.from({ length: counts[i] }, (_, k) => x + V.pad + k * V.step) }; });
+}
+
 /** 頭像與名牌的位置 */
-const FACES = [{ x: 62, y: 506, kind: 'cat', outfit: '#3d7f9e' }, { x: 1216, y: 300, kind: 'tiger', outfit: '#9e4f3d' }, { x: 900, y: 52, kind: 'rabbit', outfit: '#6c57a8' }, { x: 64, y: 300, kind: 'panda', outfit: '#3f8a5c' }];
+const FACES = [{ x: 62, y: 506, kind: 'cat', outfit: '#3d7f9e' }, { x: 1216, y: 300, kind: 'tiger', outfit: '#9e4f3d' }, { x: 852, y: 52, kind: 'rabbit', outfit: '#6c57a8' }, { x: 64, y: 300, kind: 'panda', outfit: '#3f8a5c' }];
 /** 喊出來的字在哪裡 */
 const SHOUTS = [[640, 500], [960, 300], [640, 150], [320, 300]];
 
@@ -5056,10 +5099,11 @@ function buildScene(f, ui = {}) {
 
   // 中間的面板
   const turn = f.over ? -1 : ask?.req.kind === 'turn' ? 0 : obs.turnSeat;
-  marks.push(lying(0, 0, -0.62, 0.82, `${WINDS[obs.match.roundWind % 4]}${obs.match.roundHand + 1}局`, '#f3ead2'), lying(0, 0, 0.42, 0.72, `餘 ${obs.wall.drawable}`, '#8fd3e8'));
+  const text = (/** @type {number} */ seat, /** @type {readonly number[]} */ [u, v, size], /** @type {string} */ t, /** @type {string} */ color) => lying(seat, u, v, size, t, color);
+  marks.push(text(0, PANEL_TEXT.round, `${WINDS[obs.match.roundWind % 4]}${obs.match.roundHand + 1}局`, '#f3ead2'), text(0, PANEL_TEXT.wall, `餘 ${obs.wall.drawable}`, '#8fd3e8'));
   for (const s of seats) {
-    marks.push(lying(s.seat, 0.35, 2.15, 0.72, num(f.over ? f.points[s.seat] : obs.match.points[s.seat]), s.seat === turn ? '#ffe9a0' : '#e8e2d0'));
-    marks.push(lying(s.seat, -1.95, 2.15, 0.78, WINDS[s.wind], s.wind ? '#9fb4c6' : '#ff8d6b'));
+    marks.push(text(s.seat, PANEL_TEXT.points, num(f.over ? f.points[s.seat] : obs.match.points[s.seat]), s.seat === turn ? '#ffe9a0' : '#e8e2d0'));
+    marks.push(text(s.seat, PANEL_TEXT.wind, WINDS[s.wind], s.wind ? '#9fb4c6' : '#ff8d6b'));
     if (s.seat === turn) ground.push({ pts: /** @type {Quad} */ ([[-2.6, 2.98], [2.6, 2.98], [2.6, 2.8], [-2.6, 2.8]].map(([u, v]) => project(at(s.seat, u, v, 0.16)))), fill: f.now % 1000 < 550 ? '#ffd76a' : '#b98e2c' });
     if (s.ready.declared) {
       ground.push({ pts: /** @type {Quad} */ ([[-1.6, 1.72], [1.6, 1.72], [1.6, 1.5], [-1.6, 1.5]].map(([u, v]) => project(at(s.seat, u, v, 0.17)))), fill: '#f4f1e6' });
@@ -5080,21 +5124,12 @@ function buildScene(f, ui = {}) {
       const t = last && f.flying?.seat === s.seat && f.flying.tile === d.tile ? between((f.now - f.flying.at) / (180 / f.options.speed)) : 1;
       if (t < 1) { const e = 1 - (1 - t) ** 3; u = (f.flying.from === 'drawn' ? 6.5 : 0) * (1 - e) + u * e; v = 11 * (1 - e) + v * e; z = 1.6 * (1 - e); }
       boxes.push(tileBox(s.seat, u, v, { tile: d.tile, z, pose: d.side ? 'side' : 'up', tint: tintOf(d.tile) }));
-      if (last && t === 1) { const [x, y] = project(at(s.seat, u, v, 1.35 + 0.18 * Math.sin(f.now / 180))); marks.push({ type: 'pointer', x, y }); }
+      if (last && t === 1) { const [x, y] = project(at(s.seat, u, v, POINTER.z + POINTER.swing * Math.sin(f.now / 180))); marks.push({ type: 'pointer', x, y }); }
     });
     if (s.seat === 0) continue;
-    let right = s.seat === 3 ? 9 : 12.6; // 上家的右手邊靠近畫面下緣，太靠邊會被自己的手牌蓋住
-    for (const m of s.melds) {
-      const list = meldTiles(m, s.seat), wide = list.reduce((n, t) => n + (t.stacked ? 0 : t.side ? TILE.h : TILE.w), 0);
-      let u = right - wide, spot = u;
-      for (const t of list) {
-        const w = t.side ? TILE.h : TILE.w;
-        if (t.stacked) boxes.push(tileBox(s.seat, spot + w / 2, HAND + 0.18 - TILE.w, { tile: t.tile, pose: 'side', tint: tintOf(t.tile) }));
-        else { spot = u; boxes.push(tileBox(s.seat, u + w / 2, HAND + (t.side ? 0.18 : 0), { tile: t.tile, pose: t.down ? 'down' : t.side ? 'side' : 'up', tint: tintOf(t.tile) })); u += w; }
-      }
-      right -= wide + 0.25;
-    }
-    const show = s.hand, n = show ? show.length : s.concealedCount - (s.hasDrawnTile ? 1 : 0), left = Math.min(-(n / 2) - 0.3, right - n - 2.2);
+    const { tiles, left: right } = sideMelds(s.seat, s.melds);
+    for (const t of tiles) boxes.push(tileBox(s.seat, t.u, t.v, { tile: t.tile, pose: t.pose, tint: tintOf(t.tile) }));
+    const show = s.hand, n = show ? show.length : s.concealedCount - (s.hasDrawnTile ? 1 : 0), left = Math.min(-(n / 2) - 0.3, right - n - 1.45);
     for (let i = 0; i < n; i++) boxes.push(tileBox(s.seat, left + i + 0.5, HAND, show ? { tile: show[i], tint: tintOf(show[i]) } : { pose: 'stand' }));
     if (s.hasDrawnTile) boxes.push(tileBox(s.seat, left + n + 0.9, HAND, show && s.drawn !== null ? { tile: s.drawn } : { pose: 'stand' }));
   }
@@ -5108,8 +5143,8 @@ function buildScene(f, ui = {}) {
 
   // 左上角：寶牌指示牌五格、本場、立直棒
   hud.push({ type: 'box', x: 14, y: 12, w: 214, h: 92, fill: COLOR.panel, r: 10 });
-  for (let i = 0; i < 5; i++) hud.push({ type: 'tile', x: 24 + i * 39, y: 20, w: 36, h: 49, tile: obs.dora[i] ?? null, back: i >= obs.dora.length });
-  hud.push({ type: 'text', x: 24, y: 88, text: `本場 ${obs.match.honba}`, size: 17, color: '#e8e2d0' }, { type: 'text', x: 112, y: 88, text: `立直棒 ${obs.match.deposits}`, size: 17, color: '#e8e2d0' });
+  for (let i = 0; i < 5; i++) hud.push({ type: 'tile', x: HUD.dora.x + i * HUD.dora.step, y: HUD.dora.y, w: HUD.dora.w, h: HUD.dora.h, tile: obs.dora[i] ?? null, back: i >= obs.dora.length });
+  hud.push({ type: 'text', ...HUD.honba, text: `本場 ${obs.match.honba}`, color: '#e8e2d0' }, { type: 'text', ...HUD.deposits, text: `立直棒 ${obs.match.deposits}`, color: '#e8e2d0' });
 
   // 自己的手牌
   const mine = myTiles(me), choosing = ask && ask.mode !== 'variants' && ask.req.kind === 'turn';
@@ -5131,18 +5166,16 @@ function buildScene(f, ui = {}) {
   if (ask && !screen) {
     const list = ask.mode === 'main' ? ask.buttons : [{ id: 'back', label: '取消' }];
     list.forEach((/** @type {any} */ b, /** @type {number} */ i) => {
-      const w = 118, x = 1140 - (list.length - i) * (w + 12), y = 530;
-      hud.push({ type: 'button', x, y, w, h: 50, label: b.label, fill: BUTTONS[b.id] ?? '#59636f' });
-      hits.push({ x, y, w, h: 50, act: { type: 'press', id: b.id } });
+      const { w, h, y } = HUD.button, x = HUD.button.right - (list.length - i) * (w + HUD.button.gap);
+      hud.push({ type: 'button', x, y, w, h, label: b.label, fill: BUTTONS[b.id] ?? '#59636f' });
+      hits.push({ x, y, w, h, act: { type: 'press', id: b.id } });
     });
     if (ask.mode === 'variants') {
-      const sizes = ask.variants.map((/** @type {any} */ v) => v.tiles.length * 42 + 20), all = sizes.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b + 14, -14);
-      let x = 640 - all / 2;
-      ask.variants.forEach((/** @type {any} */ v, /** @type {number} */ n) => {
-        hud.push({ type: 'box', x, y: 440, w: sizes[n], h: 76, fill: COLOR.panel, stroke: COLOR.gold, r: 10 });
-        v.tiles.forEach((/** @type {number} */ tile, /** @type {number} */ i) => hud.push({ type: 'tile', x: x + 10 + i * 42, y: 450, w: 41, h: 56, tile }));
-        hits.push({ x, y: 440, w: sizes[n], h: 76, act: { type: 'choose', n } });
-        x += sizes[n] + 14;
+      const V = HUD.variants;
+      variantBoxes(ask.variants.map((/** @type {any} */ v) => v.tiles.length)).forEach((b, n) => {
+        hud.push({ type: 'box', x: b.x, y: V.y, w: b.w, h: V.h, fill: COLOR.panel, stroke: COLOR.gold, r: 10 });
+        b.tiles.forEach((x, i) => hud.push({ type: 'tile', x, y: V.y + V.top, w: V.w, h: V.tileH, tile: ask.variants[n].tiles[i] }));
+        hits.push({ x: b.x, y: V.y, w: b.w, h: V.h, act: { type: 'choose', n } });
       });
     }
     if (f.options.timer) hud.push({ type: 'text', x: 1210, y: 556, text: ask.base > 0 ? `${Math.ceil(ask.base / 1000)}+${Math.ceil(f.bank / 1000)}` : `${Math.ceil(f.bank / 1000)}`, size: 34, color: ask.base <= 0 && f.bank < 6000 ? '#ff6b5a' : '#ffe9a0', align: 'center', bold: true });
@@ -5221,10 +5254,10 @@ function results(f, hud, hits) {
       text(1016, y + 47, `${p.total > 0 ? '+' : ''}${p.total.toFixed(1)}`, 27, p.total > 0 ? '#8fe0a8' : '#ff8d7a', 'right', true);
     });
   }
-  const x = 894, y = 588, label = s.type === 'final' ? '再來一場' : '確認';
-  hud.push({ type: 'button', x, y, w: 180, h: 54, label, fill: '#c98a2b' });
+  const { next } = HUD, label = s.type === 'final' ? '再來一場' : '確認';
+  hud.push({ type: 'button', ...next, label, fill: '#c98a2b' });
   hits.length = 0;
-  hits.push({ x, y, w: 180, h: 54, act: { type: 'next' } });
+  hits.push({ ...next, act: { type: 'next' } });
 }
 
 /** 誰付多少 @param {any} f @param {any} win */

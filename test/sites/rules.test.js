@@ -21,6 +21,8 @@ const MAY_USE = {
   default: /^(node:|src\/vision\/|src\/core\/|src\/live\/table-state\.js$|platform\/png\.js$)/,
   // 沙盒是自己的畫面：辨識與位置都用 src/assist（從沙盒畫面學的樣板、照畫牌桌的公式算的位置）
   sandbox: /^(node:|src\/vision\/|src\/core\/|src\/live\/table-state\.js$|src\/assist\/(geometry|image|locate|recognize)\.js$)/,
+  // 日麻沙盒也是自己的畫面：位置都用畫牌桌的那一份算
+  riichisandbox: /^(node:|src\/vision\/|src\/core\/|src\/live\/table-state\.js$|platform\/png\.js$|src\/view\/riichi\/(camera|scene)\.js$)/,
 };
 
 test('網站之間不互相 import；只用允許的模組', () => {

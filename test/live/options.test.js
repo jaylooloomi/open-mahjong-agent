@@ -45,6 +45,7 @@ test('--ready-min：聽牌剩幾張以上才按聽', () => {
 test('--stakes：固定底台、max 或 min，寫錯要說', () => {
   assert.equal(/** @type {any} */ (args('--site godcome --stakes min')).stakes, 'min');
   assert.equal(startEntry({ site: 'x', rules: createRules({}), stakes: 'min' }, 7).stakes, 'min');
+  assert.deepEqual(startEntry({ site: 'x', rules: /** @type {any} */ ({}), stakes: null }, 7), { t: 'start', at: 7, hand: 0, site: 'x', stakes: null }, '日麻不分底台');
   assert.deepEqual(/** @type {any} */ (args('--site godcome --stakes max')).stakes, 'max');
   assert.deepEqual(/** @type {any} */ (args('--site godcome --stakes 100/50')).stakes, { base: 100, perTai: 50 });
   assert.equal(/** @type {any} */ (args('--site godcome')).stakes, undefined);

@@ -66,7 +66,7 @@ const UNKNOWN_EVERY = 60000;
 /** 看不出聽鈕按成了沒：這麼久還沒看到自己頭上的「聽」就當作沒報成 */
 const DOUBT = 12000;
 
-const OFF_TABLE = new Set(['lobby', 'pick', 'matchEnd', 'popup', 'unknown']);
+const OFF_TABLE = new Set(['lobby', 'pick', 'result', 'matchEnd', 'popup', 'unknown']);
 /** 看到這些畫面，剛才那一局一定結束了（彈窗、認不得的畫面可能只是蓋在牌桌上） */
 const LEFT_TABLE = new Set(['lobby', 'pick', 'matchEnd']);
 /** 單桌結算等寄幣的時間上限，包含返回、關廣告和截圖重試 */
@@ -104,11 +104,10 @@ const brief = (v, m) => ({
  * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, rules?:import('../core/taiwan/rules.js').Rules, brain?:import('./decide.js').Brain}} o  rules：沒寫就照網站的
  */
 export function createController({ adapter, io, options = {}, rules = rulesOf(adapter.rules, adapter.game), brain = liveGame(adapter.game).createBrain({ style: options.style, rules, watch: adapter.defaults.watch, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
-  const { timing, stableFrames, watch = false } = adapter.defaults, { fast } = timing, memory = createMemory();
-  const game = liveGame(adapter.game);
-  const stakes = options.stakes ?? { base: rules.base, perTai: rules.perTai }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
+  const game = liveGame(adapter.game), { timing, stableFrames, watch = false } = adapter.defaults, { fast } = timing, memory = createMemory(game.hand);
+  const stakes = game.stakes === false ? null : options.stakes ?? { base: rules.base, perTai: rules.perTai }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
   /** 每張截圖要讀的 @type {readonly Field[]} */
-  const every = watch ? [...BASE, ...TABLE] : BASE;
+  const every = [...BASE, ...(watch ? TABLE : []), ...(game.reads ?? [])];
   /** 整張牌桌連續幾張截圖一樣（watch 才用） */
   let still = { key: '', n: 0 };
   /** 連續幾張截圖一樣 */
@@ -245,7 +244,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
 
   /** 這一局第一次聽牌就記一筆，之後才算得出聽牌率 */
   function noteTenpai() {
-    const got = newTenpai(memory);
+    const got = newTenpai(memory, game.waits);
     if (got) record('tenpai', got);
   }
 
@@ -456,7 +455,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
       if (still.n === stableFrames.turn) brain.watch?.(view, memory);
     }
     // 按了暗槓、加槓：牌變暗、剩餘張數又讀不到時，只有自己的副露看得出槓成了沒（也可能晚一點才讀到）
-    if (!watch && table && view.prompt === 'none') { const n = raw.hand?.value?.length ?? 16, kong = KONGS.has(memory.pending?.intent.type ?? '') || at - kongAt < KONG_LOOK ? 1 : 0, jobs = Promise.all([readMelds(im, at, Math.max(kong, view.melds ?? 0, Math.floor((16 - n) / 3))), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
+    if (!watch && table && view.prompt === 'none') { const n = raw.hand?.value?.length ?? game.hand, kong = KONGS.has(memory.pending?.intent.type ?? '') || at - kongAt < KONG_LOOK ? 1 : 0, jobs = Promise.all([readMelds(im, at, Math.max(kong, view.melds ?? 0, Math.floor((game.hand - n) / 3))), raw.wall?.value == null ? readRivers(im, at) : null]); if (options.syncMelds) await jobs; }
 
     if (memory.pending) {
       const p = memory.pending;
@@ -485,6 +484,10 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
       if (phase === 'matchEnd') matchOver(balance === memory.purse ? balance : null);
       record('newHand', { wall: null });
     }
+    // 每局有結算面板的網站：這一局一定結束了
+    if (phase === 'result' && same.n === 2 && used(memory)) { newHand(memory); record('newHand', { wall: null }); }
+    // 不分底台的沒有寄幣可看：整場打完只記一筆
+    if (phase === 'matchEnd' && !stakes && same.n === 2) record('matchEnd', { hand: memory.hand - 1, coins: null });
     if (settleUntil && phase !== 'matchEnd' && phase !== 'popup') return;
     if (phase === 'unknown' && same.n === 2 && at - unknownAt >= UNKNOWN_EVERY) { unknownAt = at; note('認不得這個畫面，不點'); io.snapshot?.('unknown', im); }
 
@@ -521,7 +524,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
       if (phase === 'claim' && view.whole) memory.asked = { tile: game.claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
     }
 
-    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, once: options.once, live: io.enabled(), scroll: io.wheel != null, pace } });
+    const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, once: options.once, live: io.enabled(), scroll: io.wheel != null, pace, autoDrop: adapter.defaults.autoDrop, isWin: game.isWin, winSoon: game.winSoon } });
     if (maybeNew && intent.type !== 'win') return;
     const gone = () => { broke = finished = true; record('broke', { coins: memory.purse ?? memory.coins }); };
     // 低於能玩的最低金額：不管現在是大廳還是跳出哪種推銷視窗（關掉又跳，永遠到不了選桌頁），都不用再試

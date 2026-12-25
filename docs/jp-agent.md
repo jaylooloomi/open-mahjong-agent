@@ -85,7 +85,7 @@
 | `src/core/riichi/` | `src/core/taiwan/` | 規則、算分、牌局 |
 | `src/ai/riichi/` | `src/ai/taiwan/` | 打法 |
 | `src/live/riichi/`、`src/assist/riichi/` | `src/live/taiwan/`、`src/assist/taiwan/` | 看畫面打牌時的記牌、合法動作、決定 |
-| `sites/<日麻網站>/` | `sites/godcome/` | 認牌、按鈕位置；轉接層寫 `game: 'riichi'` |
+| `sites/<日麻網站>/`（第一個是 `sites/riichisandbox/`） | `sites/godcome/` | 認牌、按鈕位置；轉接層寫 `game: 'riichi'` |
 
 只有兩個登記表認識每一種麻將，各加一筆就好：`src/di/packs.js`（沙盒、模擬）、`src/live/games.js`（看畫面打牌）。沒寫是哪一種，就是台灣麻將。
 
