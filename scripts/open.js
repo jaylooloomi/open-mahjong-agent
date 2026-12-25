@@ -18,7 +18,7 @@ import { openWindow, profileOf } from '../platform/windows/browser.js';
 import { Screen } from '../platform/windows/screen.js';
 import { SITES } from '../sites/list.js';
 import { createAccounts, profileFor } from './accounts.js';
-import { closeAll, isMenu, sameProfile, signedIn, windowsOf } from './enter.js';
+import { closeAll, isMenu, sameProfile, signedIn, windowGone, windowsOf } from './enter.js';
 import { BROKE, openArgs, running, sharedDir } from './live-options.js';
 import { openMenu, wantsMenu } from './menu.js';
 
@@ -26,6 +26,8 @@ import { openMenu, wantsMenu } from './menu.js';
 const PATIENCE = 30 * 60000, EVERY = 1000;
 /** 自動換過去的帳號等多久：沒登入過就跳過，不要一直停在那裡 */
 const NEXT = 5 * 60000;
+/** 打的時候多久看一次遊戲視窗還在不在；使用者關掉了的代號（不是結束代碼） */
+const GLANCE = 5000, CLOSED = -1;
 const sleep = (/** @type {number} */ ms) => new Promise((r) => { setTimeout(r, ms); });
 const here = (/** @type {string} */ f) => fileURLToPath(new URL(f, import.meta.url));
 const argv = process.argv.slice(2);
@@ -108,9 +110,26 @@ async function arrive(at, patience) {
     return false;
   } finally { eyes.close(); }
 }
-/** @param {string} file @param {string[]} more @returns {Promise<number>} */
-const run = (file, more) => new Promise((done) => { spawn(process.execPath, [here(file), ...more], { stdio: 'inherit' }).on('exit', (code) => done(code ?? 1)); });
-const play = (/** @type {string[]} */ more) => run('live.js', [...args, ...more]);
+/** @param {string} file @param {string[]} more @param {(kill:() => void) => void} [started] @returns {Promise<number>} */
+const run = (file, more, started) => new Promise((done) => { const child = spawn(process.execPath, [here(file), ...more], { stdio: 'inherit' }); child.on('exit', (code) => done(code ?? 1)); started?.(() => child.kill()); });
+/** 沒有遊戲可以打了，不要讓使用者面對空空的桌面：回首頁，可以新增帳號或改玩別的 @param {string} why */
+async function goHome(why) {
+  console.log(`${why}，回到選單`);
+  process.exit(await run('open.js', wantsMenu(argv) ? argv : []));
+}
+/** 打到結束；使用者自己把遊戲視窗關掉就停下來（CLOSED） @param {string[]} more */
+async function play(more) {
+  const eyes = new Screen(), gone = windowGone(() => eyes.windows(), () => eyes.pickWindow(site.title));
+  let over = false, closed = false, kill = () => {};
+  const code = run('live.js', [...args, ...more], (k) => { kill = k; }).finally(() => { over = true; });
+  while (!over) {
+    await Promise.race([code, sleep(GLANCE)]);
+    if (!over && !halted && await gone().catch(() => false)) { closed = true; kill(); break; }
+  }
+  const last = await code;
+  eyes.close();
+  return closed ? CLOSED : last;
+}
 
 // 接手的視窗可能是別的帳號的（沒經過選單）：照視窗用的設定檔認
 let now = open.hwnd && !local ? accounts.all().find((a) => sameProfile(profileFor(site.id, a.id), open.at))?.id ?? null : account;
@@ -127,6 +146,7 @@ for (let first = true; ; first = false) {
     if (first && 'reply' in plan) { const eyes = new Screen(); try { for (const w of await windowsOf(eyes, home)) if (isMenu(w.title)) await eyes.closeWindow(w.hwnd).catch(() => {}); } finally { eyes.close(); } }
     console.log(`看到遊戲視窗，開始${now && !local ? `（${nameOf(now)}）` : ''}`);
     const code = await play(rotate ? ['--until-broke'] : []);
+    if (code === CLOSED) await goHome('遊戲視窗關掉了');
     if (code !== BROKE || !now) process.exit(code);
     accounts.runOut(now);
     console.log(`「${nameOf(now)}」今天沒錢了，關掉它的視窗`);
@@ -138,9 +158,8 @@ for (let first = true; ; first = false) {
   if (halted) process.exit(0);
   const next = accounts.after(/** @type {string} */ (now)).find((id) => !done.has(id));
   if (!next) {
-    // 遊戲視窗都關了，不要讓使用者面對空空的桌面：回首頁，可以新增帳號或改玩別的
-    console.log('沒有別的帳號可以換了，回到選單');
-    process.exit(await run('open.js', wantsMenu(argv) ? argv : []));
+    await goHome('沒有別的帳號可以換了');
+    break;
   }
   now = next;
   accounts.use(now);
