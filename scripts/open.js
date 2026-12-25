@@ -8,7 +8,7 @@
  *   node scripts/open.js 神來也 --stakes 100/50      後面可以接 live.js 的選項（--watch 只顯示建議、不點）
  *   node scripts/open.js 明星三缺一                  還沒有轉接層的網站：只開視窗
  *
- * 登入過的帳號會直接進遊戲。存了好幾個帳號時，這個帳號沒有打得起的桌就換下一個接著打，每個輪一次。
+ * 登入過的帳號會直接進遊戲。存了好幾個帳號時，這個帳號沒有打得起的桌就記下今天沒錢了、關掉視窗，換下一個接著打；當天不會再自動選到它。
  * 帳號、密碼只由使用者在瀏覽器裡輸入，這支程式不碰也不記。
  */
 import { spawn } from 'node:child_process';
@@ -113,21 +113,29 @@ const play = (more) => new Promise((done) => { spawn(process.execPath, [here('li
 
 // 接手的視窗可能是別的帳號的（沒經過選單）：照視窗用的設定檔認
 let now = open.hwnd && !local ? accounts.all().find((a) => sameProfile(profileFor(site.id, a.id), open.at))?.id ?? null : account;
-/** 沒錢了接著換誰 */
-const queue = now && !local && !args.includes('--watch') && !args.includes('--once') ? accounts.after(now) : [];
+/** 沒錢了要不要關掉、換帳號：平常用的瀏覽器不替使用者關 */
+const rotate = now != null && profileFor(site.id, now) != null && !local && !args.includes('--watch') && !args.includes('--once');
+/** 這次輪過的 @type {Set<string|null>} */
+const done = new Set();
 for (let first = true; ; first = false) {
+  done.add(now);
   const found = await arrive(now ? profileFor(site.id, now) : open.at, first ? PATIENCE : NEXT);
   if (halted) process.exit(0);
   if (found) {
     console.log(`看到遊戲視窗，開始${now && !local ? `（${nameOf(now)}）` : ''}`);
-    const code = await play(queue.length ? ['--until-broke'] : []);
-    if (code !== BROKE || halted) process.exit(code);
-  } else if (first || !queue.length) { console.error(`等不到遊戲畫面，先結束；登入後再執行一次就好`); process.exit(1); } else console.log(`「${now && nameOf(now)}」等了 ${NEXT / 60000} 分鐘沒有進遊戲（可能還沒登入），跳過`);
+    const code = await play(rotate ? ['--until-broke'] : []);
+    if (code !== BROKE || !now) process.exit(code);
+    accounts.runOut(now);
+    console.log(`「${nameOf(now)}」今天沒錢了，關掉它的視窗`);
+  } else if (first || !rotate) { console.error(`等不到遊戲畫面，先結束；登入後再執行一次就好`); process.exit(1); } else console.log(`「${now && nameOf(now)}」等了 ${NEXT / 60000} 分鐘沒有進遊戲（可能還沒登入），跳過`);
   // 同時只能開一個帳號的遊戲視窗，不然不知道該看哪一個
   const eyes = new Screen(), shut = now != null && await closeAll(eyes, profileFor(site.id, now), { sleep });
   eyes.close();
   if (!shut) { console.error('上一個帳號的視窗關不掉，先結束'); process.exit(1); }
-  now = /** @type {string} */ (queue.shift());
+  if (halted) process.exit(0);
+  const next = accounts.after(/** @type {string} */ (now)).find((id) => !done.has(id));
+  if (!next) { console.log('沒有別的帳號可以換了，今天先到這裡'); process.exit(0); }
+  now = next;
   accounts.use(now);
   console.log(`換「${nameOf(now)}」接著打`);
   openWindow(page, profileFor(site.id, now));

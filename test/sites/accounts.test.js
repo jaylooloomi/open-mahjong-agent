@@ -38,6 +38,19 @@ test('帳號跟著遊戲：清單、上次用誰、設定檔都分開', () => {
   assert.equal(new Set(dirs).size, dirs.length);
 });
 
+test('今天打到沒錢的不再自動選；隔天恢復；全部都沒錢就照舊', () => {
+  rmSync(file, { force: true });
+  let day = '2026-12-25';
+  const open = () => createAccounts({ base, usual: false, today: () => day }).of('godcome'), a = open();
+  a.add('二'); a.add('三'); a.use('1'); a.runOut('1');
+  assert.deepEqual([open().last(), open().after('2'), open().isOut('1')], ['2', ['3'], true], '重開程式也記得');
+  a.runOut('2'); a.runOut('3');
+  assert.deepEqual([open().last(), open().after('3')], ['1', []]);
+  day = '2026-12-26';
+  assert.deepEqual([open().last(), open().after('1'), open().isOut('1')], ['1', ['2', '3'], false]);
+  a.runOut(USUAL);
+});
+
 test('檔案壞了、id 亂寫：不會變成別的資料夾', () => {
   mkdirSync(path.dirname(file), { recursive: true });
   for (const text of ['壞', '{}', '{"last":"../x","games":{"../x":{"list":[]},"godcome":{"last":"../x","list":[{"id":"../x","name":"壞"}]}}}']) {
