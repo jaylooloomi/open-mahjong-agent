@@ -18,6 +18,7 @@ import { doraIndex, uraIndex } from '../../src/core/riichi/wall.js';
 import { Rng } from '../../src/core/rng.js';
 import { countsOfIds, kindOf } from '../../src/core/tiles.js';
 
+const isHonor = (/** @type {number} */ k) => k >= 27;
 /** 牌種、牌 id 換成 RiichiEnv 的編號 */
 const outKind = (/** @type {number} */ k) => (k === 31 ? 33 : k === 33 ? 31 : k);
 const outId = (/** @type {number} */ id) => outKind(kindOf(id)) * 4 + (id % 4);
@@ -70,8 +71,9 @@ export function makeDeal(rng, scene, dealer) {
     const big = rng.int(2) ? [31, 32, 33] : [27, 28, 29, 30], more = [27, 28, 29, 30, 31, 32, 33].filter((k) => !big.includes(k));
     give(star, [...big.flatMap((k) => [k, k]), ...(big.length === 3 ? [more[0], more[0], more[0], more[1], more[1], more[2], more[2]] : [more[0], more[0], more[1], more[1], more[2]])]);
     for (const k of big) give(others[rng.int(3)], [k]);
-    draws(0, [...big, more[1], more[2]]);
-    styles[star] = 'caller';
+    for (const s of others) give(s, Array.from({ length: 13 }, () => 9 * rng.int(3) + 1 + rng.int(7)));
+    draws(0, more);
+    styles[star] = 'patient';
     for (const s of others) styles[s] = 'fling';
   } else if (scene === 'manyRon') {
     // 兩三家聽同一張，剩下那家抽到就打出去
@@ -108,7 +110,9 @@ export function makeDeal(rng, scene, dealer) {
 /** 四家打法：只求多走到各種規則，不求強 @param {Rng} rng @param {any} hand @param {any} req @param {string} style */
 function choose(rng, hand, req, style) {
   const chance = (/** @type {number} */ p) => rng.next() < p, only = (/** @type {string} */ t) => req.options.filter((/** @type {any} */ o) => o.type === t), pick = (/** @type {any[]} */ l) => l[rng.int(l.length)];
-  const win = [...only('tsumo'), ...only('ron')];
+  // patient：副露滿三組才胡、有得碰就碰、不立直
+  if (style === 'patient' && hand.players[req.seat].melds.length < 3 && req.kind !== 'turn') return only('pong')[0] ?? { type: 'pass' };
+  const patient = style === 'patient' && hand.players[req.seat].melds.length < 3, win = patient ? [] : [...only('tsumo'), ...only('ron')];
   if (win.length && chance(0.92)) return win[0];
   if (only('abort').length && chance(0.3)) return only('abort')[0];
   if (req.kind !== 'turn') {
@@ -121,10 +125,11 @@ function choose(rng, hand, req, style) {
   }
   const kongs = [...only('concealedKong'), ...only('addedKong')];
   if (kongs.length && chance(0.8)) return pick(kongs);
-  const ready = only('discard').filter((/** @type {any} */ o) => o.ready), declare = ready.length > 0 && chance(0.85);
+  const ready = only('discard').filter((/** @type {any} */ o) => o.ready), declare = !patient && ready.length > 0 && chance(0.85);
   let list = declare ? ready : only('discard').filter((/** @type {any} */ o) => !o.ready);
   if (style === 'random' && !declare) return pick(list);
   if (style === 'wind') { const w = list.filter((/** @type {any} */ o) => kindOf(o.tile) >= 27 && kindOf(o.tile) <= 30); const p = hand.players, first = p.map((/** @type {any} */ x) => x.discards[0]).find(Boolean); const same = first && w.filter((/** @type {any} */ o) => kindOf(o.tile) === kindOf(first.tile)); if (hand.untouched && w.length) { if (same?.length) return pick(same); const n = countsOfIds(p.flatMap((/** @type {any} */ x) => [...new Set(x.hand.map(kindOf))].map((k) => /** @type {number} */ (k) * 4))); return w.slice().sort((/** @type {any} */ a, /** @type {any} */ b) => n[kindOf(b.tile)] - n[kindOf(a.tile)])[0]; } }
+  if (style === 'patient') { const y = list.filter((/** @type {any} */ o) => !isHonor(kindOf(o.tile))); if (y.length) return pick(y); }
   if (style === 'fling') { const y = list.filter((/** @type {any} */ o) => isYaochu(kindOf(o.tile))); if (y.length) return pick(y); }
   const me = hand.players[req.seat], c = countsOfIds([...me.hand, ...(me.drawn === null ? [] : [me.drawn])]), need = 4 - me.melds.length, score = new Map();
   for (const o of list) { const k = kindOf(o.tile); if (!score.has(k)) { c[k]--; score.set(k, shanten(c, need)); c[k]++; } }

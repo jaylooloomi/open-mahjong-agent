@@ -17,3 +17,4 @@ browser-[0-9]*/
 Cookies
 Login Data*
 Local State
+__pycache__/
