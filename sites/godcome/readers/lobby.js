@@ -92,8 +92,11 @@ function findBuys(im) {
 const CLOSE_WORDS = /** @type {const} */ ([['confirm-close', '確認框按「確定關閉」'], ['got-it', '活動通知按「知道了」'], ['confirm', '領獎通知按「確認」']]);
 /** 「確認」也可能是「確認購買」：另一顆真的是「馬上去」（領獎通知）才能按 */
 const BESIDE = /** @type {Record<string, 'go-now'|undefined>} */ ({ confirm: 'go-now' });
-/** 字要多像才算（一樣的 1），比另一邊那顆至少像多少 */
-const WORD = { min: 0.75, gap: 0.3 };
+/**
+ * 字要多像才算（一樣的 1），比另一邊那顆至少像多少。同樣的字畫面偏半個像素就只剩 0.74，所以沒有相近付費字的放寬到 min（其他彈窗實測最高 0.42）；
+ * 「確定關閉」和「確定加購」「確定開通」有一半的字一樣（0.60、0.67），要 strict
+ */
+const WORD = { min: 0.6, strict: 0.75, gap: 0.3 };
 /** @type {Map<string, Mask>} */
 const closeWords = new Map();
 /** 字的顏色：白字，或黃底上的深咖啡字（字形一樣，實測 0.95，另一顆 0.34） */
@@ -113,7 +116,7 @@ export function findCloseWord(im) {
   for (const ink of CLOSE_INKS) for (const [name, what] of CLOSE_WORDS) {
     const t = wordOf(name), found = xs.map((x) => find(t, x, ink));
     const k = found[0].j >= found[1].j ? 0 : 1;
-    if (found[k].j < WORD.min || found[k].j - found[1 - k].j < WORD.gap) continue;
+    if (found[k].j < (name === 'confirm-close' ? WORD.strict : WORD.min) || found[k].j - found[1 - k].j < WORD.gap) continue;
     const beside = BESIDE[name];
     if (beside && find(wordOf(beside), xs[1 - k], ink).j < WORD.min) continue;
     const y = found[k].y + (t.h >> 1);
