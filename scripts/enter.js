@@ -11,6 +11,8 @@ const TAIL = / - (Google Chrome|Microsoft.? Edge)$/;
 const SIGN_IN = /google (帳戶|帳號|accounts?)|facebook|\bline\b|apple|sign in|log ?in|登入/i;
 /** 登入完替使用者進遊戲最多幾次：一直進不去就不要再開新視窗 */
 const TRIES = 3;
+/** 連續幾次看不到遊戲視窗才算關掉了 */
+const GONE = 3;
 
 /** 看過登入頁、現在回到官網了：就是登入完了。回傳的函式每次給現在的視窗標題，true 是該進遊戲了 @param {string|undefined} home 官網標題的開頭 */
 export function signedIn(home) {
@@ -30,6 +32,20 @@ export const isMenu = (/** @type {string} */ title) => ['選擇牌局', 'Choose 
 
 /** 同一個設定檔嗎（Windows 的路徑不分大小寫） @param {string|null} a @param {string|null} b */
 export const sameProfile = (a, b) => (a == null || b == null ? a === b : path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase());
+
+/**
+ * 遊戲視窗被關掉了沒：每次呼叫看一次，連續 GONE 次都沒有才算。只是切到別的分頁、縮到最小，視窗還在，不算；關了又重開會改看新的。
+ * @param {() => Promise<Win[]>} windows @param {() => Promise<number>} find 找遊戲視窗，沒有回 0
+ */
+export function windowGone(windows, find) {
+  let hwnd = 0, n = 0;
+  return async () => {
+    const now = await find();
+    if (now) { hwnd = now; n = 0; return false; }
+    if (!hwnd || (await windows()).some((w) => w.hwnd === hwnd)) { n = 0; return false; }
+    return ++n >= GONE;
+  };
+}
 
 /** 這個設定檔開著的視窗 @param {Pick<import('../platform/windows/screen.js').Screen, 'windows'|'argsOf'>} screen @param {string|null} profile @param {Map<number, string>} [known] 查過的程序，不重複查 */
 export async function windowsOf(screen, profile, known = new Map()) {
