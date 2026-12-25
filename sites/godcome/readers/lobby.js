@@ -88,10 +88,36 @@ function findBuys(im) {
   return out;
 }
 
+/** 不看鈕的顏色、直接找字的關閉鈕：字形樣板與說明 */
+const CLOSE_WORDS = /** @type {const} */ ([['confirm-close', '確認框按「確定關閉」'], ['got-it', '活動通知按「知道了」']]);
+/** 字要多像才算（一樣的 1），比另一邊那顆至少像多少 */
+const WORD = { min: 0.75, gap: 0.3 };
+/** @type {Map<string, Mask>} */
+const closeWords = new Map();
+/**
+ * 並排兩顆鈕、但顏色分不出來（底是鮮豔的粉紅色），或寫的是「知道了」：在兩顆鈕的固定位置找字。只有一邊找到才算，另一邊當付費鈕（把握機會、馬上前往）。
+ * @param {Image} im @returns {Popup|null}
+ */
+export function findCloseWord(im) {
+  const { xs, y: [y0, y1], dx } = layout.close.words, P = layout.close.pair;
+  for (const [name, what] of CLOSE_WORDS) {
+    let tpl = closeWords.get(name);
+    if (!tpl) { const { at: [x, y], w, h } = layout.close.words[name]; closeWords.set(name, (tpl = maskOf(glyph(name), x, y, w, h, white))); }
+    const t = tpl, found = xs.map((x) => { const left = x - (t.w >> 1); return findMask(im, t, white, [left - dx, left + dx], [y0, y1 - t.h]); });
+    const k = found[0].j >= found[1].j ? 0 : 1;
+    if (found[k].j < WORD.min || found[k].j - found[1 - k].j < WORD.gap) continue;
+    const y = found[k].y + (t.h >> 1);
+    return { close: { x: xs[k], y, what }, buys: [{ x: xs[1 - k], y, what: PAY, size: { w: P.width[1], h: 2 * P.h } }] };
+  }
+  return null;
+}
+
 /** 廣告或確認框：關閉鈕，和絕不能按的付費鈕 @param {Image} im @returns {Popup|null} */
 export function findPopup(im) {
   const close = findCloseX(im);
-  return close ? { close, buys: findBuys(im) } : findConfirmPair(im);
+  if (close) return { close, buys: findBuys(im) };
+  const pair = findConfirmPair(im);
+  return pair?.close ? pair : findCloseWord(im) ?? pair;
 }
 
 // ── 大廳、選底台頁：跟存下來的縮圖比 ──────────────────────
