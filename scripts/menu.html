@@ -146,10 +146,10 @@ const SITES = /*SITES*/[], ACCOUNTS = /*ACCOUNTS*/null, LANG = /*LANG*/null;
 const TEXT = {
   zh: {
     title: '選擇牌局', account: '帳號', accountName: '帳號名稱', rename: '改名', remove: '刪除', yes: '確定刪除', run: '帳號怎麼輪', relay: '接手模式', multi: '多開・即將推出', relayNote: '接手模式：一次打一個帳號，沒錢了換下一個接手。', multiNote: '多開模式：好幾個帳號同時打，還在準備，先用接手模式。', empty: '還沒有帳號，按「開始」會新增一個。', ask: (a) => `要刪除「${a}」嗎？它的登入狀態也會清掉。`, removed: (a) => `已刪除「${a}」。`, add: '＋ 新增', ok: '好', cancel: '取消', tw: '台灣麻將', jp: '日本麻將', bets: '打多大',
-    big: '越大越大', bigNote: '進打得起的最大桌', small: '只打最小', smallNote: '寄幣再多也不換大桌', start: '開始', openPage: '打開遊戲頁', soon: '即將推出', plays: '自動打牌', next: '下一個支援', none: '尚未支援', out: '今天沒錢了',
+    big: '越大越大', bigNote: '進打得起的最大桌', small: '只打最小', smallNote: '寄幣再多也不換大桌', start: '開始', openPage: '打開遊戲頁', local: '自己練習', plays: '自動打牌', next: '下一個支援', none: '尚未支援', out: '今天沒錢了',
     about: (next, last) => `自動進遊戲，照你選的桌打。${next ? `沒錢進桌就換「${next}」接著打。` : last ? '沒錢進桌就關掉遊戲。' : ''}`,
-    aboutSoon: '練習用的牌桌還在準備。', aboutLocal: '在自己電腦上練習，不用登入。', aboutNext: '會優先支援自動打牌。', aboutNone: '還不能自動打牌。',
-    offSoon: '日本麻將的規則做好之後開放。', offPlays: '不分底台，直接開始就好。', offNone: '現在只會打開遊戲頁，要自己打。',
+    aboutLocal: '在自己電腦上練習，不用登入。', aboutNext: '會優先支援自動打牌。', aboutNone: '還不能自動打牌。',
+    offPlays: '不分底台，直接開始就好。', offNone: '現在只會打開遊戲頁，要自己打。',
     isOut: (a) => `「${a}」今天沒錢了，早上 5 點後自動恢復；現在還是可以開始。`, own: (a) => `會開「${a}」自己的視窗，第一次要登入，之後會記得。`,
     preparing: '準備中…', going: '正在前往遊戲…', gone: '選單已經結束，請重新執行 node scripts/open.js。', failed: (why) => `沒有開始：${why}`,
     badName: '名稱要 1 到 12 個字', taken: '已經有這個名稱了', full: '一個遊戲最多 8 個帳號',
@@ -157,10 +157,10 @@ const TEXT = {
   },
   en: {
     title: 'Choose a table', account: 'Account', accountName: 'Account name', rename: 'Rename', remove: 'Delete', yes: 'Delete account', run: 'How accounts take turns', relay: 'Relay', multi: 'Multi · soon', relayNote: 'Relay: one account plays at a time. When it runs out of coins, the next takes over.', multiNote: 'Multi: several accounts play at once. Not ready yet, so relay is used.', empty: 'No accounts yet. Start adds one.', ask: (a) => `Delete “${a}”? Its saved sign-in is removed too.`, removed: (a) => `“${a}” deleted.`, add: '+ Add', ok: 'OK', cancel: 'Cancel', tw: 'Taiwanese mahjong', jp: 'Japanese mahjong', bets: 'Stakes',
-    big: 'Go big', bigNote: 'Biggest you can afford', small: 'Stay small', smallNote: 'Always the smallest table', start: 'Start', openPage: 'Open game page', soon: 'Coming soon', plays: 'Auto-play', next: 'Up next', none: 'Not yet', out: 'No coins today',
+    big: 'Go big', bigNote: 'Biggest you can afford', small: 'Stay small', smallNote: 'Always the smallest table', start: 'Start', openPage: 'Open game page', local: 'Practice', plays: 'Auto-play', next: 'Up next', none: 'Not yet', out: 'No coins today',
     about: (next, last) => `Enters the game and plays the table you choose.${next ? ` Out of coins? “${next}” takes over.` : last ? ' Out of coins? The game closes.' : ''}`,
-    aboutSoon: 'The practice table is still being built.', aboutLocal: 'Practice on your own computer. No sign-in needed.', aboutNext: 'Auto-play is coming here first.', aboutNone: 'Auto-play is not available yet.',
-    offSoon: 'Opens once the Japanese rules are ready.', offPlays: 'No stakes to choose. Just start.', offNone: 'This only opens the game page. You play yourself.',
+    aboutLocal: 'Practice on your own computer. No sign-in needed.', aboutNext: 'Auto-play is coming here first.', aboutNone: 'Auto-play is not available yet.',
+    offPlays: 'No stakes to choose. Just start.', offNone: 'This only opens the game page. You play yourself.',
     isOut: (a) => `“${a}” is out of coins until 5 a.m. You can still start.`, own: (a) => `“${a}” opens in its own window. Sign in once and it will be remembered.`,
     preparing: 'Getting ready…', going: 'Opening the game…', gone: 'This menu has ended. Run node scripts/open.js again.', failed: (why) => `Could not start: ${why}`,
     badName: 'Use 1 to 12 characters', taken: 'That name is already used', full: 'Up to 8 accounts per game',
@@ -168,10 +168,10 @@ const TEXT = {
   },
   ja: {
     title: '対局を選ぶ', account: 'アカウント', accountName: 'アカウント名', rename: '名前変更', remove: '削除', yes: '削除する', run: 'アカウントの使い方', relay: '交代モード', multi: '同時・近日公開', relayNote: '交代モード：1つずつ対局し、コインが切れたら次に交代します。', multiNote: '同時モード：複数のアカウントで同時に対局します。準備中のため、今は交代モードです。', empty: 'アカウントなし。開始すると追加します。', ask: (a) => `「${a}」を削除しますか？保存したログイン情報も消えます。`, removed: (a) => `「${a}」を削除しました。`, add: '＋ 追加', ok: 'OK', cancel: 'キャンセル', tw: '台湾麻雀', jp: '日本の麻雀', bets: 'レート',
-    big: '大きく勝負', bigNote: '入れる最大の卓で打つ', small: '最小で打つ', smallNote: 'いつも一番小さい卓で打つ', start: '開始', openPage: 'ゲームを開く', soon: '近日公開', plays: '自動対局', next: '次に対応', none: '未対応', out: '今日はコイン切れ',
+    big: '大きく勝負', bigNote: '入れる最大の卓で打つ', small: '最小で打つ', smallNote: 'いつも一番小さい卓で打つ', start: '開始', openPage: 'ゲームを開く', local: '練習用', plays: '自動対局', next: '次に対応', none: '未対応', out: '今日はコイン切れ',
     about: (next, last) => `自動でゲームに入り、選んだ卓で打ちます。${next ? `コインが切れたら「${next}」に交代します。` : last ? 'コインが切れたらゲームを閉じます。' : ''}`,
-    aboutSoon: '練習用の卓を準備中です。', aboutLocal: '自分のパソコンで練習。ログイン不要です。', aboutNext: '自動対局に優先して対応します。', aboutNone: '自動対局にはまだ対応していません。',
-    offSoon: '日本麻雀のルールができたら公開します。', offPlays: 'レートの選択はありません。そのまま始められます。', offNone: 'ゲームのページを開くだけです。対局は自分で行います。',
+    aboutLocal: '自分のパソコンで練習。ログイン不要です。', aboutNext: '自動対局に優先して対応します。', aboutNone: '自動対局にはまだ対応していません。',
+    offPlays: 'レートの選択はありません。そのまま始められます。', offNone: 'ゲームのページを開くだけです。対局は自分で行います。',
     isOut: (a) => `「${a}」はコイン切れです。朝5時に戻ります。今でも開始できます。`, own: (a) => `「${a}」専用の画面で開きます。ログインは最初の一回だけです。`,
     preparing: '準備中…', going: 'ゲームを開いています…', gone: 'メニューは終了しました。node scripts/open.js をもう一度実行してください。', failed: (why) => `開始できませんでした：${why}`,
     badName: '名前は1〜12文字にしてください', taken: 'その名前はもう使われています', full: 'アカウントは1ゲーム8個までです',
@@ -181,7 +181,7 @@ const TEXT = {
 /** 遊戲在別的語言裡怎麼叫；沒寫就用中文的 */
 const NAMES = {
   godcome: { en: 'Gamesofa' }, mingxing: { en: 'Star31' }, sandbox: { en: 'Sandbox', ja: 'サンドボックス' }, majsoul: { en: 'Mahjong Soul', ja: '雀魂' }, tenhou: { en: 'Tenhou', ja: '天鳳' },
-  riichicity: { en: 'Riichi City', ja: '麻雀一番街' }, segamj: { en: 'SEGA MJ', ja: 'MJ 麻雀' }, konamimfc: { en: 'Fight Club', ja: '麻雀格闘倶楽部' }, 'riichi-sandbox': { en: 'Riichi Table', ja: 'リーチ練習卓' },
+  riichicity: { en: 'Riichi City', ja: '麻雀一番街' }, segamj: { en: 'SEGA MJ', ja: 'MJ 麻雀' }, konamimfc: { en: 'Fight Club', ja: '麻雀格闘倶楽部' }, riichisandbox: { en: 'Riichi Table', ja: 'リーチ練習卓' },
 };
 const guess = (navigator.language || '').slice(0, 2).toLowerCase();
 let lang = LANG ?? (TEXT[guess] ? guess : 'en'), T = TEXT[lang];
@@ -197,7 +197,7 @@ for (const [i, s] of SITES.entries()) {
   img.onerror = () => { img.onerror = null; img.src = own; };
   img.src = s.icon ?? own; icon.append(img);
   item.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'site', value: s.id, checked: i === 0 }), icon, make('span', 'name'),
-    make('span', s.plays ? 'note on' : 'note'));
+    make('span', s.plays || s.local ? 'note on' : 'note'));
   document.querySelector(`${s.riichi ? '#jp' : '#tw'} .row`).append(item);
 }
 
@@ -206,11 +206,11 @@ function refresh() {
   const s = picked();
   $('title').textContent = nameOf(s); $('title').className = nameOf(s).length > (lang === 'en' ? 12 : 5) ? 'long' : '';
   const own = (ACCOUNTS?.[s.id]?.list ?? []).filter((a) => a.id !== 'usual'), at = own.findIndex((a) => a.id === value('account')), next = at < 0 ? null : [...own.slice(at + 1), ...own.slice(0, at)].find((a) => !a.out);
-  $('about').textContent = s.soon ? T.aboutSoon : s.modes ? T.about(next && label(next), at >= 0) : s.plays ? T.aboutLocal : s.next ? T.aboutNext : T.aboutNone;
-  $('off').textContent = s.soon ? T.offSoon : s.plays ? T.offPlays : T.offNone;
+  $('about').textContent = s.modes ? T.about(next && label(next), at >= 0) : s.local ? T.aboutLocal : s.next ? T.aboutNext : T.aboutNone;
+  $('off').textContent = s.plays || s.local ? T.offPlays : T.offNone;
   $('bar').classList.toggle('plain', !s.modes);
   for (const m of document.querySelectorAll('input[name=mode]')) m.disabled = !s.modes;
-  const go = $('go'); go.disabled = Boolean(s.soon); go.className = s.plays || s.soon ? '' : 'link'; go.textContent = s.soon ? T.soon : s.plays ? T.start : T.openPage;
+  const go = $('go'); go.className = s.plays || s.local ? '' : 'link'; go.textContent = s.plays || s.local ? T.start : T.openPage;
   $('who').hidden = !ACCOUNTS?.[s.id];
   $('say').textContent = '';
 }
@@ -266,7 +266,7 @@ function speak(to) {
   document.querySelector(`input[name=lang][value=${to}]`).checked = true;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
   $('modes').ariaLabel = T.bets; $('run').ariaLabel = T.run; $('text').ariaLabel = T.accountName;
-  for (const [i, el] of document.querySelectorAll('.game').entries()) { const s = SITES[i]; el.querySelector('.name').textContent = nameOf(s); el.querySelector('.note').textContent = s.plays ? T.plays : s.soon ? T.soon : s.next ? T.next : T.none; }
+  for (const [i, el] of document.querySelectorAll('.game').entries()) { const s = SITES[i]; el.querySelector('.name').textContent = nameOf(s); el.querySelector('.note').textContent = s.plays ? T.plays : s.local ? T.local : s.next ? T.next : T.none; }
   change();
 }
 $('relay').onclick = () => { $('say').textContent = T.relayNote; }; $('multi').onclick = () => { $('say').textContent = T.multiNote; };
