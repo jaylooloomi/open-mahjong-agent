@@ -227,7 +227,7 @@ export function locate(intent, state) {
     return spots.length === intent.choice.of ? press({ action: 'chow', ...spots[intent.choice.index] }) : null;
   }
   if (intent.type === 'wait') return null;
-  if (intent.type === 'scroll') { const [x, y] = layout.lobby.wheel; return state.screen === 'pick' ? [{ x, y, wheel: intent.down ? -1 : 1 }] : null; }
+  if (intent.type === 'scroll') { const [x, y] = layout.lobby.wheel, n = intent.fast ? layout.lobby.fastNotches : 1; return state.screen === 'pick' ? [{ x, y, wheel: intent.down ? -n : n }] : null; }
   // 選桌頁一定要說是哪一桌：不能隨便進一列
   if (intent.type === 'pickTable' && state.screen === 'pick') return press(tableFor(tablesOf(state), intent.stakes ?? { base: 0, perTai: 0 }));
   const action = intent.type === 'concealedKong' || intent.type === 'addedKong' ? 'kong' : intent.type;
