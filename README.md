@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/media/moonlit-panda.png" width="860" alt="概念圖：紫藍月夜下，白色小熊貓躍向三張懸浮的麻將桌。">
+
 # 🀄 open-mahjong-agent
 
 **麻將自動駕駛：只看畫面，就能替你打麻將。**
