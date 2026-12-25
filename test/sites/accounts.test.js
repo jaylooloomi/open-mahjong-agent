@@ -51,18 +51,21 @@ test('今天打到沒錢的不再自動選；隔天恢復；全部都沒錢就�
   a.runOut(USUAL);
 });
 
-test('刪掉帳號：登入資料下次開程式才清，編號不再用；至少留一個', () => {
+test('刪掉帳號：登入資料下次開程式才清，編號不再用；刪到不剩就補一個全新的', () => {
   rmSync(file, { force: true });
   const open = () => createAccounts({ base, usual: false }).of('godcome'), a = open(), dir = (/** @type {string} */ id) => profileFor('godcome', id, base) ?? '';
   a.add('二'); a.use('2');
   for (const id of ['1', '2']) mkdirSync(path.join(dir(id), 'Default'), { recursive: true });
   assert.deepEqual(a.remove('2'), { id: '2' });
   assert.ok(existsSync(dir('2')), '選單可能就開在裡面，先不動');
-  assert.deepEqual([a.last(), 'error' in a.remove('1'), 'error' in a.remove('9')], ['1', true, true]);
+  assert.deepEqual([a.last(), 'error' in a.remove('9')], ['1', true]);
   const b = open();
   assert.deepEqual([existsSync(dir('2')), existsSync(dir('1'))], [false, true], '只清刪掉的那個');
   assert.equal(/** @type {any} */ (b.add('新')).id, '3', '不會拿到舊帳號的登入狀態');
-  assert.equal(/** @type {any} */ (open().add('再新')).id, '4');
+  b.remove('3');
+  assert.deepEqual(b.remove('1'), { id: '1', added: { id: '4', name: '帳號 1' } });
+  assert.deepEqual([open().all(), open().last(), existsSync(dir('1'))], [[{ id: '4', name: '帳號 1' }], '4', false]);
+  mkdirSync(dir('1'));
   writeFileSync(file, JSON.stringify({ games: {}, gone: [{ site: '../x', id: '1' }, { site: 'godcome', id: '../..' }, null] }));
   open();
   assert.ok(existsSync(dir('1')) && existsSync(base), '亂寫的不會刪到別的資料夾');
