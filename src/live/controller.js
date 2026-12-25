@@ -80,8 +80,6 @@ const KONG_LOOK = 10000;
 const ASKED = ['unlit', 'kongOnly', 'details'];
 /** 一直沒有打得起的桌：看這麼久都一樣才結束（剛結算完，寄幣可能還沒更新） */
 const BROKE = 30000;
-/** 寄幣很少（defaults.low），從大廳按了這麼多次選桌、過了這麼久還是沒坐上桌：每次都被推銷視窗擋下來，也是沒錢 */
-const LOOPS = 3, LOOPING = 60000;
 /** 沒事做、可以安全停下來的時候 */
 const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
 
@@ -139,8 +137,8 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
   let settleUntil = 0, finished = false, broke = false;
   /** 從什麼時候開始沒有打得起的桌 @type {number|null} */
   let poor = null;
-  /** 上次離開牌桌後，從大廳按了幾次選桌、第一次是什麼時候 */
-  let tries = { n: 0, at: 0 };
+  /** 從什麼時候開始不在牌桌上、寄幣又低於能玩的最低金額 @type {number|null} */
+  let short = null;
   /** 只比較離桌後連續兩張的讀數，不能用牌桌上的舊數字湊第二張 @type {number|null} */
   let previousBalance = null;
   const sent = new Set();
@@ -520,12 +518,10 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, once: options.once, live: io.enabled(), scroll: io.wheel != null, pace } });
     if (maybeNew && intent.type !== 'win') return;
     const gone = () => { broke = finished = true; record('broke', { coins: memory.purse ?? memory.coins }); };
-    if (!OFF_TABLE.has(phase)) tries.n = 0;
-    else if (options.untilBroke && tries.n >= LOOPS && at - tries.at >= LOOPING && memory.purse != null && memory.purse < (adapter.defaults.low ?? 0)) return gone();
-    if (phase === 'lobby' && intent.type === 'pickTable' && !tries.n++) tries.at = at;
-    // 寄幣輸光後會連跳好幾種推銷視窗：停在認不得的畫面也算沒錢，不然永遠換不了帳號
-    const penniless = memory.purse === 0 && (phase === 'popup' || phase === 'unknown');
-    if (intent.type !== 'wait' || !(intent.broke || penniless)) poor = null;
+    // 低於能玩的最低金額：不管現在是大廳還是跳出哪種推銷視窗（關掉又跳，永遠到不了選桌頁），都不用再試
+    if (!OFF_TABLE.has(phase) || memory.purse == null || memory.purse >= (adapter.defaults.low ?? 1)) short = null;
+    else if (options.untilBroke && at - (short ??= at) >= BROKE) return gone();
+    if (intent.type !== 'wait' || !intent.broke) poor = null;
     else if (options.untilBroke && at - (poor ??= at) >= BROKE) return gone();
     if (intent.type === 'wait') {
       if (intent.key) memory.waits[intent.key] ??= at;
