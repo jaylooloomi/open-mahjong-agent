@@ -52,7 +52,7 @@ export function createAccounts({ base, usual = chromeAwake(), today = dayOf } = 
   /** 一個遊戲的帳號 @param {string} site */
   function of(site) {
     const game = state.games[site] ??= { last: null, list: [] };
-    if (!game.list.length) game.list = [{ id: '1', name: '帳號 1' }];
+    if (!game.list.length && !game.next) game.list = [{ id: '1', name: '帳號 1' }];
     const all = () => [...(usual ? [{ id: USUAL, name: '平常的 Chrome' }] : []), ...game.list];
     /** 名稱能不能用；可以就回整理過的 @param {unknown} said @param {string} [except] 正在改名的那個 @returns {{name:string}|{error:string, code:string}} */
     const check = (said, except) => {
@@ -69,11 +69,11 @@ export function createAccounts({ base, usual = chromeAwake(), today = dayOf } = 
       /** 記下今天打到沒錢 @param {string} id */
       runOut(id) { const a = game.list.find((x) => x.id === id); if (a) { a.out = today(); save(); } },
       has: (/** @type {unknown} */ id) => all().some((a) => a.id === id),
-      /** 上次用的；沒用過就是第一個。今天已經沒錢了就換下一個還有的，全部都沒錢才照舊 */
-      last() { const id = (all().find((a) => a.id === game.last) ?? all()[0]).id; return isOut(id) ? round(id).find((x) => !isOut(x)) ?? id : id; },
+      /** 上次用的；沒用過就是第一個。今天已經沒錢了就換下一個還有的，全部都沒錢才照舊。都刪光了就是下一個新的，use 的時候才加進清單 */
+      last() { const id = (all().find((a) => a.id === game.last) ?? all()[0])?.id ?? String(game.next); return isOut(id) ? round(id).find((x) => !isOut(x)) ?? id : id; },
       /** 沒錢了接著換誰：從這個帳號往下繞一圈，今天已經沒錢的跳過；不含平常的瀏覽器（不能替使用者關掉它） @param {string} id @returns {string[]} */
       after: (id) => round(id).filter((x) => !isOut(x)),
-      use(/** @type {string} */ id) { state.last = site; game.last = id; save(); },
+      use(/** @type {string} */ id) { if (!all().length) { game.list.push({ id, name: '帳號 1' }); game.next = Number(id) + 1; } state.last = site; game.last = id; save(); },
       /** @param {unknown} said @returns {Account|{error:string}} */
       add(said) {
         const ok = check(said);
@@ -83,16 +83,14 @@ export function createAccounts({ base, usual = chromeAwake(), today = dayOf } = 
         game.next = id + 1; game.list.push(added); save();
         return added;
       },
-      /** 從清單拿掉，登入資料下次開程式時清掉（現在選單可能就開在它的瀏覽器裡）。刪到一個都不剩就補一個全新的（added） @param {unknown} id @returns {{id:string, added?:Account}|{error:string, code?:string}} */
+      /** 從清單拿掉，登入資料下次開程式時清掉（現在選單可能就開在它的瀏覽器裡）。可以刪到一個都不剩 @param {unknown} id @returns {{id:string}|{error:string, code?:string}} */
       remove(id) {
         const a = game.list.find((x) => x.id === id);
         if (!a) return { error: '沒有這個帳號' };
         game.next = Math.max(game.next ?? 1, 1 + Math.max(...game.list.map((x) => Number(x.id))));
         game.list = game.list.filter((x) => x !== a); state.gone.push({ site, id: a.id });
-        const added = game.list.length ? null : { id: String(game.next++), name: '帳號 1' };
-        if (added) game.list.push(added);
         save();
-        return { id: a.id, ...(added ? { added } : {}) };
+        return { id: a.id };
       },
       /** @param {unknown} id @param {unknown} said @returns {Account|{error:string}} */
       rename(id, said) {
