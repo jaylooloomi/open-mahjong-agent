@@ -1,7 +1,7 @@
-"""用獨立開發的日麻算分程式（PyPI 的 mahjong，MIT 授權）產生「已知答案」，給 test/riichi/scoring-reference.test.js 對照。
+"""用獨立開發的日麻算分程式（PyPI 的 mahjong，MIT 授權）產生「已知答案」，給 test/riichi/scoring.test.js 對照。
 
     python -m venv output/pyref && output/pyref/Scripts/python -m pip install mahjong==2.3.0
-    output/pyref/Scripts/python scripts/riichi/reference.py 2000 seed > test/riichi/reference.ndjson
+    output/pyref/Scripts/python scripts/riichi/reference.py 600 fixture > test/riichi/reference.jsonl
 
 每行一手牌：c 暗手（含胡的那張）、w 胡的那張、m 副露 [種類, 牌]、f 條件、r 答案 [翻, 符, 莊家或放槍付, 其他人付, 役]。牌 id 用我們的編號。
 """

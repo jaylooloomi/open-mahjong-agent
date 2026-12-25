@@ -1,22 +1,24 @@
 // @ts-check
 /**
- * 日本麻將（四人立直麻將）的規則設定。預設照網路上最常見的半莊：
- * 兩萬五千點開始、三張赤寶牌、可以食斷、一炮多響、有人被打到負分就結束。
+ * 日本麻將（四人立直麻將）的規則設定。預設照雀魂四人段位戰的半莊（官方說明 https://mahjongsoul.com/news/46）。
  * 各地規則不同的地方都做成開關，說明見 docs/riichi-rules.md。
  */
 export const DEFAULT_RULES = Object.freeze({
   startingPoints: 25000,      // 開始的點數
-  returnPoints: 30000,        // 返點：打完時第一名要到這個點數，否則延長；頭名賞 = (返點 − 開始) × 4
+  targetPoints: 30000,        // 打完時第一名要到這個點數，否則延長
+  returnPoints: 25000,        // 返點：算總分時扣掉的點數；頭名賞 = (返點 − 開始) × 4
   uma: Object.freeze([15, 5, -5, -15]), // 順位點（千點），依名次
   rounds: 2,                  // 打幾圈：1 = 東風戰、2 = 半莊
   extraRound: true,           // 沒有人到返點就再打一圈，有人到了馬上結束
   bust: true,                 // 有人負分就結束
-  dealerStop: true,           // 最後一局莊家第一名而且到返點，胡牌或聽牌就結束
+  dealerStop: true,           // 最後一局莊家第一名而且到 targetPoints，胡牌或聽牌就結束
+  multipleRonKeepsDealer: true, // 延長時一炮多響、莊家也胡：有人到 targetPoints 也先讓莊家連莊
   redFives: true,             // 五萬、五筒、五條各一張赤寶牌
   openTanyao: true,           // 食斷：吃碰過也算斷么九
   ura: true,                  // 裏寶牌
   ippatsu: true,              // 一發
   kongDora: true,             // 槓寶牌（每槓多翻一張）
+  heavenlyBest: true,         // 天和：拿最高分的那張當作胡的牌；關掉就是最後摸的那張
   doubleYakuman: true,        // 國士十三面、四暗刻單騎、純正九蓮、大四喜算兩倍役滿
   countedYakuman: true,       // 十三翻以上算役滿（累計役滿）；關掉就是三倍滿
   roundUpMangan: false,       // 切上滿貫：四翻三十符、三翻六十符算滿貫
