@@ -19,9 +19,18 @@
 
 **中文** ｜ [English](README.en.md)
 
+<img src="docs/media/table-demo.gif" width="860" alt="神來也麻將的代打 AI 辨識手牌、選擇並打出北風。明星三缺一尚未支援自動打牌。本機練習沙盒中，代打與三家電腦輪流出牌。">
+
+<sub>3D 流程示意｜神來也麻將只操作自己的座位。練習沙盒開啟代打後，四家都由電腦出牌。</sub>
+
+<details>
+<summary>看練習沙盒實錄（碰、聽、胡）</summary>
+
 <img src="docs/media/agent-plays.gif" width="860" alt="程式看著牌桌自己打牌：紅框標出它要按的牌，依序打中、打白、碰東風、宣告聽牌，最後胡牌">
 
 <sub>實際錄影：它只看得到畫面。紅框是它決定要按的地方，從開局打到碰、聽、胡。（練習沙盒）</sub>
+
+</details>
 
 </div>
 
