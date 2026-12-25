@@ -3,8 +3,8 @@
  * 計台。依 rules.tai 的台數表，對所有可能的拆法計分後取最高。
  * 莊家與連莊台不在這裡計算，由引擎在每一筆付款時依「莊家是否參與」加上。
  */
-import { decompositions } from './analysis.js';
-import { NAMES, isDragonKind, isHonorKind, isWindKind, rankOf, suitOf } from './tiles.js';
+import { decompositions } from '../analysis.js';
+import { NAMES, isDragonKind, isHonorKind, isWindKind, rankOf, suitOf } from '../tiles.js';
 
 /** 三元牌刻的台名（中、發、白），與常見結算畫面用語一致 */
 const DRAGON_ITEM_NAMES = Object.freeze(['紅中', '青發', '白板']);
@@ -36,29 +36,29 @@ const DRAGON_ITEM_NAMES = Object.freeze(['紅中', '青發', '白板']);
 
 /**
  * @param {WinContext} ctx
- * @returns {{items: import('./contracts.js').TaiItem[], tai: number}}
+ * @returns {{items: import('../contracts.js').TaiItem[], tai: number}}
  */
 export function scoreWin(ctx) {
   const need = 5 - ctx.melds.length;
   const decs = decompositions(ctx.concealed, need);
   if (!decs.length) throw new Error('這手牌不是胡牌型，無法計台');
-  /** @type {{items: import('./contracts.js').TaiItem[], tai: number}|null} */
+  /** @type {{items: import('../contracts.js').TaiItem[], tai: number}|null} */
   let best = null;
   for (const dec of decs) {
     const items = scoreDecomposition(ctx, dec);
     const tai = items.reduce((sum, item) => sum + item.tai, 0);
     if (!best || tai > best.tai) best = { items, tai };
   }
-  return /** @type {{items: import('./contracts.js').TaiItem[], tai: number}} */ (best);
+  return /** @type {{items: import('../contracts.js').TaiItem[], tai: number}} */ (best);
 }
 
 /**
  * @param {WinContext} ctx
- * @param {import('./analysis.js').Decomposition} dec
+ * @param {import('../analysis.js').Decomposition} dec
  */
 function scoreDecomposition(ctx, dec) {
   const T = ctx.rules.tai;
-  /** @type {import('./contracts.js').TaiItem[]} */
+  /** @type {import('../contracts.js').TaiItem[]} */
   const items = [];
   const add = (/** @type {string} */ name, /** @type {number} */ tai) => {
     if (tai) items.push({ name, tai });
@@ -203,7 +203,7 @@ function scoreDecomposition(ctx, dec) {
  */
 export function scoreFlowerWin(rules, kind, opening) {
   const T = rules.tai;
-  /** @type {import('./contracts.js').TaiItem[]} */
+  /** @type {import('../contracts.js').TaiItem[]} */
   const items = [kind === 'eightFlowers' ? { name: '八仙過海', tai: T.eightFlowers } : { name: '七搶一', tai: T.robFlower }];
   if (opening && T.openingFlowers) items.push({ name: '配牌花胡', tai: T.openingFlowers });
   return { items, tai: items.reduce((sum, item) => sum + item.tai, 0) };
@@ -212,7 +212,7 @@ export function scoreFlowerWin(rules, kind, opening) {
 /**
  * 每一筆付款：底 + (牌型台 + 莊家有參與時的莊家台) × 每台。
  * @param {{winner:number, loser:number|null, tai:number, dealer:number, dealerTai:number, base:number, perTai:number}} p
- * @returns {import('./contracts.js').Payment[]}
+ * @returns {import('../contracts.js').Payment[]}
  */
 export function computePayments({ winner, loser, tai, dealer, dealerTai, base, perTai }) {
   const payers = loser === null ? [0, 1, 2, 3].filter((s) => s !== winner) : [loser];

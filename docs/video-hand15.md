@@ -1,6 +1,6 @@
 # 參考影片第十五局抄錄紀錄
 
-劇本：[`src/core/scripts/video-hand15.js`](../src/core/scripts/video-hand15.js)。
+劇本：[`src/core/taiwan/scripts/video-hand15.js`](../src/core/taiwan/scripts/video-hand15.js)。
 影片放在本機 `doc/`，屬於第三方內容，不進版本庫。抄錄方法同前幾局（見 [video-hand8.md](video-hand8.md)、[video-hand10.md](video-hand10.md)、[video-hand14.md](video-hand14.md)），這份只記第十五局不同的地方。
 
 ## 範圍與座位

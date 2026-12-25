@@ -5,11 +5,11 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeuristicBot } from '../../src/ai/bots.js';
-import { Match } from '../../src/core/match.js';
-import { createRules } from '../../src/core/rules.js';
-import { ScriptCursor, ScriptGuide, scriptMatchOptions } from '../../src/core/script.js';
-import { VIDEO_HAND1 } from '../../src/core/scripts/video-hand1.js';
+import { HeuristicBot } from '../../src/ai/taiwan/bots.js';
+import { Match } from '../../src/core/taiwan/match.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
+import { ScriptCursor, ScriptGuide, scriptMatchOptions } from '../../src/core/taiwan/script.js';
+import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { kindOf } from '../../src/core/tiles.js';
 import { InvariantAuditor } from '../../src/runtime/auditor.js';
 import { MemoryEventLog } from '../../src/runtime/event-log.js';

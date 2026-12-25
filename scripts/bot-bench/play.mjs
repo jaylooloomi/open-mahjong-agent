@@ -2,8 +2,8 @@
 /** 牌庫裡的一局用四個 Agent 打完（decide 可以是 async）。跟 deal-lab.js 的 playDeal 同一套開局條件與觀測。 */
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { HandEngine } from '../../src/core/engine.js';
-import { createRules } from '../../src/core/rules.js';
+import { HandEngine } from '../../src/core/taiwan/engine.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
 
 const RULES = createRules({ rounds: 1 });
 

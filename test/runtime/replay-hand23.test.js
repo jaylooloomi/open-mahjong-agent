@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ReplayModel } from '../../src/runtime/replay.js';
-import { VIDEO_HAND23 } from '../../src/core/scripts/video-hand23.js';
+import { VIDEO_HAND23 } from '../../src/core/taiwan/scripts/video-hand23.js';
 import { buildScene } from '../../src/view/scene.js';
 
 const FPS = 59.711;

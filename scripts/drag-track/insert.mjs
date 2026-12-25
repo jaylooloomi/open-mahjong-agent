@@ -5,7 +5,7 @@ const byHand = new Map();
 for (const r of all) { if (!byHand.has(r.h)) byHand.set(r.h, []); byHand.get(r.h).push(r); }
 let added = 0, skipped = 0;
 for (const [h, rs] of byHand) {
-  const p = new URL(`../../src/core/scripts/video-hand${h}.js`, import.meta.url);
+  const p = new URL(`../../src/core/taiwan/scripts/video-hand${h}.js`, import.meta.url);
   const lines = fs.readFileSync(p, 'utf8').split('\n');
   for (const r of rs) {
     const F = 59.711; r.path = r.path.filter(([t]) => Math.round(t * F) < Math.round(r.at * F));

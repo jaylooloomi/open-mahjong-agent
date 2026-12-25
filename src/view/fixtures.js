@@ -7,7 +7,7 @@
  * 規則與牌局引擎的 observe() 相同。
  */
 import { allocateIds, parseKinds, kindOf, sortTiles, LABELS, NAMES } from '../core/tiles.js';
-import { wallBreak } from '../core/wall.js';
+import { wallBreak } from '../core/taiwan/wall.js';
 
 /** @typedef {import('../core/contracts.js').Frame} Frame */
 /** @typedef {import('../core/contracts.js').UiState} UiState */

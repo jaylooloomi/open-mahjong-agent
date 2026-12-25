@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createRules } from '../../src/core/rules.js';
+import { createRules } from '../../src/core/taiwan/rules.js';
 import { dataDir, lastStakes, lock, mayClick, parseArgs, pointer, running, saveStakes, startEntry, unlock, verifyDirs, reloader } from '../../scripts/live-options.js';
 import { split } from '../live-scan.js';
 

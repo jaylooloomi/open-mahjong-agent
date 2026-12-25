@@ -175,7 +175,7 @@ export const CHAT_STICKERS = Object.freeze([
 
 /**
  * 牌牆。牌牆第 i 張（0 最先被摸）放在開門後第 ⌊i/2⌋ 墩；head ≤ i < tail 的牌還在桌上，
- * i ≥ tail − reserve 的是留牌。畫面用 core/wall.js 的 wallStacks() 換算成四面牌牆的每一墩。
+ * i ≥ tail − reserve 的是留牌。畫面用 core/taiwan/wall.js 的 wallStacks() 換算成四面牌牆的每一墩。
  * @typedef {Object} WallView
  * @property {number} remaining   還在牌牆上的張數（含留牌）
  * @property {number} drawable    還能摸的張數（畫面上的剩餘牌數）= remaining − reserve

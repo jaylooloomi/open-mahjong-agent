@@ -10,7 +10,7 @@ export class InvariantAuditor {
     this.hands = 0;
   }
 
-  /** @param {import('../core/engine.js').HandEngine} hand */
+  /** @param {import('../core/taiwan/engine.js').HandEngine} hand */
   afterStep(hand) {
     this.steps++;
     const ledger = hand.tileLedger();
@@ -26,7 +26,7 @@ export class InvariantAuditor {
   }
 
   /**
-   * @param {import('../core/match.js').Match} _match
+   * @param {import('../core/taiwan/match.js').Match} _match
    * @param {import('../core/contracts.js').HandResult} result
    */
   afterHand(_match, result) {

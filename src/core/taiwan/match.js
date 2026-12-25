@@ -3,11 +3,11 @@
  * 一將（多局）管理：圈風、莊家輪替、連莊、累計輸贏與歷史。
  */
 import { HandEngine } from './engine.js';
-import { Rng } from './rng.js';
+import { Rng } from '../rng.js';
 import { createRules } from './rules.js';
 
-/** @typedef {import('./contracts.js').MatchView} MatchView */
-/** @typedef {import('./contracts.js').Observation} Observation */
+/** @typedef {import('../contracts.js').MatchView} MatchView */
+/** @typedef {import('../contracts.js').Observation} Observation */
 
 export const DEFAULT_NAMES = Object.freeze(['你', '下家', '對家', '上家']);
 
@@ -49,7 +49,7 @@ export class Match {
     this.scores = resume?.scores ? resume.scores.slice(0, 4) : [0, 0, 0, 0];
     /** 扣掉抽成後的累計（畫面上的「幣」用這個） */
     this.netScores = resume?.netScores ? resume.netScores.slice(0, 4) : [0, 0, 0, 0];
-    /** @type {import('./contracts.js').HistoryEntry[]} */
+    /** @type {import('../contracts.js').HistoryEntry[]} */
     this.history = [];
     this.over = false;
     /** @type {HandEngine|null} */

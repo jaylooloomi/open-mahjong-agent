@@ -91,7 +91,7 @@ export function verifyDirs(root, custom) {
 
 /**
  * 開始那一筆紀錄：這次照什麼底台、抽成打。寄幣是抽完才進帳的，分析工具要靠它換回抽之前的輸贏。
- * @param {{site:string, rules:import('../src/core/rules.js').Rules, stakes?:import('../src/live/table-state.js').StakesRule}} o @param {number} at
+ * @param {{site:string, rules:import('../src/core/taiwan/rules.js').Rules, stakes?:import('../src/live/table-state.js').StakesRule}} o @param {number} at
  */
 export function startEntry({ site, rules, stakes = rules }, at) {
   return { t: 'start', at, hand: 0, site, stakes: typeof stakes === 'string' ? stakes : [stakes.base, stakes.perTai], feePercent: rules.feePercent };

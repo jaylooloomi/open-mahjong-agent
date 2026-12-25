@@ -1,6 +1,6 @@
 # 參考影片第二十四局抄錄紀錄
 
-劇本：[`src/core/scripts/video-hand24.js`](../src/core/scripts/video-hand24.js)。
+劇本：[`src/core/taiwan/scripts/video-hand24.js`](../src/core/taiwan/scripts/video-hand24.js)。
 影片放在本機 `doc/`，屬於第三方內容，不進版本庫。抄錄方法同前幾局（見 [video-hand22.md](video-hand22.md)、[video-hand23.md](video-hand23.md)），這份只記第二十四局不同的地方。
 
 ## 範圍與座位

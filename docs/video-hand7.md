@@ -1,6 +1,6 @@
 # 參考影片第七局抄錄紀錄
 
-劇本：[`src/core/scripts/video-hand7.js`](../src/core/scripts/video-hand7.js)。
+劇本：[`src/core/taiwan/scripts/video-hand7.js`](../src/core/taiwan/scripts/video-hand7.js)。
 影片放在本機 `doc/`，屬於第三方內容，不進版本庫。抄錄方法跟第一局一樣（見 [video-hand1.md](video-hand1.md)），這份只記第七局不同的地方、量法的改變，以及比對結果。
 
 ## 範圍與座位
