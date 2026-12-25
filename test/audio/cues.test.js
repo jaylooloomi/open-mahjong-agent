@@ -21,7 +21,7 @@ import { fullSecondsOf } from '../../src/audio/music.js';
 import { scriptSteps, snapToFrame } from '../../src/core/taiwan/script.js';
 import { VIDEO_HAND1 } from '../../src/core/taiwan/scripts/video-hand1.js';
 import { kindFromLabel } from '../../src/core/tiles.js';
-import { ReplayModel } from '../../src/runtime/replay.js';
+import { ReplayModel } from '../../src/runtime/taiwan/replay.js';
 import { buildFixture, defaultUi } from '../../src/view/fixtures.js';
 
 const model = new ReplayModel(VIDEO_HAND1);

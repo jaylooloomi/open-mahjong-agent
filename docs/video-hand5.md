@@ -153,7 +153,7 @@
 ### 比對跳過戰況面板
 
 - 戰況面板（416.291–419.662 秒）整個蓋住牌桌，面板上是四家的名字、稱號、公會與頭像（原創，跟影片不同），比對器比到的都是這些字。
-- `sandbox.compare.run` 沒寫 `skip` 時，跳過劇本 `statusPanels` 從開始淡入到消失的時段（`runtime/replay.js` 的 `coveredSpans`），
+- `sandbox.compare.run` 沒寫 `skip` 時，跳過劇本 `statusPanels` 從開始淡入到消失的時段（`runtime/taiwan/replay.js` 的 `coveredSpans`），
   摘要的 `skipped` 列出跳過的取樣時間（第五局是 416.5–419.5 秒的 7 個）。面板本身的位置、讀數與淡入淡出另有測試。
 
 ### 全開看牌的牌牆

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ReplayModel } from '../../src/runtime/replay.js';
+import { ReplayModel } from '../../src/runtime/taiwan/replay.js';
 import { VIDEO_HAND10 } from '../../src/core/taiwan/scripts/video-hand10.js';
 import { OPPONENT_TABLES } from '../../src/core/opponents.js';
 import { buildScene, groundTruth } from '../../src/view/scene.js';

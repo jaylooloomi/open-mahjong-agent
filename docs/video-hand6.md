@@ -72,7 +72,7 @@
 - 劇本在打出那一步寫 `putBack: { tile, path: [[秒, x, y], …], release }`：`tile` 是拿起又放回的那張，`path` 逐格追牌的中心（第一點是拿起），
   `release` 是放開的時間。只能寫在打牌（`discard`、`discardReady`）那一步，時間要遞增、`release` 要在 path 的範圍裡，
   而且要在拿起要打的那張之前放回去，不然 `scriptSteps` 擋下來。
-- 程式：`runtime/replay.js` 的 `putBackAt`（給位置、還拿著沒、手牌張開多少）與 `handMotionAt`；測試見 `test/core/script-hand6.test.js`、`test/runtime/replay-hand6.test.js`。
+- 程式：`runtime/taiwan/replay.js` 的 `putBackAt`（給位置、還拿著沒、手牌張開多少）與 `handMotionAt`；測試見 `test/core/script-hand6.test.js`、`test/runtime/replay-hand6.test.js`。
 - 第二次：你摸到南風（559.009）那一手，倒數走完之後先拿起**剛摸到、另放在右邊的南風**（第 33449 格，(1107.5, 487.5)），
   往上提到 461、再往左下拖到 (1096, 493.5)，第 33478 格放開（牌河的南風標色同一格收掉），照原路飛回摸牌的位置（第 33484 格在 (1108.5, 609.5)），
   第 33485 格放好；之後才拿起三筒打出（563.012）。拿起又放回的那張先在手牌裡找、找不到就是剛摸到的那張。
@@ -91,7 +91,7 @@
 - 箭頭每秒往內收 4.3 px 再推出去（逐格量箭頭黃色的重心）：一輪從收在最內開始，0.29 秒等速推到最外、停 0.32 秒、0.2 秒等速收回、停到滿一秒。
   - 這個擺動照影片時間走，跟回合無關：第三到六局（同一個房間）每一次都在影片秒數的小數 .923 前後開始往外推；
     第一、二局是另一個房間，在 .18 前後（劇本 `arrowBob: 0.181`）。
-  - 重播在 `ui.arrowBob` 給推出去多少（`runtime/replay.js` 的 `arrowBobAt`、`REPLAY_TIMING.arrowBob`）；一般牌局沒有這個值，箭頭停在最外。
+  - 重播在 `ui.arrowBob` 給推出去多少（`runtime/taiwan/replay.js` 的 `arrowBobAt`、`REPLAY_TIMING.arrowBob`）；一般牌局沒有這個值，箭頭停在最外。
 
 ### 對家的牌河一排 12 張
 
