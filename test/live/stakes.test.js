@@ -15,9 +15,9 @@ const HAND = '1m 4m 7m 1p 4p 7p 1s 4s 7s E S W N P F C';
 
 /**
  * 假網站：大廳 → 選桌（清單一次看得到 size 列，可以捲；打不起的也占位置，但是暗的、讀不到）→ 打一將 → 結算。
- * @param {{coins:number[], stakes?:any, size?:number, wheel?:boolean, back?:boolean, bigger?:'works'|'dead', minCoins?:number, untilBroke?:boolean, ad?:boolean, all?:[number, number, number][], start?:'lobby'|'pick', at?:number}} o start、at：一開始停在選桌頁、清單捲到第幾列；coins：每一將開始前的寄幣；bigger：結算頁有「玩大局」，按了有用或沒反應
+ * @param {{coins:number[], stakes?:any, size?:number, wheel?:boolean, back?:boolean, bigger?:'works'|'dead', minCoins?:number, untilBroke?:boolean, ad?:boolean, blocked?:boolean, all?:[number, number, number][], start?:'lobby'|'pick', at?:number}} o start、at：一開始停在選桌頁、清單捲到第幾列；coins：每一將開始前的寄幣；bigger：結算頁有「玩大局」，按了有用或沒反應
  */
-function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minCoins, untilBroke, ad, all = ALL, start = 'lobby', at: from = 0 }) {
+function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minCoins, untilBroke, ad, blocked, all = ALL, start = 'lobby', at: from = 0 }) {
   let where = /** @type {string} */ (start), top = from, match = 0, since = 0, playing = /** @type {number[]} */ ([]);
   /** @type {string[]} */
   const entered = [], pressed = [];
@@ -29,12 +29,14 @@ function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minC
       if (where === 'table' && at > since + 3000) { where = 'end'; match++; }
       if (where === 'table') return { ...table({ hand: HAND, wall: 40, stakes: /** @type {[number, number]} */ (playing) }), coins: now };
       if (where === 'end') return { at, screen: 'matchEnd', buttons: lit(['again', back && 'back', bigger && 'bigger'].filter(Boolean).join(' ')), prompt: MISSING };
+      if (where === 'blocked') return { at, screen: 'popup', buttons: lit('close'), prompt: MISSING };
       if (where === 'ad' && at < since + 1500) return { at, screen: 'lobby', buttons: [], prompt: MISSING, coins: now };
       if (where === 'ad') return { at, screen: 'unknown', buttons: [], prompt: MISSING };
       return { at, screen: /** @type {any} */ (where), buttons: where === 'lobby' ? lit('pickTable') : rows(), prompt: MISSING, coins: now };
     },
     onClick: (x, at) => {
-      if (where === 'lobby') { pressed.push('自選底台'); where = 'pick'; top = 0; return; }
+      if (where === 'lobby') { pressed.push('自選底台'); where = blocked ? 'blocked' : 'pick'; top = 0; return; }
+      if (where === 'blocked') { if (x === X.close) where = 'lobby'; return; }
       if (where === 'pick') { const row = rows().find((r) => r.x === x); if (row) { playing = [row.stakes.base, row.stakes.perTai]; entered.push(playing.join('/')); where = 'table'; since = at; } return; }
       if (where === 'end' && x === X.back) { pressed.push('返回'); where = ad ? 'ad' : 'lobby'; since = at; }
       if (where === 'end' && x === X.bigger) { pressed.push('玩大局'); if (bigger === 'works') { const [t] = open(); playing = [t[0], t[1]]; entered.push(playing.join('/')); where = 'table'; since = at; } return; }
@@ -42,6 +44,7 @@ function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minC
     },
   });
   if (wheel) fake.io.wheel = async (x, y, n) => { const next = Math.max(0, Math.min(all.length - size, top - n)); pressed.push(next === top ? '捲不動' : n < 0 ? '往下捲' : '往上捲'); top = next; };
+  if (blocked) fake.adapter.defaults = { ...fake.adapter.defaults, low: 500 };
   const c = createController({ adapter: fake.adapter, io: fake.io, options: { ...(stakes ? { stakes } : {}), ...(minCoins ? { minCoins } : {}), untilBroke } });
   return { fake, c, entered, pressed, run: (/** @type {number} */ ms) => runFor(c, fake, ms) };
 }
@@ -237,6 +240,13 @@ test('沒有打得起的桌：要換帳號時等一下還是沒有才結束，�
     const s = site({ coins: [1200, coins], stakes: 'max', untilBroke: true, ad: true });
     await s.run(200000);
     assert.equal(s.c.broke, broke, `寄幣 ${coins}`);
+  }
+  for (const [coins, broke] of /** @type {[number, boolean][]} */ ([[208, true], [900, false]])) {
+    // 每次按選桌都被推銷視窗擋下來，關掉又回大廳
+    const s = site({ coins: [coins], stakes: 'max', untilBroke: true, blocked: true });
+    await s.run(200000);
+    assert.equal(s.c.broke, broke, `繞圈，寄幣 ${coins}`);
+    assert.deepEqual(s.entered, []);
   }
   const stay = site({ coins: [200], size: 2, stakes: 'max', all: poor });
   await stay.run(300000);

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { USUAL, createAccounts, profileFor } from '../../scripts/accounts.js';
-import { closeAll, isMenu, sameProfile, signedIn, windowsOf } from '../../scripts/enter.js';
+import { closeAll, isMenu, sameProfile, signedIn, windowGone, windowsOf } from '../../scripts/enter.js';
 import { SITES } from '../../sites/list.js';
 
 const base = mkdtempSync(path.join(tmpdir(), 'accounts-')), file = path.join(base, 'open-mahjong', 'accounts.json');
@@ -133,4 +133,17 @@ test('換帳號時只關那個帳號的視窗；關不掉才結束程序；平�
   assert.equal(await closeAll(a.screen, null, a.o), false);
   assert.deepEqual(a.left(), [1, 4]);
   assert.deepEqual([sameProfile('C:\\A', 'C:\\A\\'), sameProfile(null, null), sameProfile(null, 'C:\\A')], [true, true, false]);
+});
+
+test('使用者關掉遊戲視窗才算關了；切分頁、縮小、關了又重開都不算', async () => {
+  let list = [{ hwnd: 7, pid: 1, title: '神來也麻將' }], found = 0;
+  const gone = windowGone(async () => list, async () => found), look = async () => [await gone(), await gone(), await gone(), await gone()];
+  list = [];
+  assert.deepEqual(await look(), [false, false, false, false], '還沒看過遊戲視窗');
+  list = [{ hwnd: 7, pid: 1, title: '別的分頁' }]; found = 7; await gone(); found = 0;
+  assert.deepEqual(await look(), [false, false, false, false], '切到別的分頁');
+  list = [];
+  assert.deepEqual([await gone(), await gone()], [false, false]);
+  found = 8; assert.equal(await gone(), false, '重開了新視窗'); found = 0;
+  assert.deepEqual(await look(), [false, false, true, true]);
 });
