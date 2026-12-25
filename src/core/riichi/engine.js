@@ -161,11 +161,8 @@ export class HandEngine {
 
   // ---------------------------------------------------------------- 合法動作
 
-  /** @param {Player} p */
-  ownCounts(p) { return countsOfIds([...p.hand, ...(p.drawn === null ? [] : [p.drawn]), ...p.melds.flatMap((m) => m.tiles)]); }
-
   /** 目前聽哪些牌（暗手 13 張那一型） @param {Player} p */
-  waitsOf(p) { return waits(countsOfIds(p.hand), 4 - p.melds.length, countsOfIds([...p.hand, ...p.melds.flatMap((m) => m.tiles)])); }
+  waitsOf(p) { return waits(countsOfIds(p.hand), 4 - p.melds.length); }
 
   /** 振聽：聽的牌自己打過（被吃碰走的也算），或放過別人打的 @param {Player} p */
   furiten(p) {
@@ -180,13 +177,16 @@ export class HandEngine {
    */
   scoreFor(p, tile, winType, ura = false) {
     const tsumo = winType === 'tsumo', turn = this.turn;
-    return scoreWin({
-      rules: this.rules, concealed: [...p.hand, tile], winTile: tile, melds: p.melds, tsumo, seatWind: p.wind, roundWind: this.roundWind,
+    const heavenly = tsumo && !!turn?.first && p.seat === this.dealer, concealed = [...p.hand, tile];
+    const score = (/** @type {number} */ winTile) => scoreWin({
+      rules: this.rules, concealed, winTile, melds: p.melds, tsumo, seatWind: p.wind, roundWind: this.roundWind,
       riichi: p.ready.declared ? (p.ready.double ? 2 : 1) : 0, ippatsu: p.ready.ippatsu, rinshan: tsumo && !!turn?.replacement, robKong: winType === 'robKong',
       lastTile: winType !== 'robKong' && this.drawable === 0,
-      opening: tsumo && turn?.first ? (p.seat === this.dealer ? 'heavenly' : 'earthly') : null,
+      opening: heavenly ? 'heavenly' : tsumo && turn?.first ? 'earthly' : null,
       dora: this.doraIndicators, ura: ura ? this.uraIndicators : [],
     });
+    if (!heavenly || !this.rules.heavenlyBest) return score(tile);
+    return concealed.map(score).reduce((a, b) => (!a || (b && b.base > a.base) ? b : a));
   }
 
   /** @private */
@@ -205,36 +205,22 @@ export class HandEngine {
     this.turnForbiddenIds = candidates.filter((id) => !legal.includes(id));
     for (const id of legal) options.push({ type: 'discard', tile: id });
     if (drawn && !p.ready.declared && p.melds.every((m) => m.kong === 'concealed') && this.points[p.seat] >= STICK && this.drawable >= 4) {
-      const own = this.ownCounts(p), can = new Map();
+      const can = new Map();
       for (const id of legal) {
         const k = kindOf(id);
-        if (!can.has(k)) { counts[k]--; can.set(k, waits(counts, need, own).length > 0); counts[k]++; }
+        if (!can.has(k)) { counts[k]--; can.set(k, waits(counts, need).length > 0); counts[k]++; }
         if (can.get(k)) options.push({ type: 'discard', tile: id, ready: true });
       }
     }
     this.turnOptions = options;
   }
 
-  /** 立直後只能用剛摸到的牌暗槓，而且聽的牌不能變 @private @param {Player} p @param {number} k */
+  /** 立直後只能用剛摸到的牌暗槓，而且聽的牌種不能變；牌型、役變了沒關係 @private @param {Player} p @param {number} k */
   kongAllowed(p, k) {
     if (!p.ready.declared) return true;
     if (p.drawn === null || kindOf(p.drawn) !== k) return false;
-    const before = this.waitsOf(p), rest = p.hand.filter((id) => kindOf(id) !== k);
-    const after = waits(countsOfIds(rest), 3 - p.melds.length, this.ownCounts(p));
-    if (before.join() !== after.join()) return false;
-    // 這三張在每一種聽法裡都得是刻子，不能拿去湊順子
-    return before.every((w) => {
-      const c = countsOfIds(p.hand); c[w]++;
-      for (const base of [k - 2, k - 1, k]) {
-        if (k >= 27 || base < 0 || ((base / 9) | 0) !== ((k / 9) | 0) || base % 9 > 6) continue;
-        if (![base, base + 1, base + 2].every((x) => c[x])) continue;
-        for (const x of [base, base + 1, base + 2]) c[x]--;
-        const ok = isComplete(c, 3 - p.melds.length);
-        for (const x of [base, base + 1, base + 2]) c[x]++;
-        if (ok) return false;
-      }
-      return true;
-    });
+    const rest = p.hand.filter((id) => kindOf(id) !== k);
+    return this.waitsOf(p).join() === waits(countsOfIds(rest), 3 - p.melds.length).join();
   }
 
   /** 吃了之後不能打的牌種（食替） @param {number} k 吃的那張 @param {number} base */
@@ -461,6 +447,7 @@ export class HandEngine {
     p.drawn = null;
     p.melds.push({ type: 'kong', kong: 'concealed', tiles, claimedTile: null, fromSeat: null });
     this.emit('concealedKong', seat, undefined, { kind: k, tiles });
+    this.flipPending();
     this.turn = null;
     this.turnOptions = [];
     /** @type {Map<number, Action[]>} */
@@ -480,6 +467,7 @@ export class HandEngine {
     p.drawn = null;
     Object.assign(meld, { type: 'kong', kong: 'added', tiles: [...meld.tiles, tile] });
     this.emit('addedKong', seat, tile, { kind: k });
+    this.flipPending();
     this.turn = null;
     this.turnOptions = [];
     /** @type {Map<number, Action[]>} */
@@ -488,11 +476,10 @@ export class HandEngine {
     this.open('robKong', tile, seat, options, () => this.afterKong(seat, false));
   }
 
-  /** 槓成立：翻寶牌（暗槓馬上翻，其他等打牌），摸嶺上牌 @private @param {number} seat @param {boolean} concealed */
+  /** 槓成立：翻寶牌（暗槓馬上翻；明槓、加槓等打牌，或下一次槓之前），摸嶺上牌 @private @param {number} seat @param {boolean} concealed */
   afterKong(seat, concealed) {
     this.touch();
     this.kongs[seat]++;
-    this.flipPending();
     if (this.rules.kongDora) { this.doraPending++; if (concealed) this.flipPending(); }
     this.drawFor(seat, true);
   }
