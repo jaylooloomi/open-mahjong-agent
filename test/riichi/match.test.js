@@ -26,7 +26,8 @@ test('playRiichiMatch：四家 AI 打完一局戦，排名與點數合理', { ti
 
   assert.deepEqual([...res.rank].sort(), [1, 2, 3, 4]);
   assert.equal(res.point.length, 4);
-  assert.equal(res.hands, 1);
+  assert.ok(res.hands >= 1); // 莊家連莊會再打一局，不一定剛好 1 局
+  assert.equal(res.defen.reduce((a, b) => a + b, 0), 100000);
   // majiang-core 回傳的是 toFixed(1) 字串（單位：千點），總和應為 0（容許捨入誤差）
   const sum = res.point.reduce((a, b) => a + Number(b), 0);
   assert.ok(Math.abs(sum) < 0.05, `點數總和應為 0，實際 ${sum}`);
