@@ -127,7 +127,7 @@ test/live  test/vision  test/sites
  *  | {type:'chow', tiles:string[], claimed:string, choice:{index:number, of:number}}
  *  | {type:'pong'|'kong', tile:string} | {type:'concealedKong'|'addedKong', tile:string|null}
  *  | {type:'win'|'ready'|'again'|'back'|'bigger'|'close'|'cancelAuto'} | {type:'pickTable', stakes?:Stakes} | {type:'scroll', down:boolean}
- *  | {type:'pass', reason?:string} | {type:'wait', reason:string, key?:string}} Intent */
+ *  | {type:'pass', reason?:string} | {type:'wait', reason:string, key?:string, broke?:boolean}} Intent */
 ```
 
 ---
@@ -246,6 +246,7 @@ test/live  test/vision  test/sites
 
   - `handEnd`、`matchEnd` 的 `ready` 看不出來時是 `null`。換局後 20 秒寄幣沒變就當流局。
   - `--once` 只打一桌。若最後一局還沒記到輸贏，離桌後最多等 15 秒，在結算頁、大廳或選桌頁連續兩張讀到相同寄幣才記。讀不到就寫 `null`。只記一次 `matchEnd`，結束時不產生下一局的 `newHand`。
+  - `broke`：沒有打得起的桌，這個帳號先結束（只有 `--until-broke` 會有）。`coins` 是最後讀到的寄幣。
   - `tenpai`：這一局第一次聽牌（打完牌之後的手牌），一局只記一次。`waits` 是聽哪些牌，報聽了但不知道手牌時是 `null`。
   - `handEnd`、`matchEnd` 和 `newHand` 的 `last` 都有 `tenpai`：這一局聽過牌沒有，之後拆掉也算；最後的手牌不確定就是 `null`。流局沒有 `handEnd`，要從 `newHand` 的 `last` 看。
   - 統計用 `node scripts/live-stats.js`。

@@ -1,0 +1,94 @@
+// @ts-check
+/** 帳號：每個用自己的瀏覽器設定檔，只記名稱；沒錢了照順序換；登入完才自動進遊戲；平常用的瀏覽器絕不關。 */
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { USUAL, createAccounts, profileFor } from '../../scripts/accounts.js';
+import { closeAll, sameProfile, signedIn, windowsOf } from '../../scripts/enter.js';
+import { SITES } from '../../sites/list.js';
+
+const base = mkdtempSync(path.join(tmpdir(), 'accounts-')), file = path.join(base, 'open-mahjong', 'accounts.json');
+test.after(() => rmSync(base, { recursive: true, force: true }));
+
+test('存得住、讀得回；第一個帳號沿用原本的設定檔；檔案裡只有名稱', () => {
+  const a = createAccounts({ base, usual: false }).of('godcome');
+  assert.deepEqual([a.all(), a.last()], [[{ id: '1', name: '帳號 1' }], '1']);
+  a.add('二號'); a.add('三號'); a.rename('1', '本尊'); a.use('3');
+  const b = createAccounts({ base, usual: false }).of('godcome');
+  assert.deepEqual([b.all().map((x) => x.name), b.last()], [['本尊', '二號', '三號'], '3']);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { last: 'godcome', games: { godcome: { last: '3', list: [{ id: '1', name: '本尊' }, { id: '2', name: '二號' }, { id: '3', name: '三號' }] } } });
+  assert.equal(profileFor('godcome', '1', base), path.join(base, 'open-mahjong', 'browser'));
+  assert.equal(profileFor('godcome', '2', base), path.join(base, 'open-mahjong', 'browser-2'));
+  assert.equal(profileFor('godcome', USUAL, base), null);
+  for (const bad of ['', '  ', '一二三四五六七八九十一二三', '二號', 'a\u0000', 5]) assert.ok('error' in b.add(bad), String(bad));
+  for (let i = 4; i <= 8; i++) assert.ok(!('error' in b.add(`${i}`)));
+  assert.ok('error' in b.add('第九'), '最多八個');
+});
+
+test('帳號跟著遊戲：清單、上次用誰、設定檔都分開', () => {
+  rmSync(file, { force: true });
+  const book = createAccounts({ base, usual: false });
+  assert.equal(book.game(), 'godcome');
+  book.of('godcome').add('甲'); book.of('majsoul').add('甲'); book.of('majsoul').add('乙'); book.of('majsoul').use('3');
+  const again = createAccounts({ base, usual: false });
+  assert.deepEqual([again.game(), ...['godcome', 'majsoul', 'mingxing'].map((g) => [again.of(g).all().length, again.of(g).last(), again.of(g).after('1')])], ['majsoul', [2, '1', ['2']], [3, '3', ['2', '3']], [1, '1', []]]);
+  const dirs = ['godcome', 'majsoul', 'mingxing'].flatMap((g) => ['1', '2'].map((id) => profileFor(g, id, base)));
+  assert.equal(new Set(dirs).size, dirs.length);
+});
+
+test('檔案壞了、id 亂寫：不會變成別的資料夾', () => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  for (const text of ['壞', '{}', '{"last":"../x","games":{"../x":{"list":[]},"godcome":{"last":"../x","list":[{"id":"../x","name":"壞"}]}}}']) {
+    writeFileSync(file, text);
+    const a = createAccounts({ base, usual: false }).of('godcome');
+    assert.deepEqual([a.all().map((x) => x.id), a.last()], [['1'], '1'], text);
+  }
+});
+
+test('沒錢了換誰：從現在的往下繞一圈，不含自己和平常的瀏覽器', () => {
+  rmSync(file, { force: true });
+  const a = createAccounts({ base, usual: true }).of('godcome');
+  a.add('二'); a.add('三');
+  assert.deepEqual([a.after('1'), a.after('2'), a.after('3'), a.after(USUAL)], [['2', '3'], ['3', '1'], ['1', '2'], []]);
+});
+
+test('登入完才進遊戲：還沒登入時的官網不算，試太多次就停', () => {
+  const home = `${SITES[0].home} - 台灣No.1線上麻將遊戲 - Google Chrome`, google = '登入 - Google 帳戶 - Google Chrome', step = signedIn(SITES[0].home);
+  assert.deepEqual([['www.gamesofa.com - Google Chrome'], [home], ['新分頁 - Google Chrome'], [home]].map(step), [false, false, false, false], '「需登入」轉到登入頁');
+  assert.deepEqual([[google], [home], [home]].map(step), [false, true, false], '只進一次');
+  assert.deepEqual([[home, google], [home]].map(step), [false, true], '登入另外跳一個視窗');
+  assert.deepEqual([[google], [home], [google], [home]].map(step), [false, true, false, false]);
+  assert.equal(signedIn(undefined)([google]), false);
+});
+
+/** 假的視窗：stuck 的關不掉 @param {{hwnd:number, pid:number, line:string, stuck?:boolean}[]} list */
+function fake(list) {
+  let open = [...list];
+  /** @type {number[]} */
+  const killed = [];
+  return {
+    killed, left: () => open.map((w) => w.hwnd),
+    screen: {
+      windows: async () => open.map(({ hwnd, pid }) => ({ hwnd, pid, title: '' })),
+      argsOf: async (/** @type {number} */ h) => open.find((w) => w.hwnd === h)?.line ?? '',
+      closeWindow: async (/** @type {number} */ h) => { open = open.filter((w) => w.hwnd !== h || w.stuck); },
+    },
+    o: { sleep: async () => {}, kill: (/** @type {number} */ pid) => { killed.push(pid); open = open.filter((w) => w.pid !== pid); } },
+  };
+}
+
+test('換帳號時只關那個帳號的視窗；關不掉才結束程序；平常的瀏覽器一律不關', async () => {
+  const one = 'C:\\x\\browser', line = (/** @type {string} */ dir) => `"chrome.exe" --user-data-dir=${dir} --no-first-run`;
+  const all = () => [{ hwnd: 1, pid: 10, line: '"chrome.exe"' }, { hwnd: 2, pid: 20, line: line(one) }, { hwnd: 3, pid: 30, line: line(`${one}-2`), stuck: true }, { hwnd: 4, pid: 40, line: '' }];
+  const a = fake(all());
+  assert.deepEqual((await windowsOf(a.screen, one)).map((w) => w.hwnd), [2], '「browser」不會把「browser-2」算進來');
+  assert.equal(await closeAll(a.screen, one, a.o), true);
+  assert.deepEqual([a.left(), a.killed], [[1, 3, 4], []]);
+  assert.equal(await closeAll(a.screen, `${one}-2`, a.o), true);
+  assert.deepEqual([a.left(), a.killed], [[1, 4], [30]]);
+  assert.equal(await closeAll(a.screen, null, a.o), false);
+  assert.deepEqual(a.left(), [1, 4]);
+  assert.deepEqual([sameProfile('C:\\A', 'C:\\A\\'), sameProfile(null, null), sameProfile(null, 'C:\\A')], [true, true, false]);
+});

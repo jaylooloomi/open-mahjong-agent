@@ -42,7 +42,7 @@ const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
 export function pageOf(sites, plays = canPlay, accounts) {
   const json = (/** @type {unknown} */ x) => JSON.stringify(x).replace(/</g, '\\u003c');
   const data = sites.map((s) => ({ id: s.id, name: s.names[0], icon: s.icon ?? null, modes: s.modes ?? false, next: s.next ?? false, riichi: s.riichi ?? false, plays: plays(s.id), soon: false, local: s.url.startsWith('http://127.0.0.1') }));
-  return readFileSync(PAGE, 'utf8').replace('/*SITES*/[]', () => json([...data, ...SOON])).replace('/*ACCOUNTS*/null', () => json(accounts ? { list: accounts.all(), last: accounts.last() } : null));
+  return readFileSync(PAGE, 'utf8').replace('/*SITES*/[]', () => json([...data, ...SOON])).replace('/*ACCOUNTS*/null', () => json(accounts ? Object.fromEntries(data.filter((s) => !s.local).map(({ id }) => [id, { list: accounts.of(id).all(), last: accounts.of(id).last() }])) : null));
 }
 
 /**
@@ -71,8 +71,10 @@ export async function openMenu({ sites, extra = [], accounts }) {
     let picked = null;
     try { picked = JSON.parse(text); } catch { /* 下面會說沒有這個遊戲 */ }
     if (accounts && req.url === `${key}account`) {
-      // 新增，或有給 id 就是改名
-      const { id, name } = /** @type {{id?:unknown, name?:unknown}} */ (picked ?? {}), done = id === undefined ? accounts.add(name) : accounts.rename(id, name);
+      // 新增，或有給 id 就是改名；帳號跟著遊戲
+      const { site, id, name } = /** @type {{site?:unknown, id?:unknown, name?:unknown}} */ (picked ?? {}), game = sites.find((s) => s.id === site);
+      if (!game) { await send(400, { error: '沒有這個遊戲' }); return; }
+      const own = accounts.of(game.id), done = id === undefined ? own.add(name) : own.rename(id, name);
       await send('error' in done ? 400 : 200, done);
       return;
     }
@@ -80,7 +82,7 @@ export async function openMenu({ sites, extra = [], accounts }) {
     if ('error' in plan) { await send(400, plan); return; }
     const account = /** @type {{account?:unknown}} */ (picked).account;
     if (accounts && account !== undefined) {
-      if (!accounts.has(account)) { await send(400, { error: '沒有這個帳號' }); return; }
+      if (!accounts.of(plan.site.id).has(account)) { await send(400, { error: '沒有這個帳號' }); return; }
       plan.account = /** @type {string} */ (account);
     }
     if (taken) { await send(409, { error: '已經開始了' }); return; }
