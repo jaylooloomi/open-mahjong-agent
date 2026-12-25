@@ -59,6 +59,7 @@ import { countsOf, litButton, sorted, SURE, without } from './table-state.js';
  * @property {number|null} winAt                      最近一次按胡
  * @property {Record<string, number>} waits    在等什麼、從什麼時候開始等（等別人時清掉）
  * @property {Scroll|null} scroll               選桌清單捲到哪了（離開選桌頁清掉）
+ * @property {import('./table-state.js').Stakes|null} lowest  只打最小的桌：整份清單看過之後，確定最小的是哪一桌（換局也留著）
  * @property {boolean} listTop                   選桌頁是自己從大廳按進來的：清單停在最上面
  * @property {number|null} closedAt                   最近一次關掉牌桌上的提示面板
  * @property {{tile:string|null, tiles:string[]}|null} asked  最近一次問要不要吃碰的那張（看不出來是 null），與當時的手牌
@@ -74,7 +75,7 @@ export function createMemory() {
     hand: 1, tiles: null, seen17: null, turn: null, own: { read: [], known: [] }, melds: [[], [], [], []], meldsOnce: [[], [], [], []],
     rivers: [[], [], [], []], thrown: [], flowers: [[], [], [], []], fewer: [-1, -1, -1, -1], badges: [false, false, false, false], claim: null, ready: null, doubt: null, pending: null,
     wall: null, wallUp: 0, wallDrop: 0, wallSame: false, wallOld: null, badgeUp: 0, roundWind: null, seatWind: null, dealer: null, stakes: null, coins: null, coinsOnce: null, purse: null, purseOnce: null, away: false, heard: false,
-    last: null, paid: false, calmAt: null, winAt: null, closedAt: null, scroll: null, listTop: false, waits: {}, asked: null, fulls: 0, ownAt: -Infinity, waiting: null, waitingAt: 0,
+    last: null, paid: false, calmAt: null, winAt: null, closedAt: null, scroll: null, listTop: false, lowest: null, waits: {}, asked: null, fulls: 0, ownAt: -Infinity, waiting: null, waitingAt: 0,
   };
 }
 
@@ -90,8 +91,8 @@ export const lastPlayed = (m) => played(m) ? present(m) : m.last;
 
 /** 換局：這一局的都清掉（輸贏還沒記的先存起來）；底台、寄幣、圈風、莊家沿用到讀到新的 @param {Memory} m */
 export function newHand(m) {
-  const { hand, roundWind, seatWind, dealer, stakes, coins, coinsOnce, purse, purseOnce, away } = m, last = lastPlayed(m);
-  Object.assign(m, createMemory(), { hand: hand + 1, roundWind, seatWind, dealer: dealer && { ...dealer, streak: null }, stakes, coins, coinsOnce, purse, purseOnce, away, last });
+  const { hand, roundWind, seatWind, dealer, stakes, coins, coinsOnce, purse, purseOnce, away, lowest } = m, last = lastPlayed(m);
+  Object.assign(m, createMemory(), { hand: hand + 1, roundWind, seatWind, dealer: dealer && { ...dealer, streak: null }, stakes, coins, coinsOnce, purse, purseOnce, away, lowest, last });
 }
 
 /** 新的一局開始這麼久、寄幣都沒變：上一局沒有輸贏（流局），之後再變就是這一局的 */

@@ -5,7 +5,7 @@ import { countIn } from './memory.js';
 import { UNSURE } from './policies/g01-self-draw.js';
 import { INTENT_POLICIES } from './policies/index.js';
 import { stakesText } from './policies/g11-stakes.js';
-import { countsOf, isHeld, litButton, SURE, tableFor, tablesOf } from './table-state.js';
+import { countsOf, isHeld, litButton, sameStakes, SURE, tableFor, tablesOf } from './table-state.js';
 
 /** @typedef {import('./table-state.js').Intent} Intent */
 /** @typedef {import('./table-state.js').Field} Field */
@@ -66,9 +66,9 @@ function afterReady(view, memory, banned, now, pace) {
 }
 
 /** 這麼多次捲之前、捲之後都看不到打得起的列（整頁都是暗的）：才當成捲到底了 */
-const BLANK = 8;
-/** 捲不動了：捲之後看到的跟捲之前一樣 @param {import('./memory.js').Scroll|null} last @param {string} rows */
-const ended = (last, rows) => last != null && last.rows === rows && (rows !== '' || last.blank >= BLANK);
+const BLANK = 8, BLANK_FAST = 5;
+/** 捲不動了：捲之後看到的跟捲之前一樣 @param {import('./memory.js').Scroll|null} last @param {string} rows @param {number} [blank] */
+const ended = (last, rows, blank = BLANK) => last != null && last.rows === rows && (rows !== '' || last.blank >= blank);
 /** 記下這次捲動 @param {import('./memory.js').Scroll|null} last @param {string} rows 捲之前看到哪幾列 @param {boolean} down @returns {import('./memory.js').Scroll} */
 export const scrolled = (last, rows, down) => ({
   rows, down,
@@ -78,14 +78,14 @@ export const scrolled = (last, rows, down) => ({
   seenBottom: last != null && (last.seenBottom || (last.down && !down)),
 });
 
-/** 選桌頁：有要的那一桌就進，沒有就捲動清單找，捲不動了就換方向，兩頭都找過就停。清單由大排到小：要最大的桌時從最上面看起（重開程式時清單可能停在中間），要最小的桌時從最下面看起 @param {View} view @param {Memory} memory @param {import('./policies/index.js').Settings} settings @returns {Intent} */
+/** 選桌頁：有要的那一桌就進，沒有就捲動清單找，捲不動了就換方向，兩頭都找過就停。要最大的桌時從最上面看起（重開程式時清單可能停在中間）；要最小的桌時第一次先捲到最下面看完整份（打得起的可能在最上面、也可能在最下面），之後記得是哪一桌就直接進 @param {View} view @param {Memory} memory @param {import('./policies/index.js').Settings} settings @returns {Intent} */
 function pick({ state }, memory, { stakes, scroll, now }) {
-  const table = tableFor(tablesOf(state), stakes), last = memory.scroll, end = ended(last, rowsKey(state));
-  const min = stakes === 'min', sure = typeof stakes !== 'string' || !scroll || (min ? last?.seenBottom || (end && last?.down) : memory.listTop || last?.seenTop || (end && !last?.down));
+  const table = tableFor(tablesOf(state), stakes), last = memory.scroll, min = stakes === 'min', end = ended(last, rowsKey(state), min ? BLANK_FAST : BLANK);
+  const sure = typeof stakes !== 'string' || !scroll || (min ? (table && sameStakes(table.stakes, memory.lowest)) || last?.seenBottom || (end && last?.down) : memory.listTop || last?.seenTop || (end && !last?.down));
   if (table && sure) return { type: 'pickTable', stakes: table.stakes };
   if (!scroll || waited(memory, 'rows', now) < SCROLL_AFTER) return wait(table ? (min ? '先看清單最下面有沒有更小的桌' : '先看清單最上面有沒有更大的桌') : `找不到 ${stakesText(stakes)} 那一列，不點`, 'rows');
   if (end && last && last.turns > 0) return wait(`清單從頭到尾都沒有 ${stakesText(stakes)}（可能打不起；不到一圈的桌不打）：請看一下遊戲視窗`, 'rows');
-  return { type: 'scroll', down: last == null ? min || !table : end ? !last.down : last.down };
+  return { type: 'scroll', down: last == null ? min || !table : end ? !last.down : last.down, ...(min ? { fast: true } : {}) };
 }
 /** 選桌清單現在看得到哪幾列、在哪裡 @param {View['state']} state */
 export const rowsKey = (state) => tablesOf(state).map((t) => `${t.stakes.base}/${t.stakes.perTai}@${t.y}`).join(' ');

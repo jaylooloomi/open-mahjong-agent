@@ -369,6 +369,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     // 換桌了：底台是剛選的那種，還沒讀到之前不能當成上一桌的
     if (!settleUntil && (intent.type === 'bigger' || intent.type === 'back' || intent.type === 'pickTable')) memory.stakes = (intent.type === 'pickTable' && intent.stakes) || null;
     if (intent.type === 'scroll') memory.scroll = scrolled(memory.scroll, rowsKey(view.state), intent.down);
+    if (stakes === 'min' && intent.type === 'pickTable' && intent.stakes) memory.lowest = intent.stakes;
     if (intent.type === 'pickTable') memory.listTop = view.state.screen === 'lobby';
     if (!await press(clicks)) return;
     pressedAt = io.now();
