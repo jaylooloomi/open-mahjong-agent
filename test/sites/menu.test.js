@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { canPlay, openMenu, pageOf, planOf, wantsMenu } from '../../scripts/menu.js';
-import { SITES } from '../../sites/list.js';
+import { findSite, SITES } from '../../sites/list.js';
 
 const argsOf = (/** @type {unknown} */ picked, /** @type {string[]} */ extra = []) => /** @type {any} */ (planOf(picked, SITES, extra)).args;
 
@@ -23,7 +23,9 @@ test('選的遊戲與模式變成 live.js 的參數；另外寫的選項也帶�
 
 test('選單頁列出每個遊戲；還不能自動打的要標出來；官方圖示只放網址', () => {
   const data = JSON.parse(/** @type {RegExpExecArray} */ (/const SITES = (\[.*\]);/.exec(pageOf(SITES)))[1]);
-  assert.deepEqual(data.map((/** @type {any} */ s) => [s.name, s.modes, s.plays]), [['神來也', true, true], ['明星三缺一', false, false], ['沙盒', false, true], ...['雀魂', '天鳳', '麻雀一番街', 'MJ 麻雀', '麻雀格闘倶楽部'].map((n) => [n, false, false])]);
+  assert.deepEqual(data.map((/** @type {any} */ s) => [s.name, s.modes, s.plays, s.soon]), [['神來也', true, true, false], ['明星三缺一', false, false, false], ['沙盒', false, true, false], ...['雀魂', '天鳳', '麻雀一番街', 'MJ 麻雀', '麻雀格闘倶楽部'].map((n) => [n, false, false, false]), ['日麻沙盒', false, false, true]]);
+  assert.ok('error' in planOf({ site: 'riichi-sandbox' }, SITES), '還沒做的只放位置，不能開始');
+  assert.equal(findSite('開啟沙盒')?.id, 'sandbox', '還沒做的不會讓「沙盒」變成兩個');
   assert.deepEqual(data.filter((/** @type {any} */ s) => s.next).map((/** @type {any} */ s) => s.name), ['明星三缺一'], '下一個支援的只有一個');
   assert.equal(canPlay('mingxing'), false);
   for (const s of SITES) if (s.icon) assert.match(s.icon, /^https:\/\/is1-ssl\.mzstatic\.com\//, '跟頁面的 CSP 一致');
@@ -41,7 +43,11 @@ test('選單伺服器：網址不對進不去、選錯不會開始、只能開�
   const page = await fetch(url);
   assert.equal(page.status, 200);
   assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'/);
-  assert.match(await page.text(), /選擇牌局/);
+  const text = await page.text();
+  assert.match(text, /選擇牌局/);
+  for (const [, src] of text.matchAll(/src="(art\/[^"]+)"/g)) { const r = await fetch(url + src); assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'image/webp'], src); }
+  for (const src of ['art/icon-tw.webp', 'art/icon-jp.webp']) assert.equal((await fetch(url + src)).status, 200, src);
+  for (const src of ['art/render.js', 'art/..%2f..%2fmenu.js', 'art/none.webp']) assert.equal((await fetch(url + src)).status, 404, src);
   assert.equal((await start({ site: 'godcome', mode: 'all' })).status, 400);
   assert.equal((await start('x'.repeat(2000))).status, 413);
 
