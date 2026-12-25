@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blindThreats } from '../../src/ai/taiwan/bots.js';
 import { LABELS, kindOf } from '../../src/core/tiles.js';
-import { claimedTile, createBrain, neutralFlowers, toScreen } from '../../src/live/brain.js';
+import { claimedTile, createBrain, neutralFlowers, toScreen } from '../../src/live/taiwan/brain.js';
 import { commit, verdict } from '../../src/live/confirm.js';
 import { createController } from '../../src/live/controller.js';
 import { missingOne, newHand, observe, seeMelds, settle, syncReady, wholeHand } from '../../src/live/memory.js';

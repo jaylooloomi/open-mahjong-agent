@@ -175,7 +175,7 @@ export const CHAT_STICKERS = Object.freeze([
 
 /**
  * 牌牆。牌牆第 i 張（0 最先被摸）放在開門後第 ⌊i/2⌋ 墩；head ≤ i < tail 的牌還在桌上，
- * i ≥ tail − reserve 的是留牌。畫面用 core/taiwan/wall.js 的 wallStacks() 換算成四面牌牆的每一墩。
+ * i ≥ tail − reserve 的是留牌。畫面用 core/wall-view.js 的 wallStacks() 換算成四面牌牆的每一墩。
  * @typedef {Object} WallView
  * @property {number} remaining   還在牌牆上的張數（含留牌）
  * @property {number} drawable    還能摸的張數（畫面上的剩餘牌數）= remaining − reserve
@@ -233,7 +233,7 @@ export const CHAT_STICKERS = Object.freeze([
  * @property {{kind:'ad'|'confirm'}|null} [popup]   實戰模式：開新局前的廣告／確認框（關掉才能繼續）
  *   快速聊天：open = 短句選單打開；bubbles = 目前在各家旁邊的對話框（自己說的話、別家吃碰槓聽的喊聲）
  *
- * 以下只有劇本重播（runtime/replay.js）才有：
+ * 以下只有劇本重播（runtime/taiwan/replay.js）才有：
  * @property {number} [time]               影片秒數
  * @property {'intro'|'play'|'winGrab'|'winText'|'winShow'|'winPush'|'winCutIn'|'settlement'|'reveal'} [stage]  重播進行到哪一段
  * @property {{seat:number, seconds:number, shake?:number|null, appear?:number, fade?:number|null}|null} [turnTimer]  四家的出牌倒數（從摸牌起 5 秒）；shake、appear 同 timer；

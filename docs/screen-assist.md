@@ -36,9 +36,9 @@
 | `src/assist/geometry.js` | 每一格牌在 1150×720 邏輯座標的位置。**全部呼叫 `src/view/layout.js` 的公式**，畫面改版面這裡會自動跟著改 |
 | `src/assist/recognize.js` | 辨識一張畫面 → `ScreenState`。樣板比對（正規化相關係數）；放大圈、聽牌圓章用顏色判斷；剩餘張數逐字辨識 |
 | `src/assist/templates.json` | 學好的樣板（約 120 KB）。由 `scripts/assist-train.js train` 產生，**改了取樣方式要重新產生** |
-| `src/assist/tracker.js` | 把穩定的畫面串成一局：誰打了什麼（含被吃碰走的）、誰聽牌、換局，組成引擎格式的 `Observation` |
-| `src/assist/legal.js` | 你現在能做的動作（同引擎 `computeTurnOptions`／`computeClaimOptions`）；`litButtons` 讀亮著的動作鈕 |
-| `src/assist/advisor.js` | 整合：辨識 → 連續兩張一樣才算穩定 → Tracker → 電腦判斷 → `Advice`（動作＋文字；要點哪裡由轉接層的 `locate()` 算） |
+| `src/assist/taiwan/tracker.js` | 把穩定的畫面串成一局：誰打了什麼（含被吃碰走的）、誰聽牌、換局，組成引擎格式的 `Observation` |
+| `src/assist/taiwan/legal.js` | 你現在能做的動作（同引擎 `computeTurnOptions`／`computeClaimOptions`）；`litButtons` 讀亮著的動作鈕 |
+| `src/assist/taiwan/advisor.js` | 整合：辨識 → 連續兩張一樣才算穩定 → Tracker → 電腦判斷 → `Advice`（動作＋文字；要點哪裡由轉接層的 `locate()` 算） |
 | `scripts/assist-train.js` | `train` 學樣板、`eval` 辨識準確率、`replay` 建議一致率 |
 | `scripts/assist-collect.js` | **自動收樣本**：自己開伺服器與瀏覽器、注入下面的瀏覽器腳本（`--prefix c5 --limit 3000`） |
 | `platform/png.js` | 讀寫 PNG（樣板、截圖、`sandbox-verify.js --dump`） |

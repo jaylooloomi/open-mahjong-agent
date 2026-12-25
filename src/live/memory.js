@@ -132,9 +132,9 @@ function payOff(m, coins, screen, log) {
 
 /**
  * 看一張截圖：只更新這次有讀到的。
- * @param {Memory} m @param {TableState} s @param {number} now @returns {Event[]}
+ * @param {Memory} m @param {TableState} s @param {number} now @returns {Event[]} @param {number} [most] 一局最多能摸幾張（規則包給）
  */
-export function observe(m, s, now) {
+export function observe(m, s, now, most = Infinity) {
   /** @type {Event[]} */
   const events = [];
   const log = (/** @type {string} */ t, /** @type {object} */ rest) => events.push({ t, at: now, hand: m.hand, ...rest });
@@ -164,7 +164,7 @@ export function observe(m, s, now) {
   const last = m.wall ?? m.wallOld;
   if (s.wall !== undefined) m.wallSame = wall != null && last != null && wall <= last;
   if (wall != null) {
-    m.wallUp = wallGrew({ wall, last, discards: total(m.rivers) }) ? m.wallUp + 1 : 0;
+    m.wallUp = wallGrew({ wall, last, discards: total(m.rivers), most }) ? m.wallUp + 1 : 0;
     m.wallDrop = m.wall != null && wall < m.wall - 8 ? m.wallDrop + 1 : 0;
   }
   if (isNewHand({ wallUp: m.wallUp, before: total(m.rivers), now: rivers ? total(rivers) : null, sameHand: m.wallSame })) {

@@ -1,7 +1,7 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Advisor, sameState } from '../../src/assist/advisor.js';
+import { Advisor, sameState } from '../../src/assist/taiwan/advisor.js';
 import { createRules } from '../../src/core/taiwan/rules.js';
 import { kindFromLabel, kindOf } from '../../src/core/tiles.js';
 

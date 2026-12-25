@@ -3,13 +3,13 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { claimRequest, turnRequest } from '../../src/assist/legal.js';
-import { Tracker } from '../../src/assist/tracker.js';
+import { claimRequest, turnRequest } from '../../src/assist/taiwan/legal.js';
+import { Tracker } from '../../src/assist/taiwan/tracker.js';
 import { HandEngine } from '../../src/core/taiwan/engine.js';
 import { Rng } from '../../src/core/rng.js';
 import { DEFAULT_RULES, createRules } from '../../src/core/taiwan/rules.js';
 import { TILE_COUNT, kindOf } from '../../src/core/tiles.js';
-import { createBrain } from '../../src/live/brain.js';
+import { createBrain } from '../../src/live/taiwan/brain.js';
 import { createController } from '../../src/live/controller.js';
 import { clickBan, rulesOf, unsureRules } from '../../src/live/site-rules.js';
 import { randomAgent, stackWall } from '../core/helpers.js';
