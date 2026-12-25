@@ -114,7 +114,7 @@ test('文件裡的指令照打就能用；提到的檔案、啟動設定都在',
   const root = new URL('../../', import.meta.url), text = (/** @type {string} */ f) => readFileSync(new URL(f, root), 'utf8');
   const launch = JSON.parse(text('.claude/launch.json')).configurations.map((/** @type {{name:string}} */ c) => c.name);
   let commands = 0;
-  for (const f of ['README.md', 'docs/screen-assist.md', 'scripts/assist-collect.browser.js']) {
+  for (const f of ['README.md', 'README.en.md', 'docs/sandbox.md', 'docs/screen-assist.md', 'scripts/assist-collect.browser.js']) {
     text(f).split('\n').forEach((line, i) => {
       const at = `${f}:${i + 1}`;
       // 指令到反引號、「#」或連續空白（後面是說明）為止
