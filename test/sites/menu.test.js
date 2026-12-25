@@ -26,9 +26,9 @@ test('選的遊戲與模式變成 live.js 的參數；另外寫的選項也帶�
 
 test('選單頁列出每個遊戲；還不能自動打的要標出來；官方圖示只放網址', () => {
   const data = JSON.parse(/** @type {RegExpExecArray} */ (/const SITES = (\[.*\]), ACCOUNTS = null, LANG = null;/.exec(pageOf(SITES)))[1]);
-  assert.deepEqual(data.map((/** @type {any} */ s) => [s.name, s.modes, s.plays, s.soon]), [['神來也', true, true, false], ['明星三缺一', false, false, false], ['沙盒', false, true, false], ...['雀魂', '天鳳', '麻雀一番街', 'MJ 麻雀', '麻雀格闘倶楽部'].map((n) => [n, false, false, false]), ['日麻沙盒', false, false, true]]);
-  assert.ok('error' in planOf({ site: 'riichi-sandbox' }, SITES), '還沒做的只放位置，不能開始');
-  assert.equal(findSite('開啟沙盒')?.id, 'sandbox', '還沒做的不會讓「沙盒」變成兩個');
+  assert.deepEqual(data.map((/** @type {any} */ s) => [s.name, s.modes, s.plays, s.local]), [['神來也', true, true, false], ['明星三缺一', false, false, false], ['沙盒', false, true, true], ['日麻沙盒', false, false, true], ...['雀魂', '天鳳', '麻雀一番街', 'MJ 麻雀', '麻雀格闘倶楽部'].map((n) => [n, false, false, false])]);
+  assert.ok(!('error' in planOf({ site: 'riichisandbox' }, SITES)), '日麻沙盒可以開始');
+  assert.equal(findSite('開啟沙盒')?.id, 'sandbox', '沒說日麻就是台麻的');
   assert.deepEqual(data.filter((/** @type {any} */ s) => s.next).map((/** @type {any} */ s) => s.name), ['明星三缺一'], '下一個支援的只有一個');
   assert.equal(canPlay('mingxing'), false);
   for (const s of SITES) if (s.icon) assert.match(s.icon, /^https:\/\/is1-ssl\.mzstatic\.com\//, '跟頁面的 CSP 一致');
@@ -90,7 +90,7 @@ test('選單上的帳號：可以新增、改名，選了誰就用誰；沒有�
   assert.deepEqual(await post('account', { site: 'mingxing', id: '2', remove: true }), [200, { id: '2' }]);
   const shown = JSON.parse(/** @type {RegExpExecArray} */ (/ACCOUNTS = (\{.*\}), LANG = "ja";/.exec(await (await fetch(menu.url)).text()))[1]);
   assert.deepEqual([shown.godcome, shown.mingxing, shown.majsoul].map((g) => g.list.map((/** @type {any} */ a) => a.name)), [['本尊', '小 號'], [], ['帳號 1']]);
-  assert.ok(!('sandbox' in shown) && !('riichi-sandbox' in shown), '不用登入的沒有帳號');
+  assert.ok(!('sandbox' in shown) && !('riichisandbox' in shown), '不用登入的沒有帳號');
   assert.equal((await post('start', { site: 'godcome', mode: 'max', account: '9' }))[0], 400);
   const started = post('start', { site: 'godcome', mode: 'max', account: '2' }), { plan, reply } = await menu.chosen;
   assert.equal(plan.account, '2');

@@ -10,7 +10,6 @@
  * 想換掉任何一層（例如自己的 Agent、文字畫面、假時鐘），在 resolve session 之前重新 register 該 token 即可。
  */
 import { DEFAULT_NAMES } from '../core/names.js';
-import { InvariantAuditor } from '../runtime/auditor.js';
 import { MemoryEventLog } from '../runtime/event-log.js';
 import { HumanController, HumanSeatAgent } from '../runtime/human.js';
 import { ImmediateScheduler, RealtimeScheduler, systemClock } from '../runtime/scheduler.js';
@@ -69,7 +68,7 @@ export const DEFAULT_CONFIG = Object.freeze({
  */
 export function createConfig(overrides = {}) {
   /** @type {SandboxConfig} */
-  const config = { ...DEFAULT_CONFIG, ...overrides, rules: { ...(overrides.rules ?? {}) }, bots: [...(overrides.bots ?? DEFAULT_CONFIG.bots)], names: [...(overrides.names ?? DEFAULT_CONFIG.names)] };
+  const config = { ...DEFAULT_CONFIG, ...overrides, rules: { ...(overrides.rules ?? {}) }, bots: [...(overrides.bots ?? Array(4).fill(packOf(overrides.game ?? DEFAULT_GAME).botKinds[0]))], names: [...(overrides.names ?? DEFAULT_CONFIG.names)] };
   const pack = packOf(config.game);
   if (config.mode !== 'rendered' && config.mode !== 'headless') throw new RangeError(`mode 必須是 rendered 或 headless：${config.mode}`);
   if (config.humanSeat !== null && !(Number.isInteger(config.humanSeat) && config.humanSeat >= 0 && config.humanSeat < 4)) throw new RangeError('humanSeat 必須是 0..3 或 null');
@@ -137,7 +136,7 @@ export function registerCore(c, config = {}) {
   });
 
   c.register(TOKENS.eventLog, () => new MemoryEventLog());
-  c.register(TOKENS.auditor, (c) => (c.resolve(TOKENS.config).audit ? new InvariantAuditor() : null));
+  c.register(TOKENS.auditor, (c) => (c.resolve(TOKENS.config).audit ? packOf(c.resolve(TOKENS.config).game).createAuditor() : null));
 
   c.register(TOKENS.modeProvider, (c) => (/** @type {'rendered'|'headless'} */ mode) => {
     if (!c.has(viewToken(mode)) || !c.has(schedulerToken(mode))) {

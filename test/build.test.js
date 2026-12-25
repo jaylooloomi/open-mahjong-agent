@@ -4,19 +4,31 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ENTRY, OUTPUT, ROOT, buildBundle, buildHtml, transformModule } from '../scripts/build.js';
+import { ENTRY, PAGES, ROOT, buildBundle, buildHtml, transformModule } from '../scripts/build.js';
 
-test('index.html 與 dev.html、src/ 同步（改了程式要執行 npm run build）', () => {
-  const current = readFileSync(join(ROOT, OUTPUT), 'utf8').replace(/\r\n/g, '\n');
-  assert.ok(current === buildHtml(), 'index.html 不是最新的，請執行 npm run build');
+test('每一頁都和開發版網頁、src/ 同步（改了程式要執行 npm run build）', () => {
+  assert.deepEqual(PAGES.map((p) => p.output), ['index.html', 'riichi.html']);
+  for (const page of PAGES) {
+    const current = readFileSync(join(ROOT, page.output), 'utf8').replace(/\r\n/g, '\n');
+    assert.ok(current === buildHtml(page), `${page.output} 不是最新的，請執行 npm run build`);
+  }
 });
 
 test('單檔版：行內 script、沒有模組載入、沒有開發版專用區塊，且語法正確', () => {
-  const html = buildHtml();
-  assert.ok(!html.includes('type="module"'));
-  assert.ok(!html.includes('dev-only'));
-  const code = html.slice(html.indexOf('<script>\n') + 9, html.lastIndexOf('</script>'));
-  assert.doesNotThrow(() => new Function(code));
+  for (const page of PAGES) {
+    const html = buildHtml(page);
+    assert.ok(!html.includes('type="module"'));
+    assert.ok(!html.includes('dev-only'));
+    const code = html.slice(html.indexOf('<script>\n') + 9, html.lastIndexOf('</script>'));
+    assert.doesNotThrow(() => new Function(code));
+  }
+});
+
+test('兩個沙盒分開打包：台麻那頁沒有日麻的程式，日麻那頁沒有台麻的規則', () => {
+  const riichi = buildBundle(PAGES[1].entry).modules;
+  assert.deepEqual(riichi.filter((m) => m.includes('/taiwan/')), []);
+  assert.ok(riichi.includes('src/core/riichi/engine.js'));
+  assert.deepEqual(buildBundle(PAGES[0].entry).modules.filter((m) => /^src\/(view|runtime|browser)\/riichi\//.test(m)), []);
 });
 
 test('從入口收集到瀏覽器需要的每一層，且不含 Node 專用模組', () => {
