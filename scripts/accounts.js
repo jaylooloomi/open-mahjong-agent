@@ -83,14 +83,16 @@ export function createAccounts({ base, usual = chromeAwake(), today = dayOf } = 
         game.next = id + 1; game.list.push(added); save();
         return added;
       },
-      /** 從清單拿掉，登入資料下次開程式時清掉（現在選單可能就開在它的瀏覽器裡） @param {unknown} id @returns {{id:string}|{error:string, code?:string}} */
+      /** 從清單拿掉，登入資料下次開程式時清掉（現在選單可能就開在它的瀏覽器裡）。刪到一個都不剩就補一個全新的（added） @param {unknown} id @returns {{id:string, added?:Account}|{error:string, code?:string}} */
       remove(id) {
         const a = game.list.find((x) => x.id === id);
         if (!a) return { error: '沒有這個帳號' };
-        if (game.list.length < 2) return { error: '至少要留一個帳號', code: 'only' };
         game.next = Math.max(game.next ?? 1, 1 + Math.max(...game.list.map((x) => Number(x.id))));
-        game.list = game.list.filter((x) => x !== a); state.gone.push({ site, id: a.id }); save();
-        return { id: a.id };
+        game.list = game.list.filter((x) => x !== a); state.gone.push({ site, id: a.id });
+        const added = game.list.length ? null : { id: String(game.next++), name: '帳號 1' };
+        if (added) game.list.push(added);
+        save();
+        return { id: a.id, ...(added ? { added } : {}) };
       },
       /** @param {unknown} id @param {unknown} said @returns {Account|{error:string}} */
       rename(id, said) {
