@@ -1,9 +1,9 @@
 {
-  "name": "open-mahjong-god",
+  "name": "open-mahjong-agent",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "台灣十六張麻將沙盒：底層邏輯與畫面渲染分離，以 DI 切換有畫面／無畫面模式",
+  "description": "麻將自動駕駛：只看畫面就能替你打麻將，附台灣十六張練習沙盒",
   "scripts": {
     "start": "node scripts/build.js && node scripts/serve.js",
     "build": "node scripts/build.js",
