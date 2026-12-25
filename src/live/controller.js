@@ -38,7 +38,7 @@ import { fresh, viewKey, viewOf } from './view.js';
  * @property {() => void} [hide]
  * @property {(name:string, im:Image) => void} [snapshot]               存截圖，之後拿來查問題
  */
-/** @typedef {{stakes?:import('./table-state.js').StakesRule, once?:boolean, minCoins?:number, readyMin?:number, style?:string, syncMelds?:boolean}} Options  once：只打一桌；readyMin：聽的牌剩幾張以上才按聽；syncMelds：副露讀完才往下走（重播用） */
+/** @typedef {{stakes?:import('./table-state.js').StakesRule, once?:boolean, minCoins?:number, readyMin?:number, style?:string, syncMelds?:boolean, untilBroke?:boolean}} Options  once：只打一桌；untilBroke：沒有打得起的桌就結束，不留在選桌頁等；readyMin：聽的牌剩幾張以上才按聽；syncMelds：副露讀完才往下走（重播用） */
 
 /** 每張截圖都要讀的；手牌比較慢，要搶時間的時候不讀 @type {readonly Field[]} */
 const BASE = ['buttons', 'wall', 'coins', 'ready', 'stakes'];
@@ -78,6 +78,8 @@ const KONGS = new Set(['concealedKong', 'addedKong']);
 const KONG_LOOK = 10000;
 /** 問要不要吃碰時等的事（memory.waits 的名稱） */
 const ASKED = ['unlit', 'kongOnly', 'details'];
+/** 一直沒有打得起的桌：看這麼久都一樣才結束（剛結算完，寄幣可能還沒更新） */
+const BROKE = 30000;
 /** 沒事做、可以安全停下來的時候 */
 const IDLE = new Set([...OFF_TABLE, 'waiting', 'handEnd']);
 
@@ -132,7 +134,9 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
   const trouble = new Map();
   /** 要求停止了沒；停止時截圖一直失敗也要停得下來 */
   let stopping = () => false, blind = false;
-  let settleUntil = 0, finished = false;
+  let settleUntil = 0, finished = false, broke = false;
+  /** 從什麼時候開始沒有打得起的桌 @type {number|null} */
+  let poor = null;
   /** 只比較離桌後連續兩張的讀數，不能用牌桌上的舊數字湊第二張 @type {number|null} */
   let previousBalance = null;
   const sent = new Set();
@@ -511,6 +515,8 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
 
     const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, once: options.once, live: io.enabled(), scroll: io.wheel != null, pace } });
     if (maybeNew && intent.type !== 'win') return;
+    if (intent.type !== 'wait' || !intent.broke) poor = null;
+    else if (options.untilBroke && at - (poor ??= at) >= BROKE) { broke = finished = true; record('broke', { coins: memory.purse ?? memory.coins }); return; }
     if (intent.type === 'wait') {
       if (intent.key) memory.waits[intent.key] ??= at;
       if (phase !== 'waiting' && phase !== 'handEnd' && phase !== 'unknown') {
@@ -544,6 +550,8 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     tick,
     /** 現在是什麼情況 */
     get phase() { return phase; },
+    /** 因為沒有打得起的桌才結束的 */
+    get broke() { return broke; },
     /** 沒有正在等結果的動作、也不是輪到自己 */
     idle: () => !memory.pending && IDLE.has(phase),
     /** 一直看到 stop() 說停；只在沒事的時候停。讀取出錯記一筆、下一張再試 @param {() => boolean} stop */

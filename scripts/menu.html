@@ -137,40 +137,43 @@ const value = (name) => document.querySelector(`input[name=${name}]:checked`)?.v
 function refresh() {
   const s = picked();
   $('title').textContent = s.name; $('title').className = s.name.length > 5 ? 'long' : '';
-  $('about').textContent = s.soon ? '練習用的牌桌還在準備。' : s.modes ? '登入後自動接手，照你選的桌打。' : s.plays ? '在自己電腦上練習，不用登入。' : s.next ? '會優先支援自動打牌。' : '還不能自動打牌。';
+  const own = (ACCOUNTS?.[s.id]?.list ?? []).filter((a) => a.id !== 'usual'), at = own.findIndex((a) => a.id === value('account')), next = at < 0 || own.length < 2 ? null : own[(at + 1) % own.length];
+  $('about').textContent = s.soon ? '練習用的牌桌還在準備。' : s.modes ? `自動進遊戲，照你選的桌打。${next ? `沒錢進桌就換「${next.name}」接著打。` : ''}` : s.plays ? '在自己電腦上練習，不用登入。' : s.next ? '會優先支援自動打牌。' : '還不能自動打牌。';
   $('off').textContent = s.soon ? '日本麻將的規則做好之後開放。' : s.plays ? '不分底台，直接開始就好。' : '現在只會打開遊戲頁，要自己打。';
   $('bar').classList.toggle('plain', !s.modes);
   for (const m of document.querySelectorAll('input[name=mode]')) m.disabled = !s.modes;
   const go = $('go'); go.disabled = Boolean(s.soon); go.className = s.plays || s.soon ? '' : 'link'; go.textContent = s.soon ? '即將推出' : s.plays ? '開始' : '打開遊戲頁';
-  $('who').hidden = !ACCOUNTS || Boolean(s.soon || s.local);
+  $('who').hidden = !ACCOUNTS?.[s.id];
   $('say').textContent = '';
 }
-$('dock').addEventListener('change', refresh); refresh();
 
-// 帳號：每個用自己的瀏覽器設定檔，這裡只有使用者取的名稱
-const account = () => ACCOUNTS?.list.find((a) => a.id === value('account'));
+// 帳號：每個遊戲各有一份，每個用自己的瀏覽器設定檔；這裡只有使用者取的名稱
+const game = () => ACCOUNTS?.[value('site')], account = () => game()?.list.find((a) => a.id === value('account'));
 function accounts(pick) {
-  $('list').replaceChildren(...ACCOUNTS.list.map((a) => { const l = make('label', 'chip', a.name); l.prepend(Object.assign(document.createElement('input'), { type: 'radio', name: 'account', value: a.id, checked: a.id === pick })); return l; }));
+  $('list').replaceChildren(...game().list.map((a) => { const l = make('label', 'chip', a.name); l.prepend(Object.assign(document.createElement('input'), { type: 'radio', name: 'account', value: a.id, checked: a.id === pick })); return l; }));
   $('rename').hidden = pick === 'usual';
 }
 let editing = null;
 function edit(a) { editing = a; $('name').hidden = false; $('add').hidden = $('rename').hidden = true; $('text').value = a?.name ?? ''; $('text').placeholder = '帳號名稱'; $('text').focus(); $('text').select(); }
 function edited(pick) { $('name').hidden = true; $('add').hidden = false; accounts(pick); }
 if (ACCOUNTS) {
-  accounts(ACCOUNTS.last);
-  $('list').onchange = () => { $('rename').hidden = value('account') === 'usual'; $('say').textContent = value('account') === ACCOUNTS.last ? '' : `會開「${account().name}」自己的視窗，第一次要登入，之後會記得。`; };
+  $('list').onchange = () => { game().picked = value('account'); refresh(); $('rename').hidden = value('account') === 'usual'; $('say').textContent = value('account') === game().last ? '' : `會開「${account().name}」自己的視窗，第一次要登入，之後會記得。`; };
   $('add').onclick = () => edit(null); $('rename').onclick = () => edit(account());
   $('text').onkeydown = (e) => { if (e.key === 'Escape') { edited(value('account')); $('say').textContent = ''; } };
   $('name').onsubmit = async (e) => {
     e.preventDefault();
     try {
-      const r = await fetch('account', { method: 'POST', body: JSON.stringify({ id: editing?.id, name: $('text').value }) }), a = await r.json();
+      const r = await fetch('account', { method: 'POST', body: JSON.stringify({ site: value('site'), id: editing?.id, name: $('text').value }) }), a = await r.json();
       if (!r.ok) throw new Error(a.error);
-      if (editing) editing.name = a.name; else ACCOUNTS.list.push(a);
+      if (editing) editing.name = a.name; else game().list.push(a);
       edited(a.id); $('list').onchange();
     } catch (err) { $('say').textContent = err instanceof TypeError ? '選單已經結束，請重新執行 node scripts/open.js。' : err.message; }
   };
 }
+
+// 換遊戲：換成那個遊戲的帳號，記得剛才選的是誰
+function change() { const g = game(); if (g) edited(g.picked ?? g.last); refresh(); }
+$('dock').addEventListener('change', change); change();
 
 $('go').onclick = async () => {
   $('go').disabled = true; $('say').textContent = '準備中…';

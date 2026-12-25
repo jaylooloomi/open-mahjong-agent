@@ -15,9 +15,9 @@ const HAND = '1m 4m 7m 1p 4p 7p 1s 4s 7s E S W N P F C';
 
 /**
  * 假網站：大廳 → 選桌（清單一次看得到 size 列，可以捲；打不起的也占位置，但是暗的、讀不到）→ 打一將 → 結算。
- * @param {{coins:number[], stakes?:any, size?:number, wheel?:boolean, back?:boolean, bigger?:'works'|'dead', minCoins?:number, all?:[number, number, number][], start?:'lobby'|'pick', at?:number}} o start、at：一開始停在選桌頁、清單捲到第幾列；coins：每一將開始前的寄幣；bigger：結算頁有「玩大局」，按了有用或沒反應
+ * @param {{coins:number[], stakes?:any, size?:number, wheel?:boolean, back?:boolean, bigger?:'works'|'dead', minCoins?:number, untilBroke?:boolean, all?:[number, number, number][], start?:'lobby'|'pick', at?:number}} o start、at：一開始停在選桌頁、清單捲到第幾列；coins：每一將開始前的寄幣；bigger：結算頁有「玩大局」，按了有用或沒反應
  */
-function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minCoins, all = ALL, start = 'lobby', at: from = 0 }) {
+function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minCoins, untilBroke, all = ALL, start = 'lobby', at: from = 0 }) {
   let where = /** @type {string} */ (start), top = from, match = 0, since = 0, playing = /** @type {number[]} */ ([]);
   /** @type {string[]} */
   const entered = [], pressed = [];
@@ -40,7 +40,7 @@ function site({ coins, stakes, size = 9, wheel = true, back = true, bigger, minC
     },
   });
   if (wheel) fake.io.wheel = async (x, y, n) => { const next = Math.max(0, Math.min(all.length - size, top - n)); pressed.push(next === top ? '捲不動' : n < 0 ? '往下捲' : '往上捲'); top = next; };
-  const c = createController({ adapter: fake.adapter, io: fake.io, options: { ...(stakes ? { stakes } : {}), ...(minCoins ? { minCoins } : {}) } });
+  const c = createController({ adapter: fake.adapter, io: fake.io, options: { ...(stakes ? { stakes } : {}), ...(minCoins ? { minCoins } : {}), untilBroke } });
   return { fake, c, entered, pressed, run: (/** @type {number} */ ms) => runFor(c, fake, ms) };
 }
 
@@ -217,4 +217,26 @@ test('只打最小的桌、清單照真的排（打得起的在最上面，下�
   const first = s.pressed.indexOf('返回');
   assert.ok(s.pressed.slice(0, first).filter((p) => p.includes('捲')).length <= 18, s.pressed.join());
   assert.ok(!s.pressed.slice(first).some((p) => p.includes('捲')), s.pressed.join());
+});
+
+test('沒有打得起的桌：要換帳號時等一下還是沒有才結束，牌桌照打完；沒說要換就留在選桌頁', async () => {
+  const poor = ALL.filter((t) => t[2] > 0);
+  for (const stakes of ['max', 'min']) {
+    const s = site({ coins: [1200, 200], size: 2, stakes, all: poor, untilBroke: true });
+    let done = false;
+    const run = s.c.run(() => false).then(() => { done = true; });
+    await run;
+    assert.ok(done && s.c.broke, stakes);
+    assert.deepEqual(s.entered, ['300/100'], '有錢的那一桌打完了');
+    assert.equal(s.fake.log.filter((e) => e.t === 'broke').length, 1);
+  }
+  const stay = site({ coins: [200], size: 2, stakes: 'max', all: poor });
+  await stay.run(300000);
+  assert.equal(stay.c.broke, false);
+  const low = site({ coins: [1200, 200], stakes: 'max', minCoins: 300, untilBroke: true });
+  await low.c.run(() => false);
+  assert.ok(low.c.broke, '低於自己設的下限也算');
+  const rich = site({ coins: [5000], size: 2, stakes: 'max', untilBroke: true });
+  await rich.run(200000);
+  assert.equal(rich.c.broke, false);
 });

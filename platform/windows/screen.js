@@ -13,6 +13,8 @@ import { createInterface } from 'node:readline';
 
 const SCRIPT = fileURLToPath(new URL('./screen.ps1', import.meta.url));
 
+/** @typedef {{hwnd:number, pid:number, title:string}} Win */
+
 export class Screen {
   constructor() {
     this.proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
@@ -90,6 +92,19 @@ export class Screen {
   /** 開那個視窗的程式的完整指令列；查不到回空字串 @param {number} hwnd */
   async argsOf(hwnd) {
     return this.send(`args ${hwnd}`);
+  }
+
+  /** 看得見的瀏覽器視窗 @returns {Promise<Win[]>} */
+  async windows() {
+    return (await this.send('list')).split(';').filter(Boolean).map((one) => {
+      const [hwnd, pid, title = ''] = one.split(' ');
+      return { hwnd: Number(hwnd), pid: Number(pid), title: Buffer.from(title, 'base64').toString('utf8') };
+    });
+  }
+
+  /** 請視窗關掉（跟按 X 一樣） @param {number} hwnd */
+  async closeWindow(hwnd) {
+    await this.send(`close ${hwnd}`);
   }
 
   /** 讀暫存檔的 BGRA，轉成 RGBA。 @param {number} w @param {number} h */

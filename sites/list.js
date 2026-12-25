@@ -6,6 +6,8 @@
  * @property {string} id          sites/ 底下的資料夾
  * @property {string[]} names     稱呼，第一個拿來顯示
  * @property {string} url         登入、進遊戲的那一頁
+ * @property {string} [play]      直接進遊戲的那一頁（登入過才進得去，沒登入會自己轉到登入頁）；沒寫就開 url
+ * @property {string} [home]      官網標題的開頭：從登入頁回到這裡就是登入完了
  * @property {string} title       遊戲視窗的標題開頭（跟轉接層的 window.title 一樣）；還不知道就是空字串
  * @property {string[]} options   接手時給 scripts/live.js 的選項；使用者自己寫的優先
  * @property {boolean} [next]     還不能自動打，但排在下一個支援
@@ -15,7 +17,7 @@
  */
 /** @type {readonly SiteEntry[]} */
 export const SITES = Object.freeze([
-  { id: 'godcome', names: ['神來也', 'gamesofa'], url: 'https://www.gamesofa.com/mj/', title: '神來也麻將', options: ['--stakes', 'max'], modes: true, icon: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9c/56/a5/9c56a558-eb0a-363a-d573-88f8d4b01471/AppIcon-1x_U007emarketing-0-11-0-85-220-0.png/512x512bb.jpg' },
+  { id: 'godcome', names: ['神來也', 'gamesofa'], url: 'https://www.gamesofa.com/mj/', play: 'https://www.gamesofa.com/mj/html5_pc/?openGame=5', home: '麻將│神來也16張麻將', title: '神來也麻將', options: ['--stakes', 'max'], modes: true, icon: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9c/56/a5/9c56a558-eb0a-363a-d573-88f8d4b01471/AppIcon-1x_U007emarketing-0-11-0-85-220-0.png/512x512bb.jpg' },
   { id: 'mingxing', names: ['明星三缺一', '三缺一', 'gametower'], url: 'https://www.gametower.com.tw/Games/FreePlay/Mj/star31/', title: '', options: [], next: true, icon: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/b2/56/34/b25634c5-7d61-f298-3bea-e0ec29f5678a/StarMJ-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg' },
   { id: 'sandbox', names: ['沙盒'], url: 'http://127.0.0.1:8790/', title: '台灣十六張麻將沙盒', options: [] },
   // 日本麻將：規則、牌數都跟台灣麻將不同，還沒有電腦打法，先放入口
