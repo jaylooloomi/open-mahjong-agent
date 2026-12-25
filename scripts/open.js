@@ -8,7 +8,7 @@
  *   node scripts/open.js 神來也 --stakes 100/50      後面可以接 live.js 的選項（--watch 只顯示建議、不點）
  *   node scripts/open.js 明星三缺一                  還沒有轉接層的網站：只開視窗
  *
- * 登入過的帳號會直接進遊戲。存了好幾個帳號時，這個帳號沒有打得起的桌就記下今天沒錢了、關掉視窗，換下一個接著打；當天不會再自動選到它。
+ * 登入過的帳號會直接進遊戲。存了好幾個帳號時，這個帳號沒有打得起的桌就記下今天沒錢了、關掉視窗，換下一個接著打；當天不會再自動選到它。都換完了就回到選單。
  * 帳號、密碼只由使用者在瀏覽器裡輸入，這支程式不碰也不記。
  */
 import { spawn } from 'node:child_process';
@@ -108,8 +108,9 @@ async function arrive(at, patience) {
     return false;
   } finally { eyes.close(); }
 }
-/** @param {string[]} more @returns {Promise<number>} */
-const play = (more) => new Promise((done) => { spawn(process.execPath, [here('live.js'), ...args, ...more], { stdio: 'inherit' }).on('exit', (code) => done(code ?? 1)); });
+/** @param {string} file @param {string[]} more @returns {Promise<number>} */
+const run = (file, more) => new Promise((done) => { spawn(process.execPath, [here(file), ...more], { stdio: 'inherit' }).on('exit', (code) => done(code ?? 1)); });
+const play = (/** @type {string[]} */ more) => run('live.js', [...args, ...more]);
 
 // 接手的視窗可能是別的帳號的（沒經過選單）：照視窗用的設定檔認
 let now = open.hwnd && !local ? accounts.all().find((a) => sameProfile(profileFor(site.id, a.id), open.at))?.id ?? null : account;
@@ -136,7 +137,11 @@ for (let first = true; ; first = false) {
   if (!shut) { console.error('上一個帳號的視窗關不掉，先結束'); process.exit(1); }
   if (halted) process.exit(0);
   const next = accounts.after(/** @type {string} */ (now)).find((id) => !done.has(id));
-  if (!next) { console.log('沒有別的帳號可以換了，今天先到這裡'); process.exit(0); }
+  if (!next) {
+    // 遊戲視窗都關了，不要讓使用者面對空空的桌面：回首頁，可以新增帳號或改玩別的
+    console.log('沒有別的帳號可以換了，回到選單');
+    process.exit(await run('open.js', wantsMenu(argv) ? argv : []));
+  }
   now = next;
   accounts.use(now);
   console.log(`換「${nameOf(now)}」接著打`);
