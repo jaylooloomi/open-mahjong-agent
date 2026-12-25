@@ -19,7 +19,7 @@
 
 **中文** ｜ [English](README.en.md)
 
-<img src="docs/media/jade-plays.gif" width="860" alt="概念動畫：月夜下，小熊貓 Jade 從牌牆摸牌，看向手牌，伸爪把一張索子推入牌河。">
+<img src="docs/media/jade-plays.gif" width="860" alt="概念動畫：月夜下，小熊貓 Jade 摸牌蓄力，左右兩道殘影與牠同步伸爪，將三張牌分別打入三桌牌河。">
 
 <img src="docs/media/table-demo.gif" width="860" alt="神來也麻將的代打 AI 辨識手牌、選擇並打出北風。明星三缺一尚未支援自動打牌。本機練習沙盒中，代打與三家電腦輪流出牌。">
 
