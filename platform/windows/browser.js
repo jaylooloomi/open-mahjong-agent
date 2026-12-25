@@ -1,6 +1,6 @@
 // @ts-check
 /** 開瀏覽器視窗。只在 Windows 上能用。 */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,19 +18,28 @@ export const findBrowser = () => BROWSERS.find((p) => existsSync(p));
 /** 關掉「視窗看不到就停止更新」：整個蓋住也照常更新、收得到點擊。只有第一次啟動時有用，所以要用自己的設定檔，不能沿用已經開著的瀏覽器 */
 const AWAKE = '--disable-backgrounding-occluded-windows';
 const FLAGS = [AWAKE, '--disable-features=CalculateNativeWinOcclusion', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--no-first-run', '--no-default-browser-check'];
+/** Chrome 的系統設定 WindowOcclusionEnabled＝0：平常用的 Chrome 蓋住也不停止更新。要管理員權限才能加，程式只看有沒有，不自己改 */
+const POLICY = ['HKLM\\SOFTWARE\\Policies\\Google\\Chrome', '/v', 'WindowOcclusionEnabled'];
+/** reg query 印出來的是不是「關掉」 @param {string} text */
+export const policyOff = (text) => /WindowOcclusionEnabled\s+REG_DWORD\s+0x0\s*$/m.test(text);
+/** 平常用的 Chrome 蓋住也會更新嗎；沒加設定、查不到都當成不會 */
+function chromeAwake() {
+  try { return policyOff(execFileSync('reg', ['query', ...POLICY], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })); } catch { return false; }
+}
 /** 遊戲專用的瀏覽器設定檔：裡面有登入狀態，放在使用者自己的資料夾，不放進 repo */
 export const profileDir = (base = process.env.LOCALAPPDATA ?? os.homedir()) => path.join(base, 'open-mahjong', 'browser');
-/** 開遊戲視窗用的參數 @param {string} url @param {string} [profile] */
-export const windowArgs = (url, profile = profileDir()) => [`--user-data-dir=${profile}`, ...FLAGS, '--new-window', url];
-/** 這個視窗整個蓋住也會更新嗎 @param {string} commandLine 開視窗的程式的指令列 */
-export const staysAwake = (commandLine) => commandLine.split(' ').includes(AWAKE);
+/** 開遊戲視窗用的參數；profile 是 null 就用平常的瀏覽器（登入狀態都在） @param {string} url @param {string|null} [profile] */
+export const windowArgs = (url, profile = profileDir()) => profile == null ? ['--new-window', url] : [`--user-data-dir=${profile}`, ...FLAGS, '--new-window', url];
+/** 這個視窗整個蓋住也會更新嗎 @param {string} commandLine 開視窗的程式的指令列 @param {() => boolean} [set] 平常用的 Chrome 有沒有加設定 */
+export const staysAwake = (commandLine, set = chromeAwake) => commandLine.split(' ').includes(AWAKE) || (/[\\/]chrome\.exe/i.test(commandLine) && set());
 
 /**
- * 開一個遊戲專用的視窗：跟平常的瀏覽器分開，第一次要登入，之後會記得。帳號、密碼由使用者自己輸入，程式不碰。
+ * 開遊戲的視窗：平常用的 Chrome 蓋住也會更新就直接用它；不會的話開一個遊戲專用的，第一次要登入，之後會記得。帳號、密碼由使用者自己輸入，程式不碰。
  * @param {string} url
  */
 export function openWindow(url) {
   const exe = findBrowser();
   if (!exe) throw new Error('找不到 Chrome 或 Edge');
-  spawn(exe, windowArgs(url), { detached: true, stdio: 'ignore' }).unref();
+  const usual = /[\\/]chrome\.exe$/i.test(exe) && chromeAwake();
+  spawn(exe, usual ? windowArgs(url, null) : windowArgs(url), { detached: true, stdio: 'ignore' }).unref();
 }
