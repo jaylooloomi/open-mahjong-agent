@@ -23,8 +23,10 @@ export const profileFor = (site, id, base) => (id === USUAL ? null : `${profileD
 
 /** 選單有哪幾種語言 */
 const LANGS = ['zh', 'en', 'ja'];
-/** 這台電腦的今天 */
-const dayOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** 早上幾點換日：神來也 5 點開始免費補幣，半夜就換日的話會在還沒補之前又試一次，把新的一天也記成沒錢 */
+const DAWN = 5;
+/** 這台電腦的今天，早上 5 點才算新的一天 @param {Date} [now] */
+export const dayOf = (now = new Date()) => { const d = new Date(now); d.setHours(d.getHours() - DAWN); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** @param {{base?:string, usual?:boolean, today?:() => string}} [o] base：放在哪（測試用）；usual：能不能用平常的瀏覽器 */
 export function createAccounts({ base, usual = chromeAwake(), today = dayOf } = {}) {

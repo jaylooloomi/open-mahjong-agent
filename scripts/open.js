@@ -41,9 +41,8 @@ async function ask() {
   if ('error' in menu) return menu;
   openWindow(menu.url, home);
   console.log('已開啟選單：請選遊戲和模式，再按開始');
-  // unref：選完之後不要讓這個計時器拖住程式
-  const late = new Promise((r) => { setTimeout(r, PATIENCE, null).unref(); }), picked = await Promise.race([menu.chosen, late]);
-  if (!picked) { menu.close(); return { error: `等了 ${PATIENCE / 60000} 分鐘都沒有選，先結束` }; }
+  const picked = await Promise.race([menu.chosen, menu.left]);
+  if (!picked) { menu.close(); return { error: '選單關掉很久了，先結束' }; }
   return { ...picked.plan, reply: picked.reply };
 }
 const plan = wantsMenu(argv) ? await ask() : openArgs(argv, SITES);

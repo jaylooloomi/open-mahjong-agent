@@ -131,8 +131,8 @@
   <div id="bar">
     <div>
       <div id="modes" role="radiogroup" aria-label="打多大">
-        <label class="mode"><input type="radio" name="mode" value="max" checked><span class="card"><img src="art/big.webp" alt=""><b data-t="big">越大越大</b><span data-t="bigNote">進打得起的最大桌</span></span></label>
-        <label class="mode"><input type="radio" name="mode" value="min"><span class="card"><img src="art/small.webp" alt=""><b data-t="small">只打最小</b><span data-t="smallNote">寄幣再多也不換大桌</span></span></label>
+        <label class="mode"><input type="radio" name="mode" value="max"><span class="card"><img src="art/big.webp" alt=""><b data-t="big">越大越大</b><span data-t="bigNote">進打得起的最大桌</span></span></label>
+        <label class="mode"><input type="radio" name="mode" value="min" checked><span class="card"><img src="art/small.webp" alt=""><b data-t="small">只打最小</b><span data-t="smallNote">寄幣再多也不換大桌</span></span></label>
       </div>
       <p id="off"></p>
     </div>
@@ -150,7 +150,7 @@ const TEXT = {
     about: (next, last) => `自動進遊戲，照你選的桌打。${next ? `沒錢進桌就換「${next}」接著打。` : last ? '沒錢進桌就關掉遊戲。' : ''}`,
     aboutSoon: '練習用的牌桌還在準備。', aboutLocal: '在自己電腦上練習，不用登入。', aboutNext: '會優先支援自動打牌。', aboutNone: '還不能自動打牌。',
     offSoon: '日本麻將的規則做好之後開放。', offPlays: '不分底台，直接開始就好。', offNone: '現在只會打開遊戲頁，要自己打。',
-    isOut: (a) => `「${a}」今天已經打到沒錢了，還是可以開始。`, own: (a) => `會開「${a}」自己的視窗，第一次要登入，之後會記得。`,
+    isOut: (a) => `「${a}」今天沒錢了，早上 5 點後自動恢復；現在還是可以開始。`, own: (a) => `會開「${a}」自己的視窗，第一次要登入，之後會記得。`,
     preparing: '準備中…', going: '正在前往遊戲…', gone: '選單已經結束，請重新執行 node scripts/open.js。', failed: (why) => `沒有開始：${why}`,
     badName: '名稱要 1 到 12 個字', taken: '已經有這個名稱了', full: '一個遊戲最多 8 個帳號',
     opened: (a) => `已經在「${a}」的視窗開啟遊戲。這個視窗可以關掉。`, ready: () => '遊戲已經開著，直接接手。這個視窗可以關掉。', busy: () => '已經有一支在打了，會照原本的方式繼續。要換帳號或模式，先停掉再重開。', other: () => '另一個帳號的遊戲還開著，請先關掉那個視窗，關掉後會自動打開你選的帳號。',
@@ -161,7 +161,7 @@ const TEXT = {
     about: (next, last) => `Enters the game and plays the table you choose.${next ? ` Out of coins? “${next}” takes over.` : last ? ' Out of coins? The game closes.' : ''}`,
     aboutSoon: 'The practice table is still being built.', aboutLocal: 'Practice on your own computer. No sign-in needed.', aboutNext: 'Auto-play is coming here first.', aboutNone: 'Auto-play is not available yet.',
     offSoon: 'Opens once the Japanese rules are ready.', offPlays: 'No stakes to choose. Just start.', offNone: 'This only opens the game page. You play yourself.',
-    isOut: (a) => `“${a}” ran out of coins today. You can still start.`, own: (a) => `“${a}” opens in its own window. Sign in once and it will be remembered.`,
+    isOut: (a) => `“${a}” is out of coins until 5 a.m. You can still start.`, own: (a) => `“${a}” opens in its own window. Sign in once and it will be remembered.`,
     preparing: 'Getting ready…', going: 'Opening the game…', gone: 'This menu has ended. Run node scripts/open.js again.', failed: (why) => `Could not start: ${why}`,
     badName: 'Use 1 to 12 characters', taken: 'That name is already used', full: 'Up to 8 accounts per game',
     opened: (a) => `The game is open in the “${a}” window. You can close this one.`, ready: () => 'The game is already open, so play continues there. You can close this window.', busy: () => 'Already playing. To change the account or stakes, stop it first and open this again.', other: () => 'Another account still has the game open. Close that window and yours will open.',
@@ -172,7 +172,7 @@ const TEXT = {
     about: (next, last) => `自動でゲームに入り、選んだ卓で打ちます。${next ? `コインが切れたら「${next}」に交代します。` : last ? 'コインが切れたらゲームを閉じます。' : ''}`,
     aboutSoon: '練習用の卓を準備中です。', aboutLocal: '自分のパソコンで練習。ログイン不要です。', aboutNext: '自動対局に優先して対応します。', aboutNone: '自動対局にはまだ対応していません。',
     offSoon: '日本麻雀のルールができたら公開します。', offPlays: 'レートの選択はありません。そのまま始められます。', offNone: 'ゲームのページを開くだけです。対局は自分で行います。',
-    isOut: (a) => `「${a}」は今日コインが切れました。それでも開始できます。`, own: (a) => `「${a}」専用の画面で開きます。ログインは最初の一回だけです。`,
+    isOut: (a) => `「${a}」はコイン切れです。朝5時に戻ります。今でも開始できます。`, own: (a) => `「${a}」専用の画面で開きます。ログインは最初の一回だけです。`,
     preparing: '準備中…', going: 'ゲームを開いています…', gone: 'メニューは終了しました。node scripts/open.js をもう一度実行してください。', failed: (why) => `開始できませんでした：${why}`,
     badName: '名前は1〜12文字にしてください', taken: 'その名前はもう使われています', full: 'アカウントは1ゲーム8個までです',
     opened: (a) => `「${a}」の画面でゲームを開きました。この画面は閉じてかまいません。`, ready: () => 'ゲームはもう開いているので、そのまま引き継ぎます。この画面は閉じてかまいません。', busy: () => 'すでに対局中です。アカウントやレートを変えるには、止めてから開き直してください。', other: () => '別のアカウントのゲームが開いています。その画面を閉じると、選んだアカウントで開きます。',
@@ -272,6 +272,13 @@ function speak(to) {
 $('relay').onclick = () => { $('say').textContent = T.relayNote; }; $('multi').onclick = () => { $('say').textContent = T.multiNote; };
 $('langs').onchange = () => { speak(value('lang')); fetch('lang', { method: 'POST', body: JSON.stringify({ lang }) }).catch(() => {}); };
 speak(lang);
+
+// 開著過夜：換日後「今天沒錢了」要自己消失。正在打名稱就先不動，下一分鐘再看
+let outs = null;
+setInterval(async () => {
+  try { const now = await (await fetch('out')).text(); if (outs !== null && now !== outs && $('name').hidden && $('sure').hidden && !$('go').disabled) location.reload(); else outs ??= now; } catch { /* 已經開始了，或程式關了 */ }
+}, 60000);
+fetch('out').then((r) => r.text()).then((x) => { outs ??= x; }).catch(() => {});
 
 $('go').onclick = async () => {
   $('go').disabled = true; $('say').textContent = T.preparing;
