@@ -28,7 +28,7 @@ import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
 import { stakesText } from '../src/live/policies/g11-stakes.js';
 import { clickBan, rulesOf } from '../src/live/site-rules.js';
-import { BROKE, USAGE, dataDir, lastStakes, lock, mayClick, parseArgs, pointer, running, saveStakes, sharedDir, startEntry, unlock } from './live-options.js';
+import { BROKE, USAGE, dataDir, lastStakes, lock, mayClick, parseArgs, pointer, reloader, running, saveStakes, sharedDir, startEntry, unlock } from './live-options.js';
 
 const quit = (/** @type {string} */ text) => { console.error(text); process.exit(1); };
 const parsed = parseArgs(process.argv.slice(2)), opt = 'error' in parsed ? quit(`${parsed.error}\n${USAGE}`) : parsed, { site, mode } = opt;
@@ -148,6 +148,8 @@ const io = {
     return shot.img;
   },
   ...pointer(screen, title, () => hwnd, () => lift),
+  // 送 F5 遊戲會吃掉，所以按瀏覽器自己的鈕；只有我們開的那種視窗才知道鈕在哪、也才能替使用者按
+  reload: reloader(screen, title, () => (awake ? hwnd : 0)),
   now: Date.now,
   sleep,
   enabled: () => mayClick({ ban, covered, mode, go: existsSync(GO) }),

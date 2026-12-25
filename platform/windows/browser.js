@@ -46,3 +46,6 @@ export function openWindow(url, profile) {
   const at = profile !== undefined ? profile : /[\\/]chrome\.exe$/i.test(exe) && chromeAwake() ? null : profileDir();
   spawn(exe, windowArgs(url, at), { detached: true, stdio: 'ignore' }).unref();
 }
+
+/** 專用瀏覽器視窗裡「重新整理」鈕的中心（視窗內容區的實體像素；實測） */
+export const RELOAD = Object.freeze({ x: 95, y: 63 });
