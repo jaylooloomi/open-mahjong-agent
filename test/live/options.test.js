@@ -31,6 +31,7 @@ test('--until-broke：沒有打得起的桌就用代碼 3 結束', () => {
   assert.equal(/** @type {any} */ (args('--site godcome --until-broke')).untilBroke, true);
   assert.match(script('live.js'), /process\.exit\(controller\.broke \? BROKE : 0\)/);
   assert.match(script('open.js'), /if \(code !== BROKE \|\| !now\) process\.exit\(code\)/, '打完、停止、出錯都不會換帳號');
+  assert.match(script('open.js'), /if \(!next\) \{[^}]*run\('open\.js', wantsMenu\(argv\) \? argv : \[\]\)/, '沒有帳號可換：回到選單');
 });
 
 test('--ready-min：聽牌剩幾張以上才按聽', () => {
