@@ -2,6 +2,9 @@
 /** 日麻沙盒：規則就是引擎的預設值（雀魂段位場）。沒有不確定的項目。 */
 export const rules = Object.freeze({});
 
+/** 四家點數加上場上的立直棒一共多少、一根立直棒多少 */
+export const ALL_POINTS = 100000, STICK_POINTS = 1000;
+
 /** 畫面怎麼反應：毫秒 */
 export const timing = Object.freeze({
   /** 每隔多久截一次圖 */

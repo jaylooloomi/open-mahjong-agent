@@ -8,7 +8,7 @@ import { rgbAt } from '../../src/vision/color.js';
 import { MISSING, alike, dealerFromSeatWind, kindOfLabel, litButton, missing, seen, sorted } from '../../src/live/table-state.js';
 import { HAND, NEXT, SHAPES, TITLE, buttonAt, choiceBoxes, doraQuad, fillSpots, flatQuad, fromOf, handTile, hudText, labelOf, meldQuads, panelText, riverTile, rowOf, stickSpots } from './layout.js';
 import { Templates, findCanvas, isBack, isFace, readText, sampleLabel, sampleTile, wayOf } from './look.js';
-import { defaults, rules } from './rules.js';
+import { ALL_POINTS, STICK_POINTS, defaults, rules } from './rules.js';
 
 /** @typedef {import('../../src/vision/color.js').Image} Image */
 /** @typedef {import('../../src/live/table-state.js').TableState} TableState */
@@ -38,8 +38,6 @@ const NEXT_FILL = [201, 138, 43], STICK = [244, 241, 230], ARROW = [255, 215, 10
 const close = (/** @type {number[]|null} */ c, /** @type {number[]} */ want, tol = 14) => c != null && c.every((v, i) => Math.abs(v - want[i]) <= tol);
 const center = (/** @type {Rect} */ r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 const POINTS = ['dd,ddd', 'd,ddd', 'ddd,ddd', 'ddd', 'd', '-d,ddd', '-dd,ddd', '-ddd'];
-/** 四家點數加上立直棒，一共這麼多（千點） */
-const ALL_POINTS = 100;
 
 /** 一張截圖認得的東西；同一張截圖分幾次讀時不重做 */
 class Look {
@@ -200,7 +198,7 @@ class Look {
   points(deposits) {
     const list = SEATS.map((s) => Look.number(this.text(panelText(s, 'points'), `panel${s}`, 'panel', POINTS)));
     if (deposits == null || list.some((n) => n == null)) return null;
-    return list.reduce((/** @type {number} */ a, n) => a + /** @type {number} */ (n), 0) === (ALL_POINTS - deposits) * 1000 ? /** @type {number[]} */ (list) : null;
+    return list.reduce((/** @type {number} */ a, n) => a + /** @type {number} */ (n), 0) === ALL_POINTS - deposits * STICK_POINTS ? /** @type {number[]} */ (list) : null;
   }
 
   get dora() {

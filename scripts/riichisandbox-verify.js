@@ -23,7 +23,7 @@ import { createAdapter } from '../sites/riichisandbox/index.js';
 import { createBot } from '../src/ai/riichi/simple.js';
 import { labelOfId } from '../src/assist/riichi/tracker.js';
 import { decodePng } from '../src/assist/image.js';
-import { LABELS, kindOf } from '../src/core/tiles.js';
+import { LABELS } from '../src/core/tiles.js';
 import { createController } from '../src/live/controller.js';
 import { lineOf } from '../src/live/describe.js';
 import { createBrain } from '../src/live/riichi/brain.js';
@@ -43,6 +43,8 @@ writeFileSync(LOG, '');
 /** 同一個問題、同一個面板停這麼久就是卡住 */
 const STALL = 15000;
 
+// 連接埠被佔用時會接到別人的瀏覽器：兩個主控搶同一個頁面
+if (await fetch(`http://127.0.0.1:${port}/json/version`).then(() => true, () => false)) { console.error(`連接埠 ${port} 已經有瀏覽器在用：換一個 --cdp`); process.exit(1); }
 const browser = await Browser.launch({ url: pathToFileURL(path.join(ROOT, 'riichi.html')).href, port, profile: path.join(DIR, `profile-${port}`), headless: true, args: ['--disable-gpu'] });
 await browser.call('Emulation.setDeviceMetricsOverride', { width, height: Math.round((width * 9) / 16) + 60, deviceScaleFactor: 1, mobile: false });
 while (!await browser.eval('!!(window.riichi && riichi.scene())').catch(() => false)) await sleep(100);
@@ -58,7 +60,7 @@ await browser.eval(`(() => {
 })(), 0`);
 
 const adapter = await createAdapter(), rules = rulesOf(adapter.rules, adapter.game), brain = createBrain({ rules }), judge = createBot('simple');
-/** @type {{at:number, intent:any, believed:any, hand:string}[]} 主控的決定 */
+/** @type {{at:number, intent:any, believed:any, state:any}[]} 主控的決定 */
 let decisions = [];
 /** @type {any} */
 let image = null;
@@ -79,7 +81,7 @@ const controller = createController({
     record(e) {
       const x = /** @type {any} */ (e);
       write(e);
-      if (e.t === 'decision' && x.state) decisions = [...decisions.slice(-20), { at: e.at, intent: x.intent, believed: brain.tracker.observation(), hand: `${x.state.hand}|${x.state.drawn}` }];
+      if (e.t === 'decision' && x.state) decisions = [...decisions.slice(-20), { at: e.at, intent: x.intent, believed: brain.tracker.observation(), state: x.state }];
       if (e.t === 'error') { tally.errors++; console.log(`  出錯：${x.text}`); }
       if (e.t === 'stuck' || e.t === 'missing' || (e.t === 'confirm' && !x.ok)) console.log(`  ${lineOf(e)}`);
     },
@@ -117,10 +119,19 @@ function wrong(mine, real) {
   return out;
 }
 
+/** 按「和」不用問電腦，那一刻記牌還沒更新：直接比畫面讀到的 @param {any} s 決定時的牌面 @param {any} real @returns {string[]} */
+function wrongScreen(s, real) {
+  const me = real.seats[0], out = [], same = (/** @type {string} */ what, /** @type {any} */ a, /** @type {any} */ b) => { if (a !== b) out.push(`${what}：以為 ${a}，其實 ${b}`); };
+  same('手牌', `${s.hand} ${s.drawn}`.trim().split(' ').sort().join(' '), [...me.hand, ...(me.drawn === null ? [] : [me.drawn])].map(label).sort().join(' '));
+  same('剩餘', s.wall, real.wall.drawable);
+  for (const i of [0, 1, 2, 3]) same(`座位 ${i} 牌河`, s.rivers[i].split(' ').length, Math.max(1, real.seats[i].discards.filter((/** @type {any} */ d) => !d.claimed).length));
+  return out;
+}
+
 /** 牌局收到一個決定：跟主控那時候想的比 @param {any} t */
 function check(t) {
   const did = decisions.filter((d) => d.at <= t.at && t.at - d.at < 12000).at(-1), act = keyOfAction(t.act), want = keyOfAction(judge.decide(t.obs, t.req)), riichi = t.obs.seats[0].ready.declared;
-  const intent = did && keyOfIntent(did.intent, t.req), bad = did && !riichi ? wrong(did.believed, t.obs) : [], plain = (/** @type {string} */ s) => s.replace(/ .*/, '');
+  const intent = did && keyOfIntent(did.intent, t.req), bad = did && !riichi ? (did.intent.type === 'win' ? wrongScreen(did.state, t.obs) : wrong(did.believed, t.obs)) : [], plain = (/** @type {string} */ s) => s.replace(/ .*/, '');
   // 只有一種吃法時牌局收到的沒寫用哪兩張
   const same = (/** @type {string|undefined} */ a, /** @type {string} */ b) => a === b || (a != null && a.startsWith('吃') && b.startsWith('吃') && a.split(' ')[1] === b.split(' ')[1] && (a.split(' ').length < 3 || b.split(' ').length < 3));
   tally.asked++;
