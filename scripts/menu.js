@@ -29,13 +29,17 @@ export function planOf(picked, sites, extra = []) {
   return openArgs([site.id, ...extra, ...(site.modes ? ['--stakes', /** @type {string} */ (mode)] : [])], sites);
 }
 
+/** 選單上先放位置、還沒做的；不在 SITES 裡，所以按不了開始，說「開啟沙盒」也不會認錯 */
+const SOON = Object.freeze([{ id: 'riichi-sandbox', name: '日麻沙盒', icon: null, modes: false, next: false, riichi: true, plays: false, soon: true }]);
+/** 自己畫的圖（menu-art/render.js 算出來的）；只給這幾張 */
+const ART = Object.freeze(['hero', 'big', 'small', 'icon-tw', 'icon-jp']);
 const PAGE = new URL('./menu.html', import.meta.url);
-const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; img-src https://is1-ssl.mzstatic.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'" };
+const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; img-src 'self' https://is1-ssl.mzstatic.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'" };
 
 /** 選單頁 @param {readonly SiteEntry[]} sites @param {(id:string) => boolean} plays */
 export function pageOf(sites, plays = canPlay) {
-  const data = sites.map((s) => ({ id: s.id, name: s.names[0], icon: s.icon ?? null, modes: s.modes ?? false, next: s.next ?? false, riichi: s.riichi ?? false, plays: plays(s.id) }));
-  return readFileSync(PAGE, 'utf8').replace('/*SITES*/[]', () => JSON.stringify(data).replace(/</g, '\\u003c'));
+  const data = sites.map((s) => ({ id: s.id, name: s.names[0], icon: s.icon ?? null, modes: s.modes ?? false, next: s.next ?? false, riichi: s.riichi ?? false, plays: plays(s.id), soon: false }));
+  return readFileSync(PAGE, 'utf8').replace('/*SITES*/[]', () => JSON.stringify([...data, ...SOON]).replace(/</g, '\\u003c'));
 }
 
 /**
@@ -55,6 +59,8 @@ export async function openMenu({ sites, extra = [] }) {
   const server = http.createServer(async (req, res) => {
     const send = (/** @type {number} */ code, /** @type {unknown} */ body) => new Promise((done) => { res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8', Connection: 'close' }); res.end(JSON.stringify(body), () => done(undefined)); });
     if (req.method === 'GET' && req.url === key) { res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' }); res.end(pageOf(sites)); return; }
+    const art = req.method === 'GET' ? ART.find((name) => req.url === `${key}art/${name}.webp`) : null;
+    if (art) { res.writeHead(200, { ...HEADERS, 'Content-Type': 'image/webp' }); res.end(readFileSync(new URL(`./menu-art/${art}.webp`, import.meta.url))); return; }
     if (req.method !== 'POST' || req.url !== `${key}start`) { await send(404, { error: '找不到' }); return; }
     let text = '';
     for await (const part of req) { text += part; if (text.length > 1000) { await send(413, { error: '太長' }); return; } }
