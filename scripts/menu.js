@@ -1,0 +1,73 @@
+// @ts-check
+/**
+ * 開始前的選單：在本機開一頁讓使用者選遊戲與打多大，選完把同一個視窗帶到遊戲的登入頁。
+ * 只聽 127.0.0.1，網址帶一次性的亂數：別的網頁不能替使用者按開始。
+ */
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import http from 'node:http';
+import { openArgs, parseArgs } from './live-options.js';
+
+/** @typedef {import('../sites/list.js').SiteEntry} SiteEntry */
+/** @typedef {{site:SiteEntry, args:string[]}} Plan */
+/** @typedef {{go:string|null, text:string}} Reply  go：接著帶去哪一頁（遊戲已經開著就是 null）；text：給使用者看的話 */
+
+/** 打多大，對應 live.js 的 --stakes */
+export const MODES = Object.freeze(['max', 'min']);
+
+/** 沒說要開哪個網站（只寫選項也算）：先讓使用者選 @param {string[]} argv */
+export const wantsMenu = (argv) => (argv.length === 0 || argv[0].startsWith('--')) && !argv.includes('--stop');
+
+/** 有沒有轉接層：沒有的只能開視窗 @param {string} id */
+export const canPlay = (id) => existsSync(new URL(`../sites/${id}/index.js`, import.meta.url));
+
+/** 使用者選的 → 怎麼打；選單上沒有的組合都不收 @param {unknown} picked @param {readonly SiteEntry[]} sites @param {string[]} extra 指令列另外寫的選項 @returns {Plan|{error:string}} */
+export function planOf(picked, sites, extra = []) {
+  const { site: id, mode } = /** @type {{site?:unknown, mode?:unknown}} */ (picked ?? {}), site = sites.find((s) => s.id === id);
+  if (!site) return { error: '沒有這個遊戲' };
+  if (site.modes && !MODES.includes(/** @type {string} */ (mode))) return { error: '沒有這個模式' };
+  return openArgs([site.id, ...extra, ...(site.modes ? ['--stakes', /** @type {string} */ (mode)] : [])], sites);
+}
+
+const PAGE = new URL('./menu.html', import.meta.url);
+const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; img-src https://is1-ssl.mzstatic.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'" };
+
+/** 選單頁 @param {readonly SiteEntry[]} sites @param {(id:string) => boolean} plays */
+export function pageOf(sites, plays = canPlay) {
+  const data = sites.map((s) => ({ id: s.id, name: s.names[0], icon: s.icon ?? null, modes: s.modes ?? false, plays: plays(s.id) }));
+  return readFileSync(PAGE, 'utf8').replace('/*SITES*/[]', () => JSON.stringify(data).replace(/</g, '\\u003c'));
+}
+
+/**
+ * 開選單。chosen 等到使用者按開始；準備好之後用 reply 告訴那一頁接著去哪，選單就關掉。
+ * @param {{sites:readonly SiteEntry[], extra?:string[]}} o @returns {Promise<{url:string, chosen:Promise<{plan:Plan, reply:(r:Reply) => Promise<void>}>, close:() => void}|{error:string}>}
+ */
+export async function openMenu({ sites, extra = [] }) {
+  // 選項寫錯要先說，不要等選完才說
+  const checked = parseArgs(['--site', 'x', ...extra]);
+  if ('error' in checked) return checked;
+  const key = `/${randomBytes(16).toString('hex')}/`;
+  /** @type {(c:{plan:Plan, reply:(r:Reply) => Promise<void>}) => void} */
+  let choose = () => {};
+  /** @type {Promise<{plan:Plan, reply:(r:Reply) => Promise<void>}>} */
+  const chosen = new Promise((r) => { choose = r; });
+  let taken = false;
+  const server = http.createServer(async (req, res) => {
+    const send = (/** @type {number} */ code, /** @type {unknown} */ body) => new Promise((done) => { res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8', Connection: 'close' }); res.end(JSON.stringify(body), () => done(undefined)); });
+    if (req.method === 'GET' && req.url === key) { res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' }); res.end(pageOf(sites)); return; }
+    if (req.method !== 'POST' || req.url !== `${key}start`) { await send(404, { error: '找不到' }); return; }
+    let text = '';
+    for await (const part of req) { text += part; if (text.length > 1000) { await send(413, { error: '太長' }); return; } }
+    /** @type {unknown} */
+    let picked = null;
+    try { picked = JSON.parse(text); } catch { /* 下面會說沒有這個遊戲 */ }
+    const plan = planOf(picked, sites, extra);
+    if ('error' in plan) { await send(400, plan); return; }
+    if (taken) { await send(409, { error: '已經開始了' }); return; }
+    taken = true;
+    choose({ plan, reply: async (r) => { await send(200, r); server.close(); } });
+  });
+  await new Promise((r) => { server.listen(0, '127.0.0.1', () => r(undefined)); });
+  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  return { url: `http://127.0.0.1:${port}${key}`, chosen, close: () => { server.close(); server.closeAllConnections(); } };
+}

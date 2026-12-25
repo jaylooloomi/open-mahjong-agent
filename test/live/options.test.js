@@ -33,7 +33,9 @@ test('--ready-min：聽牌剩幾張以上才按聽', () => {
   for (const bad of ['--ready-min', '--ready-min 0', '--ready-min x']) assert.ok('error' in args(`--site godcome ${bad}`), bad);
 });
 
-test('--stakes：固定底台或 max，寫錯要說', () => {
+test('--stakes：固定底台、max 或 min，寫錯要說', () => {
+  assert.equal(/** @type {any} */ (args('--site godcome --stakes min')).stakes, 'min');
+  assert.equal(startEntry({ site: 'x', rules: createRules({}), stakes: 'min' }, 7).stakes, 'min');
   assert.deepEqual(/** @type {any} */ (args('--site godcome --stakes max')).stakes, 'max');
   assert.deepEqual(/** @type {any} */ (args('--site godcome --stakes 100/50')).stakes, { base: 100, perTai: 50 });
   assert.equal(/** @type {any} */ (args('--site godcome')).stakes, undefined);

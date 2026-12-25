@@ -15,7 +15,7 @@ import { LABELS } from '../core/tiles.js';
 /** @typedef {'lobby'|'pick'|'table'|'matchEnd'|'popup'|'unknown'} ScreenKind */
 /** @typedef {'chow'|'pong'|'kong'|'ready'|'win'|'pass'|'again'|'back'|'bigger'|'close'|'pickTable'|'cancelAuto'|'buy'} ButtonAction  back：結算頁回去重新選桌；bigger：結算頁直接換到更大的桌；buy：要付錢的鈕，回報出來只是為了避開 */
 /** @typedef {{base:number, perTai:number}} Stakes */
-/** 要打多大：固定的底台，或 'max'＝打得起的最大桌 @typedef {Stakes|'max'} StakesRule */
+/** 要打多大：固定的底台，'max'＝打得起的最大桌，'min'＝最小的桌 @typedef {Stakes|'max'|'min'} StakesRule */
 /**
  * @typedef {Object} Button
  * @property {ButtonAction} action
@@ -131,8 +131,9 @@ export const MIN_ROUNDS = 1;
 /** 照設定該進哪一桌；沒有回 null。不到一圈的、圈數讀不出來的都不進。輸贏多半看每台多少，一樣才比底 @param {(Button & {stakes:Stakes})[]} tables @param {StakesRule} rule */
 export function tableFor(tables, rule) {
   const full = tables.filter((t) => t.rounds === undefined || (t.rounds ?? 0) >= MIN_ROUNDS);
-  if (rule !== 'max') return full.find((t) => sameStakes(t.stakes, rule)) ?? null;
-  return full.reduce((/** @type {(Button & {stakes:Stakes})|null} */ best, t) => (best && (best.stakes.perTai - t.stakes.perTai || best.stakes.base - t.stakes.base) >= 0 ? best : t), null);
+  if (typeof rule !== 'string') return full.find((t) => sameStakes(t.stakes, rule)) ?? null;
+  const sign = rule === 'max' ? 1 : -1;
+  return full.reduce((/** @type {(Button & {stakes:Stakes})|null} */ best, t) => (best && sign * (best.stakes.perTai - t.stakes.perTai || best.stakes.base - t.stakes.base) >= 0 ? best : t), null);
 }
 
 /** 吃碰槓胡已經按下去、在等別家決定：這時再按、或按「不要」，都會把自己的取消掉 @param {{buttons?: Button[]}} state @param {ButtonAction} [action] 沒寫就是任何一顆 */
