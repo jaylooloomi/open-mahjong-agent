@@ -43,7 +43,7 @@
    `below`（沒達標的取樣與失敗的元素）、`byElement`（各類元素的通過數）。
 
    `skip: [[起, 迄], …]` 指定不比的時段；不寫的話跳過劇本裡牌桌整個被蓋住的時候（戰況面板從開始淡入到消失：
-   面板上是四家的名字、稱號、頭像，原創、不比；見 `runtime/replay.js` 的 `coveredSpans`）。
+   面板上是四家的名字、稱號、頭像，原創、不比；見 `runtime/taiwan/replay.js` 的 `coveredSpans`）。
 
 3. 細看某一秒：
    - `sandbox.compare.sample(t)`：上一次 `run` 第 t 秒每個計分元素的結果（有沒有出現、NCC、偏移、明暗、差幾秒才對上）。

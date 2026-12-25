@@ -13,7 +13,7 @@ import { SCRIPTS } from '../../src/core/taiwan/scripts/index.js';
 import { TILE_COUNT, kindOf, labelOf, parseKinds } from '../../src/core/tiles.js';
 import { roundLabel } from '../../src/view/scene.js';
 import { replayCues } from '../../src/audio/cues.js';
-import { ReplayModel } from '../../src/runtime/replay.js';
+import { ReplayModel } from '../../src/runtime/taiwan/replay.js';
 
 const labels = (/** @type {number[]} */ ids) => ids.map((id) => labelOf(kindOf(id))).join(' ');
 const sortLabels = (/** @type {string} */ text) => parseKinds(text).sort((a, b) => a - b).map(labelOf).join(' ');

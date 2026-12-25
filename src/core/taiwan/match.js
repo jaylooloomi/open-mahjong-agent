@@ -3,13 +3,12 @@
  * 一將（多局）管理：圈風、莊家輪替、連莊、累計輸贏與歷史。
  */
 import { HandEngine } from './engine.js';
+import { DEFAULT_NAMES } from '../names.js';
 import { Rng } from '../rng.js';
 import { createRules } from './rules.js';
 
 /** @typedef {import('../contracts.js').MatchView} MatchView */
 /** @typedef {import('../contracts.js').Observation} Observation */
-
-export const DEFAULT_NAMES = Object.freeze(['你', '下家', '對家', '上家']);
 
 export class Match {
   /**

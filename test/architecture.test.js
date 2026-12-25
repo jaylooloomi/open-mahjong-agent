@@ -100,32 +100,29 @@ test('相依只往允許的方向走：core 只用 core；ai、runtime 不碰畫
   assert.deepEqual(violations, []);
 });
 
-/** 規則包：core/<包>/ 與 ai/<包>/。回傳這個檔案屬於哪一包，共用的回傳 null @param {string} rel */
-const packOf = (rel) => rel.match(/^(?:core|ai)\/([^/]+)\//)?.[1] ?? null;
+/** 規則包：core、ai、runtime、assist、live 底下的 <包>/ 資料夾。回傳這個檔案屬於哪一包，共用的回傳 null @param {string} rel */
+const packOf = (rel) => rel.match(/^(?:core|ai|runtime|assist|live)\/([^/]+)\//)?.[1].replace(/^policies$/, '') || null;
 
-test('規則包互相隔開：一包不引用另一包，共用的 core、ai 不引用任何一包', () => {
+/** 登記表：只有這兩個檔案認識每一種麻將 */
+const REGISTRIES = new Set(['di/packs.js', 'live/games.js']);
+
+test('規則包互相隔開：一包不引用另一包', () => {
   const packs = new Set(modules.map((m) => packOf(m.rel)).filter(Boolean));
   assert.ok(packs.has('taiwan'));
   const violations = [];
-  for (const m of modules.filter((m) => m.layer === 'core' || m.layer === 'ai')) {
+  for (const m of modules.filter((m) => !REGISTRIES.has(m.rel))) {
     for (const spec of m.imports) {
       const target = relative(SRC, resolve(dirname(m.file), spec)).split(sep).join('/'), to = packOf(target);
-      if (to && to !== packOf(m.rel)) violations.push(`${m.rel} → ${target}`);
+      if (to && packOf(m.rel) && to !== packOf(m.rel)) violations.push(`${m.rel} → ${target}`);
     }
   }
   assert.deepEqual(violations, []);
 });
 
-/** 還直接用到台灣包的共用程式：只能變少，不能變多（怎麼處理見 docs/jp-agent.md） */
-const STILL_TAIWAN = [
-  'assist/advisor.js', 'assist/legal.js', 'assist/tracker.js', 'browser/main.js', 'di/profiles.js', 'live/brain.js', 'live/policies/g08-new-hand.js', 'live/site-rules.js',
-  'runtime/human.js', 'runtime/replay.js', 'runtime/session.js', 'view/fixtures.js', 'view/match-end-scenes.js', 'view/scene.js',
-];
-
-test('共用程式不新增對規則包的依賴：只有 di/packs.js 可以引用每一包', () => {
-  const found = modules.filter((m) => m.rel !== 'di/packs.js' && !packOf(m.rel)).flatMap((m) => m.imports.filter((s) => s.startsWith('.'))
-    .map((s) => packOf(relative(SRC, resolve(dirname(m.file), s)).split(sep).join('/'))).filter(Boolean).map((pack) => `${m.rel} → ${pack}`));
-  assert.deepEqual([...new Set(found)].sort(), STILL_TAIWAN.map((f) => `${f} → taiwan`).sort());
+test('共用程式不引用任何一種麻將，只有登記表可以', () => {
+  const found = modules.filter((m) => !REGISTRIES.has(m.rel) && !packOf(m.rel)).flatMap((m) => m.imports.filter((s) => s.startsWith('.'))
+    .map((s) => relative(SRC, resolve(dirname(m.file), s)).split(sep).join('/')).filter(packOf).map((to) => `${m.rel} → ${to}`));
+  assert.deepEqual(found, []);
 });
 
 test('邏輯層與純畫面模組不使用瀏覽器全域物件', () => {

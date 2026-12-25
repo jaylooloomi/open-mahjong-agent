@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LiveEffects } from '../../src/runtime/live-fx.js';
-import { REPLAY_TIMING as T } from '../../src/runtime/replay.js';
+import { REPLAY_TIMING as T } from '../../src/runtime/timing.js';
 
 /** @returns {any} */
 const ui = () => ({});

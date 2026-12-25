@@ -3,7 +3,6 @@
  * 主控：截圖 → 讀 → 記憶 → 現在是什麼情況 → 決定 → 找位置 → 點擊 → 確認。
  * 不知道是哪個網站：看畫面、找位置都交給轉接層。時間、截圖、點擊、紀錄全部由 io 傳入，所以能離線重播。
  */
-import { claimedTile, createBrain } from './brain.js';
 import { asksOf, commit, verdict } from './confirm.js';
 import { DETAILS, decide, rowsKey, scrolled } from './decide.js';
 import { labelOf } from './describe.js';
@@ -11,6 +10,7 @@ import { createMemory, lastPlayed, newHand, newTenpai, observe, seeMelds, syncRe
 import { phaseOf, promptOf } from './phase.js';
 import { apply as neverPay } from './policies/g12-never-pay.js';
 import { withRetry } from './policies/g13-capture-retry.js';
+import { liveGame } from './games.js';
 import { rulesOf } from './site-rules.js';
 import { id as G15, apply as cancelFirst } from './policies/g15-cancel-auto.js';
 import { litButton, seen, SURE } from './table-state.js';
@@ -103,8 +103,9 @@ const brief = (v, m) => ({
 /**
  * @param {{adapter:import('./table-state.js').SiteAdapter, io:Io, options?:Options, rules?:import('../core/taiwan/rules.js').Rules, brain?:import('./decide.js').Brain}} o  rules：沒寫就照網站的
  */
-export function createController({ adapter, io, options = {}, rules = rulesOf(adapter.rules), brain = createBrain({ style: options.style, rules, watch: adapter.defaults.watch, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
+export function createController({ adapter, io, options = {}, rules = rulesOf(adapter.rules, adapter.game), brain = liveGame(adapter.game).createBrain({ style: options.style, rules, watch: adapter.defaults.watch, readyMin: options.readyMin ?? adapter.defaults.readyMin, foldDraws: adapter.defaults.foldDraws }) }) {
   const { timing, stableFrames, watch = false } = adapter.defaults, { fast } = timing, memory = createMemory();
+  const game = liveGame(adapter.game);
   const stakes = options.stakes ?? { base: rules.base, perTai: rules.perTai }, minCoins = options.minCoins ?? adapter.defaults.minCoins;
   /** 每張截圖要讀的 @type {readonly Field[]} */
   const every = watch ? [...BASE, ...TABLE] : BASE;
@@ -189,7 +190,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     try {
       const { screen, rivers, riverCut } = await adapter.read(im, ['rivers']);
       if (hand !== memory.hand || (o.late && count((rivers ?? []).map((r) => r?.value ?? [])) < count(memory.rivers))) return null;
-      for (const e of observe(memory, { at, screen, rivers }, at)) io.record(e);
+      for (const e of observe(memory, { at, screen, rivers }, at, game.mostDraws)) io.record(e);
       return rivers ? { rivers, riverCut } : null;
     } finally { riverBusy = false; }
   }
@@ -205,7 +206,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     const got = job && await soon('桌上的資料', job, DETAIL_WAIT);
     if (got) {
       Object.assign(raw, Object.fromEntries(Object.entries(got).filter(([k, v]) => v !== undefined && !['at', 'screen'].includes(k))));
-      for (const e of observe(memory, { at, screen: got.screen, flowers: got.flowers, roundWind: got.roundWind, seatWind: got.seatWind, dealer: got.dealer, stakes: got.stakes }, at)) io.record(e);
+      for (const e of observe(memory, { at, screen: got.screen, flowers: got.flowers, roundWind: got.roundWind, seatWind: got.seatWind, dealer: got.dealer, stakes: got.stakes }, at, game.mostDraws)) io.record(e);
     }
     const rivers = river && await soon('牌河', river, riverWait - (io.now() - from));
     if (rivers) Object.assign(raw, rivers); else o.late = true;
@@ -222,7 +223,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     const few = count(rivers.map((r) => /** @type {string[]} */ (r.value))) * 2 < count(memory.rivers);
     if (few && !fewer) { fewer = true; return; }
     fewer = false;
-    for (const e of observe(memory, { at: now, screen: 'table', rivers }, now)) io.record(e);
+    for (const e of observe(memory, { at: now, screen: 'table', rivers }, now, game.mostDraws)) io.record(e);
   });
 
   /** 依序點；每一下之前都再看一次能不能點（使用者隨時可以接手） @param {Click[]} clicks @returns {Promise<boolean>} 全部點完了 */
@@ -431,7 +432,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
     const readHand = async () => { const { hand, drawn, buttons, prompt, site } = await adapter.read(im, ['hand', 'buttons']); Object.assign(raw, { hand, drawn, buttons, prompt, site }); };
     if (needHand()) await readHand();
     if (!settleUntil || raw.screen !== 'popup') {
-      for (const e of observe(memory, raw, at)) io.record(e);
+      for (const e of observe(memory, raw, at, game.mostDraws)) io.record(e);
     }
     if (settleUntil && confirmed != null) return finish(confirmed);
     // 剛發現換局：記得的手牌已經清掉，這張要讀
@@ -517,7 +518,7 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
         if (!whole && phase === 'claim' && !litButton(raw, 'win') && io.now() - (memory.waits.details ??= at) < DETAIL_WAIT) return;
         view = viewOf(raw, memory, at);
       }
-      if (phase === 'claim' && view.whole) memory.asked = { tile: claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
+      if (phase === 'claim' && view.whole) memory.asked = { tile: game.claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
     }
 
     const { intent, changed } = decide({ view, memory, phase, brain, settings: { now: at, readyWait: timing.readyWait, stakes, minCoins, once: options.once, live: io.enabled(), scroll: io.wheel != null, pace } });

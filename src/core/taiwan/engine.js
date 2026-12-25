@@ -16,7 +16,8 @@ import { isComplete, waitingKinds } from '../analysis.js';
 import { Rng } from '../rng.js';
 import { computePayments, dealerTaiFor, scoreFlowerWin, scoreWin } from './scoring.js';
 import { TILE_COUNT, compareTiles, countsOfIds, kindOf, rankOf } from '../tiles.js';
-import { rollDice, wallBreak } from './wall.js';
+import { rollDice } from './wall.js';
+import { wallBreak } from '../wall-view.js';
 
 /** @typedef {import('../contracts.js').Action} Action */
 /** @typedef {import('../contracts.js').DecisionRequest} DecisionRequest */

@@ -8,7 +8,8 @@ import { decide } from '../../src/live/decide.js';
 import { observe, seeMelds } from '../../src/live/memory.js';
 import { phaseOf } from '../../src/live/phase.js';
 import { stick } from '../../src/live/policies/g09-melds-twice.js';
-import { isNewHand } from '../../src/live/policies/g08-new-hand.js';
+import { isNewHand, wallGrew } from '../../src/live/policies/g08-new-hand.js';
+import { LIVE_GAMES, liveGame } from '../../src/live/games.js';
 import { afterClaimHand, restAfterClaim } from '../../src/live/policies/g10-after-claim.js';
 import { INTENT_POLICIES, POLICIES } from '../../src/live/policies/index.js';
 import * as g01 from '../../src/live/policies/g01-self-draw.js';
@@ -612,4 +613,12 @@ test('G15：沒有「取消代打」、或鈕沒亮：照原本的做', () => {
   const dark = view({ hand: TO_READY, drawn: 'N', buttons: 'cancelAuto' });
   for (const b of dark.state.buttons ?? []) b.lit = false;
   assert.equal(g15.apply(play, dark, memoryOf(), SETTINGS), play);
+});
+
+test('G8 一局最多能摸幾張由規則包給：台灣 144 − 64 − 16 留牌，多留 4 張', () => {
+  const most = LIVE_GAMES.taiwan.mostDraws;
+  assert.equal(most, 68);
+  assert.equal(wallGrew({ wall: 60, last: null, discards: 8, most }), false);
+  assert.equal(wallGrew({ wall: 60, last: null, discards: 9, most }), true);
+  assert.throws(() => liveGame('nope'), /還不會看畫面打這種麻將/);
 });

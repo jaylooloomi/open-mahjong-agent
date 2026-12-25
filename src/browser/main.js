@@ -6,14 +6,10 @@
 import { replayCues, replayMusic } from '../audio/cues.js';
 import { LiveSound, ReplaySound } from '../audio/director.js';
 import { AudioEngine, DEFAULT_SOUND_SETTINGS } from '../audio/engine.js';
-import { ScriptGuide, scriptMatchOptions, scriptSteps } from '../core/taiwan/script.js';
-import { SCRIPTS, scriptById } from '../core/taiwan/scripts/index.js';
-import { BOT_STYLES, BOT_STYLE_NAMES } from '../ai/taiwan/bots.js';
-import { buildWall } from '../core/taiwan/wall.js';
 import { Container } from '../di/container.js';
+import { DEFAULT_GAME, packOf } from '../di/packs.js';
 import { registerCore, registerHeadless, registerRendered } from '../di/profiles.js';
 import { TOKENS, viewToken } from '../di/tokens.js';
-import { ReplayModel, ReplayPlayer, coveredSpans } from '../runtime/replay.js';
 import { CanvasView } from '../view/canvas-view.js';
 import { buildScene, groundTruth } from '../view/scene.js';
 import { VideoComparer, VideoFrames, describe, summarize } from './video-compare.js';
@@ -21,6 +17,9 @@ import { VideoComparer, VideoFrames, describe, summarize } from './video-compare
 /** @typedef {import('../runtime/session.js').Session} Session */
 /** @typedef {import('../runtime/human.js').HumanController} HumanController */
 /** @typedef {import('../runtime/event-log.js').MemoryEventLog} MemoryEventLog */
+
+/** 這一頁玩的是哪一種麻將 */
+const PACK = packOf(DEFAULT_GAME), { scripts: SCRIPTS, scriptById } = PACK.replay;
 
 const STORAGE_KEY = 'omg-sandbox:settings';
 /** 實戰模式：點兩下出牌的最短間隔（毫秒） */
@@ -37,7 +36,7 @@ const POPUP_CHANCE = 0.3;
  * @property {boolean} oneClick
  * @property {boolean} oneToOne
  * @property {boolean} peek       畫面上看四家手牌
- * @property {string} botStyle   另外三家電腦的打法（BOT_STYLES 的名稱）
+ * @property {string} botStyle   另外三家電腦的打法（規則包 botStyles 的名稱）
  * @property {boolean} videoFx    打牌特效照影片（出牌放大圈、吃碰槓聽金字、聽牌圓章、別家倒數圓盤）
  * @property {boolean} realMode    實戰模式總開關（一次打開下面幾項，並關掉單擊出牌、打開影片特效）
  * @property {boolean} claimRaise  吃碰選單時用得到的牌抬高
@@ -67,7 +66,7 @@ function loadSettings() {
     if ((saved.version ?? 1) < SETTINGS_VERSION) delete saved.oneClick;
     // 模式與代打不沿用：重新整理後一律從有畫面、自己操作開始
     // 種子不沿用：每次打開都換一副新牌（要重打同一將，在種子欄輸入那個種子再按「新的一將」）
-    if (!((saved.botStyle ?? 'standard') in BOT_STYLES)) delete saved.botStyle;
+    if (!((saved.botStyle ?? 'standard') in PACK.botStyles)) delete saved.botStyle;
     return { ...defaults, ...saved, sound: { ...defaults.sound, ...saved.sound }, mode: defaults.mode, autoPlay: defaults.autoPlay, seed: defaults.seed, version: SETTINGS_VERSION };
   } catch {
     return defaults;
@@ -110,7 +109,7 @@ const settings = loadSettings();
 const stage = $('stage');
 /**
  * 劇本重播中（null = 一般牌局）。scene：照劇本自己打時照影片播的開場或結尾（播完回到牌局，牌局迴圈一直在跑）。
- * @type {{id: string, player: ReplayPlayer, view: CanvasView, sound: ReplaySound, scene: {done: () => void}|null}|null}
+ * @type {{id: string, player: import('../runtime/taiwan/replay.js').ReplayPlayer, view: CanvasView, sound: ReplaySound, scene: {done: () => void}|null}|null}
  */
 let replay = null;
 /** 疊圖（選的參考圖） @type {string|null} */
@@ -219,7 +218,7 @@ realModeBox.checked = settings.realMode;
 claimRaiseBox.checked = settings.claimRaise;
 discardGapBox.checked = settings.discardGap;
 popupsBox.checked = settings.popups;
-for (const [value, label] of Object.entries(BOT_STYLE_NAMES)) botStyleSelect.add(new Option(label, value));
+for (const [value, label] of Object.entries(PACK.botStyles)) botStyleSelect.add(new Option(label, value));
 botStyleSelect.value = settings.botStyle;
 seedInput.value = settings.seed;
 roundsSelect.value = String(settings.rounds);
@@ -518,7 +517,7 @@ function syncReplay() {
  * @param {{at?: number|null, play?: boolean, rate?: number}} [options]
  */
 async function startReplay(id, { at = null, play = true, rate = 1 } = {}) {
-  const model = new ReplayModel(scriptById(id));
+  const model = PACK.replay.createModel(scriptById(id));
   if (replay) stopReplay({ resume: false });
   await session.stop();
   if (session.mode !== 'rendered') session.setMode('rendered');
@@ -527,7 +526,7 @@ async function startReplay(id, { at = null, play = true, rate = 1 } = {}) {
 
 /**
  * 開一個重播畫布蓋在一般牌局的畫布上（一般牌局的畫布藏起來、聲音先停），不動牌局迴圈。
- * @param {ReplayModel} model @param {{at?: number|null, play?: boolean, rate?: number}} options
+ * @param {import('../runtime/taiwan/replay.js').ReplayModel} model @param {{at?: number|null, play?: boolean, rate?: number}} options
  */
 function openReplay(model, { at = null, play = true, rate = 1 }) {
   const id = model.script.id;
@@ -535,7 +534,7 @@ function openReplay(model, { at = null, play = true, rate = 1 }) {
   if (live) live.canvas.style.visibility = 'hidden';
   const view = new CanvasView({ container: stage, fixedScale: settings.oneToOne ? 1 : null, animate: false });
   if (overlayUrl) view.setOverlay({ src: overlayUrl, opacity: settings.overlayOpacity / 100 });
-  const player = new ReplayPlayer({ model, view, clock: container.resolve(TOKENS.clock) });
+  const player = PACK.replay.createPlayer({ model, view, clock: container.resolve(TOKENS.clock) });
   player.setRate(rate);
   liveSound.suspend();
   const sound = new ReplaySound({ output: audio, cues: replayCues(model), music: replayMusic(model) });
@@ -598,7 +597,7 @@ function startPlay(id) {
   if (session.mode !== 'rendered') session.setMode('rendered');
   playSelect.value = id;
   seedInput.value = script.id;
-  void session.newMatch({ seed: script.id, rules: { ...script.rules }, scenario: scriptMatchOptions(script), guide: new ScriptGuide(script) })
+  void session.newMatch({ seed: script.id, rules: { ...script.rules }, scenario: PACK.replay.matchOptions(script), guide: PACK.replay.createGuide(script) })
     .catch((error) => console.error(error));
 }
 
@@ -635,9 +634,9 @@ $('play-start').addEventListener('click', () => startPlay(playSelect.value));
 function guideScene(kind) {
   return (script, signal) => new Promise((resolve) => {
     if (replay) stopReplay({ resume: false });
-    const model = new ReplayModel(script);
+    const model = PACK.replay.createModel(script);
     const s = /** @type {any} */ (script);
-    const last = scriptSteps(script).filter((step) => step.verb !== 'cancel').at(-1);
+    const last = PACK.replay.steps(script).filter((step) => step.verb !== 'cancel').at(-1);
     const from = kind === 'opening' ? model.start : (last?.t ?? model.end);
     const to = kind === 'opening' ? Number(s.playAt ?? script.dealAt) : model.end;
     const opened = openReplay(model, { at: from, play: true, rate: session.status().speed });
@@ -727,7 +726,7 @@ const api = {
     return session.newMatch({
       seed: matchSeed,
       rules: rounds ? { rounds } : undefined,
-      scenario: scenario ? { startingDealer: scenario.dealer ?? 0, wallOrders: [buildWall({ seed: matchSeed, ...scenario })] } : undefined,
+      scenario: scenario ? { startingDealer: scenario.dealer ?? 0, wallOrders: [PACK.buildWall({ seed: matchSeed, ...scenario })] } : undefined,
     });
   },
   pause: () => session.pause(),
@@ -809,7 +808,7 @@ const api = {
     run: async ({ id, target, skip, ...options }) => {
       await ensureReplay(id);
       const c = videoComparer();
-      await c.run({ ...options, skip: skip ?? (replay ? coveredSpans(scriptById(replay.id)) : []) });
+      await c.run({ ...options, skip: skip ?? (replay ? PACK.replay.coveredSpans(scriptById(replay.id)) : []) });
       return summarize(c.last, { target, skipped: c.skipped });
     },
     /** 上一次 run 的第 t 秒（全部計分元素的細節） @param {number} t */
