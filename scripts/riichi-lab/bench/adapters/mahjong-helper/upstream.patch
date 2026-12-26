@@ -1,0 +1,26 @@
+diff --git a/main.go b/main.go
+index 38db009..f64c6c4 100644
+--- a/main.go
++++ b/main.go
+@@ -121,7 +121,7 @@ func welcome() int {
+ 	return choose
+ }
+ 
+-func main() {
++func upstreamMain() {
+ 	flag.Parse()
+ 
+ 	color.HiGreen("日本麻将助手 %s (by EndlessCheng)", version)
+diff --git a/util/shanten_improve.go b/util/shanten_improve.go
+index b32909d..412588b 100644
+--- a/util/shanten_improve.go
++++ b/util/shanten_improve.go
+@@ -802,6 +802,8 @@ func (n *shantenSearchNode14) analysis(playerInfo *model.PlayerInfo, considerImp
+ 	//}
+ 	//improveFst := improveFirst(results)
+ 
++	// 先照牌的順序排好：上面走訪 map 的順序每次不同，同分時推薦會變來變去
++	sort.Slice(results, func(i, j int) bool { return results[i].DiscardTile < results[j].DiscardTile })
+ 	results.Sort(false)
+ 
+ 	return
