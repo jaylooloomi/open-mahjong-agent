@@ -9,13 +9,38 @@
     :root { color-scheme: dark; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #0b1017; color: #f3ead2; overflow: hidden; }
-    #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #stage { position: fixed; inset: 0; right: var(--side, 0px); bottom: var(--below, 0px); display: flex; align-items: center; justify-content: center; }
     #table { display: block; touch-action: none; user-select: none; }
     #gear {
       position: fixed; top: 12px; right: 12px; width: 44px; height: 44px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.35);
       background: rgba(12, 20, 32, 0.86); color: #f3ead2; font-size: 24px; line-height: 1; cursor: pointer;
     }
     #gear:hover { border-color: #ffd76a; }
+    /* 打牌建議：自己一欄，不蓋住牌桌；視窗窄就放下面。底色要跟牌桌上緣（含結算變暗時）分得開，不然看畫面打牌會把這欄當成牌桌 */
+    body.advised { --side: 300px; }
+    #advice {
+      position: fixed; top: 0; right: 0; bottom: 0; width: 300px; padding: 14px 16px; overflow-y: auto; background: #1f2a30; border-left: 1px solid rgba(201, 164, 90, 0.45);
+      font-variant-numeric: tabular-nums;
+    }
+    #advice[hidden] { display: none; }
+    #advice h2 { margin: 0 52px 14px 0; font-size: 15px; font-weight: 500; line-height: 40px; color: #9fb0c0; }
+    #advice-title { font-size: 21px; font-weight: 700; color: #ffd76a; line-height: 1.4; }
+    #advice-note { min-height: 21px; margin: 2px 0 8px; font-size: 14px; color: #c9d3dc; }
+    #advice table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    #advice th { font-weight: 500; font-size: 12px; color: #9fb0c0; text-align: right; padding: 4px 5px; }
+    #advice td { text-align: right; padding: 5px; border-top: 1px solid rgba(255, 255, 255, 0.08); white-space: nowrap; }
+    #advice th:first-child, #advice td:first-child { text-align: left; }
+    #advice td:first-child { font-weight: 700; white-space: normal; }
+    #advice tr.best td { background: rgba(255, 215, 106, 0.14); }
+    #advice .m { color: #ff9c8a; } #advice .p { color: #8cc4ff; } #advice .s { color: #86d99a; } #advice .risky { color: #ff8d6b; }
+    #advice.past > * { opacity: 0.55; } /* 只淡化文字，底色不變 */
+    #advice p.help { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: #9fb0c0; }
+    @media (max-width: 899px) {
+      body.advised { --side: 0px; --below: 42vh; }
+      #advice { top: auto; left: 0; width: auto; height: 42vh; border-left: 0; border-top: 1px solid rgba(201, 164, 90, 0.45); }
+      #advice h2 { display: none; }
+    }
+    #gear, #panel { z-index: 2; }
     button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #ffd76a; outline-offset: 2px; }
     #panel {
       position: fixed; top: 64px; right: 12px; width: 280px; padding: 16px; border-radius: 12px; background: rgba(16, 27, 41, 0.97);
@@ -34,6 +59,13 @@
 </head>
 <body>
   <main id="stage"><canvas id="table" aria-label="日本麻將牌桌"></canvas></main>
+  <aside id="advice" aria-label="打牌建議" hidden>
+    <h2 id="advice-head">打牌建議</h2>
+    <div id="advice-title"></div>
+    <div id="advice-note"></div>
+    <table><thead><tr id="advice-cols"></tr></thead><tbody id="advice-rows"></tbody></table>
+    <p class="help">評分是拿來比較的點數，越高越好，不是預測會贏多少。放槍是打出去被胡的機率。滑鼠停在一列上，會列出有用的牌。只用你看得到的牌來算。</p>
+  </aside>
   <button id="gear" type="button" title="設定" aria-label="設定">⚙</button>
   <section id="panel" aria-label="設定" hidden>
     <label>速度
@@ -41,6 +73,10 @@
     </label>
     <label>時間限制（5＋20 秒）<input id="timer" type="checkbox"></label>
     <label>聲音<input id="sound" type="checkbox"></label>
+    <label>對手
+      <select id="opponent"></select>
+    </label>
+    <label>打牌建議<input id="advise" type="checkbox"></label>
     <label>看四家手牌<input id="peek" type="checkbox"></label>
     <label>電腦代打<input id="auto" type="checkbox"></label>
     <hr>
@@ -98,6 +134,15 @@ const { readTable } = __require("src/ai/riichi/table.js");
 const { HandValue, redKinds, special, standard } = __require("src/ai/riichi/value.js");
 
 /** @typedef {import('./table.js').Table} Table */
+/**
+ * @typedef {Object} Advice
+ * @property {any} action     建議的動作
+ * @property {boolean} riichi 有對手立直
+ * @property {{tile:number, kind:number, score:number, rate:number, shanten:number, kinds:number[], count:number, riichi:boolean}[]} rows
+ *   每一種能打的牌，由好到壞。rate：放槍率 0..1；kinds、count：打了之後哪些牌有用、共剩幾張
+ * @property {{action:any, score:number, discard:number, shanten:number}[]} calls 考慮過的吃碰，和之後要打的牌
+ * @property {number|null} stay 不吃碰的評分；沒有比就是 null
+ */
 
 /** 完整打法的參數；四個 use… 可以單獨關掉，用來量每一項有沒有用 */
 const STANDARD = Object.freeze({
@@ -127,7 +172,8 @@ const BOT_STYLES = Object.freeze({
   cautious: Object.freeze({ danger: 1.4, push: 1 }),
   basic: Object.freeze({ useValue: false, useDefense: false, useCalls: false }),
 });
-const BOT_STYLE_NAMES = Object.freeze({ standard: '標準', aggressive: '進攻', cautious: '保守' });
+/** 可以選的打法，由強到弱（強度見 docs/bot-research.md） */
+const BOT_STYLE_NAMES = Object.freeze({ standard: '標準', aggressive: '進攻', cautious: '保守', simple: '簡單', basic: '只求聽牌' });
 const BOT_KINDS = Object.freeze(['standard', 'aggressive', 'cautious', 'basic', 'simple', 'random']);
 
 /** 單張牌留著的價值：離聽牌還遠時，用來決定先丟哪一張 @param {number} k @param {Table} t @param {boolean} red */
@@ -146,6 +192,8 @@ class RiichiBot {
     this.rules = rules;
     /** @type {((v:number, tsumo:boolean)=>number)|null} */
     this.worth = null;
+    /** advise() 時記下決定的過程；平常是 null @type {{table:Table|null, rows:any[], calls:any[], stay:number|null}|null} */
+    this.trace = null;
   }
 
   cancel() {}
@@ -156,7 +204,27 @@ class RiichiBot {
     const only = has('draw') ?? has('tsumo') ?? has('ron');
     if (only) return only;
     const t = this.read(obs, req.seat);
+    if (this.trace) this.trace.table = t;
     return req.kind === 'turn' ? this.turn(t, options) : this.claim(t, req);
+  }
+
+  /**
+   * 建議：會做什麼，以及每個選擇的評分。跟 decide() 走同一條路，所以建議的一定就是它自己會打的。
+   * 評分是拿來比大小的點數，不是預測：裡面加了胡牌擋掉別人、流局聽牌的好處；離聽牌三步以上只是粗估。
+   * @param {any} obs @param {any} req @returns {Advice}
+   */
+  advise(obs, req) {
+    const trace = this.trace = { table: /** @type {Table|null} */ (null), rows: /** @type {any[]} */ ([]), calls: /** @type {any[]} */ ([]), stay: /** @type {number|null} */ (null) };
+    let action;
+    try { action = this.decide(obs, req); } finally { this.trace = null; }
+    const t = trace.table, riichi = !!t?.threats.some((o) => o.riichi);
+    const rows = !t ? [] : trace.rows.map((r) => {
+      const c = Uint8Array.from(t.counts);
+      c[r.kind]--;
+      const { kinds, count } = ukeire(c, t.need, t.left);
+      return { tile: r.tile, kind: r.kind, score: r.ev, rate: r.rate, shanten: r.shanten, kinds, count, riichi: r.riichi };
+    });
+    return { action, riichi, rows, calls: trace.calls.map((x) => ({ action: x.action, score: x.ev, discard: x.top.tile, shanten: x.top.shanten })), stay: trace.stay };
   }
 
   /** 讀場面，聽牌率照實際量到的修正 @param {any} obs @param {number} seat */
@@ -238,7 +306,8 @@ class RiichiBot {
     const abort = options.find((o) => o.type === 'abort');
     if (abort && this.shouldAbort(t)) return abort;
     if (discards.length === 1) return discards[0];
-    const [best] = this.rank(t, { counts: t.counts, ids: t.ids, melds: t.me.melds, need: t.need }, discards.map((o) => o.tile), ready);
+    const rows = this.rank(t, { counts: t.counts, ids: t.ids, melds: t.me.melds, need: t.need }, discards.map((o) => o.tile), ready), best = rows[0];
+    if (this.trace) this.trace.rows = rows;
     return best.riichi ? options.find((o) => o.ready && o.tile === best.tile) : discards.find((o) => o.tile === best.tile);
   }
 
@@ -288,13 +357,16 @@ class RiichiBot {
       // 向聽沒有變少的，只有碰役牌才考慮；碰完還很遠也只碰役牌
       const value = o.type === 'pong' && yakuhai;
       if (top.shanten > now || (top.shanten === now && !value) || (top.shanten > style.deep && (!value || danger))) continue;
-      if (!best || top.ev > best.ev) best = { ev: top.ev, action: o.type === 'chow' ? { type: 'chow', base: o.base, tiles: used } : o, top };
+      const call = { ev: top.ev, action: o.type === 'chow' ? { type: 'chow', base: o.base, tiles: used } : o, top };
+      this.trace?.calls.push(call);
+      if (!best || call.ev > best.ev) best = call;
     }
     if (!best) return pass;
     if (best.top.shanten > style.deep) return best.action;
     const c = Uint8Array.from(t.counts), x = special(c, t.need);
     let stay = now <= style.deep ? this.valueOf(t).after(c, now).best[T] : danger ? 0 : this.farWorth(now, T) * style.farStay;
     if (x <= style.deep && x <= now) stay = Math.max(stay, this.valueOf(t, {}, special).after(c, x).best[T]);
+    if (this.trace) this.trace.stay = stay;
     return best.ev > stay * style.callMargin + style.callExtra ? best.action : pass;
   }
 }
@@ -2743,10 +2815,11 @@ Object.defineProperties(exports, {
 });
 // @ts-check
 /** 日麻沙盒的瀏覽器入口：接上牌局流程、畫布、滑鼠、聲音和設定。主控台可以用 window.riichi */
-const { createBot } = __require("src/ai/riichi/bots.js");
+const { BOT_STYLE_NAMES, createBot } = __require("src/ai/riichi/bots.js");
 const { AudioEngine } = __require("src/audio/engine.js");
 const { kindOf } = __require("src/core/tiles.js");
 const { DEFAULT_OPTIONS, RiichiTable } = __require("src/runtime/riichi/table.js");
+const { adviceView } = __require("src/view/riichi/advice.js");
 const { HEIGHT, WIDTH, buildScene, hitAt } = __require("src/view/riichi/scene.js");
 const { RiichiPainter } = __require("src/view/riichi/painter.js");
 
@@ -2755,7 +2828,8 @@ const STORE = 'riichi-sandbox';
 /** 記得上次的設定；讀不到（無痕、file://）就用預設 */
 function load() { try { return JSON.parse(localStorage.getItem(STORE) ?? '{}') ?? {}; } catch { return {}; } }
 const saved = load(), params = new URLSearchParams(location.search);
-const settings = { speed: 1, timer: true, rounds: 2, sound: true, ...saved };
+const settings = { speed: 1, timer: true, rounds: 2, sound: true, opponent: 'standard', advice: false, ...saved };
+if (!(settings.opponent in BOT_STYLE_NAMES)) settings.opponent = 'standard';
 function save() { try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch { /* 存不了就算了 */ } }
 
 const audio = new AudioEngine({ settings: { music: false, sfx: settings.sound, voice: settings.sound } });
@@ -2777,8 +2851,11 @@ function sounds(events) {
   }
 }
 
+/** 第 0 個替你打、給你建議，一律用標準；另外三家照選的打法 */
+function lineup() { return ['standard', settings.opponent, settings.opponent, settings.opponent].map((kind) => createBot(kind)); }
+
 const table = new RiichiTable({
-  bots: [0, 1, 2, 3].map(() => createBot('standard')), options: { ...DEFAULT_OPTIONS, speed: settings.speed, timer: settings.timer },
+  bots: lineup(), options: { ...DEFAULT_OPTIONS, speed: settings.speed, timer: settings.timer, advice: settings.advice },
   onChange: () => { dirty = true; }, onEvents: sounds, onError: (e) => { $('error').textContent = `程式出錯：${e?.message ?? e}`; $('error').hidden = false; console.error(e); },
 });
 
@@ -2802,6 +2879,36 @@ function pointed(f) {
   return { hover: tile, hoverKind: tile === null ? null : kindOf(tile), waits, act };
 }
 
+/** 正在顯示的建議 @type {any} */
+let shown = null;
+/** 右邊那一欄：輪到你時更新；打完之後留著變暗，方便回頭看 @param {any} a */
+function showAdvice(a) {
+  $('advice').classList.toggle('past', !a);
+  $('advice-head').textContent = a || !shown ? '打牌建議' : '打牌建議（上一手）';
+  if (!a || a === shown) return;
+  shown = a;
+  const v = adviceView(a), cell = (/** @type {string} */ tag, /** @type {string} */ text, name = '') => { const e = document.createElement(tag); e.textContent = text; e.className = name; return e; };
+  $('advice-title').textContent = v.title;
+  $('advice-note').textContent = v.note;
+  $('advice-cols').replaceChildren(...(v.rows.length ? v.head : []).map((t) => cell('th', t)));
+  $('advice-rows').replaceChildren(...v.rows.map((r) => {
+    const tr = document.createElement('tr');
+    tr.className = r.best ? 'best' : '';
+    tr.title = r.detail;
+    tr.append(cell('td', r.name, r.suit), cell('td', r.score), cell('td', r.rate, r.risky ? 'risky' : ''), cell('td', r.shape || r.detail));
+    return tr;
+  }));
+}
+
+/** 打開或關掉建議欄：牌桌的大小會跟著變 */
+function layoutAdvice() {
+  $('advice').hidden = !settings.advice;
+  document.body.classList.toggle('advised', settings.advice);
+  if (!settings.advice) shown = null;
+  else if (!shown) { $('advice-title').textContent = '輪到你時顯示'; $('advice-note').textContent = ''; $('advice-cols').replaceChildren(); $('advice-rows').replaceChildren(); }
+  resize();
+}
+
 function paint() {
   const f = table.frame();
   // 有東西在動才重畫：輪到誰的燈、箭頭、喊字、飛牌一直在動，所以牌局中每次都畫
@@ -2809,6 +2916,7 @@ function paint() {
     const ui = pointed(f);
     scene = buildScene(f, ui);
     painter.draw(scene);
+    showAdvice(f.advice);
     painter.canvas.style.cursor = ui.act && (ui.act.type !== 'tile' || ui.act.ok) ? 'pointer' : 'default';
     dirty = false;
   }
@@ -2848,12 +2956,16 @@ addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') &&
 // ---------------------------------------------------------------- 設定
 function sync() {
   $('speed').value = String(settings.speed); $('timer').checked = settings.timer; $('sound').checked = settings.sound; $('rounds').value = String(settings.rounds);
+  $('opponent').value = settings.opponent; $('advise').checked = settings.advice;
   $('peek').checked = table.options.peek; $('auto').checked = table.options.autoPlay;
 }
 $('gear').addEventListener('click', () => { audio.unlock(); $('panel').hidden = !$('panel').hidden; sync(); });
 $('speed').addEventListener('change', () => { settings.speed = Number($('speed').value); table.set({ speed: settings.speed }); save(); });
 $('timer').addEventListener('change', () => { settings.timer = $('timer').checked; table.set({ timer: settings.timer }); save(); });
 $('sound').addEventListener('change', () => { settings.sound = $('sound').checked; audio.setSettings({ sfx: settings.sound, voice: settings.sound }); save(); });
+for (const [value, label] of Object.entries(BOT_STYLE_NAMES)) $('opponent').add(new Option(label, value));
+$('opponent').addEventListener('change', () => { settings.opponent = $('opponent').value; table.bots = lineup(); save(); });
+$('advise').addEventListener('change', () => { settings.advice = $('advise').checked; table.set({ advice: settings.advice }); layoutAdvice(); save(); });
 $('peek').addEventListener('change', () => table.set({ peek: $('peek').checked }));
 $('auto').addEventListener('change', () => table.set({ autoPlay: $('auto').checked }));
 $('rounds').addEventListener('change', () => { settings.rounds = Number($('rounds').value); save(); });
@@ -2868,7 +2980,7 @@ function start({ seed = `${Date.now().toString(36)}`, rounds = settings.rounds, 
 
 /** 給主控台、自動測試用 */
 /** @type {any} */ (globalThis).riichi = { table, start, settings, scene: () => scene, state: () => table.frame(), act: perform };
-resize();
+layoutAdvice();
 sync();
 if (params.has('auto')) table.set({ autoPlay: true });
 start({ seed: params.get('seed') ?? undefined, ...(params.has('rounds') ? { rounds: Number(params.get('rounds')) } : {}) });
@@ -4849,6 +4961,7 @@ const PACE = Object.freeze({ deal: 900, draw: 220, think: 650, claim: 500, call:
  * @property {{label:string, tiles:number[], action:any}[]} variants
  * @property {Set<number>} selectable           現在能打的牌
  * @property {number} base                      這一手剩多少毫秒
+ * @property {any} [advice]                     打牌建議，要用時才算，算過就記著
  */
 /**
  * @typedef {Object} Options
@@ -4859,9 +4972,10 @@ const PACE = Object.freeze({ deal: 900, draw: 220, think: 650, claim: 500, call:
  * @property {boolean} autoWin    自動和牌
  * @property {boolean} noCall     不吃碰槓
  * @property {boolean} autoDrop   自動摸切
+ * @property {boolean} advice     輪到你時顯示打牌建議
  */
 /** @type {Readonly<Options>} */
-const DEFAULT_OPTIONS = Object.freeze({ speed: 1, timer: true, peek: false, autoPlay: false, autoWin: false, noCall: false, autoDrop: false });
+const DEFAULT_OPTIONS = Object.freeze({ speed: 1, timer: true, peek: false, autoPlay: false, autoWin: false, noCall: false, autoDrop: false, advice: false });
 
 const LABELS = Object.freeze({ chow: '吃', pong: '碰', kong: '槓', ready: '立直', ron: '和', tsumo: '自摸', abort: '流局', pass: '跳過' });
 const CALLS = Object.freeze({ chow: '吃', pong: '碰', kong: '槓', concealedKong: '槓', addedKong: '槓' });
@@ -5163,6 +5277,14 @@ class RiichiTable {
     return { waits: list.map((kind) => ({ kind, left: left[kind] })), furiten: p.passedForever || (tile === null && p.passed) || list.some((k) => river.has(k)) };
   }
 
+  /** 輪到你時，替你打的那個電腦會怎麼做；只給它看你看得到的（開著看四家手牌也一樣） @returns {import('../../ai/riichi/bots.js').Advice|null} */
+  advice() {
+    const { ask, match } = this;
+    if (!this.options.advice || !ask || !this.answer || !match) return null;
+    if (ask.advice === undefined) ask.advice = this.bots[ME].advise?.(match.observe(ME), ask.req) ?? null;
+    return ask.advice;
+  }
+
   /** @returns {any} 還沒開局回傳 null */
   frame() {
     const match = this.match, hand = match?.hand;
@@ -5170,7 +5292,7 @@ class RiichiTable {
     const obs = match.observe(this.options.peek ? -1 : ME), r = hand.result;
     // 局末亮牌：胡的人、聽牌的人（observe 已經處理）；亮之前先蓋著
     if (r && !this.revealed && !this.options.peek) for (const s of obs.seats) if (s.seat !== ME) { s.hand = null; s.drawn = null; }
-    return { obs, points: match.points, now: this.clock.now(), ask: this.ask, bank: this.bank, options: { ...this.options }, calls: this.calls, flying: this.flying, screen: this.screen, over: !!r, revealed: this.revealed, doraKinds: hand.doraIndicators.map((id) => doraOf(kindOf(id))), names: this.names, seed: this.seed };
+    return { obs, points: match.points, now: this.clock.now(), ask: this.ask, advice: this.advice(), bank: this.bank, options: { ...this.options }, calls: this.calls, flying: this.flying, screen: this.screen, over: !!r, revealed: this.revealed, doraKinds: hand.doraIndicators.map((id) => doraOf(kindOf(id))), names: this.names, seed: this.seed };
   }
 }
 
@@ -5685,6 +5807,62 @@ function face(/** @type {CanvasRenderingContext2D} */ ctx, /** @type {string} */
 }
 
 });
+// ── src/view/riichi/advice.js
+define("src/view/riichi/advice.js", function (exports, __require) {
+'use strict';
+Object.defineProperties(exports, {
+  "nameOfKind": { enumerable: true, get: () => nameOfKind },
+  "nameOfTile": { enumerable: true, get: () => nameOfTile },
+  "adviceView": { enumerable: true, get: () => adviceView },
+});
+// @ts-check
+/** 打牌建議要顯示的文字：純計算，不碰網頁。 */
+const { isRedFive } = __require("src/core/riichi/tiles.js");
+const { kindOf } = __require("src/core/tiles.js");
+
+const DIGITS = '一二三四五六七八九', SUITS = ['萬', '筒', '索'], HONORS = '東南西北中發白', CLASS = ['m', 'p', 's'];
+/** 牌種的中文名 @param {number} k */
+const nameOfKind = (k) => (k < 27 ? DIGITS[k % 9] + SUITS[(k / 9) | 0] : HONORS[k - 27]);
+/** @param {number} id */
+const nameOfTile = (id) => (isRedFive(id) ? '赤' : '') + nameOfKind(kindOf(id));
+
+/** 離聽牌幾步 @param {number} s */
+const stepsText = (s) => (s <= 0 ? '聽牌' : `${s} 向聽`);
+const percent = (/** @type {number} */ r) => (r <= 0 ? '安全' : r < 0.001 ? '<0.1%' : `${(r * 100).toFixed(1)}%`);
+const NAMES = /** @type {Record<string, string>} */ ({ tsumo: '自摸', ron: '和', abort: '流局（九種九牌）', pass: '跳過', pong: '碰', kong: '槓', concealedKong: '暗槓', addedKong: '加槓' });
+
+/** @param {any} a */
+function actionText(a) {
+  if (a.type === 'discard') return `${a.ready ? '立直，' : ''}打 ${nameOfTile(a.tile)}`;
+  if (a.type === 'chow') return `吃（用 ${a.tiles.map(nameOfTile).join('、')}）`;
+  return NAMES[a.type] + (a.kind === undefined ? '' : ` ${nameOfKind(a.kind)}`);
+}
+
+/**
+ * @typedef {{name:string, suit:string, score:string, rate:string, risky:boolean, shape:string, detail:string, best:boolean}} Row
+ * @param {import('../../ai/riichi/bots.js').Advice} a
+ * @returns {{title:string, note:string, head:string[], rows:Row[]}}
+ */
+function adviceView(a) {
+  const score = (/** @type {number} */ v) => String(Math.round(v) + 0), call = a.action.type === 'pass' ? null : a.calls.find((c) => c.action === a.action);
+  if (a.calls.length) {
+    const rows = a.calls.map((c) => ({ name: actionText(c.action), suit: '', score: score(c.score), rate: '', risky: false, shape: stepsText(c.shanten), detail: `之後打 ${nameOfTile(c.discard)}`, best: c === call, sort: c.score }));
+    if (a.stay !== null) rows.push({ name: '跳過', suit: '', score: score(a.stay), rate: '', risky: false, shape: '', detail: '不吃不碰，繼續摸牌', best: !call, sort: a.stay });
+    rows.sort((x, y) => Number(y.best) - Number(x.best) || y.sort - x.sort);
+    return { title: actionText(a.action) + (call ? `，再打 ${nameOfTile(call.discard)}` : ''), note: call ? '' : '吃碰之後沒有比較好', head: ['選擇', '評分', '', '之後'], rows: rows.map(({ sort, ...r }) => (void sort, r)) };
+  }
+  const [top] = a.rows;
+  const note = a.action.type === 'pass' ? '吃碰沒有更接近聽牌，或沒有役' : !top ? '' : a.riichi && top.rate <= 0 ? '有人立直：這張安全' : a.riichi ? `有人立直：放槍率 ${percent(top.rate)}` : top.shanten > 2 ? '離聽牌還遠，評分只是粗估' : '';
+  return {
+    title: actionText(a.action), note, head: ['打', '評分', '放槍', '之後'],
+    rows: a.rows.map((r, i) => ({
+      name: nameOfTile(r.tile), suit: r.kind < 27 ? CLASS[(r.kind / 9) | 0] : 'z', score: score(r.score), rate: percent(r.rate), risky: r.rate >= 0.05,
+      shape: r.shanten <= 0 ? `聽 ${r.count} 張` : `${r.shanten} 向聽・${r.count} 張`, detail: `${r.shanten <= 0 ? '聽' : '有用的牌：'}${r.kinds.map(nameOfKind).join('、') || '沒有'}`, best: i === 0,
+    })),
+  };
+}
+
+});
 // ── src/view/riichi/camera.js
 define("src/view/riichi/camera.js", function (exports, __require) {
 'use strict';
@@ -5868,6 +6046,9 @@ class RiichiPainter {
     this.ctx.lineWidth = 1.5; this.ctx.strokeStyle = '#7a4d08'; this.ctx.stroke();
   }
 
+  /** 打牌建議的箭頭 @private @param {any} t */
+  hud_tip(t) { this.pointer(t); }
+
   /** @private @param {any} b */
   hud_box(b) {
     const c = this.ctx;
@@ -5981,6 +6162,7 @@ Object.defineProperties(exports, {
   "HUD": { enumerable: true, get: () => HUD },
   "POINTER": { enumerable: true, get: () => POINTER },
   "variantBoxes": { enumerable: true, get: () => variantBoxes },
+  "tipOf": { enumerable: true, get: () => tipOf },
   "buildScene": { enumerable: true, get: () => buildScene },
   "hitAt": { enumerable: true, get: () => hitAt },
 });
@@ -6163,6 +6345,18 @@ const FACES = [{ x: 62, y: 506, kind: 'cat', outfit: '#3d7f9e' }, { x: 1216, y: 
 /** 喊出來的字在哪裡 */
 const SHOUTS = [[640, 500], [960, 300], [640, 150], [320, 300]];
 
+/** 建議的動作在畫面上是哪一張牌、哪個按鈕、哪一種吃法 @param {any} a @param {any} ask @returns {{tile?:number, button?:string, variant?:number}|null} */
+function tipOf(a, ask) {
+  if (!ask) return null;
+  if (ask.mode === 'variants') {
+    const key = (/** @type {any} */ x) => `${x.type} ${x.kind ?? x.base ?? ''} ${(x.tiles ?? []).slice().sort((/** @type {number} */ p, /** @type {number} */ q) => p - q)}`;
+    const n = ask.variants.findIndex((/** @type {any} */ v) => key(v.action) === key(a));
+    return n < 0 ? null : { variant: n };
+  }
+  if (a.type === 'discard') return a.ready && ask.mode === 'main' ? { button: 'ready' } : !a.ready && ask.mode === 'ready' ? { button: 'back' } : { tile: a.tile };
+  return ask.mode === 'main' ? { button: /kong/i.test(a.type) ? 'kong' : a.type } : { button: 'back' };
+}
+
 /**
  * @param {any} f    RiichiTable.frame()
  * @param {{hover?:number|null, waits?:any, hoverKind?:number|null}} [ui]   滑鼠指著哪一張；打掉它（或現在）聽什麼
@@ -6251,6 +6445,10 @@ function buildScene(f, ui = {}) {
     hits.push({ x: 12, y, w: 126, h: 28, act: { type: 'toggle', key } });
   });
 
+  // 打牌建議：金色箭頭指著建議的牌、按鈕或吃法。選立直要打哪張之前，先指著立直鈕
+  const tip = !screen && f.advice ? tipOf(f.advice.action, ask) : null, point = (/** @type {number} */ x, /** @type {number} */ y) => hud.push({ type: 'tip', x, y });
+  if (tip?.tile !== undefined) { const t = mine.hand.find((x) => x.tile === tip.tile); if (t) point(t.x + MINE.w / 2, MINE.y - 4 - (ui.hover === t.tile ? 16 : 0)); }
+
   // 按鈕、倒數、吃法
   if (ask && !screen) {
     const list = ask.mode === 'main' ? ask.buttons : [{ id: 'back', label: '取消' }];
@@ -6258,6 +6456,7 @@ function buildScene(f, ui = {}) {
       const { w, h, y } = HUD.button, x = HUD.button.right - (list.length - i) * (w + HUD.button.gap);
       hud.push({ type: 'button', x, y, w, h, label: b.label, fill: BUTTONS[b.id] ?? '#59636f' });
       hits.push({ x, y, w, h, act: { type: 'press', id: b.id } });
+      if (tip?.button === b.id) point(x + w / 2, y - 3);
     });
     if (ask.mode === 'variants') {
       const V = HUD.variants;
@@ -6265,6 +6464,7 @@ function buildScene(f, ui = {}) {
         hud.push({ type: 'box', x: b.x, y: V.y, w: b.w, h: V.h, fill: COLOR.panel, stroke: COLOR.gold, r: 10 });
         b.tiles.forEach((x, i) => hud.push({ type: 'tile', x, y: V.y + V.top, w: V.w, h: V.tileH, tile: ask.variants[n].tiles[i] }));
         hits.push({ x: b.x, y: V.y, w: b.w, h: V.h, act: { type: 'choose', n } });
+        if (tip?.variant === n) point(b.x + b.w / 2, V.y - 3);
       });
     }
     if (f.options.timer) hud.push({ type: 'text', x: 1210, y: 556, text: ask.base > 0 ? `${Math.ceil(ask.base / 1000)}+${Math.ceil(f.bank / 1000)}` : `${Math.ceil(f.bank / 1000)}`, size: 34, color: ask.base <= 0 && f.bank < 6000 ? '#ff6b5a' : '#ffe9a0', align: 'center', bold: true });

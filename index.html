@@ -220,6 +220,15 @@ const { readTable } = __require("src/ai/riichi/table.js");
 const { HandValue, redKinds, special, standard } = __require("src/ai/riichi/value.js");
 
 /** @typedef {import('./table.js').Table} Table */
+/**
+ * @typedef {Object} Advice
+ * @property {any} action     建議的動作
+ * @property {boolean} riichi 有對手立直
+ * @property {{tile:number, kind:number, score:number, rate:number, shanten:number, kinds:number[], count:number, riichi:boolean}[]} rows
+ *   每一種能打的牌，由好到壞。rate：放槍率 0..1；kinds、count：打了之後哪些牌有用、共剩幾張
+ * @property {{action:any, score:number, discard:number, shanten:number}[]} calls 考慮過的吃碰，和之後要打的牌
+ * @property {number|null} stay 不吃碰的評分；沒有比就是 null
+ */
 
 /** 完整打法的參數；四個 use… 可以單獨關掉，用來量每一項有沒有用 */
 const STANDARD = Object.freeze({
@@ -249,7 +258,8 @@ const BOT_STYLES = Object.freeze({
   cautious: Object.freeze({ danger: 1.4, push: 1 }),
   basic: Object.freeze({ useValue: false, useDefense: false, useCalls: false }),
 });
-const BOT_STYLE_NAMES = Object.freeze({ standard: '標準', aggressive: '進攻', cautious: '保守' });
+/** 可以選的打法，由強到弱（強度見 docs/bot-research.md） */
+const BOT_STYLE_NAMES = Object.freeze({ standard: '標準', aggressive: '進攻', cautious: '保守', simple: '簡單', basic: '只求聽牌' });
 const BOT_KINDS = Object.freeze(['standard', 'aggressive', 'cautious', 'basic', 'simple', 'random']);
 
 /** 單張牌留著的價值：離聽牌還遠時，用來決定先丟哪一張 @param {number} k @param {Table} t @param {boolean} red */
@@ -268,6 +278,8 @@ class RiichiBot {
     this.rules = rules;
     /** @type {((v:number, tsumo:boolean)=>number)|null} */
     this.worth = null;
+    /** advise() 時記下決定的過程；平常是 null @type {{table:Table|null, rows:any[], calls:any[], stay:number|null}|null} */
+    this.trace = null;
   }
 
   cancel() {}
@@ -278,7 +290,27 @@ class RiichiBot {
     const only = has('draw') ?? has('tsumo') ?? has('ron');
     if (only) return only;
     const t = this.read(obs, req.seat);
+    if (this.trace) this.trace.table = t;
     return req.kind === 'turn' ? this.turn(t, options) : this.claim(t, req);
+  }
+
+  /**
+   * 建議：會做什麼，以及每個選擇的評分。跟 decide() 走同一條路，所以建議的一定就是它自己會打的。
+   * 評分是拿來比大小的點數，不是預測：裡面加了胡牌擋掉別人、流局聽牌的好處；離聽牌三步以上只是粗估。
+   * @param {any} obs @param {any} req @returns {Advice}
+   */
+  advise(obs, req) {
+    const trace = this.trace = { table: /** @type {Table|null} */ (null), rows: /** @type {any[]} */ ([]), calls: /** @type {any[]} */ ([]), stay: /** @type {number|null} */ (null) };
+    let action;
+    try { action = this.decide(obs, req); } finally { this.trace = null; }
+    const t = trace.table, riichi = !!t?.threats.some((o) => o.riichi);
+    const rows = !t ? [] : trace.rows.map((r) => {
+      const c = Uint8Array.from(t.counts);
+      c[r.kind]--;
+      const { kinds, count } = ukeire(c, t.need, t.left);
+      return { tile: r.tile, kind: r.kind, score: r.ev, rate: r.rate, shanten: r.shanten, kinds, count, riichi: r.riichi };
+    });
+    return { action, riichi, rows, calls: trace.calls.map((x) => ({ action: x.action, score: x.ev, discard: x.top.tile, shanten: x.top.shanten })), stay: trace.stay };
   }
 
   /** 讀場面，聽牌率照實際量到的修正 @param {any} obs @param {number} seat */
@@ -360,7 +392,8 @@ class RiichiBot {
     const abort = options.find((o) => o.type === 'abort');
     if (abort && this.shouldAbort(t)) return abort;
     if (discards.length === 1) return discards[0];
-    const [best] = this.rank(t, { counts: t.counts, ids: t.ids, melds: t.me.melds, need: t.need }, discards.map((o) => o.tile), ready);
+    const rows = this.rank(t, { counts: t.counts, ids: t.ids, melds: t.me.melds, need: t.need }, discards.map((o) => o.tile), ready), best = rows[0];
+    if (this.trace) this.trace.rows = rows;
     return best.riichi ? options.find((o) => o.ready && o.tile === best.tile) : discards.find((o) => o.tile === best.tile);
   }
 
@@ -410,13 +443,16 @@ class RiichiBot {
       // 向聽沒有變少的，只有碰役牌才考慮；碰完還很遠也只碰役牌
       const value = o.type === 'pong' && yakuhai;
       if (top.shanten > now || (top.shanten === now && !value) || (top.shanten > style.deep && (!value || danger))) continue;
-      if (!best || top.ev > best.ev) best = { ev: top.ev, action: o.type === 'chow' ? { type: 'chow', base: o.base, tiles: used } : o, top };
+      const call = { ev: top.ev, action: o.type === 'chow' ? { type: 'chow', base: o.base, tiles: used } : o, top };
+      this.trace?.calls.push(call);
+      if (!best || call.ev > best.ev) best = call;
     }
     if (!best) return pass;
     if (best.top.shanten > style.deep) return best.action;
     const c = Uint8Array.from(t.counts), x = special(c, t.need);
     let stay = now <= style.deep ? this.valueOf(t).after(c, now).best[T] : danger ? 0 : this.farWorth(now, T) * style.farStay;
     if (x <= style.deep && x <= now) stay = Math.max(stay, this.valueOf(t, {}, special).after(c, x).best[T]);
+    if (this.trace) this.trace.stay = stay;
     return best.ev > stay * style.callMargin + style.callExtra ? best.action : pass;
   }
 }

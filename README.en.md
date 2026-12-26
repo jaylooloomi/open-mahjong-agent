@@ -100,7 +100,7 @@ Win rates are close. Against most of these bots the main difference is **dealing
 
 ## Play it yourself
 
-Double-click `index.html` to play Taiwanese 16-tile mahjong, or `riichi.html` for four-player Japanese riichi mahjong. No installation and no internet connection needed.
+Double-click `index.html` to play Taiwanese 16-tile mahjong, or `riichi.html` for four-player Japanese riichi mahjong. No installation and no internet connection needed. The riichi table lets you choose how the opponents play and can suggest your next move.
 
 | | |
 |---|---|

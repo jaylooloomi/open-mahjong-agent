@@ -8,13 +8,38 @@
     :root { color-scheme: dark; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #0b1017; color: #f3ead2; overflow: hidden; }
-    #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #stage { position: fixed; inset: 0; right: var(--side, 0px); bottom: var(--below, 0px); display: flex; align-items: center; justify-content: center; }
     #table { display: block; touch-action: none; user-select: none; }
     #gear {
       position: fixed; top: 12px; right: 12px; width: 44px; height: 44px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.35);
       background: rgba(12, 20, 32, 0.86); color: #f3ead2; font-size: 24px; line-height: 1; cursor: pointer;
     }
     #gear:hover { border-color: #ffd76a; }
+    /* 打牌建議：自己一欄，不蓋住牌桌；視窗窄就放下面。底色要跟牌桌上緣（含結算變暗時）分得開，不然看畫面打牌會把這欄當成牌桌 */
+    body.advised { --side: 300px; }
+    #advice {
+      position: fixed; top: 0; right: 0; bottom: 0; width: 300px; padding: 14px 16px; overflow-y: auto; background: #1f2a30; border-left: 1px solid rgba(201, 164, 90, 0.45);
+      font-variant-numeric: tabular-nums;
+    }
+    #advice[hidden] { display: none; }
+    #advice h2 { margin: 0 52px 14px 0; font-size: 15px; font-weight: 500; line-height: 40px; color: #9fb0c0; }
+    #advice-title { font-size: 21px; font-weight: 700; color: #ffd76a; line-height: 1.4; }
+    #advice-note { min-height: 21px; margin: 2px 0 8px; font-size: 14px; color: #c9d3dc; }
+    #advice table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    #advice th { font-weight: 500; font-size: 12px; color: #9fb0c0; text-align: right; padding: 4px 5px; }
+    #advice td { text-align: right; padding: 5px; border-top: 1px solid rgba(255, 255, 255, 0.08); white-space: nowrap; }
+    #advice th:first-child, #advice td:first-child { text-align: left; }
+    #advice td:first-child { font-weight: 700; white-space: normal; }
+    #advice tr.best td { background: rgba(255, 215, 106, 0.14); }
+    #advice .m { color: #ff9c8a; } #advice .p { color: #8cc4ff; } #advice .s { color: #86d99a; } #advice .risky { color: #ff8d6b; }
+    #advice.past > * { opacity: 0.55; } /* 只淡化文字，底色不變 */
+    #advice p.help { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: #9fb0c0; }
+    @media (max-width: 899px) {
+      body.advised { --side: 0px; --below: 42vh; }
+      #advice { top: auto; left: 0; width: auto; height: 42vh; border-left: 0; border-top: 1px solid rgba(201, 164, 90, 0.45); }
+      #advice h2 { display: none; }
+    }
+    #gear, #panel { z-index: 2; }
     button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #ffd76a; outline-offset: 2px; }
     #panel {
       position: fixed; top: 64px; right: 12px; width: 280px; padding: 16px; border-radius: 12px; background: rgba(16, 27, 41, 0.97);
@@ -33,6 +58,13 @@
 </head>
 <body>
   <main id="stage"><canvas id="table" aria-label="日本麻將牌桌"></canvas></main>
+  <aside id="advice" aria-label="打牌建議" hidden>
+    <h2 id="advice-head">打牌建議</h2>
+    <div id="advice-title"></div>
+    <div id="advice-note"></div>
+    <table><thead><tr id="advice-cols"></tr></thead><tbody id="advice-rows"></tbody></table>
+    <p class="help">評分是拿來比較的點數，越高越好，不是預測會贏多少。放槍是打出去被胡的機率。滑鼠停在一列上，會列出有用的牌。只用你看得到的牌來算。</p>
+  </aside>
   <button id="gear" type="button" title="設定" aria-label="設定">⚙</button>
   <section id="panel" aria-label="設定" hidden>
     <label>速度
@@ -40,6 +72,10 @@
     </label>
     <label>時間限制（5＋20 秒）<input id="timer" type="checkbox"></label>
     <label>聲音<input id="sound" type="checkbox"></label>
+    <label>對手
+      <select id="opponent"></select>
+    </label>
+    <label>打牌建議<input id="advise" type="checkbox"></label>
     <label>看四家手牌<input id="peek" type="checkbox"></label>
     <label>電腦代打<input id="auto" type="checkbox"></label>
     <hr>

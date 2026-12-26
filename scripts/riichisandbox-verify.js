@@ -5,7 +5,7 @@
  *
  *   node scripts/riichisandbox-verify.js --games 5 --seed a          可以同時跑好幾支（--seed、--cdp 不同）
  *
- * 選項：--rounds 1 東風戰、2 半莊（預設）；--speed N 沙盒速度（預設 1；想牌的時間限制不會跟著變）；--width N 視窗多寬；--scores 1,2,3,4 四家一開始多幾點（負很多就很快打完，用來看整場結束之後）；--cdp N 瀏覽器連接埠；--minutes N 最多跑多久（預設不限；時間到就照目前的結果算）
+ * 選項：--rounds 1 東風戰、2 半莊（預設）；--speed N 沙盒速度（預設 1；想牌的時間限制不會跟著變）；--width N 視窗多寬；--scores 1,2,3,4 四家一開始多幾點（負很多就很快打完，用來看整場結束之後）；--advice 開著打牌建議（視窗加寬 300，牌桌一樣大）；--cdp N 瀏覽器連接埠；--minutes N 最多跑多久（預設不限；時間到就照目前的結果算）
  *
  * 主控只看得到截圖。頁面裡的真實牌局只在事後拿來核對：
  *   認錯  它以為的手牌、副露、牌河、寶牌、點數…跟真的不一樣
@@ -46,7 +46,7 @@ const STALL = 15000;
 // 連接埠被佔用時會接到別人的瀏覽器：兩個主控搶同一個頁面
 if (await fetch(`http://127.0.0.1:${port}/json/version`).then(() => true, () => false)) { console.error(`連接埠 ${port} 已經有瀏覽器在用：換一個 --cdp`); process.exit(1); }
 const browser = await Browser.launch({ url: pathToFileURL(path.join(ROOT, 'riichi.html')).href, port, profile: path.join(DIR, `profile-${port}`), headless: true, args: ['--disable-gpu'] });
-await browser.call('Emulation.setDeviceMetricsOverride', { width, height: Math.round((width * 9) / 16) + 60, deviceScaleFactor: 1, mobile: false });
+await browser.call('Emulation.setDeviceMetricsOverride', { width: width + (argv.includes('--advice') ? 300 : 0), height: Math.round((width * 9) / 16) + 60, deviceScaleFactor: 1, mobile: false });
 while (!await browser.eval('!!(window.riichi && riichi.scene())').catch(() => false)) await sleep(100);
 // 頁面收到的每個決定、每個結算面板都記下來；主控看不到
 await browser.eval(`(() => {
@@ -56,6 +56,7 @@ await browser.eval(`(() => {
   t.send = (act) => { if (t.answer) told.push({ at: Date.now(), late, act, req: t.ask.req, obs: t.match.observe(0) }); send(act); };
   t.show = (id, s) => { const h = t.match.hand; shows.push({ at: Date.now(), type: s.type, reason: s.reason ?? null, placement: s.placement ?? null, deltas: s.deltas ?? null, result: s.type === 'scores' ? { type: h.result.type, winType: h.result.winType, loser: h.result.loser, wins: h.result.wins.map((w) => ({ seat: w.seat, han: w.score.han, points: w.points })) } : null }); return show(id, s); };
   t.set({ speed: ${Number(opt('--speed', '1'))}, timer: true });
+  if (${argv.includes('--advice')}) document.getElementById('advise').click();
   riichi.start({ seed: ${JSON.stringify(seed)}, rounds: ${Number(opt('--rounds', '2'))}, scores: [${opt('--scores', '')}].length ? [${opt('--scores', '')}] : undefined });
 })(), 0`);
 

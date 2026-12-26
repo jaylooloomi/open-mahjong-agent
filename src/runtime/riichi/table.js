@@ -34,6 +34,7 @@ export const PACE = Object.freeze({ deal: 900, draw: 220, think: 650, claim: 500
  * @property {{label:string, tiles:number[], action:any}[]} variants
  * @property {Set<number>} selectable           現在能打的牌
  * @property {number} base                      這一手剩多少毫秒
+ * @property {any} [advice]                     打牌建議，要用時才算，算過就記著
  */
 /**
  * @typedef {Object} Options
@@ -44,9 +45,10 @@ export const PACE = Object.freeze({ deal: 900, draw: 220, think: 650, claim: 500
  * @property {boolean} autoWin    自動和牌
  * @property {boolean} noCall     不吃碰槓
  * @property {boolean} autoDrop   自動摸切
+ * @property {boolean} advice     輪到你時顯示打牌建議
  */
 /** @type {Readonly<Options>} */
-export const DEFAULT_OPTIONS = Object.freeze({ speed: 1, timer: true, peek: false, autoPlay: false, autoWin: false, noCall: false, autoDrop: false });
+export const DEFAULT_OPTIONS = Object.freeze({ speed: 1, timer: true, peek: false, autoPlay: false, autoWin: false, noCall: false, autoDrop: false, advice: false });
 
 const LABELS = Object.freeze({ chow: '吃', pong: '碰', kong: '槓', ready: '立直', ron: '和', tsumo: '自摸', abort: '流局', pass: '跳過' });
 const CALLS = Object.freeze({ chow: '吃', pong: '碰', kong: '槓', concealedKong: '槓', addedKong: '槓' });
@@ -348,6 +350,14 @@ export class RiichiTable {
     return { waits: list.map((kind) => ({ kind, left: left[kind] })), furiten: p.passedForever || (tile === null && p.passed) || list.some((k) => river.has(k)) };
   }
 
+  /** 輪到你時，替你打的那個電腦會怎麼做；只給它看你看得到的（開著看四家手牌也一樣） @returns {import('../../ai/riichi/bots.js').Advice|null} */
+  advice() {
+    const { ask, match } = this;
+    if (!this.options.advice || !ask || !this.answer || !match) return null;
+    if (ask.advice === undefined) ask.advice = this.bots[ME].advise?.(match.observe(ME), ask.req) ?? null;
+    return ask.advice;
+  }
+
   /** @returns {any} 還沒開局回傳 null */
   frame() {
     const match = this.match, hand = match?.hand;
@@ -355,6 +365,6 @@ export class RiichiTable {
     const obs = match.observe(this.options.peek ? -1 : ME), r = hand.result;
     // 局末亮牌：胡的人、聽牌的人（observe 已經處理）；亮之前先蓋著
     if (r && !this.revealed && !this.options.peek) for (const s of obs.seats) if (s.seat !== ME) { s.hand = null; s.drawn = null; }
-    return { obs, points: match.points, now: this.clock.now(), ask: this.ask, bank: this.bank, options: { ...this.options }, calls: this.calls, flying: this.flying, screen: this.screen, over: !!r, revealed: this.revealed, doraKinds: hand.doraIndicators.map((id) => doraOf(kindOf(id))), names: this.names, seed: this.seed };
+    return { obs, points: match.points, now: this.clock.now(), ask: this.ask, advice: this.advice(), bank: this.bank, options: { ...this.options }, calls: this.calls, flying: this.flying, screen: this.screen, over: !!r, revealed: this.revealed, doraKinds: hand.doraIndicators.map((id) => doraOf(kindOf(id))), names: this.names, seed: this.seed };
   }
 }
