@@ -47,7 +47,7 @@ test('選單伺服器：網址不對進不去、選錯不會開始、只能開�
   assert.equal(page.status, 200);
   assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'/);
   const text = await page.text();
-  assert.match(text, /選擇牌局/);
+  assert.match(text, /<h1[^>]*>TAIWAN MAHJONG AGENT</);
   for (const [, src] of text.matchAll(/src="(art\/[^"]+)"/g)) { const r = await fetch(url + src); assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'image/webp'], src); }
   for (const src of ['art/icon-tw.webp', 'art/icon-jp.webp']) assert.equal((await fetch(url + src)).status, 200, src);
   for (const src of ['art/render.js', 'art/..%2f..%2fmenu.js', 'art/none.webp']) assert.equal((await fetch(url + src)).status, 404, src);
