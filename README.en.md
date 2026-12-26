@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🀄 taiwan-mahjong-agent
+# 🀄 TAIWAN MAHJONG AGENT
 
 **An autopilot for mahjong. It plays by looking at the screen.**
 
@@ -88,7 +88,7 @@ We ran five public Taiwanese mahjong bots in the sandbox on the same deals. **No
 
 | Strategy | Points per hand | Win rate | Deal-in rate |
 | --- | --- | --- | --- |
-| **taiwan-mahjong-agent (standard)** | **+4.3 ± 1.1** | 23.82% | 13.06% |
+| **TAIWAN MAHJONG AGENT (standard)** | **+4.3 ± 1.1** | 23.82% | 13.06% |
 | mAIjong, rule-based | +1.7 ± 2.0 | 22.70% | 14.61% |
 | taiwan-mahjong-ai, neural network with guard rails | −0.4 ± 1.9 | 23.35% | 12.65% |
 | mahjong-ai, rules and neural network | −0.5 ± 1.8 | 23.79% | 18.84% |
