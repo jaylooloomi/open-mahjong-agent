@@ -62,14 +62,14 @@ class Script {
   }
 }
 
-/** 它自己的測試環境（test/test_api.js）：由除錯字串擺出場面，直接問它要切哪張。用來對照轉接有沒有接錯 */
-export async function askTestHarness(dir, debugString, { performance = 3, over = '', track = null } = {}) {
+/** 它自己的測試環境（test/test_api.js）：由除錯字串擺出場面，直接問它要切哪張；給 call 就改問要不要吃碰，回答 [動作, 第幾種吃法] 或 null。用來對照轉接有沒有接錯 */
+export async function askTestHarness(dir, debugString, { performance = 3, over = '', track = null, call = null } = {}) {
   const clock = new Clock(), files = ['src/parameters.js', 'src/gui.js', 'test/test_api.js', 'src/utils.js', 'src/logging.js', 'src/yaku.js', 'src/ai_offense.js', 'src/ai_defense.js', 'src/main.js', 'test/test_utils.js'];
   const vars = 'var DEBUG = true, testCallTile = {}, testPlayerRiichi = [0, 0, 0, 0], testPlayerHand = [13, 13, 13, 13];\n';
-  const tail = `\n${over}\n;return async (text, performance, track) => { resetGlobals(); PERFORMANCE_MODE = performance; readDebugString(text); seatWind = Number(seatWind); roundWind = Number(roundWind); tilesLeft = Number(tilesLeft); initialDiscardedTilesSafety(); if (track) { riichiTiles = track.riichiTiles; playerDiscardSafetyList = track.pushing; strategy = track.strategy; discards.forEach((l, p) => l.forEach((t, i) => { t.numberOfPlayerHandChanges = track.changes[p][i]; })); } updateAvailableTiles(); determineStrategy(); return discard(); };`;
+  const tail = `\n${over}\n;return async (text, performance, track, call) => { resetGlobals(); PERFORMANCE_MODE = performance; readDebugString(text); seatWind = Number(seatWind); roundWind = Number(roundWind); tilesLeft = Number(tilesLeft); initialDiscardedTilesSafety(); if (track) { riichiTiles = track.riichiTiles; playerDiscardSafetyList = track.pushing; strategy = track.strategy; discards.forEach((l, p) => l.forEach((t, i) => { t.numberOfPlayerHandChanges = track.changes[p][i]; })); } updateAvailableTiles(); determineStrategy(); if (!call) return discard(); let made = null; makeCallWithOption = (op, i) => { made = [op, i]; }; testCallTile = getTileFromString(call.tile); for (const { type, combination } of call.ops) { if (!made) await callTriple(combination, type); } return made; };`;
   const body = element(); Object.defineProperty(body, 'innerHTML', { get: () => '', set() {} });
   const ask = new Function('window', 'document', 'setTimeout', `${vars}${read(dir, files)}${tail}`)({ localStorage: { getItem: () => null, setItem() {} } }, { ...page(), body }, clock.set);
-  let out; const p = ask(debugString, performance, track).then((t) => { out = t; });
+  let out; const p = ask(debugString, performance, track, call).then((t) => { out = t; });
   while (out === undefined) { await Promise.race([p, settle()]); clock.next()?.(); }
   return out;
 }
