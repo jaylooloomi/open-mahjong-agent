@@ -177,6 +177,18 @@ const FACES = [{ x: 62, y: 506, kind: 'cat', outfit: '#3d7f9e' }, { x: 1216, y: 
 /** 喊出來的字在哪裡 */
 const SHOUTS = [[640, 500], [960, 300], [640, 150], [320, 300]];
 
+/** 建議的動作在畫面上是哪一張牌、哪個按鈕、哪一種吃法 @param {any} a @param {any} ask @returns {{tile?:number, button?:string, variant?:number}|null} */
+export function tipOf(a, ask) {
+  if (!ask) return null;
+  if (ask.mode === 'variants') {
+    const key = (/** @type {any} */ x) => `${x.type} ${x.kind ?? x.base ?? ''} ${(x.tiles ?? []).slice().sort((/** @type {number} */ p, /** @type {number} */ q) => p - q)}`;
+    const n = ask.variants.findIndex((/** @type {any} */ v) => key(v.action) === key(a));
+    return n < 0 ? null : { variant: n };
+  }
+  if (a.type === 'discard') return a.ready && ask.mode === 'main' ? { button: 'ready' } : !a.ready && ask.mode === 'ready' ? { button: 'back' } : { tile: a.tile };
+  return ask.mode === 'main' ? { button: /kong/i.test(a.type) ? 'kong' : a.type } : { button: 'back' };
+}
+
 /**
  * @param {any} f    RiichiTable.frame()
  * @param {{hover?:number|null, waits?:any, hoverKind?:number|null}} [ui]   滑鼠指著哪一張；打掉它（或現在）聽什麼
@@ -265,6 +277,10 @@ export function buildScene(f, ui = {}) {
     hits.push({ x: 12, y, w: 126, h: 28, act: { type: 'toggle', key } });
   });
 
+  // 打牌建議：金色箭頭指著建議的牌、按鈕或吃法。選立直要打哪張之前，先指著立直鈕
+  const tip = !screen && f.advice ? tipOf(f.advice.action, ask) : null, point = (/** @type {number} */ x, /** @type {number} */ y) => hud.push({ type: 'tip', x, y });
+  if (tip?.tile !== undefined) { const t = mine.hand.find((x) => x.tile === tip.tile); if (t) point(t.x + MINE.w / 2, MINE.y - 4 - (ui.hover === t.tile ? 16 : 0)); }
+
   // 按鈕、倒數、吃法
   if (ask && !screen) {
     const list = ask.mode === 'main' ? ask.buttons : [{ id: 'back', label: '取消' }];
@@ -272,6 +288,7 @@ export function buildScene(f, ui = {}) {
       const { w, h, y } = HUD.button, x = HUD.button.right - (list.length - i) * (w + HUD.button.gap);
       hud.push({ type: 'button', x, y, w, h, label: b.label, fill: BUTTONS[b.id] ?? '#59636f' });
       hits.push({ x, y, w, h, act: { type: 'press', id: b.id } });
+      if (tip?.button === b.id) point(x + w / 2, y - 3);
     });
     if (ask.mode === 'variants') {
       const V = HUD.variants;
@@ -279,6 +296,7 @@ export function buildScene(f, ui = {}) {
         hud.push({ type: 'box', x: b.x, y: V.y, w: b.w, h: V.h, fill: COLOR.panel, stroke: COLOR.gold, r: 10 });
         b.tiles.forEach((x, i) => hud.push({ type: 'tile', x, y: V.y + V.top, w: V.w, h: V.tileH, tile: ask.variants[n].tiles[i] }));
         hits.push({ x: b.x, y: V.y, w: b.w, h: V.h, act: { type: 'choose', n } });
+        if (tip?.variant === n) point(b.x + b.w / 2, V.y - 3);
       });
     }
     if (f.options.timer) hud.push({ type: 'text', x: 1210, y: 556, text: ask.base > 0 ? `${Math.ceil(ask.base / 1000)}+${Math.ceil(f.bank / 1000)}` : `${Math.ceil(f.bank / 1000)}`, size: 34, color: ask.base <= 0 && f.bank < 6000 ? '#ff6b5a' : '#ffe9a0', align: 'center', bold: true });

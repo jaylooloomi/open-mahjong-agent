@@ -68,6 +68,16 @@ test('碰有役的字牌，接著打一張不是剛碰的', async () => {
   assert.ok(!['C'].includes(fake.log.filter((e) => e.t === 'decision')[1].intent.tile));
 });
 
+test('喊立直的大字蓋住箭頭：等看得到是哪張再決定；一直看不到才跳過', async () => {
+  const hand = '2m 3m 4m 0p 5p 5p 7s 8s 9s 1s 1s C C', claim = (/** @type {boolean} */ hidden) => desk({ hand, buttons: 'pong pass', prompt: 'claim', rivers: ['', 'C', '', ''], last: hidden ? false : [1, 'C'] });
+  const a = start((at) => claim(at < 1200));
+  await runFor(a.controller, a.fake, 1900);
+  assert.equal(a.fake.clicks[0].x, X.pong);
+  const b = start(() => claim(true));
+  await runFor(b.controller, b.fake, 3000);
+  assert.equal(b.fake.clicks[0].x, X.pass);
+});
+
 test('吃的時候說清楚用掉哪兩張（赤五、普通五分開），選第幾種也對', () => {
   const s = desk({ hand: '2m 3m 4m 3p 0p 5p 6p 7s 8s 9s 1s 1s C', buttons: 'chow pass', prompt: 'claim', rivers: ['', '', '', '4p'], last: [3, '4p'] }), view = viewOf(s, createMemory(GAME.hand), 0);
   const ate = (/** @type {number[]} */ use) => GAME.createBrain({ bot: { decide: () => ({ type: 'chow', base: 12, tiles: use }) } }).claim(view, createMemory(GAME.hand));

@@ -49,6 +49,8 @@ const TABLE = ['rivers', 'flowers', 'lastDiscard', 'roundWind', 'seatWind', 'dea
 const EVERY = 500;
 /** 決定前讀牌河（平常約 0.1 秒）、桌上別的資料，最多等多久：太久就用記得的 */
 const RIVER_WAIT = 400, DETAIL_WAIT = 1000;
+/** 喊出來的大字最多蓋住牌這麼久 */
+const SHOUT_WAIT = 1500;
 /** 沒做成的動作，同一個畫面這麼久之內不再試；輪到自己時限只有約 9 秒，等短一點 */
 const SKIP = 5000, SKIP_TURN = 1500;
 /** 同一個畫面連續這麼多次沒做成（每次都已經重按過）：不再按，等畫面變了再說 */
@@ -521,6 +523,8 @@ export function createController({ adapter, io, options = {}, rules = rulesOf(ad
         if (!whole && phase === 'claim' && !litButton(raw, 'win') && io.now() - (memory.waits.details ??= at) < DETAIL_WAIT) return;
         view = viewOf(raw, memory, at);
       }
+      // 有人喊立直的大字可能蓋住「剛打出」的箭頭：等字消失再決定
+      else if (phase === 'claim' && !litButton(raw, 'win') && !game.claimedTile(view) && at - (memory.waits.details ??= at) < SHOUT_WAIT) return;
       if (phase === 'claim' && view.whole) memory.asked = { tile: game.claimedTile(view)?.tile ?? null, tiles: view.hand ?? [] };
     }
 

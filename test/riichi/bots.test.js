@@ -110,3 +110,42 @@ test('跟 majiang-ai 同桌：兩邊的引擎同步打完一場', async (t) => {
   const match = playVersus({ agents: [createBot('standard'), createBot('basic'), createBot('basic'), null], seed: 'versus', startingDealer: 0 });
   assert.ok(match.over);
 });
+
+test('建議：跟自己會打的一模一樣，列得出理由，也不偷看', () => {
+  for (const kind of ['standard', 'aggressive', 'cautious', 'basic']) {
+    const match = new Match({ seed: `advise-${kind}`, startingDealer: 0 }), bot = createBot(kind);
+    let turns = 0, calls = 0;
+    for (let n = 0; n < 3 && !match.over; n++) {
+      const hand = match.startHand();
+      while (!hand.result) for (const { seat } of hand.pending()) {
+        const req = hand.requestFor(seat);
+        if (!req) continue;
+        const obs = match.observe(seat), action = bot.decide(obs, req), advice = bot.advise(obs, req);
+        assert.deepEqual(advice.action, action);
+        assert.deepEqual(bot.advise(match.observe(-1), req), advice);
+        assert.equal(bot.trace, null);
+        if (action.type === 'discard' && req.options.filter((/** @type {any} */ o) => o.type === 'discard' && !o.ready).length > 1) { // 只剩一張能打（立直後）就沒得比
+          assert.equal(advice.rows[0].tile, action.tile);
+          assert.equal(new Set(advice.rows.map((r) => r.kind)).size, advice.rows.length, '一種牌一列');
+          for (const r of advice.rows) assert.ok(r.rate >= 0 && r.rate <= 1 && Number.isFinite(r.score) && r.count >= 0);
+          turns++;
+        }
+        if (advice.calls.length) calls++;
+        hand.submit(seat, action);
+      }
+      match.finishHand();
+    }
+    assert.ok(turns > 40, `${kind} ${turns}`);
+    if (kind !== 'basic') assert.ok(calls > 0, kind);
+  }
+});
+
+test('建議：進張和聽張數得對；有人立直時安全牌的放槍率是 0', () => {
+  const obs = scene({ hand: '234m678m234s46p88p', drawn: '1z', dora: '4z' }), a = createBot('standard').advise(obs, turn(obs, '1z'));
+  const east = a.rows.find((r) => r.kind === 27);
+  assert.deepEqual([east?.shanten, east?.kinds, east?.count], [0, [13], 4]);
+  const danger = scene({ hand: '19m19p19s1234567z', drawn: '5m', dora: '4z', rivers: ['', '1m9m', '', ''], riichi: [1] }), b = createBot('standard').advise(danger, turn(danger));
+  assert.equal(b.riichi, true);
+  assert.equal(b.rows.find((r) => r.kind === 0)?.rate, 0);
+  assert.ok((b.rows.find((r) => r.kind === 4)?.rate ?? 0) > 0);
+});

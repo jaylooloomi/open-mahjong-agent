@@ -102,7 +102,7 @@ node scripts/live.js --site godcome --stop
 
 ## 自己也能玩
 
-雙擊 `index.html` 就能打台灣十六張，雙擊 `riichi.html` 就能打四人日本麻將，不用安裝、不用連網。
+雙擊 `index.html` 就能打台灣十六張，雙擊 `riichi.html` 就能打四人日本麻將，不用安裝、不用連網。日麻可以選對手打法，也可以打開打牌建議。
 
 | | |
 |---|---|

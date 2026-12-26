@@ -122,6 +122,9 @@ export class RiichiPainter {
     this.ctx.lineWidth = 1.5; this.ctx.strokeStyle = '#7a4d08'; this.ctx.stroke();
   }
 
+  /** 打牌建議的箭頭 @private @param {any} t */
+  hud_tip(t) { this.pointer(t); }
+
   /** @private @param {any} b */
   hud_box(b) {
     const c = this.ctx;
