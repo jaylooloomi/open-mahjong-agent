@@ -169,6 +169,6 @@ function rinshan() {
 }
 
 // 已知的問題用 todo：會照樣執行並顯示，但不算失敗；修好以後拿掉 todo
-const KNOWN = { 'mortal/連續槓後搶槓': '轉接錯誤：reorder() 沒有處理加槓之後的寶牌（verify.md 問題 1）', 'akagi/嶺上開花': '原版本來就看不到嶺上開花（verify.md 問題 4）' };
+const KNOWN = { 'mortal/連續槓後搶槓': '轉接錯誤：reorder() 沒有處理加槓之後的寶牌（verify.md 問題 2）', 'akagi/嶺上開花': '原版本來就看不到嶺上開花（verify.md 問題 6）' };
 for (const name of Object.keys(NEEDS)) for (const [label, make, seat, want] of [['搶槓', robbed, 2, 'ron'], ['連續槓後搶槓', robbedAfterDora, 2, 'ron'], ['嶺上開花', rinshan, 1, 'tsumo']])
   test(`${name}：只有這一役的${label}會和`, { skip: skipOf(name), todo: KNOWN[`${name}/${label}`] }, () => assert.equal(answer(name, make(), seat), want));
