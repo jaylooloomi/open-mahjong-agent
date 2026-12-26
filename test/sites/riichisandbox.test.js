@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { casesOf, check, imageOf, openAdapters } from '../../scripts/site-regress.js';
 import { locate } from '../../sites/riichisandbox/index.js';
-import { buttonAt, handTile } from '../../sites/riichisandbox/layout.js';
+import { EDGES, buttonAt, handTile } from '../../sites/riichisandbox/layout.js';
+import { findCanvas } from '../../sites/riichisandbox/look.js';
 import { FIELDS, MISSING, RIICHI_FIELDS } from '../../src/live/table-state.js';
 
 /** @typedef {import('../../src/live/table-state.js').Intent} Intent */
@@ -37,6 +38,16 @@ function hits(s, intent, r) {
   const x = (c[0].x - ox) / k, y = (c[0].y - oy) / k;
   assert.ok(x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h, `${JSON.stringify(intent)} 點在 ${x.toFixed(0)},${y.toFixed(0)}，不在 ${JSON.stringify(r)}`);
 }
+
+test('結算變暗時，牌桌右邊有同色的按鈕也不會認錯大小', () => {
+  const im = { width: 1580, height: 780, data: new Uint8Array(1580 * 780 * 4) }, [, dark] = EDGES;
+  const box = (/** @type {number[]} */ c, x0 = 0, y0 = 0, x1 = 0, y1 = 0) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) im.data.set([...c, 255], 4 * (y * im.width + x)); };
+  box(dark.top, 0, 30, 1280, 390);
+  box(dark.bottom, 0, 390, 1280, 750);
+  box([31, 42, 48], 1280, 0, 1580, 780);
+  box([15, 23, 34], 1524, 12, 1568, 56);
+  assert.deepEqual(findCanvas(im), { s: 1, ox: 0, oy: 30 });
+});
 
 test('打牌：點那一張；手上沒有的不點；一樣的牌優先打剛摸的', async () => {
   const s = await read('riichi.png'), discard = (/** @type {string} */ tile, fromDrawn = false) => /** @type {Intent} */ ({ type: 'discard', tile, ready: false, fromDrawn });

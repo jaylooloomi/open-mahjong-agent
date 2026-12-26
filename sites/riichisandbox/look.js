@@ -18,13 +18,17 @@ export function findCanvas(im) {
     const c = rgbAt(im, probe, y);
     const edge = EDGES.find((e) => near(c, e.top));
     if (!edge) continue;
+    const top = (/** @type {number} */ x) => near(rgbAt(im, x, y), edge.top);
     let left = 0, right = im.width - 1;
-    while (left < mid && !near(rgbAt(im, left, y), edge.top)) left++;
-    while (right > mid && !near(rgbAt(im, right, y), edge.top)) right--;
-    const w = right - left + 1, h = Math.round((w * SIZE.h) / SIZE.w);
-    if (w < MIN_WIDTH || y + h > im.height + 2) continue;
-    if (!near(rgbAt(im, left + 3, Math.min(im.height - 1, y + h - 2)), edge.bottom, 8)) continue;
-    return { s: w / SIZE.w, ox: left, oy: y };
+    while (left < mid && !top(left)) left++;
+    // 牌桌右邊的東西（建議欄上的設定鈕）可能剛好同色：大小不合就再往左找下一段
+    while (right > mid) {
+      while (right > mid && !top(right)) right--;
+      const w = right - left + 1, h = Math.round((w * SIZE.h) / SIZE.w);
+      if (w < MIN_WIDTH) break;
+      if (y + h <= im.height + 2 && near(rgbAt(im, left + 3, Math.min(im.height - 1, y + h - 2)), edge.bottom, 8)) return { s: w / SIZE.w, ox: left, oy: y };
+      while (right > mid && top(right)) right--;
+    }
   }
   return null;
 }
