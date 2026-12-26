@@ -10,10 +10,10 @@ import { OURS, THEIRS, kindOfPai, makeWall, paiOf, wallOrderOf } from './crossch
 const digits = (m) => m.match(/\d/g).map((d) => +d || 5), baseOf = (m) => Math.min(...digits(m)) - 1 + 9 * 'mps'.indexOf(m[0]);
 
 class Versus extends Majiang.Game {
-  constructor({ agents, seed, startingDealer, onHand, onDecide, onShadow = null }) {
+  constructor({ agents, seed, startingDealer, onHand, onDecide, onShadow = null, onTheirs = null }) {
     // onShadow：我們的座位也放一個 majiang-ai 旁聽，記下同一個局面它會怎麼做（不影響牌局）
     super(agents.map((a) => (a && !onShadow ? null : new Player())), null, THEIRS);
-    Object.assign(this, { agents, seed, startingDealer, onHand, onDecide, onShadow });
+    Object.assign(this, { agents, seed, startingDealer, onHand, onDecide, onShadow, onTheirs });
   }
 
   kaiju() { this.match = new Match({ rules: OURS, seed: this.seed, startingDealer: this.startingDealer }); super.kaiju(this.startingDealer); }
@@ -33,7 +33,8 @@ class Versus extends Majiang.Game {
   call_players(type, msg) {
     this._status = type;
     this._reply = [{}, {}, {}, {}];
-    for (let l = 0; l < 4; l++) { const id = this._model.player_id[l] ?? l; this._players[id]?.action(msg[l], (r) => { this._reply[id] = r ?? {}; }); }
+    const took = [0, 0, 0, 0];
+    for (let l = 0; l < 4; l++) { const id = this._model.player_id[l] ?? l; const at = performance.now(); this._players[id]?.action(msg[l], (r) => { this._reply[id] = r ?? {}; }); took[id] = performance.now() - at; }
     if (!['zimo', 'gangzimo', 'fulou', 'dapai', 'gang'].includes(type)) return;
     const asked = this.hand.pending().map((r) => r.seat);
     // 明槓之後要先摸嶺上牌，這時我們的引擎已經摸好了，等對方的 gangzimo 再問
@@ -45,11 +46,11 @@ class Versus extends Majiang.Game {
       let action;
       if (this.agents[seat]) {
         const at = performance.now();
-        action = this.agents[seat].decide(this.match.observe(seat), req);
+        action = this.agents[seat].decide(this.match.observe(seat), req, this.match);
         this.onDecide?.(performance.now() - at, seat);
         this.onShadow?.({ seat, req, obs: this.match.observe(seat), ours: action, theirs: this.toAction(seat, req, this._reply[seat]) });
         this._reply[seat] = this.toReply(seat, action);
-      } else action = this.toAction(seat, req, this._reply[seat]);
+      } else { action = this.toAction(seat, req, this._reply[seat]); this.onTheirs?.(took[seat], seat); }
       this.hand.submit(seat, action);
     }
   }
@@ -64,7 +65,12 @@ class Versus extends Majiang.Game {
       case 'concealedKong': case 'addedKong': return { gang: this.get_gang_mianzi().find((g) => kindOfPai(g) === a.kind) };
       case 'kong': return { fulou: this.get_gang_mianzi(l)[0] };
       case 'pong': return { fulou: this.pick(this.get_peng_mianzi(l)) };
-      case 'chow': return { fulou: this.pick(this.get_chi_mianzi(l).filter((m) => baseOf(m) === a.base)) };
+      case 'chow': {
+        const list = this.get_chi_mianzi(l).filter((m) => baseOf(m) === a.base), zeros = (m) => m.match(/0/g)?.length ?? 0;
+        // 指定了用哪兩張時，用不用赤牌要跟我們的引擎一樣
+        const want = a.tiles && [...a.tiles, this.hand.window.tile].filter((id) => paiOf(id)[1] === '0').length;
+        return { fulou: a.tiles ? list.find((m) => zeros(m) === want) : this.pick(list) };
+      }
       default: return {};
     }
   }
