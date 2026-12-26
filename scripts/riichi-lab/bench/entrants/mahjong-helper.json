@@ -1,0 +1,12 @@
+{
+  "name": "mahjong-helper",
+  "project": "mahjong-helper",
+  "url": "https://github.com/EndlessCheng/mahjong-helper",
+  "version": "514bb97c5a6d157fa2ed1ac804a53cb9b559d7d0",
+  "license": "MIT",
+  "command": "{ext}/mahjong-helper/mahjong-helper-mjai{exe}",
+  "args": [],
+  "cwd": "{ext}/mahjong-helper",
+  "env": { "GOMAXPROCS": "1", "GOGC": "400" },
+  "timeout": 30000
+}
