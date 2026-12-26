@@ -1,0 +1,2 @@
+{"a":"mortal","b":"majiang","seed":"prelim"}
+{"wall":1,"hands":32,"ev":8000,"win":8,"tsumo":2,"deal":2,"riichi":3,"open":10,"points":68000,"lost":15400,"drawTenpai":0,"draws":2,"rank":[1,1,2,0],"total":18,"decisions":461,"time":17381.5,"slow":3296.9,"faults":{"illegal":0,"timeout":0,"crash":0,"error":0,"fill":{}},"foe":{"hands":96,"ev":-9000,"win":23,"tsumo":11,"deal":15,"riichi":28,"open":39,"points":176800,"lost":78700,"drawTenpai":2,"draws":6},"foeFaults":null}
