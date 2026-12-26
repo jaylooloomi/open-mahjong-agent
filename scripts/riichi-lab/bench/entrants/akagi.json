@@ -1,0 +1,9 @@
+{
+  "name": "akagi",
+  "project": "Akagi 內建打法（native_bot 四人模型）",
+  "url": "https://github.com/shinkuan/Akagi",
+  "version": "6f5ee73a82f12fbb1121a1f2c3e3f62e2987c81d",
+  "license": "Apache-2.0",
+  "command": "{ext}/akagi-bench/target/release/akagi-bench{exe}",
+  "env": { "RAYON_NUM_THREADS": "1" }
+}

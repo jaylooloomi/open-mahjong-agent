@@ -1,0 +1,16 @@
+# 由 setup/akagi.sh 複製到 <外部資料夾>/akagi-bench 再編譯，所以相對路徑是從那裡算的
+[package]
+name = "akagi-bench"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+native_bot = { path = "../akagi/native_bot" }
+riichienv-core = "=0.4.8"
+serde_json = "1"
+anyhow = "1"
+
+[profile.release]
+debug = false

@@ -1,0 +1,13 @@
+# 對照用：原版 Akagi 的 NativeBot。由 setup/akagi.sh reference 複製到 <外部資料夾>/akagi-reference 再編譯
+[package]
+name = "akagi-reference"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+akagi = { path = "../akagi" }
+serde_json = "1"
+anyhow = "1"
+tokio = { version = "1", features = ["rt", "macros", "sync"] }

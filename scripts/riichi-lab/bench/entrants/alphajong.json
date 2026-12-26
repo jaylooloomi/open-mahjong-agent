@@ -1,0 +1,10 @@
+{
+  "name": "alphajong",
+  "project": "AlphaJong",
+  "url": "https://github.com/Jimboom7/AlphaJong",
+  "version": "a868e1654decb9374081c72117b008beccfa0eaa",
+  "license": "GPL-3.0",
+  "command": "{node}",
+  "args": ["{bench}/adapters/alphajong/main.js", "{ext}/alphajong"],
+  "timeout": 60000
+}
