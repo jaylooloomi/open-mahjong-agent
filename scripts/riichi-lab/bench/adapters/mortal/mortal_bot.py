@@ -16,10 +16,11 @@ def reorder(events):
     """裁判在明槓、加槓後是先打牌再翻寶牌；Mortal 自己的對戰程式是先翻寶牌再打牌，照它的順序給。
 
     不調的話 Mortal 收到寶牌時會把「能不能吃碰胡」清掉，就沒辦法回答了。兩個事件都已經公開，不會多給資訊。
+    連續槓也一樣：裁判是「加槓、翻前一個槓的寶牌、問要不要搶槓」，寶牌也要移到加槓前面。
     """
     out = []
     for e in events:
-        if e['type'] == 'dora' and out and out[-1]['type'] == 'dahai':
+        if e['type'] == 'dora' and out and out[-1]['type'] in ('dahai', 'kakan'):
             out.insert(len(out) - 1, e)
         else:
             out.append(e)
