@@ -28,7 +28,7 @@ export function signedIn(home) {
 }
 
 /** 選單的視窗標題（三種語言） */
-export const isMenu = (/** @type {string} */ title) => ['選擇牌局', 'Choose a table', '対局を選ぶ'].includes(title.replace(TAIL, ''));
+export const isMenu = (/** @type {string} */ title) => title.replace(TAIL, '') === 'TAIWAN MAHJONG AGENT';
 
 /** 同一個設定檔嗎（Windows 的路徑不分大小寫） @param {string|null} a @param {string|null} b */
 export const sameProfile = (a, b) => (a == null || b == null ? a === b : path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase());

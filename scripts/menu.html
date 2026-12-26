@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>選擇牌局</title>
+<title>TAIWAN MAHJONG AGENT</title>
 <!-- 三種語言的字都在下面的 TEXT；直接寫在頁面裡的是中文 -->
 <style>
   :root { --ink: #080504; --gold: #e0b265; --pale: #f9e9c4; --bone: #eee4d3; --dim: #b5a48c; --line: #d9ab5b40; --pad: clamp(20px, 4.4vw, 72px); --icon: clamp(80px, min(8vw, 12.4vh), 112px); }
@@ -21,11 +21,11 @@
 
   main { position: relative; min-height: 100vh; width: min(1500px, 100%); margin: auto; padding: 24px var(--pad) 22px; display: flex; flex-direction: column; gap: 18px; }
   :lang(ja) { font-family: "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif; } :lang(en) { font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei UI", sans-serif; }
- :lang(en) h1 { letter-spacing: .02em; } :lang(en) button, :lang(ja) button { letter-spacing: 0; text-indent: 0; }
+  :lang(en) button, :lang(ja) button { letter-spacing: 0; text-indent: 0; }
   #left { display: flex; height: 34px; align-items: center; gap: 20px; } #langs { display: flex; gap: 2px; border-radius: 17px; background: #120a07b3; box-shadow: 0 0 0 1px #d9ab5b40; }
   #langs label { position: relative; min-width: 64px; padding: 0 9px; text-align: center; white-space: nowrap; font-family: "Segoe UI", "Microsoft JhengHei UI", "Yu Gothic UI", sans-serif; height: 28px; border-radius: 14px; font-size: 13px; line-height: 28px; color: var(--bone); cursor: pointer; }
   #langs label:hover { color: #fff; } #langs label:has(:checked) { color: #2f1703; background: var(--gold); } #langs label:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; }
-  h1 { font-size: 17px; font-weight: 700; letter-spacing: .12em; color: var(--gold); }
+  h1 { font-size: 17px; font-weight: 700; letter-spacing: .06em; white-space: nowrap; color: var(--gold); }
   /* 帳號 */
   header { display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; }
   /* 右上角一塊固定寬度的清單，帳號由上往下排；不占版面，帳號再多、換語言都不會推到別的東西 */
@@ -103,7 +103,7 @@
     #dock { flex-direction: column; } #jp { padding: 0; border: 0; } .row { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 0; }
     #bar { grid-template-columns: 1fr; height: auto; } #modes, #off { height: 116px; } button { position: sticky; bottom: 12px; height: 68px; } #say { text-align: center; }
   }
-  @media (max-width: 520px) { #modes { grid-template-columns: 1fr; height: auto; } .card { height: 100px; } .hero { min-height: 150px; } }
+  @media (max-width: 520px) { #left { height: auto; flex-wrap: wrap; gap: 10px 20px; } #modes { grid-template-columns: 1fr; height: auto; } .card { height: 100px; } .hero { min-height: 150px; } }
   @media (prefers-reduced-motion: reduce) { *, ::after { animation: none !important; transition: none !important; } #embers { display: none; } }
 </style>
 </head>
@@ -113,7 +113,7 @@
 <main>
   <header>
     <div id="left"><div id="langs" role="radiogroup" aria-label="語言 Language 言語"><label lang="zh-Hant"><input type="radio" name="lang" value="zh">中文</label><label lang="en"><input type="radio" name="lang" value="en">English</label><label lang="ja"><input type="radio" name="lang" value="ja">日本語</label></div>
-      <h1 data-t="title">選擇牌局</h1></div>
+      <h1 lang="en">TAIWAN MAHJONG AGENT</h1></div>
     <section id="who" hidden aria-labelledby="mine">
       <div class="bar"><h2 id="mine" data-t="account">帳號</h2><button id="add" type="button" data-t="add">＋ 新增</button></div>
       <div id="list" role="radiogroup" aria-labelledby="mine"></div>
@@ -145,7 +145,7 @@
 const SITES = /*SITES*/[], ACCOUNTS = /*ACCOUNTS*/null, LANG = /*LANG*/null;
 const TEXT = {
   zh: {
-    title: '選擇牌局', account: '帳號', accountName: '帳號名稱', rename: '改名', remove: '刪除', yes: '確定刪除', run: '帳號怎麼輪', relay: '接手模式', multi: '多開・即將推出', relayNote: '接手模式：一次打一個帳號，沒錢了換下一個接手。', multiNote: '多開模式：好幾個帳號同時打，還在準備，先用接手模式。', empty: '還沒有帳號，按「開始」會新增一個。', ask: (a) => `要刪除「${a}」嗎？它的登入狀態也會清掉。`, removed: (a) => `已刪除「${a}」。`, add: '＋ 新增', ok: '好', cancel: '取消', tw: '台灣麻將', jp: '日本麻將', bets: '打多大',
+    account: '帳號', accountName: '帳號名稱', rename: '改名', remove: '刪除', yes: '確定刪除', run: '帳號怎麼輪', relay: '接手模式', multi: '多開・即將推出', relayNote: '接手模式：一次打一個帳號，沒錢了換下一個接手。', multiNote: '多開模式：好幾個帳號同時打，還在準備，先用接手模式。', empty: '還沒有帳號，按「開始」會新增一個。', ask: (a) => `要刪除「${a}」嗎？它的登入狀態也會清掉。`, removed: (a) => `已刪除「${a}」。`, add: '＋ 新增', ok: '好', cancel: '取消', tw: '台灣麻將', jp: '日本麻將', bets: '打多大',
     big: '越大越大', bigNote: '進打得起的最大桌', small: '只打最小', smallNote: '寄幣再多也不換大桌', start: '開始', openPage: '打開遊戲頁', local: '自己練習', plays: '自動打牌', next: '下一個支援', none: '尚未支援', out: '今天沒錢了',
     about: (next, last) => `自動進遊戲，照你選的桌打。${next ? `沒錢進桌就換「${next}」接著打。` : last ? '沒錢進桌就關掉遊戲。' : ''}`,
     aboutLocal: '在自己電腦上練習，不用登入。', aboutNext: '會優先支援自動打牌。', aboutNone: '還不能自動打牌。',
@@ -156,7 +156,7 @@ const TEXT = {
     opened: (a) => `已經在「${a}」的視窗開啟遊戲。這個視窗可以關掉。`, ready: () => '遊戲已經開著，直接接手。這個視窗可以關掉。', busy: () => '已經有一支在打了，會照原本的方式繼續。要換帳號或模式，先停掉再重開。', other: () => '另一個帳號的遊戲還開著，請先關掉那個視窗，關掉後會自動打開你選的帳號。',
   },
   en: {
-    title: 'Choose a table', account: 'Account', accountName: 'Account name', rename: 'Rename', remove: 'Delete', yes: 'Delete account', run: 'How accounts take turns', relay: 'Relay', multi: 'Multi · soon', relayNote: 'Relay: one account plays at a time. When it runs out of coins, the next takes over.', multiNote: 'Multi: several accounts play at once. Not ready yet, so relay is used.', empty: 'No accounts yet. Start adds one.', ask: (a) => `Delete “${a}”? Its saved sign-in is removed too.`, removed: (a) => `“${a}” deleted.`, add: '+ Add', ok: 'OK', cancel: 'Cancel', tw: 'Taiwanese mahjong', jp: 'Japanese mahjong', bets: 'Stakes',
+    account: 'Account', accountName: 'Account name', rename: 'Rename', remove: 'Delete', yes: 'Delete account', run: 'How accounts take turns', relay: 'Relay', multi: 'Multi · soon', relayNote: 'Relay: one account plays at a time. When it runs out of coins, the next takes over.', multiNote: 'Multi: several accounts play at once. Not ready yet, so relay is used.', empty: 'No accounts yet. Start adds one.', ask: (a) => `Delete “${a}”? Its saved sign-in is removed too.`, removed: (a) => `“${a}” deleted.`, add: '+ Add', ok: 'OK', cancel: 'Cancel', tw: 'Taiwanese mahjong', jp: 'Japanese mahjong', bets: 'Stakes',
     big: 'Go big', bigNote: 'Biggest you can afford', small: 'Stay small', smallNote: 'Always the smallest table', start: 'Start', openPage: 'Open game page', local: 'Practice', plays: 'Auto-play', next: 'Up next', none: 'Not yet', out: 'No coins today',
     about: (next, last) => `Enters the game and plays the table you choose.${next ? ` Out of coins? “${next}” takes over.` : last ? ' Out of coins? The game closes.' : ''}`,
     aboutLocal: 'Practice on your own computer. No sign-in needed.', aboutNext: 'Auto-play is coming here first.', aboutNone: 'Auto-play is not available yet.',
@@ -167,7 +167,7 @@ const TEXT = {
     opened: (a) => `The game is open in the “${a}” window. You can close this one.`, ready: () => 'The game is already open, so play continues there. You can close this window.', busy: () => 'Already playing. To change the account or stakes, stop it first and open this again.', other: () => 'Another account still has the game open. Close that window and yours will open.',
   },
   ja: {
-    title: '対局を選ぶ', account: 'アカウント', accountName: 'アカウント名', rename: '名前変更', remove: '削除', yes: '削除する', run: 'アカウントの使い方', relay: '交代モード', multi: '同時・近日公開', relayNote: '交代モード：1つずつ対局し、コインが切れたら次に交代します。', multiNote: '同時モード：複数のアカウントで同時に対局します。準備中のため、今は交代モードです。', empty: 'アカウントなし。開始すると追加します。', ask: (a) => `「${a}」を削除しますか？保存したログイン情報も消えます。`, removed: (a) => `「${a}」を削除しました。`, add: '＋ 追加', ok: 'OK', cancel: 'キャンセル', tw: '台湾麻雀', jp: '日本の麻雀', bets: 'レート',
+    account: 'アカウント', accountName: 'アカウント名', rename: '名前変更', remove: '削除', yes: '削除する', run: 'アカウントの使い方', relay: '交代モード', multi: '同時・近日公開', relayNote: '交代モード：1つずつ対局し、コインが切れたら次に交代します。', multiNote: '同時モード：複数のアカウントで同時に対局します。準備中のため、今は交代モードです。', empty: 'アカウントなし。開始すると追加します。', ask: (a) => `「${a}」を削除しますか？保存したログイン情報も消えます。`, removed: (a) => `「${a}」を削除しました。`, add: '＋ 追加', ok: 'OK', cancel: 'キャンセル', tw: '台湾麻雀', jp: '日本の麻雀', bets: 'レート',
     big: '大きく勝負', bigNote: '入れる最大の卓で打つ', small: '最小で打つ', smallNote: 'いつも一番小さい卓で打つ', start: '開始', openPage: 'ゲームを開く', local: '練習用', plays: '自動対局', next: '次に対応', none: '未対応', out: '今日はコイン切れ',
     about: (next, last) => `自動でゲームに入り、選んだ卓で打ちます。${next ? `コインが切れたら「${next}」に交代します。` : last ? 'コインが切れたらゲームを閉じます。' : ''}`,
     aboutLocal: '自分のパソコンで練習。ログイン不要です。', aboutNext: '自動対局に優先して対応します。', aboutNone: '自動対局にはまだ対応していません。',
@@ -262,7 +262,7 @@ $('dock').addEventListener('change', change);
 
 /** 整頁換語言 */
 function speak(to) {
-  lang = to; T = TEXT[to]; document.documentElement.lang = to === 'zh' ? 'zh-Hant' : to; document.title = T.title;
+  lang = to; T = TEXT[to]; document.documentElement.lang = to === 'zh' ? 'zh-Hant' : to;
   document.querySelector(`input[name=lang][value=${to}]`).checked = true;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
   $('modes').ariaLabel = T.bets; $('run').ariaLabel = T.run; $('text').ariaLabel = T.accountName;

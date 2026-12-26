@@ -115,10 +115,11 @@ function fake(list) {
 }
 
 test('只認得選單自己的視窗', () => {
-  const page = readFileSync(new URL('../../scripts/menu.html', import.meta.url), 'utf8'), titles = [...page.matchAll(/^    title: '([^']+)'/gm)].map((m) => m[1]);
-  assert.equal(titles.length, 3);
-  for (const t of titles) assert.ok(isMenu(`${t} - Google Chrome`), t);
-  for (const t of ['神來也麻將 - Google Chrome', '選擇牌局 - 搜尋 - Google Chrome', '127.0.0.1 - Google Chrome']) assert.ok(!isMenu(t), t);
+  const page = readFileSync(new URL('../../scripts/menu.html', import.meta.url), 'utf8'), title = page.match(/<title>([^<]+)</)?.[1] ?? '';
+  assert.equal(title, 'TAIWAN MAHJONG AGENT');
+  assert.ok(!/document\.title/.test(page), '換語言不改視窗標題');
+  assert.ok(isMenu(`${title} - Google Chrome`));
+  for (const t of ['神來也麻將 - Google Chrome', 'TAIWAN MAHJONG AGENT - 搜尋 - Google Chrome', 'TAIWAN MAHJONG AGENT：只看畫面，就能替你打麻將 - Google Chrome', '127.0.0.1 - Google Chrome']) assert.ok(!isMenu(t), t);
 });
 
 test('換帳號時只關那個帳號的視窗；關不掉才結束程序；平常的瀏覽器一律不關', async () => {
